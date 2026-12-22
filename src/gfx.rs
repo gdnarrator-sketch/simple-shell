@@ -591,9 +591,22 @@ pub struct Lens {
     pub frost: f32,
 }
 impl Lens {
-    fn new(o: R, rad: f32, k: f32, g: Glass, off: (f32, f32)) -> Lens {
+    fn new(bd: &Backdrop, o: R, rad: f32, k: f32, g: Glass, off: (f32, f32)) -> Lens {
         let (hw, hh) = (o.w / 2., o.h / 2.);
         let small = hw.min(hh);
+        // Fine detail behind, such as a page of text, would tangle with what is written on the
+        // glass. Then the middle turns frosty by itself, and stays clear over a calm picture.
+        let mut busy = 0.;
+        if let (true, Some(s)) = (g.lens > 0. && g.frost < 1., bd.sharp.as_deref()) {
+            let (nx, ny) = (24, 12);
+            for i in 0..nx * ny {
+                let x = o.x + off.0 + o.w * ((i % nx) as f32 + 0.5) / nx as f32;
+                let y = o.y + off.1 + o.h * ((i / nx) as f32 + 0.5) / ny as f32;
+                let (a, b) = (s.sample(x, y), bd.sample(x, y));
+                busy += (0..3).map(|c| (a[c] - b[c]).abs()).sum::<f32>() / 765.;
+            }
+            busy = ((busy / (nx * ny) as f32 - 0.03) / 0.07).clamp(0., 1.);
+        }
         Lens {
             cx: o.x + hw,
             cy: o.y + hh,
@@ -604,11 +617,11 @@ impl Lens {
             bevel: (small * 0.70).min(24. * k).max(1.),
             depth: (small * 1.25).min(58. * k) * g.lens,
             off,
-            tint: [g.tint.0 as f32, g.tint.1 as f32, g.tint.2 as f32, g.tint.3 as f32 / 255.],
+            tint: [g.tint.0 as f32, g.tint.1 as f32, g.tint.2 as f32, { let a = g.tint.3 as f32 / 255.; a + (1. - a) * 0.40 * busy }],
             lens: g.lens,
             rim: g.rim,
             sat: g.sat,
-            frost: g.frost,
+            frost: g.frost + (1. - g.frost) * busy,
         }
     }
     /// The color at a canvas pixel. `GLASS` in `win/gpu.rs` is this, line for line.
@@ -677,7 +690,7 @@ impl Lens {
         if self.rim > 0. {
             let bright = self.tint[0] * 0.299 + self.tint[1] * 0.587 + self.tint[2] * 0.114 > 127.5;
             let clash = if bright { 1. - l / 255. } else { l / 255. };
-            tk = (tk + (1. - tk) * 0.30 * (clash - 0.45).max(0.)).min(1.);
+            tk = (tk + (1. - tk) * 0.42 * (clash - 0.45).max(0.)).min(1.);
         }
         for i in 0..3 {
             let v = l + (c[i] - l) * self.sat;
@@ -1165,7 +1178,7 @@ impl Canvas {
         if bx1 <= bx0 || by1 <= by0 {
             return;
         }
-        let p = Lens::new(o, rad * self.s, self.s, g, (self.screen.0 + self.ox, self.screen.1 + self.oy));
+        let p = Lens::new(bd, o, rad * self.s, self.s, g, (self.screen.0 + self.ox, self.screen.1 + self.oy));
         // Coverage comes from the real squircle path so the edge matches strokes and fills.
         let (mw, mh) = ((bx1 - bx0) as u32, (by1 - by0) as u32);
         let Some(mut mask) = Mask::new(mw, mh) else { return };
