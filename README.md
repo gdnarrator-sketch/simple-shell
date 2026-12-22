@@ -13,7 +13,11 @@
 <a href="../../issues/new/choose">Report a problem</a>
 </p>
 
-https://github.com/user-attachments/assets/67fa580b-8c71-4671-a84f-1078a004433a
+
+
+https://github.com/user-attachments/assets/d0e2125a-74fd-486f-b6f4-aebdb19da4b4
+
+
 
 A desktop shell that makes Windows or macOS look and work like the system you'd rather have.
 Written entirely in Rust. No web views, no code injected into other programs, no administrator rights.
