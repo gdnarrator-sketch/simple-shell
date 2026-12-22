@@ -430,6 +430,9 @@ pub struct Backdrop {
     pub px: Vec<[f32; 3]>,
     /// The unblurred picture at half size; what the glass rim bends
     pub sharp: Option<Box<Backdrop>>,
+    /// Every pixel of the source, for the graphics card
+    #[cfg(windows)]
+    pub full: Option<(Vec<u8>, u32, u32, f32)>,
     pub id: u64,
 }
 impl Backdrop {
@@ -438,6 +441,10 @@ impl Backdrop {
         // only Liquid Glass radii need it
         if blur < 80. {
             b.sharp = Some(Box::new(Self::build(src, x, y, 2.)));
+            #[cfg(windows)]
+            if blur < 33. {
+                b.full = Some((src.data().to_vec(), src.width(), src.height(), 1.));
+            }
         }
         Arc::new(b)
     }
@@ -475,7 +482,7 @@ impl Backdrop {
                 boxblur(&tmp, &mut px, w, h, rad, false);
             }
         }
-        Backdrop { x, y, ds: ds as f32, w, h, px, sharp: None, id: ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
+        Backdrop { x, y, ds: ds as f32, w, h, px, sharp: None, #[cfg(windows)] full: None, id: ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }
     }
     /// As `new`, for a source captured at 1/k of screen resolution.
     pub fn scaled(src: &Pixmap, x: f32, y: f32, blur: f32, k: f32) -> Arc<Backdrop> {
@@ -484,6 +491,10 @@ impl Backdrop {
             b.ds *= k;
             if let Some(s) = &mut b.sharp {
                 s.ds *= k
+            }
+            #[cfg(windows)]
+            if let Some(f) = &mut b.full {
+                f.3 *= k
             }
         }
         b
@@ -551,6 +562,131 @@ pub struct Glass {
     pub lens: f32,
     pub rim: f32,
     pub sat: f32,
+    /// 0 = clear, 1 = the middle shows only the blurred copy
+    pub frost: f32,
+}
+
+/// One piece of glass, measured in device pixels.
+///
+/// Liquid Glass is a slab with a convex, squircle-profile bevel. Inside the bevel the surface
+/// tilts outwards, and Snell's law decides how far a view ray lands from where it entered: the
+/// edge gathers in whatever lies around it, split slightly into colors, while the flat middle
+/// is nearly clear. Light catches the rim facing it and, weaker, the one opposite.
+#[derive(Clone, Copy, Debug)]
+pub struct Lens {
+    pub cx: f32,
+    pub cy: f32,
+    pub hw: f32,
+    pub hh: f32,
+    pub rad: f32,
+    pub k: f32,
+    pub bevel: f32,
+    pub depth: f32,
+    /// From canvas to screen
+    pub off: (f32, f32),
+    pub tint: [f32; 4],
+    pub lens: f32,
+    pub rim: f32,
+    pub sat: f32,
+    pub frost: f32,
+}
+impl Lens {
+    fn new(o: R, rad: f32, k: f32, g: Glass, off: (f32, f32)) -> Lens {
+        let (hw, hh) = (o.w / 2., o.h / 2.);
+        let small = hw.min(hh);
+        Lens {
+            cx: o.x + hw,
+            cy: o.y + hh,
+            hw,
+            hh,
+            rad: rad.min(small),
+            k,
+            bevel: (small * 0.70).min(24. * k).max(1.),
+            depth: (small * 1.25).min(58. * k) * g.lens,
+            off,
+            tint: [g.tint.0 as f32, g.tint.1 as f32, g.tint.2 as f32, g.tint.3 as f32 / 255.],
+            lens: g.lens,
+            rim: g.rim,
+            sat: g.sat,
+            frost: g.frost,
+        }
+    }
+    /// The color at a canvas pixel. `GLASS` in `win/gpu.rs` is this, line for line.
+    pub fn shade(&self, bd: &Backdrop, x: f32, y: f32) -> [f32; 3] {
+        let (px, py) = (x - self.cx, y - self.cy);
+        let (sx, sy) = (x + self.off.0, y + self.off.1);
+        let ta = self.tint[3];
+        let k = self.k;
+        let edge = (self.lens > 0. || self.rim > 0.) && (self.hw - px.abs() < self.bevel || self.hh - py.abs() < self.bevel);
+        let d = if edge { -sdf(px, py, self.hw, self.hh, self.rad) } else { self.bevel };
+        let sharp = bd.sharp.as_deref().unwrap_or(bd);
+        let mut c;
+        let (mut add, mut shade, mut tk) = (0f32, 0f32, ta);
+        let mut glow = [255f32; 3];
+        if d < self.bevel {
+            let e = 0.75;
+            let f = |x, y| sdf(x, y, self.hw, self.hh, self.rad);
+            let (nx, ny) = (f(px + e, py) - f(px - e, py), f(px, py + e) - f(px, py - e));
+            let l = (nx * nx + ny * ny).sqrt().max(1e-4);
+            let (nx, ny) = (nx / l, ny / l);
+            let t = (d / self.bevel).clamp(0., 1.);
+            let u = 1. - t;
+            // height (1 - u^4)^(1/4) and its slope
+            let h = (1. - u * u * u * u).max(1e-4).powf(0.25);
+            let m = (u * u * u / (h * h * h)).min(12.);
+            // sine and cosine of the ray's angle in air, then in glass, then the tangent of their difference
+            let ci = 1. / (1. + m * m).sqrt();
+            let si = m * ci;
+            let st = si / 1.5;
+            let ct = (1. - st * st).sqrt();
+            let q = (h * 0.7 + 0.3) * self.depth * ((si * ct - ci * st) / (ci * ct + si * st)).min(1.6);
+            // red bends least, blue most
+            let frost = bd.sample(sx - nx * q, sy - ny * q);
+            let clear = [
+                sharp.sample(sx - nx * q * 0.93, sy - ny * q * 0.93)[0],
+                sharp.sample(sx - nx * q, sy - ny * q)[1],
+                sharp.sample(sx - nx * q * 1.08, sy - ny * q * 1.08)[2],
+            ];
+            // the bevel is clearer than the body
+            let w = self.frost * (0.12 + 0.88 * t * t);
+            c = [0., 1., 2.].map(|i: f32| clear[i as usize] + (frost[i as usize] - clear[i as usize]) * w);
+            tk = ta * (0.55 + 0.45 * t);
+            // the rim picks up the color of what is beside it
+            let near = bd.sample(sx + nx * 22. * k, sy + ny * 22. * k);
+            glow = near.map(|v| 255. + (v - 255.) * 0.28);
+            let dl = -(nx * 0.5 + ny * 0.866);
+            let line = (1. - (d - 0.1).max(0.) / (1.3 * k)).clamp(0., 1.);
+            let bloom = u * u * u;
+            let face = dl.max(0.).powf(1.8);
+            let back = (-dl).max(0.).powf(2.6);
+            add = self.rim * (line * (0.20 + 0.76 * face + 0.56 * back) + bloom * (0.20 * face + 0.13 * back));
+            // and a faint occlusion just inside, which gives the slab its thickness
+            let s = (d - 2.8 * k) / (2.4 * k);
+            shade = self.rim * self.lens * (-s * s).exp() * (0.05 + 0.08 * (1. - face - back).max(0.));
+        } else {
+            c = bd.sample(sx, sy);
+            if self.frost < 1. {
+                let s = sharp.sample(sx, sy);
+                for i in 0..3 {
+                    c[i] = s[i] + (c[i] - s[i]) * self.frost
+                }
+            }
+        }
+        let l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+        // Keep content legible: glass leans further towards its tint when the backdrop fights it
+        if self.rim > 0. {
+            let bright = self.tint[0] * 0.299 + self.tint[1] * 0.587 + self.tint[2] * 0.114 > 127.5;
+            let clash = if bright { 1. - l / 255. } else { l / 255. };
+            tk = (tk + (1. - tk) * 0.30 * (clash - 0.45).max(0.)).min(1.);
+        }
+        for i in 0..3 {
+            let v = l + (c[i] - l) * self.sat;
+            let v = v + (self.tint[i] - v) * tk;
+            let v = v * (1. - shade);
+            c[i] = (v + (glow[i] - v) * add).clamp(0., 255.);
+        }
+        c
+    }
 }
 
 // ---------------------------------------------------------------- canvas
@@ -1014,30 +1150,14 @@ impl Canvas {
         });
     }
 
-    /// Glass / vibrancy panel sampled from the backdrop.
-    ///
-    /// Liquid Glass is treated as a slab with a convex, squircle-profile bevel: inside the
-    /// bevel the surface normal tilts outwards, and Snell's law decides how far the view ray
-    /// lands from where it entered. That bends the edges of whatever is behind (unblurred,
-    /// with slight dispersion), while the flat middle shows the frosted copy.
+    /// Glass / vibrancy panel sampled from the backdrop. On Windows the graphics card shades it
+    /// (see `win/gpu.rs`); `Lens` is the same material for everywhere else.
     pub fn glass(&mut self, q: R, rad: f32, bd: &Arc<Backdrop>, g: Glass) {
         if self.rec.is_some() {
             return self.log(Op::Glass(q, rad, bd.clone(), g));
         }
         let o = self.d(q);
-        let k = self.s;
-        let rad = (rad * k).min(o.w / 2.).min(o.h / 2.);
-        let (hw, hh) = (o.w / 2., o.h / 2.);
-        let (cx, cy) = (o.x + hw, o.y + hh);
         let (pw, ph) = (self.px.width() as i32, self.px.height() as i32);
-        let small = hh.min(hw);
-        let bevel = (small * 0.62).min(20. * k).max(1.);
-        let depth = (small * 1.1).min(46. * k) * g.lens;
-        let ta = g.tint.3 as f32 / 255.;
-        let tc = [g.tint.0 as f32, g.tint.1 as f32, g.tint.2 as f32];
-        let bright = g.tint.luma() > 0.5;
-        let offx = self.screen.0 + self.ox;
-        let offy = self.screen.1 + self.oy;
         let bx0 = (o.x.floor() as i32).max(0);
         let by0 = (o.y.floor() as i32).max(0);
         let bx1 = (o.right().ceil() as i32).min(pw);
@@ -1045,94 +1165,39 @@ impl Canvas {
         if bx1 <= bx0 || by1 <= by0 {
             return;
         }
-        // displacement and frost by distance into the bevel, 0 = outer edge
-        const N: usize = 128;
-        let lens = g.lens > 0. || g.rim > 0.;
-        let mut disp = [0f32; N + 1];
-        if lens {
-            for (i, d) in disp.iter_mut().enumerate() {
-                let t = (i as f32 + 0.5) / N as f32;
-                let u = 1. - t;
-                // height (1 - u^4)^(1/4) and its slope
-                let h = (1. - u.powi(4)).max(1e-4).powf(0.25);
-                let slope = (u.powi(3) / h.powi(3)).min(12.);
-                let ti = slope.atan();
-                let tr = (ti.sin() / 1.5).asin();
-                *d = (h * 0.7 + 0.3) * depth * (ti - tr).tan().min(1.6);
-            }
-        }
+        let p = Lens::new(o, rad * self.s, self.s, g, (self.screen.0 + self.ox, self.screen.1 + self.oy));
         // Coverage comes from the real squircle path so the edge matches strokes and fills.
         let (mw, mh) = ((bx1 - bx0) as u32, (by1 - by0) as u32);
         let Some(mut mask) = Mask::new(mw, mh) else { return };
-        if let Some(p) = squircle(o.x - bx0 as f32, o.y - by0 as f32, o.w, o.h, rad) {
-            mask.fill_path(&p, FillRule::Winding, true, Transform::identity());
+        if let Some(q) = squircle(o.x - bx0 as f32, o.y - by0 as f32, o.w, o.h, p.rad) {
+            mask.fill_path(&q, FillRule::Winding, true, Transform::identity());
         }
         let md = mask.data();
-        let sharp = bd.sharp.as_deref().unwrap_or(bd);
+        #[cfg(windows)]
+        let gpu = if p.lens > 0. || p.rim > 0. { crate::win::gpu::glass(bd, &p, bx0, by0, mw, mh) } else { None };
+        #[cfg(not(windows))]
+        let gpu: Option<Vec<u32>> = None;
+        let gpu = gpu.as_deref();
         let data = self.px.pixels_mut();
-        bands(&mut data[(by0 * pw) as usize..(by1 * pw) as usize], pw as usize, (bx1 - bx0) as usize, |row, data| {
-            let y = by0 + row as i32;
-            for x in bx0..bx1 {
-                let cov = md[((y - by0) as u32 * mw + (x - bx0) as u32) as usize];
+        bands(&mut data[(by0 * pw) as usize..(by1 * pw) as usize], pw as usize, mw as usize, |row, data| {
+            for i in 0..mw as usize {
+                let at = row * mw as usize + i;
+                let cov = md[at];
                 if cov == 0 {
                     continue;
                 }
-                let (px, py) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
-                let (sx, sy) = (x as f32 + 0.5 + offx, y as f32 + 0.5 + offy);
-                let edge = lens && (hw - px.abs() < bevel || hh - py.abs() < bevel);
-                let mut c;
-                let mut add = 0f32;
-                let mut shade = 0f32;
-                let mut tk = ta;
-                let d = if edge { -sdf(px, py, hw, hh, rad) } else { bevel };
-                if d < bevel {
-                    let e = 0.75;
-                    let nx = sdf(px + e, py, hw, hh, rad) - sdf(px - e, py, hw, hh, rad);
-                    let ny = sdf(px, py + e, hw, hh, rad) - sdf(px, py - e, hw, hh, rad);
-                    let l = (nx * nx + ny * ny).sqrt().max(1e-4);
-                    let (nx, ny) = (nx / l, ny / l);
-                    let t = (d / bevel).clamp(0., 1.);
-                    let q = disp[(t * N as f32) as usize];
-                    // red bends least, blue most
-                    let (r0, g0, b0) = (q * 0.94, q, q * 1.07);
-                    let frost = bd.sample(sx - nx * q, sy - ny * q);
-                    let w = (1. - t).powf(0.8) * (0.85 - ta * 0.45);
-                    c = frost;
-                    let rr = sharp.sample(sx - nx * r0, sy - ny * r0)[0];
-                    let gg = sharp.sample(sx - nx * g0, sy - ny * g0)[1];
-                    let bb = sharp.sample(sx - nx * b0, sy - ny * b0)[2];
-                    c[0] += (rr - c[0]) * w;
-                    c[1] += (gg - c[1]) * w;
-                    c[2] += (bb - c[2]) * w;
-                    // the bevel is clearer than the body
-                    tk = ta * (0.62 + 0.38 * t);
-                    // Highlights: a tight line facing the light, a weaker one opposite, and a soft inner bloom
-                    let dl = -(nx * 0.5 + ny * 0.866);
-                    let line = (1. - (d - 0.1).max(0.) / (1.25 * k)).clamp(0., 1.);
-                    let bloom = (1. - t).powi(3);
-                    let face = dl.max(0.).powf(1.8);
-                    let back = (-dl).max(0.).powf(2.6);
-                    add = g.rim * (line * (0.16 + 0.80 * face + 0.52 * back) + bloom * (0.17 * face + 0.10 * back));
-                    // and a faint occlusion just inside, which gives the slab its thickness
-                    let seat = (-((d - 2.6 * k) / (2.2 * k)).powi(2)).exp();
-                    shade = g.rim * g.lens * seat * (0.055 + 0.075 * (1. - face - back).max(0.));
-                } else {
-                    c = bd.sample(sx, sy);
-                }
-                let l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
-                // Keep content legible: glass leans further towards its tint when the backdrop fights it
-                if g.rim > 0. {
-                    let clash = if bright { 1. - l / 255. } else { l / 255. };
-                    tk = (tk + (1. - tk) * 0.34 * (clash - 0.45).max(0.)).min(1.);
-                }
-                for i in 0..3 {
-                    let v = l + (c[i] - l) * g.sat;
-                    let v = v + (tc[i] - v) * tk;
-                    let v = v * (1. - shade);
-                    c[i] = (v + (255. - v) * add).clamp(0., 255.);
-                }
-                let i = x as usize;
-                data[i] = over(data[i], Col(c[0] as u8, c[1] as u8, c[2] as u8, 255), cov as f32 / 255.);
+                let x = bx0 as usize + i;
+                let c = match gpu {
+                    Some(g) => {
+                        let v = g[at].to_le_bytes();
+                        Col(v[0], v[1], v[2], 255)
+                    }
+                    None => {
+                        let c = p.shade(bd, x as f32 + 0.5, (by0 + row as i32) as f32 + 0.5);
+                        Col((c[0] + 0.5) as u8, (c[1] + 0.5) as u8, (c[2] + 0.5) as u8, 255)
+                    }
+                };
+                data[x] = over(data[x], c, cov as f32 / 255.);
             }
         });
     }
