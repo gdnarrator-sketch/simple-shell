@@ -1,0 +1,70 @@
+name: Look
+on:
+  push:
+    branches: [next]
+    paths: ["source.zip"]
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mv source.zip /tmp/source.zip
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github -exec rm -rf {} +
+          unzip -oq /tmp/source.zip -x '.github/workflows/*'
+          git config user.name "${{ github.actor }}"
+          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+          git add -A && git commit -qm "Update the source" && git push
+  look:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          mkdir src2 && cd src2 && unzip -oq ../source.zip
+          SS_REPO=${{ github.repository }} cargo build --release --bin simple-shell
+          cp target/release/simple-shell.exe ../new.exe
+          sed -i 's/^version = "0.5.1"/version = "0.4.9"/' Cargo.toml
+          SS_REPO=${{ github.repository }} cargo build --release --bin simple-shell
+          cp target/release/simple-shell.exe ../older.exe
+          cd .. && curl -sL -o r.zip https://github.com/${{ github.repository }}/releases/download/v0.5.0/simple-shell-windows.zip && unzip -oq r.zip && cp "Simple Shell/simple-shell.exe" old.exe
+      - shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Name M -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);'
+          [void][U.M]::SetProcessDPIAware()
+          New-Item -ItemType Directory -Force shots, "$env:APPDATA/SimpleShell" | Out-Null
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" >> shots/mem.txt }
+          Start-Sleep 3
+          $w = [U.M]::GetSystemMetrics(0); $h = [U.M]::GetSystemMetrics(1)
+          "screen $w x $h" >> shots/mem.txt
+          function Shot($n) { $p = New-Object Drawing.Bitmap $w, $h; [Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size); $p.Save("$PWD/shots/$n.png") }
+          function Point($x, $y) { [Windows.Forms.Cursor]::Position = New-Object Drawing.Point $x, $y; Start-Sleep -Milliseconds 60 }
+          function Click { [U.M]::mouse_event(2, 0, 0, 0, 0); [U.M]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 2 }
+          function Mem($exe, $what) {
+            $q = Get-Process $exe; $c = (Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess=$($q.Id)").WorkingSetPrivate
+            "{0,-6} {1,-14} task manager {2,5:n0} MB   committed {3,5:n0} MB   cpu {4:n1}s" -f $exe, $what, ($c / 1MB), ($q.PrivateMemorySize64 / 1MB), $q.TotalProcessorTime.TotalSeconds >> shots/mem.txt
+          }
+          foreach ($e in "old", "new") {
+            @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; update_auto = $false } | ConvertTo-Json | Set-Content "$env:APPDATA/SimpleShell/config.json"
+            $p = Start-Process "./$e.exe" --shell -PassThru
+            Start-Sleep 25; Mem $e "at rest"
+            for ($x = $w * 0.3; $x -lt $w * 0.7; $x += 12) { Point $x ($h - 40) }
+            Mem $e "dock"; Shot "$e-dock"
+            Point 24 12; Click; Mem $e "menu"; Point ($w / 2) ($h / 2); Click
+            Point ($w - 175) 12; Click; Mem $e "control"; Point ($w / 2) ($h / 2); Click
+            [Windows.Forms.SendKeys]::SendWait("{F4}"); Start-Sleep 4; Mem $e "launcher"; Shot "$e-launcher"; [Windows.Forms.SendKeys]::SendWait("{ESC}")
+            Start-Sleep 30; Mem $e "rest again"
+            Stop-Process $p -Force; Start-Process "./$e.exe" --restore -Wait; Start-Sleep 2
+          }
+          @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; update_auto = $true } | ConvertTo-Json | Set-Content "$env:APPDATA/SimpleShell/config.json"
+          $p = Start-Process ./older.exe --shell -PassThru; Start-Sleep 45; Shot "ask"; Stop-Process $p -Force; Start-Process ./older.exe --restore -Wait
+          Copy-Item "$env:APPDATA/SimpleShell/*.log" shots -ErrorAction SilentlyContinue
+      - shell: bash
+        if: always()
+        run: |
+          mkdir /tmp/p && cp shots/* /tmp/p/ && cd /tmp/p && git init -q -b pictures && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm pictures
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" pictures
