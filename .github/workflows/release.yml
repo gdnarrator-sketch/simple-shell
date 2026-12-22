@@ -1,8 +1,14 @@
 # Builds, tests and publishes the release that Settings > Software Update looks for.
 # Raise the version in Cargo.toml, then press Run workflow, or push a tag such as v0.4.0.
+# Tick "experimental" for a build only testers see: the app never offers it as an update.
 name: Release
 on:
   workflow_dispatch:
+    inputs:
+      experimental:
+        description: Experimental build, not a release
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 permissions:
@@ -54,4 +60,9 @@ jobs:
         run: |
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           sed -n "/^## $v\$/,/^## /p" CHANGELOG.md | sed '1d;/^## /d' > notes.md
+          if [ "${{ inputs.experimental }}" = true ]; then
+            echo "A test build of ${GITHUB_SHA::7}. It can break: keep your last normal version." > notes.md
+            gh release create "experimental-$GITHUB_RUN_NUMBER" files/simple-shell-windows.zip files/simple-shell-macos.zip --prerelease --latest=false --target "$GITHUB_SHA" --title "Experimental $GITHUB_RUN_NUMBER" --notes-file notes.md
+            exit
+          fi
           gh release create "v$v" files/simple-shell-windows.zip files/simple-shell-macos.zip --target "$GITHUB_SHA" --title "Simple Shell $v" --notes-file notes.md
