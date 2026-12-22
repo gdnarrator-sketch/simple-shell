@@ -1,0 +1,57 @@
+# Builds, tests and publishes the release that Settings > Software Update looks for.
+# Raise the version in Cargo.toml, then press Run workflow, or push a tag such as v0.4.0.
+name: Release
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+env:
+  SS_REPO: ${{ github.repository }}
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches Cargo.toml
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: grep -q "^version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: cargo test --release
+      - run: cargo build --release --bin simple-shell
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory "Simple Shell" | Out-Null
+          Copy-Item target/release/simple-shell.exe, docs/GUIDE.md "Simple Shell"
+          Compress-Archive "Simple Shell" simple-shell-windows.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: simple-shell-windows.zip }
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: cargo test --release
+      - run: cargo build --release --bin simple-shell --target aarch64-apple-darwin
+      - run: cargo build --release --bin simple-shell --target x86_64-apple-darwin
+      - name: One app for both kinds of Mac
+        run: |
+          lipo -create target/aarch64-apple-darwin/release/simple-shell target/x86_64-apple-darwin/release/simple-shell -output simple-shell
+          sh assets/app/bundle.sh simple-shell .
+          ditto -ck --keepParent "Simple Shell.app" simple-shell-macos.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: simple-shell-macos.zip }
+  publish:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          sed -n "/^## $v\$/,/^## /p" CHANGELOG.md | sed '1d;/^## /d' > notes.md
+          gh release create "v$v" files/simple-shell-windows.zip files/simple-shell-macos.zip --target "$GITHUB_SHA" --title "Simple Shell $v" --notes-file notes.md

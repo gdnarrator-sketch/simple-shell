@@ -1,0 +1,51 @@
+# Builds and tests every change on real Windows and macOS machines.
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --release
+      - run: cargo build --release --bin simple-shell
+        env:
+          SS_REPO: ${{ github.repository }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simple-shell-windows
+          path: target/release/simple-shell.exe
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --release
+      - run: cargo build --release --bin simple-shell
+        env:
+          SS_REPO: ${{ github.repository }}
+      - run: sh assets/app/bundle.sh target/release/simple-shell .
+      - name: Run it and take pictures
+        run: |
+          mkdir shots
+          for x in "goldengate files" "win11 files,start" "tahoe settings,tray" "win11 docs" "gnome setup"; do
+            set -- $x
+            "Simple Shell.app/Contents/MacOS/simple-shell" --demo $1 $2 > shots/$1-$2.txt 2>&1 &
+            sleep 9
+            screencapture -x shots/$1-$2.png || true
+            wait $! || echo "exit $?" >> shots/$1-$2.txt
+            cat shots/$1-$2.txt
+          done
+          cp "$HOME/Library/Application Support/SimpleShell/crash.log" shots/ 2>/dev/null || true
+      - run: ditto -ck --keepParent "Simple Shell.app" simple-shell-macos.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simple-shell-macos
+          path: |
+            simple-shell-macos.zip
+            shots
