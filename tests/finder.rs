@@ -20,7 +20,7 @@ impl Rig {
     fn new(d: &PathBuf) -> Rig {
         let cfg = Config { reduce_motion: true, ..Default::default() };
         let th = Theme::new(&cfg);
-        let wall = Backdrop::new(&Pixmap::new(64, 40).unwrap(), 0., 0., 4.);
+        let wall = Backdrop::new(&std::sync::Arc::new(Pixmap::new(64, 40).unwrap()), 0., 0., 4.);
         let cx = Cx { th, cfg, sys: Sys::default(), cmds: vec![], icons: IconStore::new(|| {}), wall, walls: Default::default(), screen: (1440., 900.), scale: 1., picture: None, runner: None, mods: Default::default() };
         let mut r = Rig { f: Finder::new(&d.to_string_lossy()), cx, c: Canvas::new(1048, 688, 1.), m: Mem::default(), i: Input { focused: true, ..Default::default() } };
         r.settle();

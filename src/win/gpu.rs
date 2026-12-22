@@ -2,6 +2,7 @@
 //! picture behind a panel. Without a usable card the same material is computed in `gfx.rs`.
 use crate::gfx::{Backdrop, Lens};
 use std::cell::RefCell;
+use std::sync::mpsc;
 use std::time::Instant;
 use windows::core::*;
 use windows::Win32::Foundation::HMODULE;
@@ -10,7 +11,7 @@ use windows::Win32::Graphics::Direct3D::*;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
-/// `Lens::shade`, line for line.
+/// `Lens::at` and `Lens::mix`, line for line.
 const GLASS: &str = r#"
 cbuffer P : register(b0) {
     float2 c; float2 half_; float rad; float k; float bevel; float depth;
@@ -90,6 +91,7 @@ struct Gpu {
     vs: ID3D11VertexShader,
     ps: ID3D11PixelShader,
     buf: ID3D11Buffer,
+    smp: Option<ID3D11SamplerState>,
     target: Option<Target>,
     /// Backdrops already on the card, newest last
     pics: Vec<(u64, [ID3D11ShaderResourceView; 2])>,
@@ -97,41 +99,81 @@ struct Gpu {
     /// Running mean, milliseconds
     pace: f32,
 }
+// SAFETY: made on a helper thread, then handed over whole; only one thread ever uses it at a time.
+struct Parcel(Option<Box<Gpu>>);
+unsafe impl Send for Parcel {}
+
+/// A driver takes a hundred megabytes and more just to be there, so the card is called in when
+/// there is real work, such as an animation, and sent home soon after. Until it is ready the
+/// processor draws, and nobody can tell: both make the same picture.
 enum State {
-    Untried,
+    Resting,
+    Coming(mpsc::Receiver<Parcel>),
     On(Box<Gpu>),
     Off,
 }
-thread_local! { static GPU: RefCell<State> = const { RefCell::new(State::Untried) }; }
+struct Desk {
+    state: State,
+    /// Milliseconds the processor spent on glass lately, and since when
+    load: f32,
+    since: Instant,
+}
+thread_local! { static GPU: RefCell<Desk> = RefCell::new(Desk { state: State::Resting, load: 0., since: Instant::now() }); }
 
-/// Name of the card in use, for Settings.
+fn wish() -> &'static str {
+    static W: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    W.get_or_init(|| std::env::var("SS_GPU").unwrap_or_default())
+}
+/// Name of the main graphics card, for About.
 pub fn name() -> Option<String> {
-    use windows::Win32::Graphics::Dxgi::IDXGIDevice;
-    GPU.with(|g| match &*g.borrow() {
-        State::On(g) => unsafe {
-            let d = g.dev.cast::<IDXGIDevice>().ok()?.GetAdapter().ok()?.GetDesc().ok()?;
-            let n = d.Description.iter().position(|c| *c == 0).unwrap_or(d.Description.len());
-            Some(String::from_utf16_lossy(&d.Description[..n]).trim().to_string())
-        },
-        _ => None,
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+    static N: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    N.get_or_init(|| unsafe {
+        let d = CreateDXGIFactory1::<IDXGIFactory1>().ok()?.EnumAdapters(0).ok()?.GetDesc().ok()?;
+        let n = d.Description.iter().position(|c| *c == 0).unwrap_or(d.Description.len());
+        Some(String::from_utf16_lossy(&d.Description[..n]).trim().to_string())
+    })
+    .clone()
+}
+/// The processor drew some glass in `ms`. Enough of that within a moment calls the card.
+pub fn took(ms: f32) {
+    GPU.with(|g| {
+        let mut g = g.borrow_mut();
+        if !matches!(g.state, State::Resting) || wish() == "off" {
+            return;
+        }
+        if g.since.elapsed().as_secs_f32() > 1. {
+            g.load = 0.;
+            g.since = Instant::now()
+        }
+        g.load += ms;
+        if g.load > if wish() == "eager" { 45. } else { 300. } {
+            g.load = 0.;
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(Parcel(Gpu::new().ok().map(Box::new)));
+            });
+            g.state = State::Coming(rx)
+        }
     })
 }
 /// Shades `w` x `h` pixels of a panel starting at canvas pixel (`x`, `y`), or None when the processor should.
 pub fn glass(bd: &Backdrop, p: &Lens, x: i32, y: i32, w: u32, h: u32) -> Option<Vec<u32>> {
     // For a slider's thumb the trip to the card costs more than it saves. Judged by the whole
     // panel, so that redrawing a corner of it never switches painters.
-    if bd.full.is_none() || p.hw * p.hh * 4. < 3000. {
+    if p.hw * p.hh * 4. < 3000. {
         return None;
     }
     GPU.with(|g| {
         let mut g = g.borrow_mut();
-        if let State::Untried = *g {
-            *g = match Gpu::new() {
-                Ok(n) => State::On(Box::new(n)),
-                Err(_) => State::Off,
-            };
+        if let State::Coming(rx) = &g.state {
+            match rx.try_recv() {
+                Ok(Parcel(Some(n))) => g.state = State::On(n),
+                Ok(Parcel(None)) | Err(mpsc::TryRecvError::Disconnected) => g.state = State::Off,
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
         }
-        let State::On(n) = &mut *g else { return None };
+        let State::On(n) = &mut g.state else { return None };
         let t = Instant::now();
         let r = n.draw(bd, p, x, y, w, h);
         let ms = t.elapsed().as_secs_f32() * 1000.;
@@ -140,19 +182,36 @@ pub fn glass(bd: &Backdrop, p: &Lens, x: i32, y: i32, w: u32, h: u32) -> Option<
         if super::trace_on() {
             eprintln!("    glass {w}x{h} {ms:.2} ms")
         }
+        // a card this busy, say with a game, would make the shell wait
+        let slow = n.calls > 40 && n.pace > 9.;
+        let calls = n.calls;
         match r {
             Ok(v) => {
-                // a card this busy, say with a game, would make the shell wait
-                if n.calls > 40 && n.pace > 9. {
-                    *g = State::Off
+                if slow {
+                    g.state = State::Off
                 }
                 Some(v)
             }
             Err(_) => {
-                // the driver restarted: begin again next time, unless it never worked
-                *g = if n.calls > 1 { State::Untried } else { State::Off };
+                // the driver restarted: call again another time, unless it never worked
+                g.state = if calls > 1 { State::Resting } else { State::Off };
                 None
             }
+        }
+    })
+}
+/// Sends the card home, and its driver's memory with it.
+pub fn rest() {
+    GPU.with(|g| {
+        let mut g = g.borrow_mut();
+        if let State::On(n) = &g.state {
+            unsafe {
+                n.ctx.ClearState();
+                n.ctx.Flush()
+            }
+        }
+        if !matches!(g.state, State::Off) {
+            g.state = State::Resting
         }
     })
 }
@@ -170,14 +229,14 @@ fn compile(entry: PCSTR, kind: PCSTR) -> Result<ID3DBlob> {
 }
 impl Gpu {
     fn new() -> Result<Gpu> {
-        let how = std::env::var("SS_GPU").unwrap_or_default();
+        let how = wish();
         if how == "off" {
             return Err(Error::empty());
         }
         unsafe {
             let (mut dev, mut ctx) = (None, None);
             let kind = if how == "warp" { D3D_DRIVER_TYPE_WARP } else { D3D_DRIVER_TYPE_HARDWARE };
-            D3D11CreateDevice(None, kind, HMODULE::default(), D3D11_CREATE_DEVICE_SINGLETHREADED, Some(&[D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0]), D3D11_SDK_VERSION, Some(&mut dev), None, Some(&mut ctx))?;
+            D3D11CreateDevice(None, kind, HMODULE::default(), D3D11_CREATE_DEVICE_SINGLETHREADED | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS, Some(&[D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0]), D3D11_SDK_VERSION, Some(&mut dev), None, Some(&mut ctx))?;
             let (dev, ctx) = (dev.ok_or_else(Error::empty)?, ctx.ok_or_else(Error::empty)?);
             let bytes = |b: &ID3DBlob| std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize());
             let (mut vs, mut ps, mut buf, mut smp) = (None, None, None, None);
@@ -196,9 +255,7 @@ impl Gpu {
                 ..Default::default()
             };
             dev.CreateSamplerState(&d, Some(&mut smp))?;
-            ctx.PSSetSamplers(0, Some(&[smp]));
-            ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-            Ok(Gpu { dev, ctx, vs: vs.ok_or_else(Error::empty)?, ps: ps.ok_or_else(Error::empty)?, buf: buf.ok_or_else(Error::empty)?, target: None, pics: vec![], calls: 0, pace: 0. })
+            Ok(Gpu { smp, dev, ctx, vs: vs.ok_or_else(Error::empty)?, ps: ps.ok_or_else(Error::empty)?, buf: buf.ok_or_else(Error::empty)?, target: None, pics: vec![], calls: 0, pace: 0. })
         }
     }
     fn texture(&self, w: u32, h: u32, f: DXGI_FORMAT, usage: D3D11_USAGE, bind: u32, cpu: u32, data: Option<(*const u8, u32)>) -> Result<ID3D11Texture2D> {
@@ -225,7 +282,8 @@ impl Gpu {
             self.pics.push(p);
             return Ok(self.pics.last().unwrap().1.clone());
         }
-        let (px, w, h, _) = bd.full.as_ref().ok_or_else(Error::empty)?;
+        let (px, _) = bd.full.as_ref().ok_or_else(Error::empty)?;
+        let (w, h, px) = (&px.width(), &px.height(), px.data());
         let view = |t: ID3D11Texture2D| -> Result<ID3D11ShaderResourceView> {
             let mut v = None;
             unsafe { self.dev.CreateShaderResourceView(&t, None, Some(&mut v))? };
@@ -264,12 +322,14 @@ impl Gpu {
             p.off.0, p.off.1, p.lens, p.rim,
             p.tint[0] * c, p.tint[1] * c, p.tint[2] * c, p.tint[3],
             p.sat, p.frost, x as f32, y as f32,
-            bd.x, bd.y, 1. / (f.1 as f32 * f.3), 1. / (f.2 as f32 * f.3),
+            bd.x, bd.y, 1. / (f.0.width() as f32 * f.1), 1. / (f.0.height() as f32 * f.1),
             bd.x, bd.y, 1. / (bd.w as f32 * bd.ds), 1. / (bd.h as f32 * bd.ds),
         ]);
         unsafe {
             let x = &self.ctx;
             x.UpdateSubresource(&self.buf, 0, None, &v as *const _ as *const _, 0, 0);
+            x.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            x.PSSetSamplers(0, Some(&[self.smp.clone()]));
             x.VSSetShader(&self.vs, None);
             x.PSSetShader(&self.ps, None);
             x.PSSetConstantBuffers(0, Some(&[Some(self.buf.clone())]));
@@ -298,20 +358,18 @@ mod tests {
     /// The card and the processor must agree, or panels would change look between machines.
     #[test]
     fn the_card_draws_the_same_glass() {
-        if Gpu::new().is_err() {
-            std::env::set_var("SS_GPU", "warp");
-        }
-        match Gpu::new() {
-            Ok(_) => {}
+        let n = match Gpu::new() {
+            Ok(n) => n,
             Err(e) => {
                 assert!(std::env::var_os("CI").is_none(), "no Direct3D here: {e}");
                 return eprintln!("skipped: no Direct3D here ({e})");
             }
-        }
+        };
+        GPU.with(|g| g.borrow_mut().state = State::On(Box::new(n)));
         let mut src = Canvas::new(900, 600, 1.);
         src.rr_grad(r(0., 0., 900., 600.), 0., rgb(0xf08040), rgb(0x2040c0), true);
         src.circle(450., 300., 180., rgb(0x40c080));
-        let bd = Backdrop::new(&src.px, 0., 0., 12.);
+        let bd = Backdrop::new(&std::sync::Arc::new(src.px.clone()), 0., 0., 12.);
         let g = Glass { tint: Col::WHITE.a(0.2), lens: 1., rim: 1., sat: 1.3, frost: 0.3 };
         let run = |bd: &std::sync::Arc<Backdrop>| {
             let mut c = Canvas::new(700, 300, 1.);
@@ -320,11 +378,19 @@ mod tests {
             c.px
         };
         let gpu = run(&bd);
-        assert!(name().is_some(), "the card was not used");
-        eprintln!("drawn by {}", name().unwrap());
-        let mut plain = Backdrop::new(&src.px, 0., 0., 12.);
-        std::sync::Arc::get_mut(&mut plain).unwrap().full = None;
-        let cpu = run(&plain);
+        GPU.with(|g| assert!(matches!(&g.borrow().state, State::On(n) if n.calls == 1), "the card was not used"));
+        eprintln!("drawn by {:?}", name());
+        rest();
+        let cpu = run(&bd);
+        GPU.with(|g| assert!(matches!(&g.borrow().state, State::Resting)));
+        // steady work calls the card back
+        for _ in 0..200 {
+            took(12.);
+            glass(&bd, &Lens { cx: 100., cy: 100., hw: 90., hh: 90., rad: 20., k: 1., bevel: 20., depth: 30., off: (0., 0.), tint: [255., 255., 255., 0.2], lens: 1., rim: 1., sat: 1., frost: 0. }, 10, 10, 180, 180);
+            if GPU.with(|g| matches!(g.borrow().state, State::On(_))) { break }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        GPU.with(|g| assert!(matches!(&g.borrow().state, State::On(_)), "the card never came"));
         let (mut sum, mut far) = (0u64, 0);
         for (a, b) in gpu.data().iter().zip(cpu.data()) {
             let d = a.abs_diff(*b) as u64;

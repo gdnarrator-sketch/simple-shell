@@ -34,7 +34,7 @@ impl Surface {
             let hwnd = CreateWindowExW(ex, class, &HSTRING::from(title), WS_POPUP, x, y, w, h, None, None, None, None)?;
             let mut o = Surface {
                 hwnd,
-                c: Canvas::recording(w as u32, h as u32, s),
+                c: Canvas::lean(w as u32, h as u32, s),
                 m: Mem::default(),
                 i: Input::default(),
                 x,
@@ -67,6 +67,11 @@ impl Surface {
     }
     fn dib(&mut self, w: i32, h: i32) -> Result<()> {
         self.free();
+        (self.dw, self.dh) = (w, h);
+        if self.opaque {
+            // drawn straight to the window, which Windows itself remembers
+            return Ok(());
+        }
         unsafe {
             let bi = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER { biSize: 40, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() },
@@ -77,8 +82,6 @@ impl Surface {
             self.bmp = CreateDIBSection(Some(self.dc), &bi, DIB_RGB_COLORS, &mut bits, None, 0)?;
             self.old = SelectObject(self.dc, self.bmp.into());
             self.bits = bits as *mut u8;
-            self.dw = w;
-            self.dh = h;
         }
         Ok(())
     }
@@ -93,29 +96,84 @@ impl Surface {
         if (w, h) != (self.dw, self.dh) {
             let s = self.c.s;
             // drawing a genie writes pixels directly and opts out
-                self.c = if self.c.records() { Canvas::recording(w as u32, h as u32, s) } else { Canvas::new(w as u32, h as u32, s) };
+            self.c = if self.c.records() { Canvas::lean(w as u32, h as u32, s) } else { Canvas::new(w as u32, h as u32, s) };
             let _ = self.dib(w, h);
             self.dirty = true;
         }
     }
     /// Paints what changed since the last frame and shows it.
     pub fn present(&mut self) {
+        let t0 = std::time::Instant::now();
+        if self.opaque {
+            self.show(None);
+            let hwnd = self.hwnd;
+            let areas = Self::on(hwnd, |to| self.c.flush_to(to));
+            if super::trace_on() {
+                eprintln!("    paint {areas:?} total {:?}", t0.elapsed())
+            }
+            return;
+        }
         if self.bits.is_null() {
             return;
         }
-        let t0 = std::time::Instant::now();
-        let areas = self.c.flush();
-        let t1 = t0.elapsed();
-        let dst = unsafe { std::slice::from_raw_parts_mut(self.bits as *mut u32, (self.dw * self.dh) as usize) };
+        let w = self.dw as usize;
+        let dst = unsafe { std::slice::from_raw_parts_mut(self.bits as *mut u32, w * self.dh as usize) };
+        let areas = self.c.flush_to(&mut |a, p| {
+            for (y, row) in p.data().chunks_exact(p.width() as usize * 4).enumerate() {
+                let o = (a[1] as usize + y) * w + a[0] as usize;
+                bgra(row, &mut dst[o..o + p.width() as usize])
+            }
+        });
         let mut all: Option<[i32; 4]> = None;
         for b in &areas {
-            self.c.bgra_in(dst, b);
             all = Some(all.map_or(*b, |a| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]));
         }
         self.show(all);
         if super::trace_on() {
-            eprintln!("    paint {t1:?} {areas:?} total {:?}", t0.elapsed())
+            eprintln!("    paint {areas:?} total {:?}", t0.elapsed())
         }
+    }
+    /// Lets `f` paint pieces directly onto a window.
+    fn on<T>(hwnd: HWND, f: impl FnOnce(&mut dyn FnMut(&[i32; 4], &Pixmap)) -> T) -> T {
+        unsafe {
+            let d = GetDC(Some(hwnd));
+            let mut buf: Vec<u32> = vec![];
+            let r = f(&mut |a, p| {
+                let (w, h) = (p.width() as i32, p.height() as i32);
+                buf.resize((w * h) as usize, 0);
+                bgra(p.data(), &mut buf);
+                let bi = BITMAPINFO {
+                    bmiHeader: BITMAPINFOHEADER { biSize: 40, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() },
+                    ..Default::default()
+                };
+                SetDIBitsToDevice(d, a[0], a[1], w as u32, h as u32, 0, 0, 0, h as u32, buf.as_ptr() as *const _, &bi, DIB_RGB_COLORS);
+            });
+            ReleaseDC(Some(hwnd), d);
+            r
+        }
+    }
+    /// How solid the picture is at a point, 0 to 255.
+    pub fn alpha_at(&self, x: i32, y: i32) -> u8 {
+        if self.opaque {
+            return 255;
+        }
+        if self.bits.is_null() || x < 0 || y < 0 || x >= self.dw || y >= self.dh {
+            return 0;
+        }
+        unsafe { *self.bits.add(((y * self.dw + x) * 4 + 3) as usize) }
+    }
+    /// What the window shows now.
+    pub fn picture(&mut self) -> Pixmap {
+        let mut o = Pixmap::new(self.dw.max(1) as u32, self.dh.max(1) as u32).unwrap();
+        let w = self.dw as usize * 4;
+        self.c.again(&mut |a, p| {
+            let l = p.width() as usize * 4;
+            for (y, row) in p.data().chunks_exact(l).enumerate() {
+                let i = (a[1] as usize + y) * w + a[0] as usize * 4;
+                o.data_mut()[i..i + l].copy_from_slice(row)
+            }
+        });
+        o
     }
     /// Re-composites the last frame, e.g. after an opacity change or a move.
     pub fn push(&mut self) {
@@ -133,7 +191,6 @@ impl Surface {
                 if self.shown != Some(state) {
                     let _ = SetWindowPos(self.hwnd, None, at.0, at.1, self.dw, self.dh, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
-                self.blit();
             } else {
                 let p = POINT { x: at.0, y: at.1 };
                 let z = SIZE { cx: self.dw, cy: self.dh };
@@ -175,7 +232,12 @@ impl Surface {
             }
         }
     }
-    pub fn blit(&self) {
+    /// Answers Windows asking for the picture again.
+    pub fn blit(&mut self) {
+        if self.opaque {
+            Self::on(self.hwnd, |to| self.c.again(to));
+            return;
+        }
         unsafe {
             let d = GetDC(Some(self.hwnd));
             let _ = BitBlt(d, 0, 0, self.dw, self.dh, Some(self.dc), 0, 0, SRCCOPY);
@@ -202,6 +264,12 @@ impl Drop for Surface {
         unsafe {
             let _ = DestroyWindow(self.hwnd);
         }
+    }
+}
+
+fn bgra(src: &[u8], dst: &mut [u32]) {
+    for (d, s) in dst.iter_mut().zip(src.chunks_exact(4)) {
+        *d = u32::from_le_bytes([s[2], s[1], s[0], s[3]])
     }
 }
 

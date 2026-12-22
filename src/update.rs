@@ -33,6 +33,34 @@ pub fn newer(a: &str, b: &str) -> bool {
     b.resize(n, 0);
     a > b
 }
+/// GitHub's last answer. Sending its tag back lets GitHub say "nothing new" in a few bytes, and such
+/// answers don't count towards its hourly limit, so asking every few minutes costs next to nothing.
+#[derive(Default)]
+pub struct Last {
+    pub tag: String,
+    pub repo: String,
+    pub found: Option<Release>,
+}
+pub static LAST: std::sync::Mutex<Last> = std::sync::Mutex::new(Last { tag: String::new(), repo: String::new(), found: None });
+/// `ask` gets the address and the tag to send, and answers None for "nothing new".
+pub fn latest_with(name: &str, ask: impl FnOnce(&str, &str) -> Result<Option<(Vec<u8>, String)>, String>) -> Result<Release, String> {
+    let r = repo(name).ok_or("Enter the repository as owner/name.")?;
+    let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if l.repo != r {
+        *l = Last { repo: r.clone(), ..Default::default() }
+    }
+    let tag = if l.found.is_some() { l.tag.clone() } else { String::new() };
+    match ask(&format!("https://api.github.com/repos/{r}/releases/latest"), &tag)? {
+        None => l.found.clone().ok_or("GitHub sent an unexpected answer.".into()),
+        Some((b, tag)) => {
+            let f = parse(&String::from_utf8_lossy(&b))?;
+            // a tag goes back into a request header, so only a plain one is kept
+            l.tag = if tag.len() < 200 && tag.chars().all(|c| c.is_ascii_graphic()) { tag } else { String::new() };
+            l.found = Some(f.clone());
+            Ok(f)
+        }
+    }
+}
 /// Picks this system's download out of GitHub's "latest release" answer.
 pub fn parse(json: &str) -> Result<Release, String> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(|_| "GitHub sent an unexpected answer.".to_string())?;
@@ -82,6 +110,14 @@ mod tests {
         for bad in ["", "xan", "a/b/c", "../x", "a/b?c", "https://evil.example/a/b"] {
             assert_eq!(repo(bad), None, "{bad}");
         }
+    }
+    #[test]
+    fn asking_again_is_cheap() {
+        let body = r#"{"tag_name":"v9.9.9","body":"","assets":[{"name":"N","size":5,"digest":"sha256:D","browser_download_url":"https://github.com/x/y/z.zip"}]}"#.replace("N", ASSET).replace("sha256:D", &format!("sha256:{}", "a".repeat(64)));
+        let a = latest_with("x/y", |u, t| { assert!(u.ends_with("/repos/x/y/releases/latest") && t.is_empty()); Ok(Some((body.clone().into_bytes(), "W/\"abc\"".into()))) }).unwrap();
+        let b = latest_with("x/y", |_, t| { assert_eq!(t, "W/\"abc\""); Ok(None) }).unwrap();
+        assert_eq!(a, b);
+        assert!(latest_with("x/other", |_, t| { assert!(t.is_empty()); Ok(None) }).is_err());
     }
     #[test]
     fn releases_must_be_verifiable() {

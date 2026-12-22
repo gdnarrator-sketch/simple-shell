@@ -13,7 +13,7 @@ use std::sync::Arc;
 pub fn sample(cfg: Config, w: f32, h: f32, s: f32) -> (Cx, Pixmap) {
     let th = Theme::new(&cfg);
     let wall = wallpaper::render(cfg.look, th.dark, (w * s) as u32, (h * s) as u32);
-    let bd = Backdrop::new(&wall, 0., 0., th.blur * s);
+    let bd = Backdrop::new(&Arc::new(wall.clone()), 0., 0., th.blur * s);
     let mut sys = Sys { volume: 0.62, audio: true, brightness: Some(0.8), battery: Some((84, false)), online: true, bluetooth: Some(true), cpu: 0.23, mem: 0.58, notes_ok: true, trash: 3, ..Default::default() };
     sys.wifi = Some(Wifi { on: true, ssid: "Home".into(), bars: 3, nets: vec![Net { ssid: "Home".into(), bars: 3, secure: true, connected: true }, Net { ssid: "Cafe Guest".into(), bars: 2, secure: false, connected: false }] });
     sys.media = Some(Media { title: "Evening Tides".into(), artist: "The Lanterns".into(), playing: true, ..Default::default() });
@@ -81,7 +81,7 @@ fn bench(pw: f32, ph: f32, s: f32) {
     {
         for blur in [30., 90.] {
             let k = if pw * ph > 3e6 { 2 } else { 1 };
-            let q = Pixmap::new(pw as u32 / k, ph as u32 / k).unwrap();
+            let q = Arc::new(Pixmap::new(pw as u32 / k, ph as u32 / k).unwrap());
             let t = std::time::Instant::now();
             let _ = Backdrop::scaled(&q, 0., 0., blur * s, k as f32);
             println!("  backdrop blur {blur}: {:?}", t.elapsed());
@@ -117,7 +117,14 @@ fn bench(pw: f32, ph: f32, s: f32) {
                 let d = c.flush();
                 let t1 = std::time::Instant::now();
                 for b in &d { c.bgra_in(&mut dib, b) }
-                if n == 0 { first = t0.elapsed().as_secs_f32() * 1000. }
+                if n == 0 {
+                    first = t0.elapsed().as_secs_f32() * 1000.;
+                    if std::env::var_os("SS_FIRST").is_some() {
+                        let mut p: Vec<_> = simple_shell::record::PROF.with(|p| p.borrow().clone()).unwrap().into_iter().filter(|p| p.1 > 1.).collect();
+                        p.sort_by(|a, b| b.1.total_cmp(&a.1));
+                        println!("    first {name}: view {tv:.1} {p:.1?}");
+                    }
+                }
                 if n > 4 {
                     t.push(t0.elapsed().as_secs_f32() * 1000.);
                     sw += t1.elapsed().as_secs_f32() * 1000. / 35.;
@@ -286,7 +293,7 @@ fn film(out: &str, only: &str) {
             if cx.cfg.look != was {
                 cx.th = Theme::new(&cx.cfg);
                 cx.icons.fam = cx.th.fam;
-                cx.wall = Backdrop::new(&wallpaper::render(cx.cfg.look, cx.th.dark, 1920, 1080), 0., 0., cx.th.blur * s);
+                cx.wall = Backdrop::new(&Arc::new(wallpaper::render(cx.cfg.look, cx.th.dark, 1920, 1080)), 0., 0., cx.th.blur * s);
             }
             p.stdin.as_mut().unwrap().write_all(c.px.data()).unwrap();
         }
@@ -409,7 +416,7 @@ fn main() {
     let (w, h) = (1440., 900.);
     for look in Look::ALL.iter().copied() {
         for mode in [Mode::Light, Mode::Dark] {
-            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "docs", "custom", "mods", "neon", "orbit"] {
+            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "docs", "custom", "mods", "neon", "orbit", "ask"] {
                 if (scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
                     continue;
                 }
@@ -531,6 +538,11 @@ fn main() {
                     put(d, &p, (b.x * cx.scale).round(), (b.y * cx.scale).round())
                 };
                 match scene {
+                    "ask" => {
+                        let mut t = notify::Toast::update("0.5.2");
+                        let b = t.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| t.draw(u));
+                    }
                     "panels" => {
                         let mut c = control::Control;
                         let b = c.bounds(&cx).off(-370., 0.);

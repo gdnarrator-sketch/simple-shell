@@ -79,12 +79,12 @@ pub struct Cx {
     pub cmds: Vec<Cmd>,
     pub icons: IconStore,
     pub wall: Arc<Backdrop>,
-    pub walls: HashMap<String, std::rc::Rc<Pixmap>>,
+    pub walls: HashMap<String, Arc<Pixmap>>,
     /// Primary monitor in logical points
     pub screen: (f32, f32),
     pub scale: f32,
     /// The full wallpaper, once it is ready
-    pub picture: Option<std::rc::Rc<Pixmap>>,
+    pub picture: Option<Arc<Pixmap>>,
     /// Runs mod scripts, where there are any
     pub runner: Option<Arc<crate::mods::Runner>>,
     pub mods: crate::mods::State,

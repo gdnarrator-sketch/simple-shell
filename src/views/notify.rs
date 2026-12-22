@@ -208,24 +208,32 @@ pub struct Toast {
     pub icon: String,
     t: f32,
     pub done: bool,
+    /// Waits for an answer: what the blue button does
+    pub ask: Option<Cmd>,
 }
 impl Toast {
     pub fn new(app: &str, title: &str, body: &str) -> Toast {
-        Toast { app: app.into(), title: title.into(), body: body.into(), icon: "puzzle".into(), t: 0., done: false }
+        Toast { app: app.into(), title: title.into(), body: body.into(), icon: "puzzle".into(), t: 0., done: false, ask: None }
+    }
+    /// Offers a new version and stays until it is answered.
+    pub fn update(version: &str) -> Toast {
+        Toast { icon: "download".into(), ask: Some(Cmd::UpdateInstall), ..Toast::new("Software Update", "Do you wish to update?", &format!("Simple Shell {version} is ready to install.")) }
     }
     pub fn bounds(&self, cx: &Cx) -> R {
-        let y = if cx.th.fam.panel() { cx.screen.1 - cx.th.panel_h - 92. } else { cx.th.bar_h + 8. };
+        let more = if self.ask.is_some() { 42. } else { 0. };
+        let y = if cx.th.fam.panel() { cx.screen.1 - cx.th.panel_h - 92. - more } else { cx.th.bar_h + 8. };
         let x = if cx.th.fam == Fam::Gnome { cx.screen.0 / 2. - 170. } else { cx.screen.0 - 352. };
-        r(x - 46., y - 8., 398., 140.)
+        r(x - 46., y - 8., 398., 140. + more)
     }
     pub fn draw(&mut self, ui: &mut Ui) {
         let th = ui.cx.th.clone();
-        self.t += ui.dt;
+        // a question waits at the point where a message has just slid in
+        self.t = if self.ask.is_some() && self.t < 5.4 { (self.t + ui.dt).min(1.) } else { self.t + ui.dt };
         let b = self.bounds(ui.cx);
         let s = ui.anim_from(hid("toast", 0), 1., if self.t > 5.4 { 1. } else { 0. }, 13.);
         if th.fam == Fam::Gnome { ui.m.shift.1 = -40. * s } else { ui.m.shift.0 = 90. * s }
         ui.m.ghost = s;
-        let q = r(b.x + 46., b.y + 8., 340., 74.);
+        let q = r(b.x + 46., b.y + 8., 340., if self.ask.is_some() { 116. } else { 74. });
         ui.panel(q, if th.liquid { 24. } else { th.module_r.min(16.) }, th.glass_menu);
         let i = r(q.x + 14., q.y + 17., 40., 40.);
         ui.c.rr_grad(i, 10f32.min(th.ctl_r), rgb(0xffb84a), rgb(0xf0802a), false);
@@ -233,7 +241,17 @@ impl Toast {
         ui.c.text(r(q.x + 66., q.y + 12., q.w - 80., 16.), &self.app, F(11.5, REG), th.text2, Al::L);
         ui.c.text(r(q.x + 66., q.y + 27., q.w - 80., 18.), &self.title, F(13.5, SEMI), th.text, Al::L);
         ui.c.text(r(q.x + 66., q.y + 45., q.w - 80., 18.), &self.body, F(12.5, REG), th.text, Al::L);
-        if ui.click(hid("toastc", 0), q).clicked {
+        if let Some(c) = self.ask.clone() {
+            let w = (q.w - 66. - 14. - 8.) / 2.;
+            if ui.button(hid("tst-no", 0), r(q.x + 66., q.y + 74., w, 28.), "Later", false) {
+                self.t = 5.5
+            }
+            if ui.button(hid("tst-yes", 0), r(q.x + 74. + w, q.y + 74., w, 28.), "Update", true) {
+                self.t = 5.5;
+                self.ask = None;
+                ui.cx.send(c)
+            }
+        } else if ui.click(hid("toastc", 0), q).clicked {
             self.t = 5.5
         }
         ui.m.animating = self.t < 0.8 || self.t > 5.3;
