@@ -100,14 +100,16 @@ impl Theme {
         let base = if dark { rgb(0x1a1a1d) } else { Col::WHITE };
         // The clarity slider exists on Golden Gate; Tahoe has its single stock look.
         let t = if gg { c.glass } else { 0.30 };
-        let gl = |clear: f32, full: f32, lens: f32, rim: f32| Glass {
-            tint: base.a(clear + (full - clear) * t),
+        // squared, so the lower half of the slider is properly see-through
+        let gl = |clear: f32, full: f32, lens: f32, rim: f32, frost: f32| Glass {
+            tint: base.a(clear + (full - clear) * t * t),
             lens: if liquid { lens * (1. - 0.35 * t) } else { 0. },
             rim: if liquid { rim } else { 0. },
-            sat: 1.5 - 0.2 * t,
+            sat: 1.35 - 0.1 * t,
+            frost: (frost + (1. - frost) * t * t).min(1.),
         };
-        let flat = |a: f32| Glass { tint: if dark { rgb(0x26262a) } else { rgb(0xf6f6f8) }.a(a), lens: 0., rim: 0., sat: 1.6 };
-        let solid = |v: u32, a: f32| Glass { tint: rgb(v).a(a), lens: 0., rim: 0., sat: 1.2 };
+        let flat = |a: f32| Glass { tint: if dark { rgb(0x26262a) } else { rgb(0xf6f6f8) }.a(a), lens: 0., rim: 0., sat: 1.6, frost: 1. };
+        let solid = |v: u32, a: f32| Glass { tint: rgb(v).a(a), lens: 0., rim: 0., sat: 1.2, frost: 1. };
         let txt = if dark { Col::WHITE } else { Col::BLACK };
         let mut th = Theme {
             look,
@@ -142,12 +144,12 @@ impl Theme {
             side_icons_accent: look != Look::Tahoe,
             shadow: Col::BLACK.a(if gg { 0.50 } else if dark { 0.55 } else { 0.38 }),
             shadow_blur: if gg { 58. } else { 48. },
-            blur: if liquid { 5. + 22. * t } else { 34. },
-            glass_side: if liquid { gl(0.62, 0.95, 0.35, 0.9) } else { flat(if dark { 0.72 } else { 0.76 }) },
-            glass_dock: if liquid { gl(if dark { 0.16 } else { 0.08 }, 0.78, 1.0, 1.0) } else { flat(if dark { 0.42 } else { 0.36 }) },
-            glass_bar: if liquid { gl(0.0, 0.7, 0., 0.) } else { flat(if dark { 0.35 } else { 0.45 }) },
-            glass_menu: if liquid { gl(if dark { 0.66 } else { 0.46 }, 0.95, 0.8, 0.9) } else { flat(if dark { 0.80 } else { 0.78 }) },
-            glass_module: if liquid { gl(if dark { 0.38 } else { 0.24 }, 0.88, 1.0, 1.0) } else { flat(if dark { 0.55 } else { 0.62 }) },
+            blur: if liquid { 7. + 14. * t } else { 34. },
+            glass_side: if liquid { gl(0.60, 0.95, 0.35, 0.9, 1.) } else { flat(if dark { 0.72 } else { 0.76 }) },
+            glass_dock: if liquid { gl(if dark { 0.12 } else { 0.05 }, 0.78, 1.0, 1.0, 0.10) } else { flat(if dark { 0.42 } else { 0.36 }) },
+            glass_bar: if liquid { gl(0.0, 0.7, 0., 0., 1.) } else { flat(if dark { 0.35 } else { 0.45 }) },
+            glass_menu: if liquid { gl(if dark { 0.54 } else { 0.44 }, 0.95, 0.9, 0.95, 0.80) } else { flat(if dark { 0.80 } else { 0.78 }) },
+            glass_module: if liquid { gl(if dark { 0.26 } else { 0.18 }, 0.88, 1.0, 1.0, 0.35) } else { flat(if dark { 0.55 } else { 0.62 }) },
             dock_r: if liquid { 0.36 } else { 0.30 },
             dock_pad: if liquid { 7. } else { 5. },
         };
@@ -223,7 +225,7 @@ impl Theme {
                 th.group = Col::CLEAR;
                 th.glass_side = solid(d(0xf2f2f2, 0x1f1f1f), 1.);
                 let bar = if c.w10_accent_bar { accent.mix(Col::BLACK, 0.45) } else { rgb(d(0xe9ecef, 0x101010)) };
-                th.glass_dock = Glass { tint: bar.a(if c.w10_transparent { 0.80 } else { 1. }), lens: 0., rim: 0., sat: 1.4 };
+                th.glass_dock = Glass { tint: bar.a(if c.w10_transparent { 0.80 } else { 1. }), lens: 0., rim: 0., sat: 1.4, frost: 1. };
                 th.glass_menu = solid(d(0xf2f2f2, 0x2b2b2b), 0.98);
                 th.glass_module = solid(d(0xe6e6e6, 0x1f1f1f), 0.90);
                 th.glass_bar = th.glass_dock;
@@ -244,8 +246,8 @@ impl Theme {
                     th.ctl_hi = rgb(d(0xfdfdfd, 0x3a3a3a));
                     th.ctl = th.text.a(0.09);
                     th.glass_side = solid(d(0xf3f3f3, 0x202020), 1.);
-                    th.glass_dock = Glass { tint: rgb(d(0xf3f3f3, 0x202020)).a(if c.w10_transparent { 0.82 } else { 1. }), lens: 0., rim: 0., sat: 1.7 };
-                    th.glass_menu = Glass { tint: rgb(d(0xf9f9f9, 0x2c2c2c)).a(0.94), lens: 0., rim: 0., sat: 1.6 };
+                    th.glass_dock = Glass { tint: rgb(d(0xf3f3f3, 0x202020)).a(if c.w10_transparent { 0.82 } else { 1. }), lens: 0., rim: 0., sat: 1.7, frost: 1. };
+                    th.glass_menu = Glass { tint: rgb(d(0xf9f9f9, 0x2c2c2c)).a(0.94), lens: 0., rim: 0., sat: 1.6, frost: 1. };
                     th.glass_module = th.glass_menu;
                     th.glass_bar = th.glass_dock;
                     th.shadow = Col::BLACK.a(0.34);
@@ -268,7 +270,7 @@ impl Theme {
                 th.ctl_hi = rgb(d(0xf3f3f3, 0x454a52));
                 th.glass_side = solid(d(0xfcfdff, 0x22252a), 1.);
                 let s = 0.18 + 0.55 * c.w7_strength;
-                th.glass_dock = Glass { tint: g.mix(Col::BLACK, if dark { 0.65 } else { 0.38 }).a(s + 0.10), lens: 0., rim: 0., sat: 1.35 };
+                th.glass_dock = Glass { tint: g.mix(Col::BLACK, if dark { 0.65 } else { 0.38 }).a(s + 0.10), lens: 0., rim: 0., sat: 1.35, frost: 1. };
                 th.glass_bar = Glass { tint: g.mix(if dark { Col::BLACK } else { Col::WHITE }, if dark { 0.55 } else { 0.25 }).a(s), ..th.glass_dock };
                 th.glass_menu = solid(d(0xf4f6fa, 0x2a2d33), 0.98);
                 th.glass_module = solid(d(0xfbfcfe, 0x2a2e35), 0.96);

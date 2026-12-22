@@ -452,7 +452,7 @@ mod tests {
         let k = n as f32;
         c.clear();
         c.shadow(r(10., 10., 280., 180.), 12., 20., 6., Col::BLACK.a(0.5));
-        c.glass(r(10., 10., 280., 180.), 12., bd, Glass { tint: Col::WHITE.a(0.3), lens: 1., rim: 1., sat: 1.4 });
+        c.glass(r(10., 10., 280., 180.), 12., bd, Glass { tint: Col::WHITE.a(0.3), lens: 1., rim: 1., sat: 1.4, frost: 1. });
         c.rr(r(90., 20., 190., 160.), 8., Col::WHITE);
         c.push(r(90., 20., 190., 160.), 1.);
         for i in 0..8 {

@@ -12,6 +12,13 @@ pub fn os(s: &str) -> String {
     }
     [("Windows account", "Mac account"), ("Windows Account", "Mac Account"), ("Windows Settings", "System Settings"), ("your Windows apps", "your plugins"), ("This PC", "This Mac"), ("this PC", "this Mac"), ("The PC", "The Mac"), ("your PC", "your Mac"), ("Recycle Bin", "Trash"), ("Windows", "macOS")].iter().fold(s.to_string(), |s, (a, b)| s.replace(a, b))
 }
+/// The graphics card drawing the glass, when one is.
+pub fn glass_card() -> Option<String> {
+    #[cfg(windows)]
+    return crate::win::gpu::name();
+    #[cfg(not(windows))]
+    None
+}
 #[cfg(target_os = "macos")]
 pub use crate::mac::shellio::*;
 #[cfg(windows)]
