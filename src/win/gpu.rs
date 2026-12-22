@@ -385,7 +385,7 @@ mod tests {
         GPU.with(|g| assert!(matches!(&g.borrow().state, State::Resting)));
         // steady work calls the card back
         for _ in 0..200 {
-            took(1.);
+            took(12.);
             glass(&bd, &Lens { cx: 100., cy: 100., hw: 90., hh: 90., rad: 20., k: 1., bevel: 20., depth: 30., off: (0., 0.), tint: [255., 255., 255., 0.2], lens: 1., rim: 1., sat: 1., frost: 0. }, 10, 10, 180, 180);
             if GPU.with(|g| matches!(g.borrow().state, State::On(_))) { break }
             std::thread::sleep(std::time::Duration::from_millis(20));
