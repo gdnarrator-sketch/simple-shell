@@ -1,0 +1,2 @@
+{ "id": "system-pulse", "name": "System Pulse", "author": "Simple Shell", "version": "1.0", "icon": "activity",
+  "description": "CPU load in the menu bar. Also answers “pulse” in Spotlight.", "permissions": ["search"] }

@@ -1,0 +1,2 @@
+{ "id": "pomodoro", "name": "Pomodoro", "author": "Simple Shell", "version": "1.0", "icon": "clock",
+  "description": "A 25-minute focus timer in the menu bar, with a break reminder.", "permissions": ["notify"] }

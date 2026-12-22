@@ -1,0 +1,22 @@
+{
+  "id": "paper",
+  "name": "Paper",
+  "author": "Simple Shell",
+  "version": "1.0",
+  "description": "Warm paper tones and soft shadows on any look. Settings only, no script.",
+  "theme": {
+    "window_radius": 12,
+    "menu_radius": 8,
+    "glass": 0.94,
+    "shadow": 0.28,
+    "accent": "#c2562d",
+    "light": {
+      "text": "#3a3128", "window": "#fbf6ec", "toolbar": "#f3ebdc", "sidebar": "#efe5d3",
+      "taskbar": "#f3ebdc", "topbar": "#f3ebdc", "menu": "#fbf6ec", "control": "#e7dbc5"
+    },
+    "dark": {
+      "text": "#efe6d8", "window": "#26211b", "toolbar": "#2f2922", "sidebar": "#2b251f",
+      "taskbar": "#2f2922", "topbar": "#2f2922", "menu": "#302a23", "control": "#453c31"
+    }
+  }
+}

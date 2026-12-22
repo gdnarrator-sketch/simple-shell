@@ -1,0 +1,300 @@
+//! Changes to the Windows desktop itself, each with a way back.
+use super::shellio::hs;
+use super::sysinfo::reg_dword;
+use crate::config;
+use serde::{Deserialize, Serialize};
+use windows::core::*;
+use windows::Win32::Foundation::*;
+use windows::Win32::System::Registry::*;
+use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+/// What the desktop looked like before we touched it. Written to disk first, so a
+/// crash or power cut can still be undone with `simple-shell --restore`.
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct Before {
+    pub work: (i32, i32, i32, i32),
+    pub autohide: bool,
+    pub wallpaper: String,
+    pub apps_light: Option<u32>,
+    pub system_light: Option<u32>,
+}
+fn file() -> std::path::PathBuf {
+    config::dir().join("restore.json")
+}
+const PERS: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+fn taskbar_state(set: Option<bool>) -> bool {
+    unsafe {
+        let mut d = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, ..Default::default() };
+        d.hWnd = FindWindowW(w!("Shell_TrayWnd"), None).unwrap_or_default();
+        let st = SHAppBarMessage(ABM_GETSTATE, &mut d) as u32;
+        if let Some(h) = set {
+            d.lParam = LPARAM(if h { ABS_AUTOHIDE } else { ABS_ALWAYSONTOP } as isize);
+            SHAppBarMessage(ABM_SETSTATE, &mut d);
+        }
+        st & ABS_AUTOHIDE != 0
+    }
+}
+fn bars(f: impl Fn(HWND)) {
+    unsafe {
+        if let Ok(h) = FindWindowW(w!("Shell_TrayWnd"), None) {
+            f(h)
+        }
+        let mut p = HWND::default();
+        while let Ok(h) = FindWindowExW(None, Some(p), w!("Shell_SecondaryTrayWnd"), None) {
+            if h.is_invalid() {
+                break;
+            }
+            f(h);
+            p = h
+        }
+    }
+}
+pub fn work_area() -> RECT {
+    let mut r = RECT::default();
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut r as *mut _ as *mut _), Default::default());
+    }
+    r
+}
+pub fn set_work_area(mut r: RECT) {
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as *mut _), SPIF_SENDCHANGE);
+    }
+}
+pub fn wallpaper_path() -> String {
+    let mut b = [0u16; 520];
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_GETDESKWALLPAPER, 520, Some(b.as_mut_ptr() as *mut _), Default::default());
+    }
+    String::from_utf16_lossy(&b).trim_end_matches('\0').into()
+}
+pub fn set_wallpaper(p: &str) {
+    let mut v: Vec<u16> = p.encode_utf16().chain([0]).collect();
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, Some(v.as_mut_ptr() as *mut _), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+    }
+}
+fn set_dword(k: &str, v: &str, d: u32) {
+    unsafe {
+        let _ = RegSetKeyValueW(HKEY_CURRENT_USER, &hs(k), &hs(v), REG_DWORD.0, Some(&d as *const _ as *const _), 4);
+    }
+}
+fn announce_theme() {
+    unsafe {
+        let _ = SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(w!("ImmersiveColorSet").0 as isize), SMTO_ABORTIFHUNG, 200, None);
+    }
+}
+/// Makes Windows apps follow our light or dark appearance.
+pub fn set_dark(d: bool) {
+    let v = !d as u32;
+    if reg_dword(PERS, "AppsUseLightTheme") == Some(v) {
+        return;
+    }
+    set_dword(PERS, "AppsUseLightTheme", v);
+    set_dword(PERS, "SystemUsesLightTheme", v);
+    std::thread::spawn(announce_theme);
+}
+/// True while our changes to the desktop are in effect, including after a crash.
+pub fn altered() -> bool {
+    file().exists()
+}
+pub fn save_before() {
+    if file().exists() {
+        return; // a previous run didn't clean up; its record is the true original
+    }
+    let r = work_area();
+    let b = Before {
+        work: (r.left, r.top, r.right, r.bottom),
+        autohide: taskbar_state(None),
+        wallpaper: wallpaper_path(),
+        apps_light: reg_dword(PERS, "AppsUseLightTheme"),
+        system_light: reg_dword(PERS, "SystemUsesLightTheme"),
+    };
+    if let Ok(s) = serde_json::to_string_pretty(&b) {
+        let _ = std::fs::write(file(), s);
+    }
+}
+/// True while the taskbar should stay out of sight.
+pub static HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Hides one taskbar window for good: not shown, fully transparent, and deaf to the mouse, so
+/// it can't flash up when Explorer tries to reveal it.
+pub fn conceal(h: HWND) {
+    unsafe {
+        let ex = GetWindowLongW(h, GWL_EXSTYLE);
+        SetWindowLongW(h, GWL_EXSTYLE, ex | (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 as i32);
+        let _ = SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA);
+        let _ = ShowWindow(h, SW_HIDE);
+    }
+}
+fn reveal(h: HWND) {
+    unsafe {
+        let _ = SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA);
+        let ex = GetWindowLongW(h, GWL_EXSTYLE);
+        SetWindowLongW(h, GWL_EXSTYLE, ex & !(WS_EX_TRANSPARENT.0 as i32));
+        let _ = ShowWindow(h, SW_SHOWNA);
+    }
+}
+pub fn hide_taskbar() {
+    HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
+    // Auto-hide first, so Explorer stops reserving space for a bar nobody can see
+    if !taskbar_state(None) {
+        taskbar_state(Some(true));
+    }
+    bars(conceal)
+}
+pub fn taskbar_hidden() -> bool {
+    let ok = std::cell::Cell::new(true);
+    bars(|h| {
+        if unsafe { IsWindowVisible(h).as_bool() } {
+            ok.set(false)
+        }
+    });
+    ok.get()
+}
+/// Explorer in Windows 11 draws its own style of right-click menu. This per-user switch brings
+/// the classic one back, which can be restyled.
+pub fn classic_menus(on: bool) {
+    let k = "Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
+    unsafe {
+        if on {
+            let v = [0u16];
+            let _ = RegSetKeyValueW(HKEY_CURRENT_USER, &hs(&format!("{k}\\InprocServer32")), None, REG_SZ.0, Some(v.as_ptr() as *const _), 2);
+        } else {
+            let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &hs(k));
+        }
+    }
+}
+pub fn show_taskbar(autohide: bool) {
+    HIDDEN.store(false, std::sync::atomic::Ordering::Relaxed);
+    bars(reveal);
+    taskbar_state(Some(autohide));
+}
+pub fn desktop_icons(show: bool) {
+    unsafe extern "system" fn cb(h: HWND, l: LPARAM) -> BOOL {
+        unsafe {
+            if let Ok(v) = FindWindowExW(Some(h), None, w!("SHELLDLL_DefView"), None) {
+                if let Ok(i) = FindWindowExW(Some(v), None, w!("SysListView32"), None) {
+                    let _ = ShowWindow(i, if l.0 == 1 { SW_SHOWNA } else { SW_HIDE });
+                }
+            }
+        }
+        TRUE
+    }
+    unsafe {
+        let _ = EnumWindows(Some(cb), LPARAM(show as isize));
+    }
+}
+/// Puts the Windows desktop back exactly as it was. Safe to call more than once.
+pub fn restore() {
+    let b: Option<Before> = std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok());
+    desktop_icons(true);
+    let Some(b) = b else {
+        show_taskbar(false);
+        return;
+    };
+    show_taskbar(b.autohide);
+    let w = b.work;
+    if w.2 > w.0 {
+        set_work_area(RECT { left: w.0, top: w.1, right: w.2, bottom: w.3 });
+    }
+    let ours = config::dir().to_string_lossy().to_lowercase();
+    if !b.wallpaper.to_lowercase().starts_with(&ours) {
+        set_wallpaper(&b.wallpaper)
+    }
+    for (k, v) in [("AppsUseLightTheme", b.apps_light), ("SystemUsesLightTheme", b.system_light)] {
+        match v {
+            Some(v) => set_dword(PERS, k, v),
+            // it didn't exist before us, so it shouldn't exist after
+            None => unsafe {
+                let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, &hs(PERS), &hs(k));
+            },
+        }
+    }
+    announce_theme();
+    let _ = std::fs::remove_file(file());
+}
+pub fn autostart(on: bool) {
+    // Explorer holds sign-in apps back for several seconds unless told not to
+    let d = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize");
+    unsafe {
+        if on {
+            let v = 0u32;
+            let _ = RegSetKeyValueW(HKEY_CURRENT_USER, d, w!("StartupDelayInMSec"), REG_DWORD.0, Some(&v as *const _ as *const _), 4);
+        } else {
+            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, d, w!("StartupDelayInMSec"));
+        }
+    }
+    let k = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+    unsafe {
+        if on {
+            if let Ok(e) = std::env::current_exe() {
+                let v: Vec<u16> = format!("\"{}\" --startup", e.display()).encode_utf16().chain([0]).collect();
+                let _ = RegSetKeyValueW(HKEY_CURRENT_USER, k, w!("SimpleShell"), REG_SZ.0, Some(v.as_ptr() as *const _), v.len() as u32 * 2);
+            }
+        } else {
+            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, k, w!("SimpleShell"));
+        }
+    }
+}
+
+// ---------------------------------------------------------------- keeping it that way
+
+struct Keep {
+    area: Option<RECT>,
+    hide: bool,
+    stop: bool,
+}
+static KEEP: std::sync::Mutex<Keep> = std::sync::Mutex::new(Keep { area: None, hide: true, stop: false });
+/// What the desktop should stay like: taskbar hidden and this area free for windows. `None` lets go.
+pub fn keep(area: Option<RECT>) {
+    let mut k = KEEP.lock().unwrap();
+    k.hide = area.is_some();
+    k.area = area;
+}
+pub fn keeper_stop() {
+    KEEP.lock().unwrap().stop = true;
+    // the thread holds this while it works, so once we have it nothing is in flight
+    drop(BUSY.lock());
+}
+static BUSY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// Watches over the taskbar and the work area from a thread of its own. Both involve waiting for
+/// Explorer or for every open program, which must never hold up drawing.
+pub fn keeper_start() {
+    std::thread::spawn(|| {
+        use std::time::{Duration, Instant};
+        let mut last: Option<RECT> = None;
+        let mut again = Instant::now();
+        let mut wait = 1u64;
+        loop {
+            {
+                let _b = BUSY.lock().unwrap();
+                let (area, hide) = {
+                    let k = KEEP.lock().unwrap();
+                    if k.stop {
+                        return;
+                    }
+                    (k.area, k.hide)
+                };
+                if hide && !taskbar_hidden() {
+                    hide_taskbar()
+                }
+                if let Some(a) = area {
+                    if last != Some(a) {
+                        // a change we asked for: tell everyone at once
+                        last = Some(a);
+                        wait = 1;
+                        again = Instant::now()
+                    }
+                    if work_area() != a && Instant::now() >= again {
+                        set_work_area(a);
+                        // Explorer sometimes insists on its own idea; don't fight it every second
+                        wait = (wait * 2).min(60);
+                        again = Instant::now() + Duration::from_secs(wait)
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(if last.is_none() { 60 } else { 400 }));
+        }
+    });
+}

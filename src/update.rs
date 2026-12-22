@@ -1,0 +1,111 @@
+//! Reading GitHub releases and checking what was downloaded.
+use sha2::{Digest, Sha256};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The file a release must carry for this system.
+pub const ASSET: &str = if cfg!(target_os = "macos") { "simple-shell-macos.zip" } else { "simple-shell-windows.zip" };
+#[derive(Clone, Debug, PartialEq)]
+pub struct Release {
+    pub version: String,
+    pub notes: String,
+    pub url: String,
+    pub size: u64,
+    /// Lower-case hex, from GitHub itself
+    pub sha256: String,
+}
+/// `owner/name`, accepting a pasted GitHub address.
+pub fn repo(s: &str) -> Option<String> {
+    let s = s.trim().trim_end_matches('/').trim_end_matches(".git");
+    let s = s.strip_prefix("https://github.com/").or(s.strip_prefix("github.com/")).unwrap_or(s);
+    let mut p = s.split('/');
+    let (a, b) = (p.next()?, p.next()?);
+    let ok = |x: &str| !x.is_empty() && x.len() <= 100 && !x.starts_with('.') && x.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+    (p.next().is_none() && ok(a) && ok(b)).then(|| format!("{a}/{b}"))
+}
+fn numbers(v: &str) -> Vec<u64> {
+    v.trim_start_matches('v').split('-').next().unwrap_or("").split('.').map(|x| x.parse().unwrap_or(0)).collect()
+}
+pub fn newer(a: &str, b: &str) -> bool {
+    let (mut a, mut b) = (numbers(a), numbers(b));
+    let n = a.len().max(b.len());
+    a.resize(n, 0);
+    b.resize(n, 0);
+    a > b
+}
+/// Picks this system's download out of GitHub's "latest release" answer.
+pub fn parse(json: &str) -> Result<Release, String> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| "GitHub sent an unexpected answer.".to_string())?;
+    let version = v["tag_name"].as_str().ok_or("This repository has no releases yet.")?.trim_start_matches('v').to_string();
+    let assets = v["assets"].as_array().cloned().unwrap_or_default();
+    let a = assets.iter().find(|a| a["name"].as_str() == Some(ASSET)).ok_or(format!("The latest release has no {ASSET}."))?;
+    let url = a["browser_download_url"].as_str().unwrap_or("").to_string();
+    if !url.starts_with("https://github.com/") {
+        return Err("The download isn't hosted on GitHub.".into());
+    }
+    let sha256 = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).unwrap_or("").to_lowercase();
+    if sha256.len() != 64 {
+        return Err("The release has no checksum, so it can't be verified.".into());
+    }
+    Ok(Release { version, notes: v["body"].as_str().unwrap_or("").chars().take(4000).collect(), url, size: a["size"].as_u64().unwrap_or(0), sha256 })
+}
+/// Whether this is the file GitHub vouched for.
+pub fn verify(zip: &[u8], sha256: &str) -> Result<(), String> {
+    let got: String = Sha256::digest(zip).iter().map(|b| format!("{b:02x}")).collect();
+    if got != sha256 {
+        return Err("The download was damaged or changed on the way. Nothing was installed.".into());
+    }
+    Ok(())
+}
+/// Checks the download and returns the Windows program inside.
+pub fn unpack(zip: &[u8], sha256: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    verify(zip, sha256)?;
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip)).map_err(|_| "The download isn't a valid zip.".to_string())?;
+    let n = (0..z.len()).find(|i| z.by_index(*i).map_or(false, |f| f.name().map_or(false, |n| n.rsplit('/').next() == Some("simple-shell.exe")))).ok_or("The download has no simple-shell.exe.")?;
+    let mut out = vec![];
+    z.by_index(n).map_err(|e| e.to_string())?.take(200 << 20).read_to_end(&mut out).map_err(|e| e.to_string())?;
+    if !out.starts_with(b"MZ") || out.len() < 100_000 {
+        return Err("The download isn't a Windows program.".into());
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn versions_and_names() {
+        assert!(newer("0.3.0", "0.2.9") && newer("v1.0", "0.9.9") && newer("0.10.0", "0.9.0"));
+        assert!(!newer("0.3.0", "0.3.0") && !newer("0.3", "0.3.0") && !newer("junk", "0.1"));
+        assert_eq!(repo("https://github.com/xan/simple-shell/"), Some("xan/simple-shell".into()));
+        for bad in ["", "xan", "a/b/c", "../x", "a/b?c", "https://evil.example/a/b"] {
+            assert_eq!(repo(bad), None, "{bad}");
+        }
+    }
+    #[test]
+    fn releases_must_be_verifiable() {
+        let j = |d: &str, u: &str| format!(r#"{{"tag_name":"v0.4.0","body":"New","assets":[{{"name":"{ASSET}","size":5,"digest":"{d}","browser_download_url":"{u}"}}]}}"#);
+        let good = "https://github.com/x/y/releases/download/v0.4.0/simple-shell-windows.zip";
+        assert_eq!(parse(&j(&format!("sha256:{}", "a".repeat(64)), good)).unwrap().version, "0.4.0");
+        assert!(parse(&j("", good)).is_err());
+        assert!(parse(&j(&format!("sha256:{}", "a".repeat(64)), "https://evil.example/x.zip")).is_err());
+        assert!(parse(r#"{"message":"Not Found"}"#).is_err());
+    }
+    #[test]
+    fn a_changed_download_is_refused() {
+        use std::io::Write;
+        let mut b = vec![];
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(&mut b));
+        z.start_file("Simple Shell/simple-shell.exe", zip::write::SimpleFileOptions::default()).unwrap();
+        let mut exe = b"MZ".to_vec();
+        exe.resize(200_000, 7);
+        z.write_all(&exe).unwrap();
+        z.finish().unwrap();
+        let h: String = Sha256::digest(&b).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(unpack(&b, &h).unwrap(), exe);
+        let n = b.len() / 2;
+        b[n] ^= 1;
+        assert!(unpack(&b, &h).is_err());
+    }
+}

@@ -1,0 +1,762 @@
+//! A small immediate-mode toolkit with macOS controls.
+use crate::config::{Config, Fam};
+use crate::gfx::*;
+use crate::icons::IconStore;
+use crate::sys::*;
+use crate::theme::Theme;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Key {
+    Up,
+    Down,
+    Left,
+    Right,
+    Enter,
+    Esc,
+    Tab,
+    Back,
+    Del,
+    Home,
+    End,
+    F(u8),
+    /// Ctrl (acting as Command) plus a letter
+    Cmd(char),
+}
+#[derive(Clone, Default, Debug)]
+pub struct Input {
+    pub mouse: (f32, f32),
+    pub inside: bool,
+    pub down: bool,
+    pub pressed: bool,
+    pub released: bool,
+    pub dbl: bool,
+    pub right: bool,
+    pub wheel: f32,
+    pub keys: Vec<Key>,
+    pub text: String,
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub focused: bool,
+}
+impl Input {
+    /// Clears one-shot events after a frame.
+    pub fn end(&mut self) {
+        self.pressed = false;
+        self.released = false;
+        self.dbl = false;
+        self.right = false;
+        self.wheel = 0.;
+        self.keys.clear();
+        self.text.clear();
+    }
+}
+#[derive(Default)]
+pub struct Mem {
+    pub anim: HashMap<u64, f32>,
+    pub scroll: HashMap<u64, (f32, f32, f32)>,
+    pub active: u64,
+    pub focus: u64,
+    pub caret: usize,
+    pub sel_all: bool,
+    pub press_at: (f32, f32),
+    pub animating: bool,
+    /// A caret is showing: redraw a few times a second rather than every frame
+    pub blink: bool,
+    pub age: f32,
+    /// Moves the finished picture, in points, without repainting it
+    pub shift: (f32, f32),
+    /// Extra transparency for the whole surface, 0 = none
+    pub ghost: f32,
+}
+/// Shared application context.
+pub struct Cx {
+    pub cfg: Config,
+    pub th: Theme,
+    pub sys: Sys,
+    pub cmds: Vec<Cmd>,
+    pub icons: IconStore,
+    pub wall: Arc<Backdrop>,
+    pub walls: HashMap<String, std::rc::Rc<Pixmap>>,
+    /// Primary monitor in logical points
+    pub screen: (f32, f32),
+    pub scale: f32,
+    /// The full wallpaper, once it is ready
+    pub picture: Option<std::rc::Rc<Pixmap>>,
+    /// Runs mod scripts, where there are any
+    pub runner: Option<Arc<crate::mods::Runner>>,
+    pub mods: crate::mods::State,
+}
+impl Cx {
+    pub fn send(&mut self, c: Cmd) {
+        self.cmds.push(c)
+    }
+}
+pub struct Ui<'a> {
+    pub c: &'a mut Canvas,
+    pub i: &'a Input,
+    pub m: &'a mut Mem,
+    pub cx: &'a mut Cx,
+    pub dt: f32,
+    pub bd: Arc<Backdrop>,
+    clip: Vec<R>,
+}
+#[derive(Clone, Copy, Default)]
+pub struct Resp {
+    pub hover: bool,
+    pub held: bool,
+    pub clicked: bool,
+    pub dbl: bool,
+    pub right: bool,
+    pub down: bool,
+}
+pub fn hid(s: &str, n: usize) -> u64 {
+    let mut h = 0xcbf29ce484222325u64 ^ (n as u64).wrapping_mul(0x9E3779B97F4A7C15);
+    for b in s.bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    h | 1
+}
+pub fn ease_out(t: f32) -> f32 {
+    1. - (1. - t.clamp(0., 1.)).powi(3)
+}
+
+impl<'a> Ui<'a> {
+    pub fn new(c: &'a mut Canvas, i: &'a Input, m: &'a mut Mem, cx: &'a mut Cx, dt: f32, bd: Arc<Backdrop>) -> Ui<'a> {
+        m.animating = false;
+        m.blink = false;
+        m.age += dt;
+        if i.pressed {
+            m.press_at = i.mouse;
+        }
+        Ui { c, i, m, cx, dt, bd, clip: vec![] }
+    }
+    /// Call when the frame is complete.
+    pub fn finish(self) {
+        if !self.i.down {
+            self.m.active = 0
+        }
+    }
+    pub fn hot(&self, q: R) -> bool {
+        self.i.inside && q.has(self.i.mouse) && self.clip.last().map_or(true, |c| c.has(self.i.mouse)) && (self.m.active == 0)
+    }
+    pub fn click(&mut self, id: u64, q: R) -> Resp {
+        let over = self.i.inside && q.has(self.i.mouse) && self.clip.last().map_or(true, |c| c.has(self.i.mouse));
+        let hover = over && (self.m.active == 0 || self.m.active == id);
+        let down = hover && self.i.pressed;
+        if down {
+            self.m.active = id;
+        }
+        Resp {
+            hover,
+            held: self.m.active == id && over && self.i.down,
+            clicked: over && self.i.released && self.m.active == id,
+            dbl: hover && self.i.dbl,
+            right: hover && self.i.right,
+            down,
+        }
+    }
+    /// Eases a remembered value towards `to`; `rate` is per second.
+    pub fn anim(&mut self, id: u64, to: f32, rate: f32) -> f32 {
+        let motion = !self.cx.cfg.reduce_motion;
+        let v = self.m.anim.entry(id).or_insert(to);
+        if !motion {
+            *v = to;
+        }
+        let k = 1. - (-rate * self.dt).exp();
+        *v += (to - *v) * k;
+        if (to - *v).abs() < 0.002 {
+            *v = to
+        } else {
+            self.m.animating = true
+        }
+        *v
+    }
+    pub fn anim_from(&mut self, id: u64, from: f32, to: f32, rate: f32) -> f32 {
+        self.m.anim.entry(id).or_insert(from);
+        self.anim(id, to, rate)
+    }
+    pub fn to_screen(&self, x: f32, y: f32) -> (f32, f32) {
+        (self.c.screen.0 + x * self.c.s, self.c.screen.1 + y * self.c.s)
+    }
+    pub fn key(&self, k: Key) -> bool {
+        self.i.keys.contains(&k)
+    }
+
+    // ---- surfaces
+
+    /// Themed floating panel: shadow, glass and outline.
+    pub fn panel(&mut self, q: R, rad: f32, g: Glass) {
+        let th = &self.cx.th;
+        let (sh, liquid, hl) = (th.shadow, th.liquid, th.hairline());
+        self.c.shadow(q, rad, if liquid { 32. } else { 28. }, 8., sh.a(0.62));
+        self.c.shadow(q, rad, 3., 0.5, sh.a(0.40));
+        let bd = self.bd.clone();
+        self.c.glass(q, rad, &bd, g);
+        if !liquid && th.fam == Fam::Win7 {
+            self.c.stroke(q, rad, 1., hl);
+            self.c.stroke(q.inset(1.), (rad - 1.).max(0.), 1., Col::WHITE.a(if th.dark { 0.14 } else { 0.55 }));
+        } else if !liquid && th.fam != Fam::Mac {
+            self.c.stroke(q, rad, 1., hl);
+        } else if !liquid {
+            let d = th.dark;
+            self.c.stroke(q, rad, 0.5, hl);
+            self.c.stroke(q.inset(0.5), rad - 0.5, 0.5, Col::WHITE.a(if d { 0.18 } else { 0.35 }));
+        }
+    }
+
+    // ---- scrolling
+
+    pub fn scroll_begin(&mut self, id: u64, q: R, content: f32) -> f32 {
+        let max = (content - q.h).max(0.);
+        let over = self.i.inside && q.has(self.i.mouse);
+        let e = self.m.scroll.entry(id).or_insert((0., 0., 0.));
+        if over && self.i.wheel != 0. {
+            e.1 -= self.i.wheel * 72.;
+            e.2 = 1.6;
+        }
+        e.1 = e.1.clamp(0., max);
+        e.0 = e.0.min(max + 40.);
+        e.0 += (e.1 - e.0) * (1. - (-22. * self.dt).exp());
+        if (e.1 - e.0).abs() < 0.25 {
+            e.0 = e.1
+        } else {
+            self.m.animating = true
+        }
+        let v = (e.0 * self.c.s).round() / self.c.s;
+        self.c.push(q, 1.);
+        let cl = self.clip.last().map_or(q, |c| c.isect(q));
+        self.clip.push(cl);
+        v
+    }
+    pub fn scroll_end(&mut self, id: u64, q: R, content: f32) {
+        self.clip.pop();
+        self.c.pop();
+        let bar = r(q.right() - 13., q.y, 13., q.h);
+        if content > q.h + 1. {
+            let near = self.i.inside && bar.has(self.i.mouse);
+            let h = (q.h * q.h / content).max(28.);
+            let max = content - q.h;
+            let sid = id ^ 0x55aa;
+            let resp = self.click(sid, bar);
+            if resp.down || (self.m.active == sid && self.i.down) {
+                let t = ((self.i.mouse.1 - q.y - h / 2.) / (q.h - h)).clamp(0., 1.);
+                let e = self.m.scroll.get_mut(&id).unwrap();
+                e.1 = t * max;
+                e.0 = e.1;
+                e.2 = 1.6;
+            }
+            let e = self.m.scroll.get_mut(&id).unwrap();
+            if near {
+                e.2 = 1.6
+            }
+            if e.2 > 0. {
+                e.2 -= self.dt;
+                self.m.animating = true;
+                let a = e.2.clamp(0., 0.3) / 0.3;
+                let y = q.y + 3. + (q.h - h - 6.) * (e.0 / max).clamp(0., 1.);
+                let w = if near { 9. } else { 6. };
+                let col = self.cx.th.text.a(0.5 * a);
+                self.c.rr(r(q.right() - w - 3., y, w, h), w / 2., col);
+            }
+        }
+    }
+    pub fn clip_push(&mut self, q: R) {
+        self.c.push(q, 1.);
+        let cl = self.clip.last().map_or(q, |c| c.isect(q));
+        self.clip.push(cl);
+    }
+    pub fn clip_pop(&mut self) {
+        self.clip.pop();
+        self.c.pop();
+    }
+    pub fn scroll_to(&mut self, id: u64, y0: f32, y1: f32, view: f32) {
+        let e = self.m.scroll.entry(id).or_insert((0., 0., 0.));
+        if y0 < e.1 {
+            e.1 = y0
+        } else if y1 > e.1 + view {
+            e.1 = y1 - view
+        }
+        self.m.animating = true;
+    }
+
+    // ---- controls
+
+    pub fn toggle(&mut self, id: u64, x: f32, cy: f32, on: bool) -> bool {
+        let liquid = self.cx.th.liquid;
+        let (w, h) = if liquid { (42., 22.) } else if self.cx.th.fam == Fam::Win10 { (44., 20.) } else { (38., 22.) };
+        let q = r(x - w, cy - h / 2., w, h);
+        let resp = self.click(id, q.inset(-4.));
+        let t = self.anim(id, on as u8 as f32, 16.);
+        let th = &self.cx.th;
+        if th.fam == Fam::Win10 {
+            // outlined pill with a dot
+            let c = th.text.a(0.75).mix(th.accent, t);
+            if on {
+                self.c.rr(q, h / 2., c)
+            } else {
+                self.c.stroke(q, h / 2., 2., c)
+            }
+            self.c.circle(q.x + 10. + t * (w - 20.), cy, 5., c.mix(Col::WHITE, t));
+            return resp.clicked;
+        }
+        if th.fam == Fam::Win7 {
+            // these styles predate switches, so draw a check box
+            let b = r(x - 15., cy - 7.5, 15., 15.);
+            self.c.rr(b, 2., th.ctl_hi);
+            self.c.stroke(b, 2., 1., if resp.hover { th.accent } else { th.text.a(0.45) });
+            if on {
+                self.c.sym_w("check", b.cx(), b.cy(), 13., rgb(0x2a5db0).mix(Col::WHITE, if th.dark { 0.6 } else { 0. }), 3.6)
+            }
+            return resp.clicked;
+        }
+        let off = if th.dark { Col::WHITE.a(0.20) } else { Col::BLACK.a(0.14) };
+        self.c.rr(q, h / 2., off.mix(th.accent, t));
+        let stretch = if resp.held { 3. } else { 0. };
+        let kw = if liquid { 24. } else { 18. } + stretch;
+        let k = r(q.x + 2. + t * (w - kw - 4.), q.y + 2., kw, h - 4.);
+        self.c.shadow(k, 9., 3., 1., Col::BLACK.a(0.30));
+        self.c.rr(k, 9., Col::WHITE);
+        resp.clicked
+    }
+    pub fn slider(&mut self, id: u64, q: R, v: &mut f32) -> bool {
+        let resp = self.click(id, r(q.x - 8., q.cy() - 12., q.w + 16., 24.));
+        let act = resp.down || (self.m.active == id && self.i.down);
+        let mut ch = false;
+        if act {
+            let n = ((self.i.mouse.0 - q.x) / q.w).clamp(0., 1.);
+            ch = (n - *v).abs() > 0.0005;
+            *v = n;
+        }
+        let th = self.cx.th.clone();
+        let tr = r(q.x, q.cy() - 2., q.w, 4.);
+        self.c.rr(tr, 2., th.ctl.a(1.6).mix(th.text, 0.06));
+        self.c.rr(r(tr.x, tr.y, (q.w * *v).max(4.), 4.), 2., th.accent);
+        let kx = q.x + q.w * *v;
+        match th.fam {
+            Fam::Win10 if th.eleven => {
+                self.c.circle(kx, q.cy(), 10., th.ctl_hi);
+                self.c.ring(kx, q.cy(), 9.5, 1., th.text.a(0.16));
+                self.c.circle(kx, q.cy(), if resp.held { 4.5 } else if resp.hover { 7. } else { 6. }, th.accent);
+                return ch;
+            }
+            Fam::Win10 => {
+                let k = R::center(kx, q.cy(), 8., 22.);
+                self.c.rr(k, 4., th.accent);
+                return ch;
+            }
+            Fam::Win7 => {
+                let k = R::center(kx, q.cy(), 11., 20.);
+                self.c.rr_grad(k, 2.5, Col::WHITE, rgb(0xcfdcec), false);
+                self.c.stroke(k, 2.5, 1., rgb(0x5b7fa8));
+                return ch;
+            }
+            _ => {}
+        }
+        let k = if th.liquid { R::center(kx.clamp(q.x + 9., q.right() - 9.), q.cy(), 24., 16.) } else { R::center(kx, q.cy(), 18., 18.) };
+        self.c.shadow(k, k.h / 2., 5., 1., Col::BLACK.a(0.35));
+        self.c.rr(k, k.h / 2., Col::WHITE);
+        if act && th.liquid {
+            // a pressed thumb turns to clear glass
+            self.c.rr(k, k.h / 2., th.accent.a(0.22));
+            self.c.stroke(k, k.h / 2., 1., Col::WHITE);
+        }
+        ch
+    }
+    pub fn button(&mut self, id: u64, q: R, label: &str, primary: bool) -> bool {
+        let resp = self.click(id, q);
+        let th = self.cx.th.clone();
+        let rad = th.ctl_r.min(q.h / 2.);
+        if th.fam == Fam::Win7 {
+            // glossy two-tone button
+            let base = if primary || resp.hover { rgb(0xbee6fd) } else { rgb(0xf0f0f0) }.mix(Col::BLACK, if th.dark { 0.55 } else { 0. });
+            self.c.rr_grad(q, rad, base.mix(Col::WHITE, if th.dark { 0.12 } else { 0.55 }), base.mix(Col::BLACK, 0.12), false);
+            self.c.rr4(r(q.x + 1., q.y + 1., q.w - 2., q.h * 0.46), [rad, rad, 0., 0.], Col::WHITE.a(if th.dark { 0.08 } else { 0.42 }));
+            self.c.stroke(q, rad, 1., if primary { rgb(0x3c7fb1) } else { rgb(0x707070) });
+            if resp.held {
+                self.c.rr(q, rad, Col::BLACK.a(0.10))
+            }
+            self.c.text(q.inset(4.), label, F(13., REG), th.text, Al::C);
+            return resp.clicked;
+        }
+        let bg = if primary {
+            th.accent
+        } else if th.liquid || th.fam == Fam::Gnome || th.fam == Fam::Win10 {
+            th.ctl
+        } else {
+            th.ctl_hi
+        };
+        if th.fam == Fam::Plasma {
+            self.c.rr(q, rad, if primary { th.accent.a(0.35) } else { bg });
+            self.c.stroke(q, rad, 1., if primary || resp.hover { th.accent } else { th.text.a(0.28) });
+            if resp.held {
+                self.c.rr(q, rad, th.accent.a(0.35))
+            }
+            self.c.text(q.inset(4.), label, F(13., REG), th.text, Al::C);
+            return resp.clicked;
+        }
+        if !primary && th.fam == Fam::Mac && !th.liquid {
+            self.c.shadow(q, rad, 2., 0.6, Col::BLACK.a(0.28));
+        }
+        self.c.rr(q, rad, bg);
+        if resp.held {
+            self.c.rr(q, rad, Col::BLACK.a(0.14))
+        } else if resp.hover && th.fam != Fam::Plasma {
+            self.c.rr(q, rad, th.text.a(0.05))
+        }
+        self.c.text(q.inset(4.), label, F(13., if primary { MED } else { REG }), if primary { Col::WHITE } else { th.text }, Al::C);
+        resp.clicked
+    }
+    /// Toolbar button; round glass on Liquid Glass themes, borderless before that.
+    pub fn tool(&mut self, id: u64, q: R, sym: &str, on: bool, off: bool) -> Resp {
+        let mut resp = if off { Resp::default() } else { self.click(id, q) };
+        if off {
+            resp.clicked = false
+        }
+        let th = self.cx.th.clone();
+        let rad = th.ctl_r.min(q.h.min(q.w) / 2.).max(if th.fam == Fam::Mac { 6. } else { 0. });
+        if on {
+            self.c.rr(q, rad, th.sel_dim)
+        } else if resp.hover {
+            self.c.rr(q, rad, th.hover)
+        }
+        if resp.held {
+            self.c.rr(q, rad, th.hover)
+        }
+        let col = if off { th.text3 } else { th.text.a(0.82) };
+        self.c.sym_w(sym, q.cx(), q.cy(), 17., col, 1.9);
+        resp
+    }
+    pub fn segmented(&mut self, id: u64, q: R, items: &[&str], sel: usize, icons: bool) -> Option<usize> {
+        let th = self.cx.th.clone();
+        let rad = if th.fam == Fam::Mac && !th.liquid { 6.5 } else { th.ctl_r.min(q.h / 2.) };
+        self.c.rr(q, rad, th.ctl);
+        let w = (q.w - 4.) / items.len() as f32;
+        let p = self.anim(id, sel as f32, 20.);
+        let k = r(q.x + 2. + p * w, q.y + 2., w, q.h - 4.);
+        let rad = (rad - 2.).max(0.) + 2.;
+        self.c.shadow(k, rad - 2., 3., 0.8, Col::BLACK.a(0.22));
+        self.c.rr(k, rad - 2., if th.dark { rgb(0x68686c) } else { Col::WHITE });
+        let mut out = None;
+        for (i, t) in items.iter().enumerate() {
+            let b = r(q.x + 2. + i as f32 * w, q.y, w, q.h);
+            if self.click(id + 1 + i as u64, b).clicked {
+                out = Some(i)
+            }
+            if icons {
+                self.c.sym_w(t, b.cx(), b.cy(), 16., th.text.a(0.85), 1.9)
+            } else {
+                self.c.text(b, t, F(12.5, if i == sel { MED } else { REG }), th.text, Al::C);
+            }
+        }
+        out
+    }
+    /// Value button that opens a pop-up menu through the shell.
+    pub fn picker(&mut self, id: u64, right: f32, cy: f32, label: &str, items: impl FnOnce() -> Vec<Item>) {
+        let th = self.cx.th.clone();
+        let w = measure(label, F(13., REG)) + 34.;
+        let q = r(right - w, cy - 11., w, 22.);
+        let resp = self.click(id, q);
+        if resp.hover {
+            self.c.rr(q, if th.liquid { 11. } else { 5. }, th.ctl);
+        }
+        self.c.text(r(q.x + 9., q.y, w - 28., 22.), label, F(13., REG), th.text, Al::L);
+        self.c.rr(r(q.right() - 20., cy - 8., 16., 16.), if th.liquid { 8. } else { 4. }, th.ctl);
+        self.c.sym_w("chevrons-up-down", q.right() - 12., cy, 11., th.text, 2.6);
+        if resp.clicked {
+            let (x, y) = self.to_screen(q.x - 6., q.y - 4.);
+            self.cx.send(Cmd::Show(Popup::Menu("picker".into(), items(), (x, y, false))));
+        }
+    }
+    /// Single-line text entry. Returns (changed, submitted).
+    pub fn field(&mut self, id: u64, q: R, s: &mut String, hint: &str, f: F, bare: bool) -> (bool, bool) {
+        let th = self.cx.th.clone();
+        let resp = self.click(id, q);
+        if resp.down {
+            self.m.focus = id;
+            self.m.sel_all = resp.dbl;
+            let mut n = s.chars().count();
+            let ch: Vec<char> = s.chars().collect();
+            while n > 0 && q.x + 7. + measure(&ch[..n].iter().collect::<String>(), f) > self.i.mouse.0 + 3. {
+                n -= 1
+            }
+            self.m.caret = n;
+        } else if self.i.pressed && self.m.focus == id && !q.has(self.i.mouse) {
+            self.m.focus = 0;
+        }
+        let foc = self.m.focus == id;
+        let mut changed = false;
+        let mut enter = false;
+        let mut ch: Vec<char> = s.chars().collect();
+        self.m.caret = if foc { self.m.caret.min(ch.len()) } else { self.m.caret };
+        if foc {
+            let wipe = |ch: &mut Vec<char>, m: &mut Mem| {
+                if m.sel_all {
+                    ch.clear();
+                    m.caret = 0;
+                    m.sel_all = false;
+                    true
+                } else {
+                    false
+                }
+            };
+            for k in self.i.keys.clone() {
+                match k {
+                    Key::Back => {
+                        if !wipe(&mut ch, self.m) && self.m.caret > 0 {
+                            self.m.caret -= 1;
+                            ch.remove(self.m.caret);
+                        }
+                        changed = true
+                    }
+                    Key::Del => {
+                        if !wipe(&mut ch, self.m) && self.m.caret < ch.len() {
+                            ch.remove(self.m.caret);
+                        }
+                        changed = true
+                    }
+                    Key::Left => {
+                        self.m.caret = if self.m.sel_all { 0 } else { self.m.caret.saturating_sub(1) };
+                        self.m.sel_all = false
+                    }
+                    Key::Right => {
+                        self.m.caret = if self.m.sel_all { ch.len() } else { (self.m.caret + 1).min(ch.len()) };
+                        self.m.sel_all = false
+                    }
+                    Key::Home => {
+                        self.m.caret = 0;
+                        self.m.sel_all = false
+                    }
+                    Key::End => {
+                        self.m.caret = ch.len();
+                        self.m.sel_all = false
+                    }
+                    Key::Cmd('a') => self.m.sel_all = true,
+                    Key::Cmd('c') => crate::plat::set_clip_text(&ch.iter().collect::<String>()),
+                    Key::Cmd('v') => {
+                        if let Some(t) = crate::plat::clip_text() {
+                            wipe(&mut ch, self.m);
+                            for x in t.chars().filter(|c| !c.is_control()) {
+                                ch.insert(self.m.caret, x);
+                                self.m.caret += 1;
+                            }
+                            changed = true
+                        }
+                    }
+                    Key::Enter => enter = true,
+                    _ => {}
+                }
+            }
+            for x in self.i.text.chars().filter(|c| !c.is_control()) {
+                wipe(&mut ch, self.m);
+                ch.insert(self.m.caret, x);
+                self.m.caret += 1;
+                changed = true;
+            }
+            if changed {
+                *s = ch.iter().collect();
+            }
+        }
+        if !bare {
+            let rad = if th.fam == Fam::Mac && !th.liquid { 6. } else { th.ctl_r.min(q.h / 2.) };
+            if matches!(th.fam, Fam::Mac | Fam::Gnome) {
+                self.c.rr(q, rad, th.ctl);
+            } else {
+                self.c.rr(q, rad, th.win);
+                self.c.stroke(q, rad, if foc { 2. } else { 1. }, if foc { th.accent } else { th.text.a(0.42) });
+            }
+            if foc && matches!(th.fam, Fam::Mac | Fam::Gnome) {
+                self.c.stroke(q.inset(-2.), rad + 2., 3., th.accent.a(0.45));
+            }
+        }
+        let t = r(q.x + 7., q.y, q.w - 14., q.h);
+        if s.is_empty() {
+            self.c.text(t, hint, f, th.text3, Al::L);
+        } else {
+            let before: String = ch[..self.m.caret.min(ch.len())].iter().collect();
+            let shift = if foc { (measure(&before, f) - t.w + 4.).max(0.) } else { 0. };
+            self.clip_push(t);
+            if foc && self.m.sel_all {
+                self.c.rr(r(t.x, q.cy() - f.0 * 0.68, measure(s, f), f.0 * 1.36), 2., th.accent.a(0.32));
+            }
+            if foc {
+                self.c.text_at(t.x - shift, q.cy() + f.0 * 0.364, s, f, th.text)
+            } else {
+                self.c.text(t, s, f, th.text, Al::L);
+            }
+            self.clip_pop();
+        }
+        if foc && !self.m.sel_all {
+            let before: String = ch[..self.m.caret.min(ch.len())].iter().collect();
+            let x = t.x + measure(&before, f).min(t.w - 2.);
+            if chrono::Local::now().timestamp_millis() / 530 % 2 == 0 {
+                self.c.rect(r(x, q.cy() - f.0 * 0.62, 1.5, f.0 * 1.24), th.accent);
+            }
+            self.m.blink = true;
+        }
+        (changed, enter)
+    }
+    /// Window buttons in the current style. `q` is the window, `cy` the title bar's centre line.
+    /// Returns 1 close, 2 minimise, 3 zoom.
+    pub fn buttons(&mut self, q: R, cy: f32, focused: bool, zoom: bool) -> u8 {
+        let th = self.cx.th.clone();
+        let two = zoom && (th.fam != Fam::Gnome || self.cx.cfg.gnome_buttons);
+        let min = th.fam != Fam::Gnome || self.cx.cfg.gnome_buttons;
+        // right to left: close, zoom, minimise
+        let set: Vec<u8> = [(1u8, true), (3, two), (2, min)].into_iter().filter(|x| x.1).map(|x| x.0).collect();
+        let mut out = 0;
+        match th.fam {
+            Fam::Mac => {
+                let a = crate::views::window::lights_at(&th);
+                return self.lights(q.x + a.0, cy, focused);
+            }
+            Fam::Win10 => {
+                let h = ((cy - q.y) * 2.).min(32.);
+                for (i, a) in set.iter().enumerate() {
+                    let b = r(q.right() - (i + 1) as f32 * 46., q.y, 46., h);
+                    let resp = self.click(hid("wb", *a as usize), b);
+                    if resp.hover {
+                        let c = if *a == 1 { rgb(if th.eleven { 0xc42b1c } else { 0xe81123 }) } else { th.text.a(if th.eleven { 0.06 } else { 0.10 }) };
+                        self.c.rr4(b, [0., if i == 0 { th.win_r } else { 0. }, 0., 0.], c)
+                    }
+                    let c = if resp.hover && *a == 1 { Col::WHITE } else { th.text.a(if focused { 1. } else { 0.45 }) };
+                    let (x, y) = (b.cx(), b.cy());
+                    match a {
+                        1 => {
+                            self.c.line(&[(x - 5., y - 5.), (x + 5., y + 5.)], 1., c);
+                            self.c.line(&[(x + 5., y - 5.), (x - 5., y + 5.)], 1., c);
+                        }
+                        3 => self.c.stroke(R::center(x, y, 10., 10.), if th.eleven { 2. } else { 0. }, 1., c),
+                        _ => self.c.line(&[(x - 5., y), (x + 5., y)], 1., c),
+                    }
+                    if resp.clicked {
+                        out = *a
+                    }
+                }
+            }
+            Fam::Win7 => {
+                let ws = |a: u8| if a == 1 { 46. } else { 28. };
+                let tot: f32 = set.iter().map(|a| ws(*a)).sum();
+                let g = r(q.right() - tot - 7., q.y, tot, 19.);
+                let mut x = g.right();
+                for (i, a) in set.iter().enumerate() {
+                    let w = ws(*a);
+                    x -= w;
+                    let b = r(x, g.y, w, g.h);
+                    let resp = self.click(hid("wb", *a as usize), b);
+                    let c = [0., 0., if i == 0 { 4. } else { 0. }, if i + 1 == set.len() { 4. } else { 0. }];
+                    let red = *a == 1;
+                    let base = if red && focused { rgb(0xc8493a) } else { th.glass_bar.tint.a(1.).mix(Col::WHITE, 0.35) };
+                    let base = Col(base.0, base.1, base.2, if focused { 235 } else { 130 });
+                    let lit = if resp.hover { 0.22 } else { 0. };
+                    self.c.rr4(b, c, base.mix(Col::WHITE, lit));
+                    self.c.rr4(r(b.x, b.y, b.w, b.h * 0.48), [0.; 4], Col::WHITE.a(0.34));
+                    self.c.rect(r(b.x, b.y, 1., b.h - 2.), Col::BLACK.a(0.35));
+                    let (cx_, cy_) = (b.cx(), b.cy() - 0.5);
+                    let ink = Col::WHITE;
+                    let sh = Col::BLACK.a(0.45);
+                    for (o, k, wd) in [(0., sh, 3.4), (0., ink, 1.9)] {
+                        let cy_ = cy_ + o;
+                        match a {
+                            1 => {
+                                self.c.line(&[(cx_ - 3.6, cy_ - 3.2), (cx_ + 3.6, cy_ + 3.2)], wd, k);
+                                self.c.line(&[(cx_ + 3.6, cy_ - 3.2), (cx_ - 3.6, cy_ + 3.2)], wd, k);
+                            }
+                            3 => self.c.stroke(R::center(cx_, cy_, 11. + wd - 1.9, 9. + wd - 1.9), 1., wd, k),
+                            _ => self.c.line(&[(cx_ - 4., cy_ + 2.5), (cx_ + 4., cy_ + 2.5)], wd + 0.6, k),
+                        }
+                    }
+                    if resp.clicked {
+                        out = *a
+                    }
+                }
+                self.c.rr4(r(g.x, g.bottom() - 1., g.w, 1.), [0.; 4], Col::BLACK.a(0.35));
+            }
+            Fam::Plasma | Fam::Gnome => {
+                let gn = th.fam == Fam::Gnome;
+                let st = if gn { 37. } else { 26. };
+                for (i, a) in set.iter().enumerate() {
+                    let c = (q.right() - if gn { 24. } else { 19. } - i as f32 * st, cy);
+                    let d = if gn { 24. } else { 18. };
+                    let resp = self.click(hid("wb", *a as usize), R::center(c.0, c.1, st, 28.));
+                    if gn {
+                        self.c.circle(c.0, c.1, d / 2., th.text.a(if resp.held { 0.24 } else if resp.hover { 0.16 } else { 0.09 }));
+                    } else if resp.hover || *a == 1 && focused {
+                        let hot = if *a == 1 { rgb(0xda4453) } else { th.text };
+                        self.c.circle(c.0, c.1, d / 2., if resp.hover { hot } else { Col::CLEAR });
+                    }
+                    let ink = if !gn && resp.hover { if *a == 1 { Col::WHITE } else { th.toolbar } } else { th.text.a(if focused { 0.95 } else { 0.5 }) };
+                    let s = match (a, gn) {
+                        (1, _) => "x",
+                        (3, true) => "square",
+                        (3, false) => "chevron-up",
+                        (_, true) => "minus",
+                        _ => "chevron-down",
+                    };
+                    self.c.sym_w(s, c.0, c.1, if *a == 3 && gn { 11. } else { 15. }, ink, if gn { 2.4 } else { 1.9 });
+                    if resp.clicked {
+                        out = *a
+                    }
+                }
+            }
+        }
+        out
+    }
+    /// Room the window buttons need at the (left, right) of a title bar.
+    pub fn button_room(&self, zoom: bool) -> (f32, f32) {
+        let th = &self.cx.th;
+        let n = if zoom { 3. } else { 2. };
+        match th.fam {
+            Fam::Mac => (3. * th.light_d + 2. * th.light_gap + 32., 0.),
+            Fam::Win10 => (0., 46. * n),
+            Fam::Win7 => (0., 28. * n + 28.),
+            Fam::Plasma => (0., 26. * n + 14.),
+            Fam::Gnome => (0., if self.cx.cfg.gnome_buttons { 37. * n + 10. } else { 46. }),
+        }
+    }
+    /// The Mac's three window buttons. Returns 1 close, 2 minimise, 3 zoom.
+    pub fn lights(&mut self, x: f32, cy: f32, focused: bool) -> u8 {
+        let th = self.cx.th.clone();
+        let (d, g) = (th.light_d, th.light_gap);
+        let area = r(x - 4., cy - d / 2. - 4., 3. * d + 2. * g + 8., d + 8.);
+        let over = self.i.inside && area.has(self.i.mouse);
+        let mut out = 0;
+        let cols = [(0xff5f57, 0xe0443e, 0x7a1510), (0xfebc2e, 0xd89e24, 0x7d4c00), (0x28c840, 0x1aab29, 0x0b5a14)];
+        for (i, (a, b, s)) in cols.iter().enumerate() {
+            let cx = x + d / 2. + i as f32 * (d + g);
+            let q = R::center(cx, cy, d + g * 0.8, d + 6.);
+            let resp = self.click(hid("light", i), q);
+            if resp.clicked {
+                out = i as u8 + 1
+            }
+            if focused || over {
+                self.c.circle(cx, cy, d / 2., rgb(*b));
+                self.c.circle(cx, cy, d / 2. - 0.5, rgb(*a));
+                if resp.held {
+                    self.c.circle(cx, cy, d / 2., Col::BLACK.a(0.22));
+                }
+            } else {
+                self.c.circle(cx, cy, d / 2., if th.dark { rgb(0x55555a) } else { rgb(0xd2d2d5) });
+            }
+            if over {
+                let k = d / 12.;
+                let ink = rgb(*s).a(0.85);
+                match i {
+                    0 => {
+                        self.c.line(&[(cx - 2.6 * k, cy - 2.6 * k), (cx + 2.6 * k, cy + 2.6 * k)], 1.25 * k, ink);
+                        self.c.line(&[(cx + 2.6 * k, cy - 2.6 * k), (cx - 2.6 * k, cy + 2.6 * k)], 1.25 * k, ink);
+                    }
+                    1 => self.c.line(&[(cx - 3.2 * k, cy), (cx + 3.2 * k, cy)], 1.4 * k, ink),
+                    _ => {
+                        let e = 3. * k;
+                        self.c.poly(&[(cx - e, cy - e), (cx + e * 0.45, cy - e), (cx - e, cy + e * 0.45)], ink);
+                        self.c.poly(&[(cx + e, cy + e), (cx - e * 0.45, cy + e), (cx + e, cy - e * 0.45)], ink);
+                    }
+                }
+            }
+        }
+        out
+    }
+}

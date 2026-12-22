@@ -1,0 +1,759 @@
+//! First-run setup. Covers every screen, greets you, and takes on the style you pick.
+use super::panel::mark;
+use super::settings::wall_thumb;
+use crate::config::*;
+use crate::gfx::*;
+use crate::sys::*;
+use crate::theme::{Theme, ACCENTS};
+use crate::ui::*;
+
+const HELLO: usize = 0;
+const REGION: usize = 1;
+const THEME: usize = 2;
+const LOOK: usize = 3;
+const NAME: usize = 4;
+const GREET: usize = 5;
+const OPTIONS: usize = 6;
+const WORK: usize = 7;
+const DONE: usize = 8;
+const STEPS: [(usize, &str); 5] = [(REGION, "Region"), (THEME, "Desktop style"), (LOOK, "Appearance"), (NAME, "About you"), (OPTIONS, "Options")];
+const WORDS: [&str; 6] = ["hello", "hola", "bonjour", "ciao", "hallo", "olá"];
+/// Name, 24-hour clock
+const REGIONS: [(&str, &str, bool); 40] = [
+    ("Argentina", "AR", true), ("Australia", "AU", false), ("Austria", "AT", true), ("Belgium", "BE", true), ("Brazil", "BR", true), ("Canada", "CA", false), ("Chile", "CL", true), ("China mainland", "CN", true),
+    ("Colombia", "CO", false), ("Czechia", "CZ", true), ("Denmark", "DK", true), ("Egypt", "EG", false), ("Finland", "FI", true), ("France", "FR", true), ("Germany", "DE", true), ("Greece", "GR", true),
+    ("India", "IN", false), ("Indonesia", "ID", true), ("Ireland", "IE", true), ("Israel", "IL", true), ("Italy", "IT", true), ("Japan", "JP", true), ("Mexico", "MX", false), ("Netherlands", "NL", true),
+    ("New Zealand", "NZ", false), ("Nigeria", "NG", true), ("Norway", "NO", true), ("Philippines", "PH", false), ("Poland", "PL", true), ("Portugal", "PT", true), ("Romania", "RO", true), ("South Africa", "ZA", true),
+    ("South Korea", "KR", false), ("Spain", "ES", true), ("Sweden", "SE", true), ("Switzerland", "CH", true), ("Türkiye", "TR", true), ("Ukraine", "UA", true), ("United Kingdom", "GB", true), ("United States", "US", false),
+];
+pub struct Setup {
+    step: usize,
+    t: f32,
+    picked: bool,
+    find: String,
+    region: usize,
+    sent: bool,
+    /// 1 forwards, -1 backwards: which way content slides in
+    dir: f32,
+}
+impl Setup {
+    /// `geo` is the two-letter region Windows is set to.
+    pub fn new(cx: &mut Cx, geo: &str) -> Setup {
+        if cx.cfg.user_name.is_empty() {
+            let u = cx.sys.host.user.clone();
+            let mut c = u.chars();
+            cx.cfg.user_name = c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default();
+        }
+        if cx.cfg.pc_name.is_empty() {
+            cx.cfg.pc_name = std::env::var("COMPUTERNAME").unwrap_or("My PC".into())
+        }
+        let region = REGIONS.iter().position(|r| r.1 == geo).unwrap_or(39);
+        cx.cfg.clock_24h = REGIONS[region].2;
+        Setup { step: HELLO, t: 0., picked: false, find: String::new(), region, sent: false, dir: 1. }
+    }
+    pub fn at(step: usize, cx: &mut Cx) -> Setup {
+        let mut s = Setup::new(cx, "US");
+        s.step = step;
+        s.t = 1.8;
+        s.picked = step > THEME;
+        s
+    }
+    fn go(&mut self, ui: &mut Ui, to: usize) {
+        self.dir = if to > self.step { 1. } else { -1. };
+        self.step = to;
+        self.t = 0.;
+        ui.m.focus = 0;
+        ui.m.active = 0;
+        ui.m.anim.remove(&hid("suin", 0));
+        ui.m.animating = true;
+    }
+    pub fn draw(&mut self, ui: &mut Ui) {
+        self.t += ui.dt;
+        let (sw, sh) = ui.cx.screen;
+        let full = r(0., 0., sw, sh);
+        let keep = ui.cx.th.clone();
+        // Until a style is chosen everything is plain paper or plain ink
+        let fam = if self.picked { keep.fam } else { Fam::Mac };
+        if !self.picked && keep.fam != Fam::Mac {
+            let c = Config { look: Look::GoldenGate, ..ui.cx.cfg.clone() };
+            ui.cx.th = Theme::new(&c);
+        }
+        let dark = keep.dark;
+        let paper = if dark { Col::BLACK } else { Col::WHITE };
+        ui.c.rect(full, paper);
+        match self.step {
+            HELLO => self.hello(ui, full),
+            GREET => self.greet(ui, full, fam),
+            WORK | DONE => self.work(ui, full, fam),
+            _ => self.page(ui, full, fam),
+        }
+        // paper gives way to the chosen style
+        let b = ui.anim_from(hid("subg", fam as usize), if fam == Fam::Mac { 0. } else { 1. }, 0., 5.);
+        if b > 0.01 && self.step > HELLO {
+            ui.c.rect(full, paper.a(b))
+        }
+        ui.cx.th = keep;
+        if self.step < WORK {
+            ui.m.blink = true
+        }
+    }
+
+    // ---------------------------------------------------------------- greeting
+
+    fn hello(&mut self, ui: &mut Ui, f: R) {
+        let th = ui.cx.th.clone();
+        let len = 2.7;
+        let n = (self.t / len) as usize % WORDS.len();
+        let t = self.t % len;
+        ui.m.animating = true;
+        let size = (f.w * 0.15).min(f.h * 0.27);
+        script(ui, WORDS[n], f.cx(), f.cy() - size * 0.05, size, ease(t / 1.25), 1. - ((t - 2.25) / 0.4).clamp(0., 1.));
+        let a = ((self.t - 1.3) / 0.6).clamp(0., 1.);
+        let q = R::center(f.cx(), f.bottom() - 120., 170., 44.);
+        ui.c.push(q.inset(-40.), a);
+        let go = ui.button(hid("sugo", 0), q, "Get Started", true);
+        ui.c.pop();
+        let l = R::center(f.cx(), f.bottom() - 72., 130., 22.);
+        let resp = ui.click(hid("suskip", 0), l);
+        ui.c.text(l, "Skip setup", F(12.5, REG), if resp.hover { th.text } else { th.text2.a(a) }, Al::C);
+        if resp.clicked || ui.key(Key::Esc) {
+            self.sent = true;
+            ui.cx.send(Cmd::SetupDone)
+        } else if go || ui.key(Key::Enter) {
+            self.go(ui, REGION)
+        }
+    }
+    fn greet(&mut self, ui: &mut Ui, f: R, fam: Fam) {
+        self.backdrop(ui, f, fam);
+        let th = Self::ink(ui, fam);
+        ui.m.animating = true;
+        let t = self.t;
+        let a = ease(t / 0.7) * (1. - ((t - 2.6) / 0.4).clamp(0., 1.));
+        let s = format!("Hello, {}", ui.cx.cfg.user_name.trim());
+        let y = f.cy() + (1. - ease(t / 0.9)) * 16.;
+        let w = if matches!(fam, Fam::Win10 | Fam::Win7) { LIGHT } else { BOLD };
+        let mut z = (f.w * 0.055).clamp(34., 76.);
+        while measure(&s, F(z, w)) > f.w - 80. && z > 18. {
+            z -= 2.
+        }
+        ui.c.text(R::center(f.cx(), y, f.w - 40., z * 1.4), &s, F(z, w), th.text.a(a), Al::C);
+        let b = ease((t - 0.7) / 0.6) * a;
+        ui.c.text(R::center(f.cx(), y + z * 0.95, f.w - 40., 30.), &format!("Nice to meet you. Setting up {}.", ui.cx.cfg.pc_name.trim()), F(17., REG), th.text2.a(b), Al::C);
+        if t > 3. {
+            self.go(ui, OPTIONS)
+        }
+    }
+    fn work(&mut self, ui: &mut Ui, f: R, fam: Fam) {
+        self.backdrop(ui, f, fam);
+        let th = Self::ink(ui, fam);
+        ui.m.animating = true;
+        // the bar tracks real work: the wallpaper and app list are prepared behind this screen
+        let apps = ui.cx.sys.apps.len();
+        let ready = apps > 0 || self.t > 9.;
+        let p = ui.anim(hid("suwk", 0), if ready { (self.t / 4.6).min(1.) } else { (self.t / 5.).min(0.62) }, 4.);
+        let msg = match (p * 4.) as i32 {
+            0 => "Painting your wallpaper".to_string(),
+            1 => "Reading your folders".into(),
+            2 if apps > 0 => format!("Found {apps} apps"),
+            2 => "Looking for your apps".into(),
+            _ => "Arranging your desktop".into(),
+        };
+        let t = "Getting things ready";
+        let c = f.cy();
+        match fam {
+            Fam::Mac => {
+                let (st, dk) = (IconStyle::Default, th.dark);
+                ui.cx.icons.app(ui.c, "about", "", "", R::center(f.cx(), c - 70., 110., 110.), 1., st, dk);
+                bar(ui, R::center(f.cx(), c + 40., 240., 6.), p, th.text.a(0.85), th.text.a(0.16), 3.);
+                ui.c.text(R::center(f.cx(), c + 72., 400., 22.), &msg, F(13., REG), th.text2, Al::C);
+            }
+            Fam::Win10 => {
+                // five dots chasing round a circle
+                for i in 0..5 {
+                    let u = (self.t * 0.62 - i as f32 * 0.055).rem_euclid(1.);
+                    let e = u + 0.13 * (u * std::f32::consts::TAU).sin();
+                    let a = e * std::f32::consts::TAU + 1.57;
+                    ui.c.circle(f.cx() + 26. * a.cos(), c - 50. + 26. * a.sin(), 3.4, th.text.a((u * 7.).min(1.).min((1. - u) * 7.)));
+                }
+                ui.c.text(R::center(f.cx(), c + 22., 600., 34.), t, F(24., LIGHT), th.text, Al::C);
+                ui.c.text(R::center(f.cx(), c + 56., 600., 26.), &format!("{msg}  {:.0}%", p * 100.), F(15., REG), th.text2, Al::C);
+            }
+            Fam::Win7 => {
+                let q = R::center(f.cx(), c, 460., 150.);
+                aero(ui, q, "Set Up Simple Shell");
+                ui.c.text(r(q.x + 24., q.y + 44., 400., 26.), t, F(16., REG), rgb(0x003399).mix(Col::WHITE, if th.dark { 0.6 } else { 0. }), Al::L);
+                let b = r(q.x + 24., q.y + 82., q.w - 48., 16.);
+                ui.c.rr_grad(b, 3., rgb(0xe6e6e6), rgb(0xcfcfcf), false);
+                ui.c.rr_grad(r(b.x + 1., b.y + 1., (b.w - 2.) * p, b.h - 2.), 2., rgb(0x9af0a0), rgb(0x18b83a), false);
+                ui.c.rect(r(b.x + 1., b.y + 1., (b.w - 2.) * p, 6.), Col::WHITE.a(0.45));
+                ui.c.stroke(b, 3., 1., rgb(0x9a9a9a));
+                ui.c.text(r(q.x + 24., q.y + 106., 400., 20.), &msg, F(12.5, REG), th.text2, Al::L);
+            }
+            _ => {
+                mark(ui.c, Fam::Win10, f.cx(), c - 70., 3.6, th.text, th.accent);
+                ui.c.text(R::center(f.cx(), c + 4., 600., 34.), t, F(24., if fam == Fam::Gnome { BOLD } else { REG }), th.text, Al::C);
+                bar(ui, R::center(f.cx(), c + 44., 300., if fam == Fam::Gnome { 8. } else { 6. }), p, th.accent, th.text.a(0.16), 4.);
+                ui.c.text(R::center(f.cx(), c + 74., 400., 22.), &msg, F(13., REG), th.text2, Al::C);
+            }
+        }
+        if p > 0.995 && self.t > 4.8 && !self.sent {
+            self.sent = true;
+            self.step = DONE;
+            ui.cx.send(Cmd::SetupDone)
+        }
+    }
+
+    // ---------------------------------------------------------------- the pages
+
+    /// Scenery behind the pages for each style.
+    fn backdrop(&self, ui: &mut Ui, f: R, fam: Fam) {
+        let th = ui.cx.th.clone();
+        match fam {
+            Fam::Mac | Fam::Gnome => {
+                if fam == Fam::Gnome {
+                    ui.c.rect(f, th.win_alt)
+                }
+            }
+            Fam::Win10 if th.eleven => {
+                let p = super::boot::pic(ui);
+                ui.c.cover(&p, f, 0.);
+                let bd = ui.cx.wall.clone();
+                ui.c.glass(f, 0., &bd, Glass { tint: th.win_alt.a(if th.dark { 0.55 } else { 0.45 }), lens: 0., rim: 0., sat: 1.4 });
+            }
+            Fam::Win10 => {
+                ui.c.rr_grad(f, 0., rgb(0x0a4c86), rgb(0x06305c), true);
+                ui.c.circle(f.right() * 0.86, f.y - 80., f.w * 0.34, Col::WHITE.a(0.025));
+                ui.c.circle(f.right() * 0.95, f.y + 40., f.w * 0.22, Col::WHITE.a(0.03));
+            }
+            Fam::Plasma | Fam::Win7 => {
+                let k = format!("big-{}-{}", th.look.name(), th.dark);
+                let p = match ui.cx.walls.get(&k) {
+                    Some(p) => p.clone(),
+                    None => {
+                        let p = std::rc::Rc::new(crate::wallpaper::render(th.look, th.dark, 1280, 800));
+                        ui.cx.walls.retain(|k, _| !k.starts_with("big-"));
+                        ui.cx.walls.insert(k, p.clone());
+                        p
+                    }
+                };
+                ui.c.cover(&p, f, 0.);
+            }
+        }
+    }
+    /// Colours for text placed straight on the backdrop.
+    fn ink(ui: &Ui, fam: Fam) -> Theme {
+        let mut th = ui.cx.th.clone();
+        if th.eleven {
+            return th;
+        }
+        if fam == Fam::Win10 || fam == Fam::Win7 || fam == Fam::Plasma {
+            let w = fam != Fam::Plasma || th.dark;
+            th.text = if w { Col::WHITE } else { rgb(0x10202c) };
+            th.text2 = th.text.a(0.78);
+        }
+        th
+    }
+    fn page(&mut self, ui: &mut Ui, f: R, fam: Fam) {
+        self.backdrop(ui, f, fam);
+        let (title, sub) = match self.step {
+            REGION => ("Select your country or region", "This sets how your clock and dates appear."),
+            THEME => ("Choose your desktop", "Pick a style. You can switch any time in Settings."),
+            LOOK => ("Make it yours", "Choose light or dark, and an accent color."),
+            NAME => ("Tell us your name", if crate::plat::mac() { "This stays on this Mac. Your Mac account isn't changed." } else { "This stays on this PC. Your Windows account isn't changed." }),
+            _ => ("A few last choices", "These are all in Settings later."),
+        };
+        let slide = ui.anim_from(hid("suin", 0), 1., 0., 9.);
+        let sx = slide * 40. * self.dir;
+        let ok = self.step != NAME || !ui.cx.cfg.user_name.trim().is_empty();
+        let last = self.step == OPTIONS;
+        let mut act = 0; // 1 next, -1 back
+        let c;
+        match fam {
+            Fam::Mac => {
+                let top = (f.h * 0.09).clamp(28., 96.);
+                ui.c.text(r(f.x + sx, top, f.w, 44.), title, F(34., BOLD), ui.cx.th.text.a(1. - slide), Al::C);
+                ui.c.text(r(f.x + sx, top + 48., f.w, 24.), sub, F(16., REG), ui.cx.th.text2.a(1. - slide), Al::C);
+                let w = (f.w - 80.).min(780.);
+                c = r(f.cx() - w / 2., top + 96., w, f.h - top - 96. - 118.);
+                let y = f.bottom() - 84.;
+                if ui.button(hid("subk", 0), r(f.cx() - 130., y, 122., 40.), "Back", false) {
+                    act = -1
+                }
+                if ok_button(ui, r(f.cx() + 8., y, 122., 40.), "Continue", ok) {
+                    act = 1
+                }
+            }
+            Fam::Gnome => {
+                let th = ui.cx.th.clone();
+                let h = r(f.x, f.y, f.w, 47.);
+                ui.c.rect(h, th.toolbar);
+                ui.c.rect(r(f.x, h.bottom(), f.w, 1.), th.sep);
+                ui.c.text(h, STEPS.iter().find(|s| s.0 == self.step).map_or("", |s| s.1), F(14., BOLD), th.text, Al::C);
+                if ui.button(hid("subk", 0), r(8., 7., 88., 33.), "Previous", false) {
+                    act = -1
+                }
+                if ok_button(ui, r(f.right() - 86., 7., 78., 33.), "Next", ok) {
+                    act = 1
+                }
+                let s = match self.step { REGION => "globe", THEME => "palette", LOOK => "contrast", NAME => "user", _ => "sliders-horizontal" };
+                let top = (f.h * 0.09).clamp(56., 100.);
+                ui.c.sym_w(s, f.cx() + sx, top + 18., 46., th.accent, 1.6);
+                ui.c.text(r(f.x + sx, top + 50., f.w, 38.), title, F(28., BOLD), th.text, Al::C);
+                ui.c.text(r(f.x + sx, top + 88., f.w, 22.), sub, F(14.5, REG), th.text2, Al::C);
+                let w = (f.w - 80.).min(700.);
+                c = r(f.cx() - w / 2., top + 126., w, f.h - top - 126. - 24.);
+            }
+            Fam::Plasma => {
+                let th = ui.cx.th.clone();
+                let q = R::center(f.cx(), f.cy(), (f.w - 60.).min(980.), (f.h - 60.).min(680.));
+                ui.c.shadow(q, 6., 50., 14., Col::BLACK.a(0.45));
+                ui.c.rr(q, 6., th.win);
+                ui.c.rr4(r(q.x, q.y, q.w, 34.), [6., 6., 0., 0.], th.toolbar);
+                ui.c.text(r(q.x, q.y, q.w, 34.), "Welcome to Simple Shell", F(13., REG), th.text, Al::C);
+                let s = r(q.x, q.y + 34., 200., q.h - 34.);
+                ui.c.rr4(s, [0., 0., 0., 6.], th.toolbar);
+                ui.c.rect(r(s.right(), s.y, 1., s.h), th.sep);
+                for (i, (n, t)) in STEPS.iter().enumerate() {
+                    let b = r(s.x + 6., s.y + 10. + i as f32 * 38., s.w - 12., 35.);
+                    let on = *n == self.step;
+                    if on {
+                        ui.c.rr(b, 4., th.accent.a(0.28));
+                        ui.c.stroke(b, 4., 1., th.accent);
+                    }
+                    let done = *n < self.step;
+                    ui.c.sym_w(if done { "circle-check" } else { "circle" }, b.x + 18., b.cy(), 15., if done { rgb(0x27ae60) } else { th.text2 }, 2.);
+                    ui.c.text(r(b.x + 36., b.y, 150., b.h), t, F(13., REG), th.text, Al::L);
+                }
+                let y = q.bottom() - 48.;
+                ui.c.rect(r(s.right(), y, q.w - 200., 1.), th.sep);
+                if ui.button(hid("subk", 0), r(q.right() - 212., y + 9., 96., 30.), "Back", false) {
+                    act = -1
+                }
+                if ok_button(ui, r(q.right() - 108., y + 9., 96., 30.), "Next", ok) {
+                    act = 1
+                }
+                ui.c.text(r(s.right() + 24. + sx, q.y + 48., 600., 30.), title, F(22., REG), th.text, Al::L);
+                ui.c.text(r(s.right() + 24. + sx, q.y + 78., 600., 20.), sub, F(13., REG), th.text2, Al::L);
+                c = r(s.right() + 24., q.y + 110., q.right() - s.right() - 48., y - q.y - 118.);
+            }
+            Fam::Win10 => {
+                // white on blue, buttons bottom right
+                let k = ui.cx.th.clone();
+                let mut c10 = ui.cx.cfg.clone();
+                c10.mode = Mode::Dark;
+                ui.cx.th = Theme { accent: rgb(0x2f8fe0), win: rgb(0x0a3f70), win_alt: rgb(0x0a3f70), dark: k.dark, ..Theme::new(&c10) };
+                let top = (f.h * 0.08).clamp(28., 86.);
+                ui.c.text(r(f.x + sx, top, f.w, 46.), title, F(32., LIGHT), Col::WHITE, Al::C);
+                ui.c.text(r(f.x + sx, top + 48., f.w, 24.), sub, F(15., REG), Col::WHITE.a(0.8), Al::C);
+                let w = (f.w - 80.).min(780.);
+                c = r(f.cx() - w / 2., top + 92., w, f.h - top - 92. - 100.);
+                let y = f.bottom() - 72.;
+                if ui.button(hid("subk", 0), r(f.right() - 300., y, 126., 34.), "Back", false) {
+                    act = -1
+                }
+                if ok_button(ui, r(f.right() - 164., y, 126., 34.), if last { "Accept" } else { "Next" }, ok) {
+                    act = 1
+                }
+            }
+            Fam::Win7 => {
+                let q = R::center(f.cx(), f.cy(), (f.w - 60.).min(820.), (f.h - 50.).min(660.));
+                aero(ui, q, "Set Up Simple Shell");
+                let th = ui.cx.th.clone();
+                let b = R::center(q.x + 24., q.y + 16., 24., 24.);
+                let resp = ui.click(hid("subk", 0), b);
+                ui.c.circle(b.cx(), b.cy(), 12., if resp.hover { rgb(0x3f9af0) } else { rgb(0x2a6cb8) });
+                ui.c.circle(b.cx(), b.cy() - 4., 8., Col::WHITE.a(0.25));
+                ui.c.sym_w("arrow-left", b.cx(), b.cy(), 14., Col::WHITE, 3.);
+                if resp.clicked {
+                    act = -1
+                }
+                ui.c.text(r(q.x + 38. + sx, q.y + 46., 600., 26.), title, F(18., REG), rgb(0x003399).mix(Col::WHITE, if th.dark { 0.6 } else { 0. }), Al::L);
+                ui.c.text(r(q.x + 38. + sx, q.y + 74., 600., 20.), sub, F(13., REG), th.text2, Al::L);
+                let y = q.bottom() - 46.;
+                ui.c.rect(r(q.x + 7., y, q.w - 14., 39.), th.win_alt);
+                ui.c.rect(r(q.x + 7., y, q.w - 14., 1.), th.sep);
+                if ok_button(ui, r(q.right() - 98., y + 8., 78., 24.), "Next", ok) {
+                    act = 1
+                }
+                c = r(q.x + 38., q.y + 104., q.w - 76., y - q.y - 112.);
+            }
+        }
+        let c = c.off(sx, 0.);
+        match self.step {
+            REGION => self.region_page(ui, c),
+            THEME => self.theme_page(ui, c),
+            LOOK => self.look_page(ui, c, fam),
+            NAME => act = act.max(self.name_page(ui, c) as i32 * ok as i32),
+            _ => self.option_page(ui, c),
+        }
+        if ui.key(Key::Enter) && ok && self.step != NAME {
+            act = 1
+        }
+        if act != 0 {
+            let to = if act == 1 {
+                match self.step {
+                    REGION => THEME,
+                    THEME => LOOK,
+                    LOOK => NAME,
+                    NAME => GREET,
+                    _ => WORK,
+                }
+            } else {
+                match self.step {
+                    OPTIONS => NAME,
+                    s => s - 1,
+                }
+            };
+            if act == 1 && self.step == THEME {
+                self.picked = true
+            }
+            self.go(ui, to)
+        }
+    }
+    fn region_page(&mut self, ui: &mut Ui, c: R) {
+        let th = ui.cx.th.clone();
+        let w = c.w.min(460.);
+        let c = r(c.cx() - w / 2., c.y, w, c.h.min(430.));
+        ui.field(hid("sur", 0), r(c.x, c.y, c.w, 34.), &mut self.find, "Search", F(14., REG), false);
+        let l = r(c.x, c.y + 44., c.w, c.h - 44.);
+        let k = th.ctl_r.min(14.);
+        ui.c.rr(l, k, if th.group.3 == 255 { th.group } else { th.text.a(0.045) });
+        ui.c.stroke(l, k, 1., th.text.a(0.12));
+        let q = self.find.to_lowercase();
+        let v: Vec<usize> = (0..REGIONS.len()).filter(|i| REGIONS[*i].0.to_lowercase().contains(&q)).collect();
+        let id = hid("surl", 0);
+        let tot = v.len() as f32 * 38. + 8.;
+        if !ui.m.scroll.contains_key(&id) {
+            let y = (self.region as f32 * 38. - l.h / 2. + 19.).clamp(0., (tot - l.h).max(0.));
+            ui.m.scroll.insert(id, (y, y, 0.));
+        }
+        let off = ui.scroll_begin(id, l, tot);
+        for (n, i) in v.iter().enumerate() {
+            let b = r(l.x + 5., l.y + 4. + n as f32 * 38. - off, l.w - 10., 36.);
+            if b.bottom() < l.y || b.y > l.bottom() {
+                continue;
+            }
+            let resp = ui.click(hid("sureg", *i), b);
+            let on = self.region == *i;
+            if on || resp.hover {
+                ui.c.rr(b, k.min(9.), if on { th.accent } else { th.hover })
+            }
+            ui.c.text(r(b.x + 14., b.y, b.w - 50., b.h), REGIONS[*i].0, F(14.5, if on { MED } else { REG }), if on { Col::WHITE } else { th.text }, Al::L);
+            if on {
+                ui.c.sym_w("check", b.right() - 18., b.cy(), 16., Col::WHITE, 3.)
+            }
+            if resp.clicked {
+                self.region = *i;
+                ui.cx.cfg.region = REGIONS[*i].1.into();
+                ui.cx.cfg.clock_24h = REGIONS[*i].2;
+            }
+        }
+        ui.scroll_end(id, l, tot);
+    }
+    fn theme_page(&mut self, ui: &mut Ui, c: R) {
+        let look = ui.cx.cfg.look;
+        if let Some(l) = theme_grid(ui, c, self.picked.then_some(look)) {
+            ui.cx.cfg.look = l;
+            ui.cx.cfg.wallpaper = None;
+            self.picked = true;
+            ui.m.animating = true;
+        }
+    }
+    fn look_page(&mut self, ui: &mut Ui, c: R, fam: Fam) {
+        let th = ui.cx.th.clone();
+        let w = ((c.w - 40.) / 3.).min(214.);
+        let x0 = c.cx() - (3. * w + 40.) / 2.;
+        let h = w * 0.64;
+        let look = ui.cx.cfg.look;
+        for (i, (n, m)) in [("Light", Mode::Light), ("Dark", Mode::Dark), ("Auto", Mode::Auto)].into_iter().enumerate() {
+            let b = r(x0 + i as f32 * (w + 20.), c.y + 6., w, h);
+            mini(ui, look, m == Mode::Dark, b);
+            if m == Mode::Auto {
+                ui.c.push(r(b.cx(), b.y - 1., b.w / 2. + 1., b.h + 2.), 1.);
+                mini(ui, look, true, b);
+                ui.c.pop();
+            }
+            let on = ui.cx.cfg.mode == m;
+            if on {
+                ui.c.stroke(b.inset(-5.), 13f32.min(th.ctl_r + 3.), 3., th.accent)
+            }
+            ui.c.text(r(b.x, b.bottom() + 10., b.w, 22.), n, F(14., if on { SEMI } else { REG }), th.text, Al::C);
+            if ui.click(hid(n, 700), b).clicked {
+                ui.cx.cfg.mode = m
+            }
+        }
+        let y = c.y + h + 72.;
+        let win7 = fam == Fam::Win7;
+        ui.c.text(r(c.x, y, c.w, 22.), if win7 { "Window color" } else { "Accent color" }, F(14., SEMI), th.text, Al::C);
+        for i in 0..8 {
+            let x = c.cx() + (i as f32 - 3.5) * 42.;
+            let col = if win7 { rgb(crate::theme::AERO[i].1) } else if i == 0 {
+                let c = Config { accent: 0, ..ui.cx.cfg.clone() };
+                Theme::new(&c).accent
+            } else { rgb(if th.dark { ACCENTS[i].2 } else { ACCENTS[i].1 }) };
+            let b = R::center(x, y + 48., 32., 32.);
+            let on = if win7 { ui.cx.cfg.w7_glass == i } else { ui.cx.cfg.accent == i };
+            let k = th.ctl_r.min(16.);
+            if on {
+                ui.c.stroke(b.inset(-4.), k + 4., 2.4, th.text.a(0.8))
+            }
+            ui.c.rr_grad(b, k, col.mix(Col::WHITE, 0.16), col, false);
+            if ui.click(hid("suac", i), b.inset(-4.)).clicked {
+                if win7 { ui.cx.cfg.w7_glass = i } else { ui.cx.cfg.accent = i }
+            }
+        }
+    }
+    fn name_page(&mut self, ui: &mut Ui, c: R) -> bool {
+        let th = ui.cx.th.clone();
+        let w = c.w.min(400.);
+        let x = c.cx() - w / 2.;
+        let a = ui.cx.cfg.user_name.clone();
+        let ch = a.trim().chars().next().unwrap_or('?').to_uppercase().to_string();
+        let y = c.y + 6.;
+        ui.c.circle(c.cx(), y + 44., 44., th.accent);
+        ui.c.text(R::center(c.cx(), y + 44., 88., 88.), &ch, F(40., SEMI), Col::WHITE, Al::C);
+        let mut next = false;
+        for (i, (t, hint)) in [("What should we call you?", "Your name"), ("Name this PC", "My PC")].iter().enumerate() {
+            let y = y + 112. + i as f32 * 78.;
+            ui.c.text(r(x, y, w, 20.), t, F(13.5, MED), th.text, Al::L);
+            let id = hid("sun", i);
+            if i == 0 && ui.m.focus == 0 && self.t < 0.4 {
+                ui.m.focus = id;
+                ui.m.caret = a.chars().count();
+                ui.m.sel_all = true
+            }
+            let mut v = if i == 0 { ui.cx.cfg.user_name.clone() } else { ui.cx.cfg.pc_name.clone() };
+            let (ch, en) = ui.field(id, r(x, y + 26., w, 38.), &mut v, hint, F(15., REG), false);
+            if ch {
+                v = v.chars().take(40).collect();
+                if i == 0 { ui.cx.cfg.user_name = v } else { ui.cx.cfg.pc_name = v }
+            }
+            if en {
+                if i == 0 {
+                    // stop here, or the next box would see the same Enter
+                    self.focus(ui, hid("sun", 1));
+                    break;
+                }
+                next = true
+            } else if ui.key(Key::Tab) && ui.m.focus == id {
+                self.focus(ui, hid("sun", 1 - i));
+                break;
+            }
+        }
+        ui.c.para(r(x, y + 276., w, 18.), &crate::plat::os("Shown on this desktop only. The PC's name on your network stays the same."), F(12., REG), th.text2, 17., 2, Al::L);
+        next
+    }
+    fn focus(&self, ui: &mut Ui, id: u64) {
+        ui.m.focus = id;
+        ui.m.caret = 99;
+        ui.m.sel_all = true;
+        ui.m.animating = true
+    }
+    fn option_page(&mut self, ui: &mut Ui, c: R) {
+        let th = ui.cx.th.clone();
+        let mut g = ui.cx.cfg.clone();
+        let w = c.w.min(600.);
+        let x = c.cx() - w / 2.;
+        let mac = crate::plat::mac();
+        let mut rows: [(&str, &str, &str, bool); 6] = [
+            ("app-window", "Restyle window title bars", "Standard Windows apps match your chosen style", g.mac_titlebars),
+            ("menu", "Restyle right-click and drop-down menus", "Replaces classic Windows menus with matching ones", g.skin_menus),
+            ("monitor", "Use Simple Shell's desktop", "Icons and desktop menu are drawn by the shell", g.own_desktop),
+            ("activity", "Use System Monitor instead of Task Manager", "Opens with Ctrl+Shift+Esc", g.sysmon_hotkey),
+            ("keyboard", "Shell keyboard shortcuts", "Windows key, Win+Space and Alt+Tab", g.mac_shortcuts),
+            ("power", "Open when I sign in", "Starts for your account only", g.launch_at_login),
+        ];
+        if mac {
+            rows[0] = ("menu", "Show the front app's menus", "Needs Accessibility permission, which macOS will ask about", g.mac_app_menus);
+            rows[1] = ("dock", "Hide the Mac's own Dock", "It comes back when Simple Shell quits", g.mac_hide_dock);
+            rows[3] = ("app-window", "Keep windows clear of the shell", "Filled windows stop above the Dock or taskbar", g.mac_keep_clear);
+            rows[4].2 = "Option+Space opens search";
+        }
+        let rh = ((c.h - 6.) / 6.).min(60.);
+        let k = th.ctl_r.min(14.);
+        let box_ = r(x, c.y, w, rh * 6.);
+        ui.c.rr(box_, k, if th.group.3 == 255 { th.group } else { th.text.a(0.045) });
+        ui.c.stroke(box_, k, 1., th.text.a(0.12));
+        let mut v = [false; 6];
+        for (i, (s, t, d, on)) in rows.iter().enumerate() {
+            let b = r(x + 16., c.y + i as f32 * rh, w - 32., rh);
+            if i > 0 {
+                ui.c.rect(r(b.x, b.y, b.w, 0.8), th.text.a(0.10))
+            }
+            ui.c.sym_w(s, b.x + 12., b.cy(), 21., th.accent, 1.8);
+            ui.c.text(r(b.x + 38., b.cy() - 18., b.w - 100., 19.), t, F(14., MED), th.text, Al::L);
+            ui.c.text(r(b.x + 38., b.cy() + 1., b.w - 100., 17.), d, F(12., REG), th.text2, Al::L);
+            v[i] = ui.toggle(hid(t, 701), b.right(), b.cy(), *on) != *on;
+        }
+        if mac {
+            [g.mac_app_menus, g.mac_hide_dock, g.own_desktop, g.mac_keep_clear, g.mac_shortcuts, g.launch_at_login] = v;
+        } else {
+            [g.mac_titlebars, g.skin_menus, g.own_desktop, g.sysmon_hotkey, g.mac_shortcuts, g.launch_at_login] = v;
+        }
+        ui.cx.cfg = g;
+    }
+}
+pub(super) fn ease(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+pub(super) fn bar(ui: &mut Ui, q: R, p: f32, a: Col, b: Col, k: f32) {
+    ui.c.rr(q, k, b);
+    ui.c.rr(r(q.x, q.y, (q.w * p).max(q.h), q.h), k, a);
+}
+fn ok_button(ui: &mut Ui, q: R, t: &str, ok: bool) -> bool {
+    if ok {
+        return ui.button(hid("sunx", 0), q, t, true);
+    }
+    let th = ui.cx.th.clone();
+    ui.c.rr(q, th.ctl_r.min(q.h / 2.), th.ctl);
+    ui.c.text(q, t, F(13., REG), th.text3, Al::C);
+    false
+}
+/// A glass-framed dialog in the Windows 7 manner.
+fn aero(ui: &mut Ui, q: R, title: &str) {
+    let th = ui.cx.th.clone();
+    ui.c.shadow(q, 7., 40., 10., Col::BLACK.a(0.55));
+    ui.c.rr(q, 7., th.glass_bar.tint.a(1.).mix(Col::WHITE, 0.25).a(0.78));
+    ui.c.rr_grad(r(q.x, q.y, q.w, 32.), 7., Col::WHITE.a(0.55), Col::WHITE.a(0.10), false);
+    ui.c.stroke(q, 7., 1., Col::BLACK.a(0.6));
+    ui.c.stroke(q.inset(1.), 6., 1., Col::WHITE.a(0.6));
+    ui.c.text(r(q.x + 44., q.y, q.w - 60., 32.), title, F(12.5, REG), Col::BLACK.a(0.85), Al::L);
+    let i = r(q.x + 7., q.y + 32., q.w - 14., q.h - 39.);
+    ui.c.rect(i, th.win);
+    ui.c.stroke(i.inset(-1.), 0., 1., Col::BLACK.a(0.35));
+}
+/// Handwritten word revealed left to right as if being written.
+fn script(ui: &mut Ui, s: &str, cx: f32, cy: f32, size: f32, t: f32, fade: f32) {
+    let f = F(size, HAND);
+    let w = measure(s, f);
+    let (x, y) = (cx - w / 2., cy + size * 0.28);
+    let n = 40;
+    let pal = [rgb(0xff5f8a), rgb(0xff9a3c), rgb(0x3fc98a), rgb(0x2f9bf5), rgb(0x8a5cf5)];
+    let pad = size * 0.18;
+    let sw = (w + 2. * pad) / n as f32;
+    let head = t * (n as f32 + 6.);
+    for i in 0..n {
+        let a = ((head - i as f32) / 5.).clamp(0., 1.) * fade;
+        if a <= 0. {
+            continue;
+        }
+        let u = i as f32 / n as f32 * (pal.len() - 1) as f32;
+        let c = pal[u as usize].mix(pal[(u as usize + 1).min(pal.len() - 1)], u.fract());
+        let sl = r(x - pad + i as f32 * sw, cy - size * 0.75, sw, size * 1.5);
+        ui.c.push(sl, 1.);
+        ui.c.text_at(x, y, s, f, c.a(a));
+        ui.c.pop();
+    }
+}
+/// A tiny desktop in the given style.
+pub fn mini(ui: &mut Ui, l: Look, dark: bool, b: R) {
+    let p = wall_thumb(ui.cx, l, dark);
+    let k = 8f32.min(ui.cx.th.ctl_r + 2.);
+    ui.c.cover(&p, b, k);
+    let cfg = Config { look: l, mode: if dark { Mode::Dark } else { Mode::Light }, accent: 0, ..Default::default() };
+    let t = Theme::new(&cfg);
+    let u = b.w / 200.;
+    let win = r(b.x + b.w * 0.24, b.y + b.h * 0.20, b.w * 0.52, b.h * 0.50);
+    let wr = (t.win_r * 0.36).min(6.) * u;
+    ui.c.shadow(win, wr, 10. * u, 3. * u, Col::BLACK.a(0.45));
+    ui.c.rr(win, wr, t.win);
+    if t.fam != Fam::Gnome {
+        ui.c.rr4(r(win.x, win.y, win.w * 0.28, win.h), [wr, 0., 0., wr], if t.fam == Fam::Win7 { t.win_alt } else { t.glass_side.tint.a(1.).mix(t.accent, 0.06) });
+    }
+    let hd = 11. * u;
+    if t.fam != Fam::Mac {
+        ui.c.rr4(r(win.x, win.y, win.w, hd), [wr, wr, 0., 0.], if t.fam == Fam::Win7 { rgb(0x9cc8f0) } else { t.toolbar });
+    }
+    for i in 0..3 {
+        let f = i as f32;
+        match t.fam {
+            Fam::Mac => ui.c.circle(win.x + (6. + f * 6.4) * u, win.y + 6.5 * u, 2.1 * u, [rgb(0xff5f57), rgb(0xfebc2e), rgb(0x28c840)][i]),
+            Fam::Gnome if i == 0 => ui.c.circle(win.right() - 6.5 * u, win.y + 5.6 * u, 2.8 * u, t.text.a(0.35)),
+            Fam::Gnome => {}
+            Fam::Win7 => ui.c.rect(r(win.right() - (9. + f * 7.) * u, win.y, if i == 0 { 9. } else { 6.4 } * u, 5. * u), if i == 0 { rgb(0xd0503e) } else { rgb(0xd8e8f8) }),
+            _ => ui.c.rect(R::center(win.right() - (6. + f * 8.) * u, win.y + 5.6 * u, 3.4 * u, 1.2 * u), t.text.a(0.7)),
+        }
+    }
+    for i in 0..6 {
+        let q = r(win.x + win.w * 0.36 + (i % 3) as f32 * win.w * 0.20, win.y + hd + (7. + (i / 3) as f32 * 19.) * u, 13. * u, 11. * u);
+        ui.c.rr(q, 2. * u, if t.fam == Fam::Win10 || t.fam == Fam::Win7 { rgb(0xf3c04e) } else { rgb(0x55b4f2) });
+    }
+    let dots = [0x3a90ff, 0x44c878, 0xff9f3a, 0xe85a8a, 0x8a6af0, 0xf0f2f5, 0x3ac8d8];
+    match t.fam {
+        Fam::Mac | Fam::Gnome => {
+            let bh = 8. * u;
+            ui.c.rr4(r(b.x, b.y, b.w, bh), [k, k, 0., 0.], if t.fam == Fam::Gnome { Col::BLACK } else { Col::WHITE.a(if t.liquid { 0.14 } else { 0.42 }) });
+            let ink = if t.fam == Fam::Gnome || t.liquid || dark { Col::WHITE } else { Col::BLACK };
+            if t.fam == Fam::Gnome {
+                ui.c.rr(R::center(b.cx(), b.y + bh / 2., 20. * u, 2. * u), u, ink.a(0.9));
+                ui.c.rr(r(b.x + 6. * u, b.y + bh / 2. - u, 12. * u, 2. * u), u, ink.a(0.9));
+            } else {
+                for i in 0..4 {
+                    ui.c.rr(r(b.x + (7. + i as f32 * 13.) * u, b.y + bh / 2. - u, 9. * u, 2. * u), u, ink.a(0.8));
+                }
+            }
+            let d = R::center(b.cx(), b.bottom() - 11. * u, 100. * u, 15. * u);
+            ui.c.rr(d, if t.liquid { 5.5 } else { 4. } * u, if t.fam == Fam::Gnome { rgb(0x2a2a2e) } else { Col::WHITE.a(if t.liquid { 0.30 } else { 0.55 }) });
+            if t.liquid {
+                ui.c.stroke(d, 5.5 * u, 0.8, Col::WHITE.a(0.7))
+            }
+            for (i, c) in dots.iter().enumerate() {
+                ui.c.rr(R::center(d.x + (10. + i as f32 * 13.3) * u, d.cy(), 10. * u, 10. * u), 2.6 * u, rgb(*c));
+            }
+        }
+        _ => {
+            let fl = t.fam == Fam::Plasma;
+            let h = 13. * u;
+            let d = if fl { r(b.x + 4. * u, b.bottom() - h - 4. * u, b.w - 8. * u, h) } else { r(b.x, b.bottom() - h, b.w, h) };
+            let c = match t.fam { Fam::Win7 => rgb(0x4a86c0).a(0.82), Fam::Win10 => if dark { rgb(0x101010) } else { rgb(0xeef1f4) }.a(0.94), _ => t.glass_dock.tint };
+            if fl { ui.c.rr(d, 2.5 * u, c) } else { ui.c.rr4(d, [0., 0., k, k], c) }
+            if t.fam == Fam::Win7 {
+                ui.c.rect(r(d.x, d.y, d.w, h * 0.42), Col::WHITE.a(0.28));
+                ui.c.circle(d.x + 9. * u, d.cy(), 6.4 * u, rgb(0x1a5a9a));
+                ui.c.circle(d.x + 9. * u, d.cy() - u, 4. * u, rgb(0x7ac0f0));
+            } else if !t.eleven {
+                ui.c.circle(d.x + 7. * u, d.cy(), 2.6 * u, t.text.a(0.9));
+            }
+            let mid = if t.eleven { d.w / 2. - 46. * u } else { 0. };
+            if t.eleven {
+                ui.c.circle(d.x + mid + 9. * u, d.cy(), 3.6 * u, t.accent)
+            }
+            for (i, c) in dots.iter().take(5).enumerate() {
+                ui.c.rr(R::center(d.x + mid + (22. + i as f32 * 12.) * u, d.cy(), 8. * u, 8. * u), if t.fam == Fam::Win10 && !t.eleven { 0.6 } else { 2. } * u, rgb(*c));
+            }
+            ui.c.rr(r(d.right() - 24. * u, d.cy() - 1.2 * u, 17. * u, 2.4 * u), u, if t.fam == Fam::Win7 { Col::WHITE } else { t.text.a(0.8) });
+        }
+    }
+    ui.c.stroke(b, k, 0.8, Col::BLACK.a(0.22));
+}
+/// The styles as cards. Returns a newly clicked one.
+pub fn theme_grid(ui: &mut Ui, c: R, sel: Option<Look>) -> Option<Look> {
+    let th = ui.cx.th.clone();
+    let g = 18.;
+    let lab = 42.;
+    // the largest card that lets three rows fit
+    let n = Look::ALL.len().div_ceil(3).max(3);
+    let k = n as f32;
+    let cw = ((c.w - (k - 1.) * g) / k).min(((c.h - 3. * lab) / 3. / 0.60).max(96.)).min(240.);
+    let ch = cw * 0.60;
+    let x0 = c.cx() - (k * cw + (k - 1.) * g) / 2.;
+    let mut out = None;
+    for (i, l) in Look::ALL.iter().enumerate() {
+        let b = r(x0 + (i % n) as f32 * (cw + g), c.y + 5. + (i / n) as f32 * (ch + lab), cw, ch);
+        let resp = ui.click(hid(l.name(), 710), r(b.x, b.y, b.w, b.h + 34.));
+        let t = ui.anim(hid(l.name(), 711), resp.hover as u8 as f32, 14.);
+        let q = b.off(0., -2. * t);
+        mini(ui, *l, th.dark, q);
+        let on = sel == Some(*l);
+        if on {
+            ui.c.stroke(q.inset(-4.), 12f32.min(th.ctl_r + 5.), 3., th.accent)
+        }
+        ui.c.text(r(b.x - 6., b.bottom() + 4., b.w + 12., 17.), l.name(), F(13., if on { BOLD } else { SEMI }), th.text, Al::C);
+        ui.c.text(r(b.x - 6., b.bottom() + 20., b.w + 12., 14.), l.blurb(), F(11., REG), th.text2, Al::C);
+        if resp.clicked {
+            out = Some(*l)
+        }
+    }
+    out
+}

@@ -1,0 +1,38 @@
+name: Something is wrong
+description: A bug, a crash, or something that feels slow
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      placeholder: I clicked the clock and...
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your system
+      options: [Windows 11, Windows 10, macOS on Apple silicon, macOS on Intel]
+    validations: { required: true }
+  - type: dropdown
+    id: look
+    attributes:
+      label: Look in use
+      options: [Golden Gate, Tahoe, Sequoia, Sonoma, Ventura, Plasma, GNOME, Windows 11, Windows 10, Windows 7]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Simple Shell version
+      description: Settings > General
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes:
+      label: slow.log or crash.log
+      description: From %APPDATA%\SimpleShell on Windows, or ~/Library/Application Support/SimpleShell on a Mac
+      render: text

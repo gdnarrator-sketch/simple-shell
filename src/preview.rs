@@ -1,0 +1,451 @@
+//! Renders shell scenes to PNG without a desktop: `preview <out-dir> [scale]`.
+use simple_shell::{mods, theme};
+use simple_shell::config::*;
+use simple_shell::gfx::*;
+use simple_shell::icons::IconStore;
+use simple_shell::sys::*;
+use simple_shell::theme::Theme;
+use simple_shell::ui::*;
+use simple_shell::views::*;
+use simple_shell::wallpaper;
+use std::sync::Arc;
+
+pub fn sample(cfg: Config, w: f32, h: f32, s: f32) -> (Cx, Pixmap) {
+    let th = Theme::new(&cfg);
+    let wall = wallpaper::render(cfg.look, th.dark, (w * s) as u32, (h * s) as u32);
+    let bd = Backdrop::new(&wall, 0., 0., th.blur * s);
+    let mut sys = Sys { volume: 0.62, audio: true, brightness: Some(0.8), battery: Some((84, false)), online: true, bluetooth: Some(true), cpu: 0.23, mem: 0.58, notes_ok: true, trash: 3, ..Default::default() };
+    sys.wifi = Some(Wifi { on: true, ssid: "Home".into(), bars: 3, nets: vec![Net { ssid: "Home".into(), bars: 3, secure: true, connected: true }, Net { ssid: "Cafe Guest".into(), bars: 2, secure: false, connected: false }] });
+    sys.media = Some(Media { title: "Evening Tides".into(), artist: "The Lanterns".into(), playing: true, ..Default::default() });
+    sys.outputs = vec![("a".into(), "Speakers (Realtek Audio)".into(), true), ("b".into(), "Headphones".into(), false)];
+    sys.drives = simple_shell::plat::drives();
+    sys.host = Host { computer: "Studio PC".into(), user: "Alex".into(), cpu: "AMD Ryzen 7 7800X3D".into(), ram: "32 GB".into(), os: "11 Pro 25H2".into(), screen: "2560 × 1440".into() };
+    let apps = ["Mail", "Photos", "Calendar", "Maps", "Terminal", "Notepad", "Calculator", "Camera", "Clock", "Microsoft Store", "Paint", "Weather", "Media Player", "Snipping Tool", "Task Manager", "Movies & TV", "Browser", "Editor", "Sound Recorder", "Control Panel", "Get Help", "Zed", "Krita", "Blender"];
+    sys.apps = Arc::new(apps.iter().map(|n| App { key: n.to_string(), name: n.to_string(), path: n.to_string(), exe: String::new() }).collect());
+    let win = |id, app: &str, t: &str, min| Win { id, title: t.into(), key: app.into(), exe: app.into(), app: app.into(), min, rect: (0, 0, 800, 600) };
+    sys.windows = vec![Win { key: "finder".into(), app: "Finder".into(), ..win(1, "Finder", "Documents", false) }, win(2, "Terminal", "Terminal", false), win(3, "Editor", "main.rs", false), win(4, "Notepad", "Ideas.txt", true)];
+    sys.active = 1;
+    sys.active_app = "Finder".into();
+    sys.notes = vec![Note { id: 1, app: "Mail".into(), title: "Priya Shah".into(), body: "The new mockups are in the shared folder. Let me know what you think before Thursday.".into(), time: "2m ago".into() }, Note { id: 2, app: "Calendar".into(), title: "Design review".into(), body: "Starts in 15 minutes".into(), time: "12m ago".into() }];
+    let mut cfg = cfg;
+    cfg.dock_pins = sys.apps.iter().take(10).map(|a| a.pin()).collect();
+    let mut icons = IconStore::new(|| {});
+    icons.fam = th.fam;
+    sys.cpu_hist = (0..60).map(|i| 0.22 + 0.16 * (i as f32 * 0.7).sin() + 0.1 * (i as f32 * 0.23).cos()).collect();
+    sys.mem_hist = (0..60).map(|i| 0.55 + 0.03 * (i as f32 * 0.2).sin()).collect();
+    sys.cores = 16;
+    sys.procs = [("Browser", 12.4, 812), ("Editor", 6.1, 430), ("simple-shell", 0.3, 61), ("Music", 2.2, 210), ("System", 0.8, 24), ("Terminal", 0.1, 38), ("Chat", 1.4, 356), ("Search Indexer", 0.0, 92)].iter().enumerate().map(|(i, p)| Proc { pid: 1200 + i as u32 * 316, name: p.0.into(), exe: String::new(), cpu: p.1, mem: p.2 << 20, threads: 8 + i as u32 * 5, mine: true }).collect();
+    let pd = std::env::temp_dir().join("ss-preview-plugins");
+    let _ = std::fs::create_dir_all(&pd);
+    simple_shell::plugins::seed(&pd);
+    let mut ph = simple_shell::plugins::Host::new(pd);
+    cfg.plugins = vec!["system-pulse".into(), "world-clock".into()];
+    ph.facts.lock().unwrap().cpu = 23;
+    ph.enable(&cfg.plugins, false);
+    sys.plugins = ph.list();
+    sys.plug = ph.tick();
+    (Cx { cfg, th, sys, cmds: vec![], icons, wall: bd, walls: Default::default(), screen: (w, h), scale: s, picture: None, runner: None, mods: Default::default() }, wall)
+}
+/// Runs a view for a few frames so easing settles.
+pub fn frames(cx: &mut Cx, b: R, screen: Option<(f32, f32)>, i: &mut Input, mut f: impl FnMut(&mut Ui)) -> Pixmap {
+    let s = cx.scale;
+    let mut c = Canvas::recording((b.w * s) as u32, (b.h * s) as u32, s);
+    let mut m = Mem::default();
+    let bd = cx.wall.clone();
+    match screen {
+        Some(p) => c.screen = (p.0 * s, p.1 * s),
+        None => c.origin(b.x, b.y),
+    }
+    for n in 0..60 {
+        c.clear();
+        cx.icons.pump();
+        let mut u = Ui::new(&mut c, i, &mut m, cx, 0.03, bd.clone());
+        f(&mut u);
+        u.finish();
+        c.flush();
+        i.end();
+        if n < 3 {
+            std::thread::sleep(std::time::Duration::from_millis(15))
+        }
+    }
+    c.px
+}
+fn put(d: &mut Pixmap, p: &Pixmap, x: f32, y: f32) {
+    d.draw_pixmap(x.round() as i32, y.round() as i32, p.as_ref(), &Default::default(), Default::default(), None);
+}
+/// Frame times per view with the pointer moving: `preview bench <width> <height> <scale>` in device pixels.
+fn bench(pw: f32, ph: f32, s: f32) {
+    let (w, h) = (pw / s, ph / s);
+    println!("{pw}x{ph} at {s}");
+    {
+        for blur in [30., 90.] {
+            let k = if pw * ph > 3e6 { 2 } else { 1 };
+            let q = Pixmap::new(pw as u32 / k, ph as u32 / k).unwrap();
+            let t = std::time::Instant::now();
+            let _ = Backdrop::scaled(&q, 0., 0., blur * s, k as f32);
+            println!("  backdrop blur {blur}: {:?}", t.elapsed());
+        }
+        let t = std::time::Instant::now();
+        let _ = wallpaper::render(Look::Tahoe, false, pw as u32, ph as u32);
+        println!("  wallpaper: {:?}", t.elapsed());
+    }
+    for look in [Look::Tahoe, Look::Win10] {
+        let (mut cx, _) = sample(Config { look, mode: Mode::Light, ..Default::default() }, w, h, s);
+        let run = |cx: &mut Cx, name: &str, b: R, win: bool, f: &mut dyn FnMut(&mut Ui)| {
+            let (dw, dh) = ((b.w * s).ceil() as u32, (b.h * s).ceil() as u32);
+            let mut c = Canvas::recording(dw, dh, s);
+            let mut dib = vec![0u32; (dw * dh) as usize];
+            let mut m = Mem::default();
+            let bd = cx.wall.clone();
+            if win { c.screen = (b.x * s, b.y * s) } else { c.origin(b.x, b.y) }
+            let mut t = vec![];
+            let (mut sw, mut view, mut first) = (0., 0., 0.);
+            simple_shell::record::PROF.with(|p| *p.borrow_mut() = Some(Default::default()));
+            for n in 0..40 {
+                let k = n as f32 / 40.;
+                let at = if win { (b.w * k, b.h * (0.3 + 0.4 * k)) } else { (b.x + b.w * k, b.y + b.h * 0.5) };
+                let mut i = Input { inside: true, focused: true, mouse: at, ..Default::default() };
+                let t0 = std::time::Instant::now();
+                c.clear();
+                let mut u = Ui::new(&mut c, &i, &mut m, cx, 0.008, bd.clone());
+                f(&mut u);
+                u.finish();
+                i.end();
+                let tv = t0.elapsed().as_secs_f32() * 1000.;
+                if n > 4 { view += tv / 35. }
+                let d = c.flush();
+                let t1 = std::time::Instant::now();
+                for b in &d { c.bgra_in(&mut dib, b) }
+                if n == 0 { first = t0.elapsed().as_secs_f32() * 1000. }
+                if n > 4 {
+                    t.push(t0.elapsed().as_secs_f32() * 1000.);
+                    sw += t1.elapsed().as_secs_f32() * 1000. / 35.;
+                }
+                cx.icons.pump();
+                cx.cmds.clear();
+            }
+            let mut pr: Vec<_> = simple_shell::record::PROF.with(|p| p.borrow_mut().take()).unwrap().into_iter().map(|(k, v)| (k, v / 40.)).filter(|p| p.1 > 0.1).collect();
+            pr.sort_by(|a, b| b.1.total_cmp(&a.1));
+            t.sort_by(|a, b| a.total_cmp(b));
+            println!("  {name:<10} {dw:>4}x{dh:<4} median {:>6.2} ms  worst {:>6.2}  (layout {view:.2}, copy {:.2}, first {first:.1}) {pr:.1?}", t[t.len() / 2], t[t.len() - 1], sw);
+        };
+        println!("{look:?}");
+        let full = r(0., 0., w, h);
+        let mut v = desktop::Desktop::default();
+        run(&mut cx, "desktop", full, false, &mut |u| v.draw(u));
+        if cx.th.fam.panel() {
+            let mut v = panel::Panel::default();
+            let b = panel::Panel::bounds(&cx);
+            run(&mut cx, "panel", b, false, &mut |u| v.draw(u));
+            let mut v = start::Start::default();
+            let b = v.bounds(&cx);
+            run(&mut cx, "start", b, false, &mut |u| v.draw(u));
+        } else {
+            let mut v = menubar::MenuBar::default();
+            let b = r(0., 0., w, cx.th.bar_h);
+            run(&mut cx, "bar", b, false, &mut |u| v.draw(u, w));
+            let mut v = dock::Dock::default();
+            let b = dock::Dock::bounds(&cx);
+            run(&mut cx, "dock", b, false, &mut |u| v.draw(u));
+            let mut v = control::Control;
+            let b = v.bounds(&cx);
+            run(&mut cx, "control", b, false, &mut |u| v.draw(u));
+            let mut v = launchpad::Launchpad::default();
+            let b = v.bounds(&cx);
+            run(&mut cx, "launchpad", b, false, &mut |u| v.draw(u));
+        }
+        let mut v = notify::Notify::default();
+        let b = v.bounds(&cx);
+        run(&mut cx, "notify", b, false, &mut |u| v.draw(u));
+        let it = menubar::app_menus(&cx)[1].1.clone();
+        let mut v = menu::Menu::new("m:1", it, (120. * s, 30. * s, false), &cx);
+        let b = v.bounds();
+        run(&mut cx, "menu", b, false, &mut |u| v.draw(u));
+        let mut v = finder::Finder::new("");
+        run(&mut cx, "files", r(100., 90., 1060., 700.), true, &mut |u| { v.draw(u, 1060., 700.); });
+        let mut v = settings::Settings::new("Appearance");
+        run(&mut cx, "settings", r(100., 60., 888., 768.), true, &mut |u| { v.draw(u, 888., 768.); });
+        let mut v = sysmon::Sysmon::default();
+        run(&mut cx, "monitor", r(100., 60., 948., 688.), true, &mut |u| { v.draw(u, 948., 688.); });
+    }
+}
+/// The project's own pictures: logo, banners and the sizes an app icon needs.
+fn art(out: &str) {
+    std::fs::create_dir_all(out).unwrap();
+    let (mut cx, _) = sample(Config { look: Look::Tahoe, ..Default::default() }, 1280., 800., 1.);
+    let logo = |cx: &mut Cx, c: &mut Canvas, q: R| cx.icons.app(c, "about", "", "", q, 1., IconStyle::Default, false);
+    for n in [16, 32, 64, 128, 256, 512, 1024] {
+        let mut c = Canvas::new(n, n, 1.);
+        // the tile fills 82% of its square; app icons want a little less air
+        let k = n as f32;
+        c.origin(0., 0.);
+        logo(&mut cx, &mut c, r(-0.06 * k, -0.06 * k, 1.12 * k, 1.12 * k));
+        c.px.save_png(format!("{out}/logo-{n}.png")).unwrap();
+    }
+    // Discord crops icons to a circle, so the color runs to the edge
+    let mut c = Canvas::new(1024, 1024, 1.);
+    c.rr_grad(r(0., 0., 1024., 1024.), 0., rgb(0x6cb8f8), rgb(0x4a5cf0), true);
+    c.sym_w("shell", 512., 512., 600., Col::BLACK.a(0.12), 2.6);
+    c.sym_w("shell", 512., 500., 600., Col::WHITE, 2.4);
+    c.px.save_png(format!("{out}/logo-round.png")).unwrap();
+    for (name, w, h) in [("banner", 1600., 560.), ("social", 1280., 640.), ("discord-banner", 1920., 1080.)] {
+        let mut c = Canvas::new(w as u32, h as u32, 1.);
+        let f = r(0., 0., w, h);
+        c.rr_grad(f, 0., rgb(0x101a3a), rgb(0x243a9a), true);
+        for i in 0..16 {
+            let k = i as f32 / 16.;
+            c.circle(w * 0.80, h * 0.55, h * (1.05 - k * 0.9), rgb(0x5aa8ff).a(0.030));
+            c.circle(w * 0.98, h * 1.05, h * (0.9 - k * 0.8), rgb(0xff8a5a).a(0.030));
+        }
+        let u = w / 1600.;
+        let i = Input::default();
+        let mut m = Mem::default();
+        let bd = cx.wall.clone();
+        let mut ui = Ui::new(&mut c, &i, &mut m, &mut cx, 0.01, bd);
+        let cw = 330. * u;
+        for (k, (l, d)) in [(Look::Ventura, false), (Look::Gnome, true), (Look::Win7, false), (Look::Plasma, false), (Look::Win11, false), (Look::GoldenGate, false)].into_iter().enumerate() {
+            let (col, row) = ((k % 2) as f32, (k / 2) as f32);
+            let q = r(w - (720. - col * 352.) * u + row * 18. * u, (h - 3. * 206. * u) / 2. + row * 212. * u - 10. * u + col * 46. * u, cw, cw * 0.6);
+            ui.c.shadow(q, 14. * u, 40. * u, 14. * u, Col::BLACK.a(0.45));
+            setup::mini(&mut ui, l, d, q);
+            ui.c.stroke(q, 10. * u, 1.5, Col::WHITE.a(0.35));
+        }
+        ui.finish();
+        let x = 84. * u;
+        let y = h / 2. - 150. * u;
+        logo(&mut cx, &mut c, r(x - 14. * u, y - 14. * u, 150. * u, 150. * u));
+        c.text_at(x, y + 214. * u, "Simple Shell", F(78. * u, BOLD), Col::WHITE);
+        c.text_at(x + 3. * u, y + 262. * u, "One desktop, any look.", F(30. * u, MED), Col::WHITE.a(0.86));
+        c.text_at(x + 3. * u, y + 302. * u, "Windows and macOS, written in Rust", F(21. * u, REG), Col::WHITE.a(0.62));
+        c.px.save_png(format!("{out}/{name}.png")).unwrap();
+    }
+}
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    if a.get(1).map_or(false, |x| x == "bench") {
+        let g = |i: usize, d: f32| a.get(i).and_then(|x| x.parse().ok()).unwrap_or(d);
+        return bench(g(2, 2560.), g(3, 1440.), g(4, 1.));
+    }
+    if a.get(1).map_or(false, |x| x == "art") {
+        return art(a.get(2).map_or("art", |s| s));
+    }
+    let out = a.get(1).cloned().unwrap_or("preview".into());
+    let s: f32 = a.get(2).and_then(|x| x.parse().ok()).unwrap_or(1.);
+    let only = a.get(3).cloned().unwrap_or_default();
+    std::fs::create_dir_all(&out).unwrap();
+    let (w, h) = (1440., 900.);
+    for look in Look::ALL.iter().copied() {
+        for mode in [Mode::Light, Mode::Dark] {
+            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "docs", "custom", "mods", "neon", "orbit"] {
+                if (scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
+                    continue;
+                }
+                let name = format!("{:?}-{:?}-{scene}", look, mode).to_lowercase();
+                if !name.contains(&only) {
+                    continue;
+                }
+                let mut cfg = Config { look, mode, ..Default::default() };
+                cfg.finder_view = if scene == "misc" { 1 } else { 0 };
+                let (mut cx, mut d) = sample(cfg, w, h, s);
+                if matches!(scene, "mods" | "neon" | "orbit") {
+                    let dir = std::env::temp_dir().join("ss-preview-mods");
+                    mods::seed(&dir);
+                    let run = std::sync::Arc::new(mods::Runner::spawn(dir, || {}));
+                    run.enable(&[if scene == "orbit" { "orbit-lock" } else { "neon-bar" }.to_string()], mode == Mode::Dark);
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    cx.mods = run.state();
+                    cx.runner = Some(run);
+                    if scene != "orbit" { cx.cfg.mods = vec!["neon-bar".into()] }
+                }
+                if scene == "orbit" {
+                    let mut b = boot::Boot::at(boot::Phase::Lock);
+                    for _ in 0..4 {
+                        frames(&mut cx, r(0., 0., w, h), None, &mut Input::default(), |u| { b.t = 1.; b.draw(u) });
+                        std::thread::sleep(std::time::Duration::from_millis(150));
+                    }
+                    let p = frames(&mut cx, r(0., 0., w, h), None, &mut Input::default(), |u| { b.t = 1.; b.draw(u) });
+                    p.save_png(format!("{out}/{name}.png")).unwrap();
+                    println!("{name}");
+                    continue;
+                }
+                if let Some(n) = scene.strip_prefix("setup") {
+                    let mut i = Input { focused: true, ..Default::default() };
+                    let mut st = setup::Setup::at(n.parse().unwrap(), &mut cx);
+                    let p = frames(&mut cx, r(0., 0., w, h), None, &mut i, |u| st.draw(u));
+                    p.save_png(format!("{out}/{name}.png")).unwrap();
+                    println!("{name}");
+                    continue;
+                }
+                if let Some(n) = scene.strip_prefix("boot") {
+                    cx.sys.update = Update { pct: 0.46, msg: "Installing 2 of 4".into(), windows_busy: true, ..Default::default() };
+                    let mut i = Input::default();
+                    let mut b = boot::Boot::at([boot::Phase::Boot, boot::Phase::Lock, boot::Phase::Welcome, boot::Phase::Update][n.parse::<usize>().unwrap()]);
+                    let p = frames(&mut cx, r(0., 0., w, h), None, &mut i, |u| {
+                        b.t = b.t.min(1.3);
+                        b.draw(u)
+                    });
+                    p.save_png(format!("{out}/{name}.png")).unwrap();
+                    println!("{name}");
+                    continue;
+                }
+                if scene == "icons" {
+                    let mut c = Canvas::new(1400, 640, 1.);
+                    c.image(&d, r(0., 0., 1440., 900.), 1.);
+                    let v = ["finder", "apps", "settings", "sysmon", "trash-full", "about", "Calculator", "Notepad", "Terminal", "Photos", "Camera", "Clock", "Calendar", "Mail", "Maps", "Weather", "Media Player", "Movies & TV", "Microsoft Store", "Paint", "Snipping Tool", "Voice Recorder", "Get Help", "folder"];
+                    for (i, k) in v.iter().enumerate() {
+                        let q = r(20. + (i % 8) as f32 * 172., 20. + (i / 8) as f32 * 205., 160., 160.);
+                        cx.icons.app(&mut c, k, k, "", q, 1., cx.cfg.icon_style, cx.th.dark);
+                    }
+                    c.px.save_png(format!("{out}/{name}.png")).unwrap();
+                    println!("{name}");
+                    continue;
+                }
+                let mut idle = Input::default();
+                let win = |cx: &mut Cx, d: &mut Pixmap, x: f32, y: f32, ww: f32, hh: f32, f: &mut dyn FnMut(&mut Ui)| {
+                    let mut i = Input { focused: true, ..Default::default() };
+                    let p = frames(cx, r(0., 0., ww, hh), Some((x, y)), &mut i, |u| f(u));
+                    put(d, &p, x * cx.scale, y * cx.scale)
+                };
+                match scene {
+                    "finder" | "misc" => {
+                        let mut f = finder::Finder::new("");
+                        win(&mut cx, &mut d, 180., 90., 1060., 640., &mut |u| {
+                            f.draw(u, 1060., 640.);
+                        });
+                    }
+                    "monitor" => {
+                        let mut f = sysmon::Sysmon::default();
+                        win(&mut cx, &mut d, 200., 90., 948., 688., &mut |u| {
+                            f.draw(u, 948., 688.);
+                        });
+                    }
+                    "plugins" => {
+                        let v = if cx.th.fam == Fam::Mac { [(-10., 30., "Themes"), (620., 30., "Plugins")] } else { [(-40., -40., ""), (380., 110., "Desktop & Dock")] };
+                        for (x, y, p) in v {
+                            let mut st = settings::Settings::new(p);
+                            let (w, h) = settings::Settings::size(cx.th.fam);
+                            let (w, h) = (w + 128., h + 128.);
+                            win(&mut cx, &mut d, x, y, w, h, &mut |u| {
+                                st.draw(u, w, h);
+                            });
+                        }
+                    }
+                    "docs" => {
+                        let mut v = docs::Docs::new("taskbar");
+                        win(&mut cx, &mut d, 180., 40., 1088., 788., &mut |u| { v.draw(u, 1088., 788.); });
+                    }
+                    "custom" | "mods" => {
+                        if scene == "custom" { cx.cfg.tweak.colors.insert("accent".into(), [240, 90, 40, 255]); cx.th = theme::Theme::new(&cx.cfg); }
+                        let mut st = settings::Settings::new(if scene == "mods" { "Mods" } else { "Customize" });
+                        let (w, h) = settings::Settings::size(cx.th.fam);
+                        let (w, h) = (w + 128., h + 128.);
+                        win(&mut cx, &mut d, 200., 20., w, h, &mut |u| { st.draw(u, w, h); });
+                    }
+                    "settings" => {
+                        let mut st = settings::Settings::new("Appearance");
+                        win(&mut cx, &mut d, 40., 60., 760. + 128., 640. + 128., &mut |u| {
+                            st.draw(u, 760. + 128., 640. + 128.);
+                        });
+                        let mut ab = window::About;
+                        win(&mut cx, &mut d, 940., 150., 418., 520., &mut |u| {
+                            ab.draw(u, 418., 520.);
+                        });
+                    }
+                    _ => {}
+                }
+                let pop = |cx: &mut Cx, d: &mut Pixmap, b: R, i: &mut Input, f: &mut dyn FnMut(&mut Ui)| {
+                    let p = frames(cx, b, None, i, |u| f(u));
+                    put(d, &p, (b.x * cx.scale).round(), (b.y * cx.scale).round())
+                };
+                match scene {
+                    "panels" => {
+                        let mut c = control::Control;
+                        let b = c.bounds(&cx).off(-370., 0.);
+                        let keep = cx.screen;
+                        cx.screen.0 -= 370.;
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| c.draw(u));
+                        cx.screen = keep;
+                        let mut n = notify::Notify::default();
+                        let b = n.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| n.draw(u));
+                        if cx.th.fam == Fam::Mac {
+                        let it = menubar::app_menus(&cx)[1].1.clone();
+                        let mut m = menu::Menu::new("m:1", it, (120. * s, cx.th.bar_h * s, false), &cx);
+                        let b = m.bounds();
+                        let mut i = Input { inside: true, mouse: (190., 100.), ..Default::default() };
+                        pop(&mut cx, &mut d, b, &mut i, &mut |u| m.draw(u));
+                        }
+                        let mut al = window::Alert { title: "Are you sure you want to restart your computer now?".into(), body: "Windows will ask open apps to close first.".into(), ok: "Restart".into(), cmd: Cmd::Dismiss };
+                        let b = al.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| al.draw(u));
+                    }
+                    "apps" if cx.th.fam.panel() => {
+                        let mut l = start::Start::default();
+                        let b = l.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| l.draw(u));
+                    }
+                    "apps" => {
+                        let mut l = launchpad::Launchpad::default();
+                        let b = l.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| l.draw(u));
+                    }
+                    "misc" => {
+                        for (x, y, p) in [(-40., 20., "Lock Screen"), (560., 20., "Software Update")] {
+                            cx.sys.update = Update { state: UpState::Available, version: "0.4.0".into(), size: 4_700_000, notes: "Faster animations\nNew wallpapers".into(), win: UpState::Current, ..Default::default() };
+                            let mut st = settings::Settings::new(p);
+                            let (w, h) = settings::Settings::size(cx.th.fam);
+                            let (w, h) = (w + 128., h + 128.);
+                            let q = frames(&mut cx, r(0., 0., w, h), Some((x, y)), &mut Input { focused: true, ..Default::default() }, |u| {
+                                st.draw(u, w, h);
+                            });
+                            put(&mut d, &q, x * s, y * s);
+                        }
+                        let mut sp = spotlight::Spotlight::new(Default::default());
+                        sp.q = "ca".into();
+                        let b = sp.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| sp.draw(u));
+                    }
+                    _ => {}
+                }
+                if matches!(scene, "mods" | "neon") {
+                    if cx.th.bar_h > 0. {
+                        let mut mb = menubar::MenuBar::default();
+                        let b = r(0., 0., w, cx.th.bar_h);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| mb.draw(u, w));
+                    }
+                    let mut v = modview::ModBar::default();
+                    let b = modview::ModBar::bounds(&cx);
+                    let mut i = Input { inside: true, mouse: (210., h - 25.), ..Default::default() };
+                    for _ in 0..6 {
+                        frames(&mut cx, b, None, &mut i, |u| v.draw(u));
+                        std::thread::sleep(std::time::Duration::from_millis(80));
+                    }
+                    pop(&mut cx, &mut d, b, &mut i, &mut |u| v.draw(u));
+                    d.save_png(format!("{out}/{name}.png")).unwrap();
+                    println!("{name}");
+                    continue;
+                }
+                if cx.th.fam.panel() {
+                    let mut pn = panel::Panel::default();
+                    let b = panel::Panel::bounds(&cx);
+                    pop(&mut cx, &mut d, b, &mut idle, &mut |u| pn.draw(u));
+                    d.save_png(format!("{out}/{name}.png")).unwrap();
+                    println!("{name}");
+                    continue;
+                }
+                let bar = r(0., 0., w, cx.th.bar_h);
+                let mut mb = menubar::MenuBar::default();
+                if scene == "panels" {
+                    mb.open = Some("m:1".into())
+                }
+                pop(&mut cx, &mut d, bar, &mut idle, &mut |u| mb.draw(u, w));
+                let mut dk = dock::Dock::default();
+                let b = dock::Dock::bounds(&cx);
+                let mut i = Input { inside: scene != "apps", mouse: (w * 0.47, h - 30.), ..Default::default() };
+                pop(&mut cx, &mut d, b, &mut i, &mut |u| dk.draw(u));
+                d.save_png(format!("{out}/{name}.png")).unwrap();
+                println!("{name}");
+            }
+        }
+    }
+}

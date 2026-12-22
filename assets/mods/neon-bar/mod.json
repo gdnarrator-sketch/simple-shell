@@ -1,0 +1,9 @@
+{
+  "id": "neon-bar",
+  "name": "Neon Bar",
+  "author": "Simple Shell",
+  "version": "1.0",
+  "description": "A glowing full-width taskbar with live CPU and memory rings.",
+  "fps": 2,
+  "taskbar": { "edge": "bottom", "size": 54, "room": 26 }
+}

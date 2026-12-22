@@ -1,0 +1,27 @@
+pub mod boot;
+pub mod control;
+pub mod dock;
+pub mod finder;
+pub mod launchpad;
+pub mod menu;
+pub mod menubar;
+pub mod notify;
+pub mod settings;
+pub mod spotlight;
+pub mod switcher;
+pub mod window;
+pub mod desktop;
+pub mod panel;
+pub mod setup;
+pub mod start;
+pub mod sysmon;
+pub mod flyout;
+pub mod docs;
+pub mod modview;
+
+/// Two little monitors, for the Windows 7 network flyout.
+fn icons7_net(ui: &mut crate::ui::Ui, q: crate::gfx::R) {
+    use crate::gfx::r;
+    crate::icons::pc(ui.c, r(q.x, q.y, q.w * 0.72, q.w * 0.72));
+    crate::icons::pc(ui.c, r(q.x + q.w * 0.32, q.y + q.w * 0.30, q.w * 0.72, q.w * 0.72));
+}

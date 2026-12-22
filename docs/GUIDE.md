@@ -1,0 +1,147 @@
+# Guide
+
+The details behind the [README](../README.md). Everything here is about Windows unless it says otherwise.
+
+## Run
+
+Run `simple-shell.exe`. The first run covers the screen in white or black, matching Windows' light or
+dark mode, and walks through setup. Picking a style restyles setup itself. Skip setup is on the first
+page. Styles can be changed later in Settings > Themes.
+
+| Do this | How |
+|---|---|
+| Quit and restore Windows | logo menu > Quit Simple Shell; in bottom-panel styles, right-click the panel |
+| Emergency exit, even if the shell is stuck | Ctrl+Alt+Shift+F12 |
+| Undo everything by hand | `simple-shell.exe --restore` |
+| Start with Windows | System Settings > General > Open at login |
+| Reach the Windows tray | menu bar logo > Show Windows Taskbar (again to hide) |
+
+While running it hides the taskbar, reserves space for the bar and Dock, sets the wallpaper and
+follows light/dark mode. The original values are saved to `%APPDATA%\SimpleShell\restore.json`
+before anything changes, and put back on quit. The one exception is the Classic menus in File Explorer
+switch: turn it off in Settings if you want Windows 11's own menu back. A small guard process restarts the shell if it
+crashes or hangs, and gives the desktop back after three failures in a minute.
+
+## Shortcuts
+
+Ctrl+Shift+Esc: System Monitor (Task Manager is still on Ctrl+Alt+Del). Win: launcher. Win+Space: Spotlight. Win+Tab: Mission Control. Alt+Tab: app switcher.
+In Finder: Space = Quick Look, F2/Enter = rename, Del = Trash, Ctrl+1/2/3 = views, Ctrl+Shift+N = new folder.
+Turn the global keys off under System Settings > Keyboard.
+
+## Each look is its own system
+
+The Mac looks have Finder, the menu bar and System Settings. The others don't: Windows 10 has a
+ribbon File Explorer, Settings and the action center; Windows 7 has Aero windows and Control Panel;
+Plasma has a Dolphin-style file manager and System Settings; GNOME has its Files, Settings and quick
+settings. Icons, menus, dialogs, tray and clock panels follow the same rule.
+
+## Startup and lock screens
+
+Settings > Lock Screen. With "Open Simple Shell when I sign in" on, a startup screen and a lock
+screen in the current look appear right after Windows signs you in. The lock page has no password
+box, because Windows has already checked yours; Lock in the menus always uses Windows' real lock.
+
+- "Start before other apps" adds a sign-in task and asks for administrator approval. The shell
+  itself still runs with ordinary rights.
+- "Use my wallpaper there" changes the picture on Windows' own lock screen, which is what you see
+  before signing in. The old picture is kept and comes back when you turn this off or run `--restore`.
+- The boot logo before Windows starts can't be changed safely. It belongs to the firmware and the
+  signed Windows boot loader; replacing them breaks Secure Boot, BitLocker and some anti-cheat.
+
+## Updates
+
+Settings > Software Update.
+
+- **Simple Shell** reads the latest release of the GitHub repository named there. It installs only
+  when you press Update Now, only over HTTPS, and only if the file matches GitHub's SHA-256. If the
+  new version keeps crashing, the old one is put back.
+- **Windows** lists and installs updates through Microsoft's Windows Update service, with a progress
+  screen in the current look. Installing asks for administrator approval. Updates that need a license
+  agreement or a choice are left to Windows Settings. Windows' own updating stays on, and the screen
+  Windows shows while restarting is still its own.
+
+To publish an update: raise `version` in `Cargo.toml`, add a section to `CHANGELOG.md`, then press
+Actions > Release > Run workflow on GitHub.
+
+## Menus
+
+Classic Windows menus are redrawn in the current style while Windows keeps handling the clicks and
+keys. Windows 11's newer right-click menu, and menus drawn by browsers, Electron and Store apps, are
+not classic menus and stay as they are. Settings > Themes has a switch that makes File Explorer use
+classic menus, which can then be redrawn.
+
+## Wallpapers
+
+HEIC, JPEG, PNG and WebP. A HEIC holding several pictures uses its main one in light mode and its
+darkest in dark mode; it does not follow the time of day.
+
+## Mods, plugins and customizing
+
+- **Settings > Customize**: corners, glass, blur, shadows, sizes and nine colors, on top of any look.
+- **Settings > Mods**: themes, taskbars and lock screens by other people.
+- **Settings > Plugins**: menu bar items, widgets and search answers.
+
+The documentation opens from both panes inside the shell. The same pages are in
+[`assets/docs`](../assets/docs). Start with [Make things for Simple Shell](../assets/docs/start.md),
+or read [What mods can't do](../assets/docs/safety.md).
+
+## If it feels slow
+
+`%APPDATA%\SimpleShell\slow.log` lists each moment drawing was held up for more than 50 ms, and
+which part did it. It is started afresh each run and holds no file names, titles or typed text.
+
+## Build on Windows
+
+    cargo build --release
+
+The exe is `target\release\simple-shell.exe`. `cargo test` drives the real Finder view against scratch
+folders. `cargo run --release --bin preview -- out 2` renders every theme to PNG on any OS.
+
+## Layout
+
+- `src/gfx.rs` renderer: continuous corners, text, shadows, glass with edge refraction
+- `src/record.rs` compares each frame with the last and repaints only what changed
+- `src/ui.rs` immediate-mode toolkit; `src/views/` every screen; `src/theme.rs` per-release tokens
+- `src/wallpaper.rs`, `src/icons.rs` procedural artwork
+- `src/plugins.rs` script host; `src/heic.rs` HEIC decoding
+- `src/mods.rs` mod scripts; `src/tweak.rs` every adjustable number and color; `src/docs.rs` the built-in documentation
+- `src/win/` Win32 layer: surfaces, window tracking, system state, effects, restore
+- `src/mac/` macOS layer: windows, Accessibility, system state, restore
+
+## On a Mac
+
+| Do this | How |
+|---|---|
+| Search | Option+Space |
+| Launcher | Control+Option+Space |
+| Quit and restore the Dock | logo menu > Quit Simple Shell |
+| Emergency exit | Control+Option+Shift+F12 |
+| Undo everything by hand | `"/Applications/Simple Shell.app/Contents/MacOS/simple-shell" --restore` |
+
+It hides the Mac's Dock while it runs, and in the looks with a taskbar it also slides the menu bar
+away. The old settings are saved first and put back on quit. macOS asks before allowing:
+
+- **Accessibility**: moving, minimizing and closing other apps' windows, and showing the front app's menus
+- **Automation (System Events)**: dark mode, hiding the menu bar, restart and shut down
+- **Screen Recording** (optional): window titles instead of just app names
+- **Files and folders**: your desktop icons, and files in the file manager and search
+
+macOS doesn't allow these, so they are Windows only: restyled title bars and right-click menus on
+other apps, reading other apps' notifications, what's playing, Bluetooth switches, joining Wi-Fi
+networks, and a replacement for the login screen. Mission Control and Command+Tab stay the Mac's own.
+
+## Known limits
+
+- The bar and Dock appear on the primary display only.
+- New title bars cover apps with a standard Windows caption. Chromium, Electron, Office and Store
+  apps draw their own and are left alone, as are apps running as administrator.
+- Classic Win32 menus appear in the menu bar. Other apps get a generic set that sends shortcuts.
+- Wi-Fi network joining, Bluetooth pairing and similar open the matching Windows Settings page.
+- Reading notifications needs access granted in Windows privacy settings, and may be refused to
+  an unpackaged app on some builds.
+
+## Credits
+
+Inter and Dancing Script typefaces (SIL OFL) and Lucide icons (ISC); licences are in `assets/`. If you have SF Pro
+installed, it is used instead of Inter. Wallpapers and app icons are original. Not affiliated with
+Apple, Microsoft, KDE or GNOME, and none of their artwork, logos, fonts or sounds are included.

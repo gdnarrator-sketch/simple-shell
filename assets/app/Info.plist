@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key><string>app.simpleshell</string>
+	<key>CFBundleName</key><string>Simple Shell</string>
+	<key>CFBundleDisplayName</key><string>Simple Shell</string>
+	<key>CFBundleExecutable</key><string>simple-shell</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>VERSION</string>
+	<key>CFBundleVersion</key><string>VERSION</string>
+	<key>LSMinimumSystemVersion</key><string>11.0</string>
+	<key>LSUIElement</key><true/>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSAppleEventsUsageDescription</key><string>Simple Shell switches light and dark mode, hides the menu bar in the Windows looks, and restarts or shuts down when you ask.</string>
+	<key>NSDesktopFolderUsageDescription</key><string>Shows the files on your desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>Shows your documents in the file manager and in search.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>Shows your downloads in the file manager and in search.</string>
+	<key>NSRemovableVolumesUsageDescription</key><string>Shows files on drives you connect.</string>
+</dict>
+</plist>

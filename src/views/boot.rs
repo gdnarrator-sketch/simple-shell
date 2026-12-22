@@ -1,0 +1,383 @@
+//! Full-screen startup, lock and update screens in each system's manner.
+//!
+//! These run after Windows has signed the person in, so they never ask for a password:
+//! real locking stays with Windows.
+use super::panel::mark;
+use super::setup::{bar, ease};
+use crate::config::*;
+use crate::gfx::*;
+use crate::sys::*;
+use crate::theme::Theme;
+use crate::ui::*;
+use chrono::Local;
+use std::rc::Rc;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Phase {
+    Boot,
+    Lock,
+    Welcome,
+    Update,
+    Done,
+}
+pub struct Boot {
+    pub phase: Phase,
+    pub t: f32,
+    /// Shown from Settings: any key leaves at once
+    pub demo: bool,
+    seen: f32,
+    custom: super::modview::ModLock,
+}
+/// Spinner shared by the Windows 10 screens: dots chasing round a circle.
+fn dots(ui: &mut Ui, x: f32, y: f32, k: f32, t: f32, ink: Col) {
+    for i in 0..5 {
+        let u = (t * 0.62 - i as f32 * 0.055).rem_euclid(1.);
+        let e = u + 0.13 * (u * std::f32::consts::TAU).sin();
+        let a = e * std::f32::consts::TAU + 1.57;
+        ui.c.circle(x + k * a.cos(), y + k * a.sin(), k * 0.13, ink.a((u * 7.).min(1.).min((1. - u) * 7.)));
+    }
+}
+/// The glowing ring of Windows 7.
+fn ring7(ui: &mut Ui, x: f32, y: f32, k: f32, t: f32) {
+    ui.c.ring(x, y, k, k * 0.30, rgb(0x2a6fb0).a(0.45));
+    for i in 0..12 {
+        let a = t * 5.2 - i as f32 * 0.16;
+        ui.c.arc(x, y, k, a, a + 0.18, k * 0.30, rgb(0xbfe8ff).a(1. - i as f32 / 12.));
+    }
+    ui.c.ring(x, y, k * 1.16, 0.8, Col::WHITE.a(0.6));
+    ui.c.ring(x, y, k * 0.84, 0.8, Col::WHITE.a(0.6));
+}
+fn wheel(ui: &mut Ui, x: f32, y: f32, k: f32, t: f32, ink: Col) {
+    ui.c.ring(x, y, k, k * 0.16, ink.a(0.18));
+    ui.c.arc(x, y, k, t * 5., t * 5. + 1.7, k * 0.16, ink);
+}
+pub(super) fn pic(ui: &mut Ui) -> Rc<Pixmap> {
+    if let Some(p) = &ui.cx.picture {
+        return p.clone();
+    }
+    let th = &ui.cx.th;
+    let k = format!("big-{}-{}", th.look.name(), th.dark);
+    if let Some(p) = ui.cx.walls.get(&k) {
+        return p.clone();
+    }
+    let p = Rc::new(crate::wallpaper::render(th.look, th.dark, 1280, 800));
+    ui.cx.walls.retain(|k, _| !k.starts_with("big-"));
+    ui.cx.walls.insert(k, p.clone());
+    p
+}
+pub(super) fn avatar(ui: &mut Ui, x: f32, y: f32, k: f32, square: bool) {
+    let n = super::settings::prefs::user(ui.cx).chars().next().unwrap_or('U').to_uppercase().to_string();
+    let a = ui.cx.th.accent;
+    let q = R::center(x, y, k * 2., k * 2.);
+    if square {
+        ui.c.shadow(q.inset(-8.), 8., 16., 4., Col::BLACK.a(0.5));
+        ui.c.rr_grad(q.inset(-8.), 8., Col::WHITE.a(0.75), rgb(0x9fc4e6).a(0.65), true);
+        ui.c.stroke(q.inset(-8.), 8., 1., Col::WHITE.a(0.8));
+        ui.c.rr_grad(q, 2., a.mix(Col::WHITE, 0.35), a.mix(Col::BLACK, 0.2), true);
+    } else {
+        ui.c.rr_grad(q, k, a.mix(Col::WHITE, 0.18), a.mix(Col::BLACK, 0.14), false);
+    }
+    ui.c.text(q, &n, F(k * 0.95, if square { LIGHT } else { SEMI }), Col::WHITE, Al::C);
+}
+
+impl Boot {
+    pub fn startup() -> Boot {
+        Boot { phase: Phase::Boot, t: 0., demo: false, seen: 0., custom: Default::default() }
+    }
+    pub fn preview() -> Boot {
+        Boot { demo: true, ..Self::startup() }
+    }
+    pub fn update() -> Boot {
+        Boot { phase: Phase::Update, ..Self::startup() }
+    }
+    /// For still pictures.
+    pub fn at(phase: Phase) -> Boot {
+        Boot { phase, ..Self::startup() }
+    }
+    fn to(&mut self, p: Phase, ui: &mut Ui) {
+        self.phase = p;
+        self.t = 0.;
+        ui.m.animating = true
+    }
+    pub fn draw(&mut self, ui: &mut Ui) {
+        self.t += ui.dt;
+        let (sw, sh) = ui.cx.screen;
+        let f = r(0., 0., sw, sh);
+        let th = ui.cx.th.clone();
+        let go = ui.i.pressed || !ui.i.keys.is_empty() || !ui.i.text.is_empty();
+        if self.demo && ui.key(Key::Esc) {
+            self.to(Phase::Done, ui)
+        }
+        match self.phase {
+            Phase::Boot => {
+                self.boot(ui, f, &th);
+                self.custom.warm(ui);
+                ui.m.animating = true;
+                // hold until the wallpaper is ready, but not for ever
+                if self.t > 2.6 && (ui.cx.picture.is_some() || self.t > 7.) {
+                    self.to(if ui.cx.cfg.boot_lock { Phase::Lock } else { Phase::Welcome }, ui)
+                }
+            }
+            Phase::Lock => {
+                if self.custom.draw(ui) {
+                    // however a mod draws this page, any key or click leaves it, and it says so
+                    if self.t > 6. {
+                        ui.c.rr(R::center(f.cx(), f.bottom() - 22., 210., 24.), 12., Col::BLACK.a(0.45));
+                        ui.c.text(R::center(f.cx(), f.bottom() - 22., 210., 24.), "Click or press any key", F(12., REG), Col::WHITE.a(0.9), Al::C);
+                    }
+                } else {
+                    self.lock(ui, f, &th)
+                }
+                ui.m.blink = true;
+                if go && self.t > 0.25 {
+                    super::modview::ModLock::end(ui);
+                    self.to(Phase::Welcome, ui)
+                }
+            }
+            Phase::Welcome => {
+                self.welcome(ui, f, &th);
+                ui.m.animating = true;
+                if self.t > 1.5 {
+                    self.to(Phase::Done, ui)
+                }
+            }
+            Phase::Update => {
+                self.update_page(ui, f, &th);
+                ui.m.animating = true;
+                if ui.key(Key::Esc) {
+                    ui.cx.send(Cmd::BootDone)
+                }
+            }
+            Phase::Done => {
+                self.welcome(ui, f, &th);
+                if self.seen == 0. {
+                    self.seen = 1.;
+                    ui.cx.send(Cmd::BootDone)
+                }
+            }
+        }
+        // each new page fades up from the last colour
+        if self.phase != Phase::Update && self.t < 0.4 && self.phase != Phase::Done {
+            ui.m.animating = true;
+            ui.c.rect(f, Col::BLACK.a(1. - ease(self.t / 0.4)))
+        }
+    }
+
+    // ---------------------------------------------------------------- startup
+
+    fn boot(&mut self, ui: &mut Ui, f: R, th: &Theme) {
+        ui.c.rect(f, Col::BLACK);
+        let p = ease(self.t / 2.6);
+        let w = Col::WHITE;
+        let (x, y) = (f.cx(), f.cy());
+        match th.fam {
+            Fam::Mac => {
+                ui.c.sym_w("shell", x, y - 50., 104., w, 1.9);
+                bar(ui, R::center(x, y + 80., 210., 5.), p, w.a(0.95), w.a(0.22), 2.5);
+            }
+            Fam::Win10 => {
+                ui.c.sym_w("shell", x, y - 60., 124., rgb(0x1f8ae0), 1.8);
+                dots(ui, x, y + 130., 24., self.t, w);
+            }
+            Fam::Win7 => {
+                // a light gathering into the mark
+                let g = ease(self.t / 1.8);
+                for i in 0..14 {
+                    ui.c.circle(x, y - 50., 150. * g * (1. - i as f32 / 15.), rgb(0x3f9fe8).a(0.020 * g))
+                }
+                for i in 0..4 {
+                    let a = i as f32 * 1.571 + (1. - g) * 3.;
+                    let d = (1. - g) * 150.;
+                    ui.c.circle(x + d * a.cos(), y - 50. + d * a.sin(), 10. * (1. - g) + 1., rgb([0xf06a3a, 0x7fc83a, 0x3a9ff0, 0xf5c83a][i]).a((1. - g) * 2.))
+                }
+                ui.c.sym_w("shell", x, y - 50., 100., rgb(0xd8f0ff).a(((g - 0.5) * 2.).max(0.)), 1.9);
+                ui.c.text(R::center(x, y + 96., 500., 30.), "Starting Simple Shell", F(20., REG), w.a(0.92), Al::C);
+                ui.c.text(R::center(x, f.bottom() - 46., 600., 20.), "Not affiliated with Microsoft", F(12., REG), w.a(0.35), Al::C);
+            }
+            Fam::Plasma => {
+                ui.c.rr_grad(f, 0., rgb(0x1b2a36), rgb(0x0c1218), false);
+                mark(ui.c, Fam::Plasma, x, y - 40., 4.2, w, th.accent);
+                wheel(ui, x, y + 90., 17., self.t, w);
+            }
+            Fam::Gnome => {
+                ui.c.sym_w("shell", x, y - 30., 92., w, 1.9);
+                wheel(ui, x, y + 100., 15., self.t, w);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- lock
+
+    fn lock(&mut self, ui: &mut Ui, f: R, th: &Theme) {
+        let p = pic(ui);
+        ui.c.cover(&p, f, 0.);
+        let now = Local::now();
+        let c = &ui.cx.cfg;
+        let tm = now.format(if c.clock_24h { "%H:%M" } else { "%-I:%M" }).to_string();
+        let day = now.format("%A, %B %-d").to_string();
+        let w = Col::WHITE;
+        let user = super::settings::prefs::user(ui.cx);
+        let bd = ui.cx.wall.clone();
+        let soft = |ui: &mut Ui, q: R, s: &str, f: F, c: Col, al: Al| {
+            ui.c.text(q.off(0., 1.5), s, f, Col::BLACK.a(0.28), al);
+            ui.c.text(q, s, f, c, al);
+        };
+        match th.fam {
+            Fam::Mac => {
+                let z = (f.h * 0.155).clamp(80., 190.);
+                soft(ui, r(f.x, f.y + f.h * 0.085, f.w, 30.), &now.format("%a %b %-d").to_string(), F(22., SEMI), w.a(0.95), Al::C);
+                let q = r(f.x, f.y + f.h * 0.085 + 26., f.w, z * 1.15);
+                if th.liquid {
+                    // numerals cut from the same glass as the panels
+                    ui.c.text(q.off(0., 2.), &tm, F(z, SEMI), Col::BLACK.a(0.16), Al::C);
+                    ui.c.text(q, &tm, F(z, SEMI), w.a(0.66), Al::C);
+                    ui.c.text(q.off(0., -1.), &tm, F(z, SEMI), w.a(0.22), Al::C);
+                } else {
+                    soft(ui, q, &tm, F(z, BOLD), w.a(0.94), Al::C);
+                }
+                let y = f.bottom() - 120.;
+                avatar(ui, f.cx(), y, 27., false);
+                soft(ui, R::center(f.cx(), y + 44., 400., 22.), &user, F(15., SEMI), w, Al::C);
+                soft(ui, R::center(f.cx(), y + 68., 400., 20.), "Click or press any key", F(12.5, REG), w.a(0.85), Al::C);
+            }
+            Fam::Win10 if th.eleven => {
+                let z = (f.h * 0.135).clamp(76., 150.);
+                soft(ui, r(f.x, f.y + f.h * 0.10, f.w, z * 1.15), &tm, F(z, SEMI), w, Al::C);
+                soft(ui, r(f.x, f.y + f.h * 0.10 + z * 1.12, f.w, 30.), &day, F(20., REG), w, Al::C);
+            }
+            Fam::Win10 => {
+                let z = (f.h * 0.135).clamp(70., 150.);
+                let x = f.x + f.w * 0.022 + 10.;
+                let y = f.bottom() - z * 2.05 - 20.;
+                soft(ui, r(x, y, f.w * 0.7, z * 1.2), &tm, F(z, LIGHT), w, Al::L);
+                soft(ui, r(x + 6., y + z * 1.18, f.w * 0.7, z * 0.55), &day, F(z * 0.44, LIGHT), w, Al::L);
+                let mut ix = f.right() - 40.;
+                if let Some((b, ch)) = ui.cx.sys.battery {
+                    super::menubar::battery(ui.c, ix - 24., f.bottom() - 42., b, ch, w);
+                    ix -= 58.
+                }
+                super::menubar::wifi(ui.c, ix, f.bottom() - 34., 1.4, ui.cx.sys.wifi.as_ref().map_or(3, |w| w.bars), w);
+            }
+            Fam::Win7 => {
+                ui.c.rect(f, rgb(0x0a3f78).a(0.25));
+                let y = f.cy() - 60.;
+                avatar(ui, f.cx(), y, 62., true);
+                soft(ui, R::center(f.cx(), y + 102., 500., 32.), &user, F(24., REG), w, Al::C);
+                soft(ui, R::center(f.cx(), y + 130., 500., 20.), "Locked", F(13.5, REG), w.a(0.9), Al::C);
+                let q = R::center(f.cx(), y + 176., 150., 30.);
+                ui.c.rr_grad(q, 4., w.a(0.55), rgb(0x5fa6e0).a(0.45), false);
+                ui.c.stroke(q, 4., 1., w.a(0.75));
+                ui.c.text(q, "Click to continue", F(13., REG), w, Al::C);
+                soft(ui, R::center(f.cx(), f.bottom() - 60., 500., 30.), &format!("{tm}  ·  {day}"), F(16., REG), w.a(0.9), Al::C);
+            }
+            Fam::Plasma => {
+                ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.30), lens: 0., rim: 0., sat: 1.1 });
+                let z = (f.h * 0.095).clamp(56., 110.);
+                soft(ui, r(f.x, f.h * 0.16, f.w, z * 1.2), &tm, F(z, REG), w, Al::C);
+                soft(ui, r(f.x, f.h * 0.16 + z * 1.2, f.w, 34.), &day, F(24., REG), w, Al::C);
+                let y = f.cy() + 40.;
+                avatar(ui, f.cx(), y, 48., false);
+                ui.c.ring(f.cx(), y, 51., 2., w.a(0.8));
+                soft(ui, R::center(f.cx(), y + 76., 400., 24.), &user, F(17., REG), w, Al::C);
+                let q = R::center(f.cx(), y + 118., 180., 34.);
+                ui.c.rr(q, 4., th.toolbar);
+                ui.c.stroke(q, 4., 1., th.accent);
+                ui.c.text(q, "Unlock", F(13., REG), th.text, Al::C);
+            }
+            Fam::Gnome => {
+                ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.36), lens: 0., rim: 0., sat: 1.1 });
+                let z = (f.h * 0.115).clamp(64., 130.);
+                soft(ui, r(f.x, f.h * 0.30, f.w, z * 1.2), &tm, F(z, LIGHT), w, Al::C);
+                soft(ui, r(f.x, f.h * 0.30 + z * 1.15, f.w, 34.), &day, F(23., REG), w, Al::C);
+                ui.c.text(R::center(f.cx(), f.bottom() - 80., 500., 24.), "Click or press a key to unlock", F(15., REG), w.a(0.8), Al::C);
+            }
+        }
+    }
+    fn welcome(&mut self, ui: &mut Ui, f: R, th: &Theme) {
+        let p = pic(ui);
+        ui.c.cover(&p, f, 0.);
+        let bd = ui.cx.wall.clone();
+        let w = Col::WHITE;
+        let user = super::settings::prefs::user(ui.cx);
+        if th.fam != Fam::Win7 {
+            ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.28), lens: 0., rim: 0., sat: 1.1 })
+        } else {
+            ui.c.rect(f, rgb(0x0a3f78).a(0.25))
+        }
+        let (x, y) = (f.cx(), f.cy());
+        match th.fam {
+            Fam::Mac => {
+                avatar(ui, x, y - 20., 46., false);
+                ui.c.text(R::center(x, y + 52., 400., 28.), &user, F(20., SEMI), w, Al::C);
+                wheel(ui, x, y + 92., 9., self.t, w);
+            }
+            Fam::Win10 => {
+                avatar(ui, x, y - 90., 96., false);
+                ui.c.text(R::center(x, y + 44., 700., 52.), &user, F(38., LIGHT), w, Al::C);
+                dots(ui, x - 58., y + 104., 13., self.t, w);
+                ui.c.text(r(x - 34., y + 90., 200., 28.), "Welcome", F(17., REG), w, Al::L);
+            }
+            Fam::Win7 => {
+                ring7(ui, x - 74., y, 15., self.t);
+                ui.c.text(r(x - 44., y - 21., 300., 42.), "Welcome", F(31., REG), w, Al::L);
+            }
+            Fam::Plasma => {
+                mark(ui.c, Fam::Plasma, x, y - 40., 4.2, w, th.accent);
+                wheel(ui, x, y + 90., 17., self.t, w);
+            }
+            Fam::Gnome => {
+                avatar(ui, x, y - 30., 60., false);
+                ui.c.text(R::center(x, y + 62., 400., 32.), &user, F(22., BOLD), w, Al::C);
+                wheel(ui, x, y + 110., 12., self.t, w);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- updates
+
+    fn update_page(&mut self, ui: &mut Ui, f: R, th: &Theme) {
+        let u = ui.cx.sys.update.clone();
+        let pct = ui.anim(hid("bupd", 0), u.pct, 3.);
+        let n = format!("{:.0}%", pct * 100.);
+        let win = u.windows_busy;
+        let (x, y) = (f.cx(), f.cy());
+        let w = Col::WHITE;
+        let msg = if u.msg.is_empty() { "Getting ready".to_string() } else { u.msg.clone() };
+        match th.fam {
+            Fam::Mac => {
+                ui.c.rect(f, Col::BLACK);
+                ui.c.sym_w("shell", x, y - 60., 104., w, 1.9);
+                bar(ui, R::center(x, y + 70., 230., 5.), pct, w.a(0.95), w.a(0.22), 2.5);
+                ui.c.text(R::center(x, y + 100., 600., 22.), &msg, F(14., REG), w.a(0.8), Al::C);
+            }
+            Fam::Win10 => {
+                ui.c.rect(f, rgb(0x0063b1));
+                dots(ui, x, y - 74., 28., self.t, w);
+                ui.c.text(R::center(x, y + 6., 800., 38.), &format!("Working on updates  {n} complete"), F(25., LIGHT), w, Al::C);
+                ui.c.text(R::center(x, y + 44., 800., 34.), "Don't turn off your PC. This will take a while.", F(25., LIGHT), w, Al::C);
+                ui.c.text(R::center(x, y + 92., 800., 24.), &msg, F(15., REG), w.a(0.8), Al::C);
+            }
+            Fam::Win7 => {
+                let p = pic(ui);
+                ui.c.cover(&p, f, 0.);
+                ui.c.rect(f, rgb(0x0a3f78).a(0.35));
+                ring7(ui, x - 170., y - 12., 15., self.t);
+                ui.c.text(r(x - 138., y - 38., 500., 28.), "Configuring updates", F(19., REG), w, Al::L);
+                ui.c.text(r(x - 138., y - 10., 500., 28.), &format!("{n} complete"), F(19., REG), w, Al::L);
+                ui.c.text(r(x - 138., y + 18., 500., 28.), "Do not turn off your computer.", F(19., REG), w, Al::L);
+                ui.c.text(R::center(x, y + 76., 700., 24.), &msg, F(13.5, REG), w.a(0.8), Al::C);
+            }
+            _ => {
+                let kde = th.fam == Fam::Plasma;
+                if kde { ui.c.rr_grad(f, 0., rgb(0x1b2a36), rgb(0x0c1218), false) } else { ui.c.rect(f, rgb(0x17171a)) }
+                ui.c.sym_w("shell", x, y - 80., 84., w, 1.9);
+                ui.c.text(R::center(x, y + 14., 700., 34.), "Installing Updates…", F(24., if kde { REG } else { BOLD }), w, Al::C);
+                bar(ui, R::center(x, y + 54., 320., if kde { 6. } else { 8. }), pct, th.accent, w.a(0.18), 4.);
+                ui.c.text(R::center(x, y + 86., 700., 24.), &format!("{n}  ·  {msg}"), F(14., REG), w.a(0.75), Al::C);
+            }
+        }
+        if win {
+            ui.c.text(R::center(x, f.bottom() - 40., 700., 20.), "Press Esc to keep using your PC while this finishes", F(12.5, REG), w.a(0.6), Al::C);
+        }
+    }
+}

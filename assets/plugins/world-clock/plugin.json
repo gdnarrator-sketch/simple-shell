@@ -1,0 +1,2 @@
+{ "id": "world-clock", "name": "World Clock", "author": "Simple Shell", "version": "1.0", "icon": "globe",
+  "description": "Times around the world as a widget. Edit main.rhai to choose your cities.", "permissions": [] }

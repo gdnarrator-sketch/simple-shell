@@ -1,0 +1,280 @@
+//! Window tracking (WinEvents) and the low-level keyboard hook, on their own threads.
+use super::{apps, Upd};
+use crate::sys::*;
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::*};
+use std::sync::{Arc, Mutex, OnceLock};
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::UI::Accessibility::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+pub static KEYS_ON: AtomicBool = AtomicBool::new(true);
+pub static MENU_OPEN: AtomicBool = AtomicBool::new(false);
+pub static GAME: AtomicBool = AtomicBool::new(false);
+/// Setup is on screen: keys that would reveal Windows underneath are swallowed
+pub static SETUP: AtomicBool = AtomicBool::new(false);
+pub static SYSMON: AtomicBool = AtomicBool::new(true);
+pub static SKIN: AtomicBool = AtomicBool::new(true);
+static SWITCHING: AtomicBool = AtomicBool::new(false);
+static TX: OnceLock<super::Tx> = OnceLock::new();
+static REFRESH: AtomicBool = AtomicBool::new(true);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Deco {
+    pub id: isize,
+    pub r: (i32, i32, i32, i32),
+    pub title: String,
+    pub active: bool,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Hot {
+    Launcher,
+    Spotlight,
+    Mission,
+    SysMon,
+    Switch(bool),
+    SwitchEnd,
+    Key(crate::ui::Key),
+}
+struct State {
+    id: apps::Ident,
+    last: Option<(Vec<Win>, isize, String, Vec<Item>, bool, Vec<Deco>)>,
+    active: isize,
+    apps: Arc<Mutex<Arc<Vec<App>>>>,
+    margin: i32,
+    decos: Vec<isize>,
+}
+thread_local! { static ST: RefCell<Option<State>> = const { RefCell::new(None) }; }
+fn rect(r: RECT) -> (i32, i32, i32, i32) {
+    (r.left, r.top, r.right, r.bottom)
+}
+fn full(h: HWND, c: &str) -> bool {
+    // the desktop itself and Windows' own full-screen overlays are not "apps in full screen"
+    if matches!(c, "Progman" | "WorkerW" | "" | "#32769" | "Shell_TrayWnd" | "ForegroundStaging" | "MultitaskingViewFrame" | "XamlExplorerHostIslandWindow" | "Windows.UI.Core.CoreWindow") || c.starts_with(apps::OWN) {
+        return false;
+    }
+    unsafe {
+        let m = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        let mut i = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let mut r = RECT::default();
+        if !GetMonitorInfoW(m, &mut i).as_bool() || i.dwFlags & 1 == 0 || GetWindowRect(h, &mut r).is_err() {
+            return false;
+        }
+        let b = i.rcMonitor;
+        r.left <= b.left && r.top <= b.top && r.right >= b.right && r.bottom >= b.bottom && IsWindowVisible(h).as_bool()
+    }
+}
+fn refresh() {
+    ST.with(|s| {
+        let mut b = s.borrow_mut();
+        let Some(s) = b.as_mut() else { return };
+        let list = s.apps.lock().unwrap().clone();
+        let wins = apps::windows(&mut s.id, &list, s.margin);
+        let fg = unsafe { GetForegroundWindow() };
+        let c = apps::class(fg);
+        let id = fg.0 as isize;
+        // Clicking our own bar or panels must not change which app is "active"
+        if wins.iter().any(|w| w.id == id) {
+            s.active = id
+        } else if matches!(c.as_str(), "Progman" | "WorkerW" | "SimpleShell.desktop") || !wins.iter().any(|w| w.id == s.active && !w.min) {
+            s.active = 0
+        }
+        let act = wins.iter().find(|w| w.id == s.active);
+        let app = act.map_or("Finder".to_string(), |w| w.app.clone());
+        let own = act.map_or(true, |w| w.exe.is_empty());
+        let menu = if own { vec![] } else { apps::menu_of(HWND(s.active as *mut _)) };
+        let fs = full(fg, &c);
+        let mut decos = vec![];
+        for w in wins.iter().filter(|w| !w.min && !w.exe.is_empty()) {
+            let h = HWND(w.id as *mut _);
+            // A window we may not message (elevated apps) could not be controlled from our buttons
+            if unsafe { PostMessageW(Some(h), WM_NULL, WPARAM(0), LPARAM(0)) }.is_err() {
+                continue;
+            }
+            if let Some(r) = apps::caption(h) {
+                decos.push(Deco { id: w.id, r: rect(r), title: w.title.clone(), active: w.id == s.active })
+            }
+        }
+        s.decos = decos.iter().map(|d| d.id).collect();
+        let n = (wins, s.active, app, menu, fs, decos);
+        if s.last.as_ref() != Some(&n) {
+            TX.get().unwrap().send(Upd::Wins { windows: n.0.clone(), active: n.1, app: n.2.clone(), menu: n.3.clone(), full: n.4, decos: n.5.clone() });
+            s.last = Some(n)
+        }
+    })
+}
+unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, _: i32, _: u32, _: u32) {
+    if obj != 0 || h.is_invalid() {
+        return;
+    }
+    if ev == EVENT_OBJECT_SHOW && apps::class(h) == "#32768" {
+        // a classic menu, now laid out and sized
+        if SKIN.load(Relaxed) && !GAME.load(Relaxed) && !SETUP.load(Relaxed) {
+            TX.get().unwrap().send(Upd::MenuUp(h.0 as isize))
+        }
+        return;
+    }
+    if ev == EVENT_OBJECT_SHOW && super::desk::HIDDEN.load(Relaxed) && matches!(apps::class(h).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+        // caught before it is ever painted
+        super::desk::conceal(h);
+        return;
+    }
+    if matches!(ev, EVENT_OBJECT_LOCATIONCHANGE | EVENT_OBJECT_HIDE | EVENT_SYSTEM_MINIMIZESTART | EVENT_OBJECT_DESTROY) {
+        // keep title bars glued to their windows without waiting for a full refresh
+        let known = ST.with(|s| s.try_borrow().map_or(false, |s| s.as_ref().map_or(false, |s| s.decos.contains(&(h.0 as isize)))));
+        if known {
+            let r = if ev == EVENT_OBJECT_LOCATIONCHANGE { apps::caption(h).map(rect) } else { None };
+            TX.get().unwrap().send(Upd::Deco(h.0 as isize, r));
+        }
+        if ev == EVENT_OBJECT_LOCATIONCHANGE && known {
+            return;
+        }
+        if ev == EVENT_OBJECT_LOCATIONCHANGE && unsafe { GetForegroundWindow() } != h {
+            return;
+        }
+    }
+    REFRESH.store(true, Relaxed);
+}
+/// Starts window tracking.
+pub fn spawn(tx: super::Tx, list: Arc<Mutex<Arc<Vec<App>>>>, margin: i32) {
+    let _ = TX.set(tx);
+    std::thread::spawn(move || unsafe {
+        super::shellio::com();
+        ST.with(|s| *s.borrow_mut() = Some(State { id: Default::default(), last: None, active: 0, apps: list, margin, decos: vec![] }));
+        let fl = WINEVENT_OUTOFCONTEXT;
+        for (a, b) in [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),  (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND), (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE), (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE), (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED)] {
+            SetWinEventHook(a, b, None, Some(on_event), 0, 0, fl);
+        }
+        SetTimer(None, 0, 45, None);
+        let mut idle = 0;
+        let mut m = MSG::default();
+        while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            if m.message == WM_TIMER {
+                idle += 1;
+                if REFRESH.swap(false, Relaxed) || idle > 44 {
+                    idle = 0;
+                    refresh()
+                }
+            }
+            DispatchMessageW(&m);
+        }
+    });
+}
+fn hot(h: Hot) {
+    if let Some(t) = TX.get() {
+        t.send(Upd::Hot(h))
+    }
+}
+/// A harmless key press so Windows doesn't treat a lone Win or Alt as "open menu".
+fn mask() {
+    let k = |f| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), dwFlags: f, ..Default::default() } } };
+    unsafe {
+        SendInput(&[k(KEYBD_EVENT_FLAGS(0)), k(KEYEVENTF_KEYUP)], std::mem::size_of::<INPUT>() as i32);
+    }
+}
+unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    static WIN: AtomicBool = AtomicBool::new(false);
+    static ALONE: AtomicBool = AtomicBool::new(false);
+    let pass = || unsafe { CallNextHookEx(None, code, w, l) };
+    if code < 0 {
+        return pass();
+    }
+    let k = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
+    if k.flags.0 & LLKHF_INJECTED.0 != 0 {
+        return pass();
+    }
+    let vk = VIRTUAL_KEY(k.vkCode as u16);
+    let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+    let eat = LRESULT(1);
+    // An open menu has no keyboard focus of its own, so its keys are routed here
+    if MENU_OPEN.load(Relaxed) {
+        use crate::ui::Key;
+        let m = match vk { VK_UP => Some(Key::Up), VK_DOWN => Some(Key::Down), VK_LEFT => Some(Key::Left), VK_RIGHT => Some(Key::Right), VK_RETURN => Some(Key::Enter), VK_ESCAPE => Some(Key::Esc), _ => None };
+        if let Some(m) = m {
+            if down {
+                hot(Hot::Key(m))
+            }
+            return eat;
+        }
+    }
+    let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL.0 as i32) } < 0;
+    if SETUP.load(Relaxed) {
+        let alt = k.flags.0 & LLKHF_ALTDOWN.0 != 0;
+        let hide = matches!(vk, VK_LWIN | VK_RWIN) || (vk == VK_TAB && alt) || (vk == VK_ESCAPE && (ctrl || alt)) || (vk == VK_F4 && alt);
+        return if hide { eat } else { pass() };
+    }
+    if vk == VK_ESCAPE && down && ctrl && SYSMON.load(Relaxed) && unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) } < 0 {
+        hot(Hot::SysMon);
+        return eat;
+    }
+    let sw = SWITCHING.load(Relaxed);
+    if sw && matches!(vk, VK_LMENU | VK_RMENU | VK_MENU) && !down {
+        SWITCHING.store(false, Relaxed);
+        mask();
+        hot(Hot::SwitchEnd);
+        return pass();
+    }
+    if !KEYS_ON.load(Relaxed) || GAME.load(Relaxed) {
+        WIN.store(false, Relaxed);
+        return pass();
+    }
+    if matches!(vk, VK_LWIN | VK_RWIN) {
+        if down {
+            if !WIN.swap(true, Relaxed) {
+                ALONE.store(true, Relaxed)
+            }
+        } else {
+            WIN.store(false, Relaxed);
+            if ALONE.swap(false, Relaxed) {
+                mask();
+                hot(Hot::Launcher)
+            }
+        }
+        return pass();
+    }
+    if down {
+        ALONE.store(false, Relaxed)
+    }
+    if WIN.load(Relaxed) {
+        // the up event can be missed across the lock screen, so ask Windows
+        if unsafe { (GetAsyncKeyState(VK_LWIN.0 as i32) | GetAsyncKeyState(VK_RWIN.0 as i32)) >= 0 } {
+            WIN.store(false, Relaxed);
+            return pass();
+        }
+        if matches!(vk, VK_SPACE | VK_TAB) {
+            if down {
+                mask();
+                hot(if vk == VK_SPACE { Hot::Spotlight } else { Hot::Mission })
+            }
+            return eat;
+        }
+    }
+    let shift = unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) } < 0;
+    let alt = k.flags.0 & LLKHF_ALTDOWN.0 != 0 || unsafe { GetAsyncKeyState(VK_MENU.0 as i32) } < 0;
+    if vk == VK_TAB && alt {
+        if down {
+            SWITCHING.store(true, Relaxed);
+            hot(Hot::Switch(shift))
+        }
+        return eat;
+    }
+    if sw && vk == VK_ESCAPE && down {
+        SWITCHING.store(false, Relaxed);
+        hot(Hot::Key(crate::ui::Key::Esc));
+        return eat;
+    }
+    pass()
+}
+pub static HOOK: AtomicIsize = AtomicIsize::new(0);
+pub fn keyboard() {
+    std::thread::spawn(|| unsafe {
+        let m = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).unwrap_or_default();
+        if let Ok(h) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(m.into()), 0) {
+            HOOK.store(h.0 as isize, Relaxed)
+        }
+        let mut m = MSG::default();
+        while GetMessageW(&mut m, None, 0, 0).as_bool() {}
+    });
+}
