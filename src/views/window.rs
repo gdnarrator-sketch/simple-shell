@@ -218,7 +218,11 @@ impl About {
         ui.c.text(r(q.x + 10., q.y + 302., 82., 18.), "Theme", F(11.5, MED), th.text, Al::Rt);
         let nm = format!("{} {}", th.look.name(), th.look.version()).trim().to_string();
         ui.c.text(r(q.x + 99., q.y + 302., 150., 18.), &nm, F(11.5, REG), th.text2, Al::L);
-        if ui.button(hid("more", 0), R::center(q.cx(), q.y + 346., 98., 24.), "More Info…", false) {
+        if let (true, Some(n)) = (th.liquid, crate::plat::glass_card()) {
+            ui.c.text(r(q.x + 10., q.y + 321., 82., 18.), "Glass", F(11.5, MED), th.text, Al::Rt);
+            ui.c.text(r(q.x + 99., q.y + 321., q.w - 112., 18.), &n, F(11.5, REG), th.text2, Al::L);
+        }
+        if ui.button(hid("more", 0), R::center(q.cx(), q.y + 356., 98., 24.), "More Info…", false) {
             ui.cx.send(Cmd::Settings("General".into()))
         }
         ui.c.text(r(q.x, q.bottom() - 34., q.w, 14.), "Not affiliated with Apple or Microsoft.", F(10., REG), th.text3, Al::C);

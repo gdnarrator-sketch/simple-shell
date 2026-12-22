@@ -623,16 +623,32 @@ fn draw_app(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, st: Ico
         _ => match raw {
             Some(p) if fam != Fam::Mac => return c.image(p, r(8., 8., 84., 84.), 1.),
             Some(p) => {
-                if full_bleed(p) && st == IconStyle::Default {
-                    c.shadow(TR, k, 6., 2.4, Col::BLACK.a(0.34));
-                    c.image_rr(p, TR, k, 1.);
-                } else {
-                    let (a, b) = if dark && st == IconStyle::Default { (rgb(0x55565e), rgb(0x232328)) } else { (rgb(0xffffff), rgb(0xdfe3ea)) };
-                    tile(c, a, b, st, dark, k);
-                    let q = TR.inset(11.5);
-                    match st {
-                        IconStyle::Clear | IconStyle::Tinted => c.image(&mono(p, sym_col(st, Col::WHITE, dark)), q, 0.92),
-                        _ => c.image(p, q, 1.),
+                let f = fit(p);
+                match (&f.kind, st) {
+                    (Shape::Tile(top, bottom), IconStyle::Default) => {
+                        // the maker already drew a tile: grow it to ours, its own colors filling the corners
+                        tile(c, *top, *bottom, st, dark, k);
+                        let mut l = Canvas::new(c.px.width(), c.px.height(), c.s);
+                        l.image(p, f.place(TR.inset(-0.8)), 1.);
+                        l.clip_window(TR.inset(-0.05), k);
+                        c.px.draw_pixmap(0, 0, l.px.as_ref(), &Default::default(), Default::default(), None);
+                    }
+                    _ => {
+                        let (a, b) = if dark && st == IconStyle::Default { (rgb(0x4b4c54), rgb(0x1f1f24)) } else { (rgb(0xffffff), rgb(0xe3e7ee)) };
+                        tile(c, a, b, st, dark, k);
+                        let round = matches!(f.kind, Shape::Round);
+                        let q = f.place(TR.inset(if round { 9.5 } else { 13. }));
+                        match st {
+                            IconStyle::Clear | IconStyle::Tinted => c.image(&mono(p, sym_col(st, Col::WHITE, dark)), q, 0.92),
+                            _ => {
+                                // a soft copy underneath lifts the art off the tile
+                                let sh = mono(p, Col::BLACK);
+                                for (dy, o) in [(1., 0.10), (2., 0.08), (3.2, 0.05)] {
+                                    c.image(&sh, q.off(0., dy), o)
+                                }
+                                c.image(p, q, 1.)
+                            }
+                        }
                     }
                 }
             }
@@ -647,11 +663,74 @@ fn draw_app(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, st: Ico
         rim(c, k)
     }
 }
-fn full_bleed(p: &Pixmap) -> bool {
-    let (w, h) = (p.width(), p.height());
-    [(0.04, 0.04), (0.96, 0.04), (0.04, 0.96), (0.96, 0.96)]
-        .iter()
-        .all(|(x, y)| p.pixel((w as f32 * x) as u32, (h as f32 * y) as u32).map_or(false, |c| c.alpha() > 230))
+/// What an app's own icon looks like, so it can sit on the tile the way native ones do.
+enum Shape {
+    /// Fills a square, maybe with rounded corners: colors along its top and bottom
+    Tile(Col, Col),
+    Round,
+    Free,
+}
+struct Fit {
+    kind: Shape,
+    /// The drawn part, as fractions of the picture
+    part: [f32; 4],
+}
+impl Fit {
+    /// Where to draw the whole picture so its drawn part is centered in and fills `q`.
+    fn place(&self, q: R) -> R {
+        let [x, y, w, h] = self.part;
+        let z = q.w.min(q.h) / w.max(h);
+        r(q.cx() - (x + w / 2.) * z, q.cy() - (y + h / 2.) * z, z, z)
+    }
+}
+fn fit(p: &Pixmap) -> Fit {
+    let (w, h) = (p.width() as i32, p.height() as i32);
+    let at = |x: i32, y: i32| p.pixel(x.clamp(0, w - 1) as u32, y.clamp(0, h - 1) as u32).map_or(0, |c| c.alpha());
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, -1, -1);
+    for y in 0..h {
+        for x in 0..w {
+            // shadows and glows don't count as the drawing
+            if at(x, y) > 110 {
+                x0 = x0.min(x);
+                x1 = x1.max(x);
+                y0 = y0.min(y);
+                y1 = y1.max(y);
+            }
+        }
+    }
+    if x1 - x0 < 4 || y1 - y0 < 4 {
+        return Fit { kind: Shape::Free, part: [0., 0., 1., 1.] };
+    }
+    let (bw, bh) = (x1 - x0 + 1, y1 - y0 + 1);
+    let side = w.max(h) as f32;
+    let part = [x0 as f32 / side, y0 as f32 / side, bw as f32 / side, bh as f32 / side];
+    let square = (bw as f32 / bh as f32 - 1.).abs() < 0.06;
+    let solid = |x: f32, y: f32| at(x0 + (bw as f32 * x) as i32, y0 + (bh as f32 * y) as i32) > 200;
+    let edges = (3..=17).all(|i| {
+        let t = i as f32 / 20.;
+        solid(t, 0.03) && solid(t, 0.96) && solid(0.03, t) && solid(0.96, t)
+    });
+    // a disc has nothing at 8% in from the corners, but reaches the middle of every side
+    let mids = [(0.5, 0.03), (0.5, 0.96), (0.03, 0.5), (0.96, 0.5), (0.18, 0.18), (0.82, 0.18), (0.18, 0.82), (0.82, 0.82)].iter().all(|c| solid(c.0, c.1));
+    let empty = [(0.08, 0.08), (0.91, 0.08), (0.08, 0.91), (0.91, 0.91)].iter().all(|c| !solid(c.0, c.1));
+    let mean = |t: f32| {
+        let mut s = [0f32; 3];
+        for i in 6..=14 {
+            let c = p.pixel((x0 + bw * i / 20) as u32, (y0 + (bh as f32 * t) as i32).clamp(0, h - 1) as u32).unwrap().demultiply();
+            for (a, b) in s.iter_mut().zip([c.red(), c.green(), c.blue()]) {
+                *a += b as f32 / 9.
+            }
+        }
+        Col(s[0] as u8, s[1] as u8, s[2] as u8, 255)
+    };
+    let kind = if square && edges {
+        Shape::Tile(mean(0.05), mean(0.94))
+    } else if square && mids && empty {
+        Shape::Round
+    } else {
+        Shape::Free
+    };
+    Fit { kind, part }
 }
 fn mono(p: &Pixmap, col: Col) -> Pixmap {
     let mut o = p.clone();
@@ -838,4 +917,49 @@ pub fn pc(c: &mut Canvas, q: R) {
     c.rr_grad(r(q.x + 1.2 * k, q.y + 2.7 * k, 13.6 * k, 7.6 * k), 0., rgb(0x7fd0ff), rgb(0x1f7fd8), true);
     c.rect(r(q.x + 6.4 * k, q.y + 11.5 * k, 3.2 * k, 1.6 * k), rgb(0x7a8794));
     c.rect(r(q.x + 4. * k, q.y + 13. * k, 8. * k, 1.2 * k), rgb(0x4a5663));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn pic(f: impl Fn(&mut Canvas)) -> Pixmap {
+        let mut c = Canvas::new(256, 256, 2.56);
+        f(&mut c);
+        c.px
+    }
+    #[test]
+    fn app_icons_are_read_right() {
+        let red = rgb(0xd02020);
+        assert!(matches!(fit(&pic(|c| c.rr(r(6., 6., 88., 88.), 18., red))).kind, Shape::Tile(..)));
+        assert!(matches!(fit(&pic(|c| c.rect(r(0., 0., 100., 100.), red))).kind, Shape::Tile(..)));
+        assert!(matches!(fit(&pic(|c| c.circle(50., 50., 46., red))).kind, Shape::Round));
+        assert!(matches!(fit(&pic(|c| c.poly(&[(50., 5.), (95., 95.), (5., 95.)], red))).kind, Shape::Free));
+        // an old 32 pixel icon that Windows centers in a big empty picture still fills the tile
+        let f = fit(&pic(|c| c.rr(r(40., 40., 20., 20.), 4., red)));
+        let q = f.place(r(0., 0., 100., 100.));
+        assert!((q.x + 0.4 * q.w).abs() < 2. && (q.w - 500.).abs() < 25., "{q:?}");
+        // and nothing breaks on an empty one
+        assert!(matches!(fit(&pic(|_| {})).kind, Shape::Free));
+    }
+    #[test]
+    #[ignore]
+    fn sheet() {
+        let mut out = Canvas::new(1300, 420, 1.);
+        out.rr_grad(r(0., 0., 1300., 420.), 0., rgb(0xf0a080), rgb(0x3050a0), false);
+        let v: Vec<Pixmap> = vec![
+            pic(|c| { c.rr_grad(r(6., 6., 88., 88.), 20., rgb(0x7b83ff), rgb(0x4752e0), false); c.circle(50., 50., 20., Col::WHITE) }),
+            pic(|c| { c.circle(50., 50., 47., rgb(0x1ed760)); c.line(&[(30., 42.), (70., 46.)], 6., Col::BLACK); c.line(&[(33., 55.), (66., 58.)], 5., Col::BLACK) }),
+            pic(|c| { c.poly(&[(20., 20.), (90., 8.), (90., 92.), (20., 80.), (60., 50.)], rgb(0x2080d8)) }),
+            pic(|c| { c.rr(r(38., 38., 24., 24.), 3., rgb(0x20a060)); c.line(&[(44., 50.), (56., 50.)], 3., Col::WHITE) }),
+            pic(|c| { c.rect(r(0., 0., 100., 100.), rgb(0x181818)); c.circle(50., 50., 26., rgb(0xe03030)) }),
+        ];
+        for (j, dark) in [false, true].into_iter().enumerate() {
+            for (i, p) in v.iter().enumerate() {
+                let mut t = Canvas::new(200, 200, 2.);
+                draw_app(&mut t, "x", "x", Some(p), IconStyle::Default, dark, Fam::Mac);
+                out.image(&t.px, r(10. + i as f32 * 210., 5. + j as f32 * 205., 200., 200.), 1.);
+            }
+        }
+        out.px.save_png("/tmp/sheet.png").unwrap();
+    }
 }

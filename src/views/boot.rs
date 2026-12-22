@@ -271,7 +271,7 @@ impl Boot {
                 soft(ui, R::center(f.cx(), f.bottom() - 60., 500., 30.), &format!("{tm}  ·  {day}"), F(16., REG), w.a(0.9), Al::C);
             }
             Fam::Plasma => {
-                ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.30), lens: 0., rim: 0., sat: 1.1 });
+                ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.30), lens: 0., rim: 0., sat: 1.1, frost: 1. });
                 let z = (f.h * 0.095).clamp(56., 110.);
                 soft(ui, r(f.x, f.h * 0.16, f.w, z * 1.2), &tm, F(z, REG), w, Al::C);
                 soft(ui, r(f.x, f.h * 0.16 + z * 1.2, f.w, 34.), &day, F(24., REG), w, Al::C);
@@ -285,7 +285,7 @@ impl Boot {
                 ui.c.text(q, "Unlock", F(13., REG), th.text, Al::C);
             }
             Fam::Gnome => {
-                ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.36), lens: 0., rim: 0., sat: 1.1 });
+                ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.36), lens: 0., rim: 0., sat: 1.1, frost: 1. });
                 let z = (f.h * 0.115).clamp(64., 130.);
                 soft(ui, r(f.x, f.h * 0.30, f.w, z * 1.2), &tm, F(z, LIGHT), w, Al::C);
                 soft(ui, r(f.x, f.h * 0.30 + z * 1.15, f.w, 34.), &day, F(23., REG), w, Al::C);
@@ -300,7 +300,7 @@ impl Boot {
         let w = Col::WHITE;
         let user = super::settings::prefs::user(ui.cx);
         if th.fam != Fam::Win7 {
-            ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.28), lens: 0., rim: 0., sat: 1.1 })
+            ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.28), lens: 0., rim: 0., sat: 1.1, frost: 1. })
         } else {
             ui.c.rect(f, rgb(0x0a3f78).a(0.25))
         }
