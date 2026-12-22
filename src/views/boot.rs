@@ -10,7 +10,6 @@ use crate::sys::*;
 use crate::theme::Theme;
 use crate::ui::*;
 use chrono::Local;
-use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Phase {
@@ -51,7 +50,7 @@ fn wheel(ui: &mut Ui, x: f32, y: f32, k: f32, t: f32, ink: Col) {
     ui.c.ring(x, y, k, k * 0.16, ink.a(0.18));
     ui.c.arc(x, y, k, t * 5., t * 5. + 1.7, k * 0.16, ink);
 }
-pub(super) fn pic(ui: &mut Ui) -> Rc<Pixmap> {
+pub(super) fn pic(ui: &mut Ui) -> std::sync::Arc<Pixmap> {
     if let Some(p) = &ui.cx.picture {
         return p.clone();
     }
@@ -60,7 +59,7 @@ pub(super) fn pic(ui: &mut Ui) -> Rc<Pixmap> {
     if let Some(p) = ui.cx.walls.get(&k) {
         return p.clone();
     }
-    let p = Rc::new(crate::wallpaper::render(th.look, th.dark, 1280, 800));
+    let p = std::sync::Arc::new(crate::wallpaper::render(th.look, th.dark, 1280, 800));
     ui.cx.walls.retain(|k, _| !k.starts_with("big-"));
     ui.cx.walls.insert(k, p.clone());
     p

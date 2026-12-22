@@ -237,7 +237,7 @@ impl Setup {
                 let p = match ui.cx.walls.get(&k) {
                     Some(p) => p.clone(),
                     None => {
-                        let p = std::rc::Rc::new(crate::wallpaper::render(th.look, th.dark, 1280, 800));
+                        let p = std::sync::Arc::new(crate::wallpaper::render(th.look, th.dark, 1280, 800));
                         ui.cx.walls.retain(|k, _| !k.starts_with("big-"));
                         ui.cx.walls.insert(k, p.clone());
                         p

@@ -28,6 +28,10 @@ impl Drop for Net {
 }
 /// HTTPS download with a size limit. Redirects are followed, never down to plain HTTP.
 fn get(url: &str, max: usize, on: &mut dyn FnMut(usize)) -> Res<Vec<u8>> {
+    fetch(url, max, "", on)?.map(|r| r.0).ok_or("GitHub sent an unexpected answer.".into())
+}
+/// The answer and its tag, or None when it is still the one that `tag` stands for.
+fn fetch(url: &str, max: usize, tag: &str, on: &mut dyn FnMut(usize)) -> Res<Option<(Vec<u8>, String)>> {
     let rest = url.strip_prefix("https://").ok_or("Only secure addresses are used.")?;
     let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
     let off = "Couldn't reach GitHub. Check your internet connection.";
@@ -42,24 +46,35 @@ fn get(url: &str, max: usize, on: &mut dyn FnMut(usize)) -> Res<Vec<u8>> {
         if q.0.is_null() {
             return Err(off.into());
         }
-        let hd: Vec<u16> = "Accept: application/vnd.github+json, application/octet-stream".encode_utf16().collect();
+        let mut hd = "Accept: application/vnd.github+json, application/octet-stream".to_string();
+        if !tag.is_empty() {
+            hd += &format!("\r\nIf-None-Match: {tag}")
+        }
+        let hd: Vec<u16> = hd.encode_utf16().collect();
         WinHttpSendRequest(q.0, Some(&hd), None, 0, 0, 0).map_err(|_| off)?;
         WinHttpReceiveResponse(q.0, std::ptr::null_mut()).map_err(|_| off)?;
         let (mut st, mut n) = (0u32, 4u32);
         let _ = WinHttpQueryHeaders(q.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut st as *mut _ as *mut _), &mut n, std::ptr::null_mut());
         match st {
             200 => {}
+            304 if !tag.is_empty() => return Ok(None),
             404 => return Err("No releases were found for that repository.".into()),
             403 | 429 => return Err("GitHub is limiting requests. Try again in an hour.".into()),
             _ => return Err(format!("GitHub answered with error {st}.")),
         }
+        let mut e = [0u16; 256];
+        let mut n = std::mem::size_of_val(&e) as u32;
+        let etag = match WinHttpQueryHeaders(q.0, WINHTTP_QUERY_ETAG, None, Some(e.as_mut_ptr() as *mut _), &mut n, std::ptr::null_mut()) {
+            Ok(_) => String::from_utf16_lossy(&e[..(n as usize / 2).min(e.len())]).trim_end_matches('\0').to_string(),
+            Err(_) => String::new(),
+        };
         let mut out = vec![];
         let mut b = vec![0u8; 64 << 10];
         loop {
             let mut got = 0;
             WinHttpReadData(q.0, b.as_mut_ptr() as *mut _, b.len() as u32, &mut got).map_err(|_| "The download was interrupted.")?;
             if got == 0 {
-                return Ok(out);
+                return Ok(Some((out, etag)));
             }
             out.extend_from_slice(&b[..got as usize]);
             if out.len() > max {
@@ -70,9 +85,7 @@ fn get(url: &str, max: usize, on: &mut dyn FnMut(usize)) -> Res<Vec<u8>> {
     }
 }
 fn latest(name: &str) -> Res<Release> {
-    let r = repo(name).ok_or("Enter the repository as owner/name.")?;
-    let b = get(&format!("https://api.github.com/repos/{r}/releases/latest"), 4 << 20, &mut |_| {})?;
-    parse(&String::from_utf8_lossy(&b))
+    latest_with(name, |url, tag| fetch(url, 4 << 20, tag, &mut |_| {}))
 }
 fn stamp() -> String {
     chrono::Local::now().format("%B %-d, %-I:%M %p").to_string()
@@ -89,9 +102,12 @@ fn job(tx: Tx, f: impl FnOnce(&Tx) + Send + 'static) {
         BUSY.store(false, Relaxed)
     });
 }
-pub fn check(tx: Tx, name: String) {
+pub fn check(tx: Tx, name: String, quiet: bool) {
     job(tx, move |tx| {
         let r = latest(&name);
+        if quiet && r.is_err() {
+            return; // offline, most likely; the next round tries again
+        }
         tx.send(Upd::Up(Box::new(move |u| {
             u.checked = stamp();
             match r {

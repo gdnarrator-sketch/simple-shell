@@ -25,9 +25,25 @@ fn get(url: &str, max: u64) -> Res<Vec<u8>> {
         _ => Err("Couldn't reach GitHub. Check your internet connection.".into()),
     }
 }
+/// Only the status and tag, without a body, so the full answer is fetched just when it has changed.
 fn latest(name: &str) -> Res<Release> {
-    let r = repo(name).ok_or("Enter the repository as owner/name.")?;
-    parse(&String::from_utf8_lossy(&get(&format!("https://api.github.com/repos/{r}/releases/latest"), 4 << 20)?))
+    latest_with(name, |url, tag| {
+        let head = |tag: &str| -> (String, String) {
+            let o = std::process::Command::new("/usr/bin/curl")
+                .args(["-sI", "--proto", "=https", "--max-time", "20", "-A", "SimpleShell", "-H", &format!("If-None-Match: {tag}"), url])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+                .unwrap_or_default();
+            let code = o.split_whitespace().nth(1).unwrap_or("").to_string();
+            let etag = o.lines().find_map(|l| l.split_once(':').filter(|k| k.0.eq_ignore_ascii_case("etag")).map(|k| k.1.trim().to_string())).unwrap_or_default();
+            (code, etag)
+        };
+        let (code, etag) = head(if tag.is_empty() { "none" } else { tag });
+        if code == "304" && !tag.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some((get(url, 4 << 20)?, etag)))
+    })
 }
 static BUSY: AtomicBool = AtomicBool::new(false);
 fn job(tx: Tx, f: impl FnOnce(&Tx) + Send + 'static) {
@@ -38,9 +54,12 @@ fn job(tx: Tx, f: impl FnOnce(&Tx) + Send + 'static) {
         });
     }
 }
-pub fn check(tx: Tx, name: String) {
+pub fn check(tx: Tx, name: String, quiet: bool) {
     job(tx, move |tx| {
         let r = latest(&name);
+        if quiet && r.is_err() {
+            return; // offline, most likely; the next round tries again
+        }
         tx.send(Upd::Up(Box::new(move |u| {
             u.checked = chrono::Local::now().format("%B %-d, %-I:%M %p").to_string();
             match r {

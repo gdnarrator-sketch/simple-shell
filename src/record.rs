@@ -150,7 +150,7 @@ fn hash(op: &Op) -> H {
         Op::Sym(n, x, y, z, c, w) => h.u(12).s(n).f(*x).f(*y).f(*z).c(c).f(*w),
         Op::Text(x, y, s, f, c) => h.u(13).f(*x).f(*y).s(s).f(f.0).u(f.1 as u64).c(c),
         Op::Shadow(q, k, b, d, c) => h.u(14).r(q).f(*k).f(*b).f(*d).c(c),
-        Op::Glass(q, k, b, g) => h.u(15).r(q).f(*k).u(b.id).c(&g.tint).f(g.lens).f(g.rim).f(g.sat),
+        Op::Glass(q, k, b, g) => h.u(15).r(q).f(*k).u(b.id).c(&g.tint).f(g.lens).f(g.rim).f(g.sat).f(g.frost),
         Op::Clip(q, k) => h.u(16).r(q).f(*k),
         Op::Push { q, alpha, .. } => h.u(17).r(q).f(*alpha),
         Op::Pop | Op::PopScaled(..) => h,
@@ -180,6 +180,19 @@ impl Canvas {
         c.rec = Some(Box::new(Rec { full: true, ..Default::default() }));
         c
     }
+    /// A recording canvas without a picture: what it paints goes straight to `flush_to`.
+    pub fn lean(w: u32, h: u32, s: f32) -> Canvas {
+        let mut c = Canvas::recording(1, 1, s);
+        c.lean = Some((w.max(1), h.max(1)));
+        c
+    }
+    pub fn size(&self) -> (u32, u32) {
+        self.lean.unwrap_or((self.px.width(), self.px.height()))
+    }
+    pub(crate) fn all(&self) -> Bx {
+        let (w, h) = self.size();
+        [0, 0, w as i32, h as i32]
+    }
     pub fn records(&self) -> bool {
         self.rec.is_some()
     }
@@ -205,7 +218,7 @@ impl Canvas {
             }
             self.bx(r(a.0, a.1, b.0 - a.0, b.1 - a.1), w * s)
         };
-        let all = [0, 0, self.px.width() as i32, self.px.height() as i32];
+        let all = self.all();
         let b = match &op {
             Op::Rect(q, _) | Op::Rr(q, ..) | Op::Rr4(q, ..) | Op::Grad(q, ..) | Op::Stroke(q, ..) | Op::Image(_, q, ..) | Op::Cover(_, q, _) | Op::Glass(q, ..) => self.bx(*q, 1.),
             Op::Line(p, w, _) => pts(p, *w),
@@ -275,10 +288,29 @@ impl Canvas {
     }
     /// Paints what changed since the last flush and returns the repainted boxes.
     pub fn flush(&mut self) -> Vec<Bx> {
+        let mut own = std::mem::replace(&mut self.px, Pixmap::new(1, 1).unwrap());
+        let pw = own.width() as usize;
+        if self.lean.is_none() {
+            self.lean = Some((own.width(), own.height()));
+        }
+        let areas = self.flush_to(&mut |a, p| {
+            let w = p.width() as usize * 4;
+            for (y, row) in p.data().chunks_exact(w).enumerate() {
+                let o = ((a[1] as usize + y) * pw + a[0] as usize) * 4;
+                own.data_mut()[o..o + w].copy_from_slice(row)
+            }
+        });
+        self.px = own;
+        self.lean = None;
+        areas
+    }
+    /// Paints what changed and hands over each piece with its place.
+    pub fn flush_to(&mut self, to: &mut dyn FnMut(&Bx, &Pixmap)) -> Vec<Bx> {
         let Some(mut rec) = self.rec.take() else {
-            return vec![[0, 0, self.px.width() as i32, self.px.height() as i32]];
+            to(&self.all(), &self.px);
+            return vec![self.all()];
         };
-        let all = [0, 0, self.px.width() as i32, self.px.height() as i32];
+        let all = self.all();
         let key = (self.ox.to_bits(), self.oy.to_bits(), self.s.to_bits(), text_epoch());
         let full = std::mem::take(&mut rec.full) || key != rec.key || rec.clips != rec.old_clips;
         rec.key = key;
@@ -291,14 +323,32 @@ impl Canvas {
         } else {
             changes(&rec.old, &new, all)
         };
-        for a in &areas {
-            self.replay(&rec.ops, a);
-        }
+        self.pieces(&rec, &areas, to);
         rec.old = new;
         self.rec = Some(rec);
         areas
     }
-    fn replay(&mut self, ops: &[Ent], a: &Bx) {
+    /// Paints the last frame again, whole.
+    pub fn again(&mut self, to: &mut dyn FnMut(&Bx, &Pixmap)) {
+        if let Some(rec) = self.rec.take() {
+            self.pieces(&rec, &[self.all()], to);
+            self.rec = Some(rec)
+        }
+    }
+    fn pieces(&self, rec: &Rec, areas: &[Bx], to: &mut dyn FnMut(&Bx, &Pixmap)) {
+        for a in areas {
+            // a whole large screen goes in bands, so it never exists twice
+            let (w, h) = (a[2] - a[0], a[3] - a[1]);
+            let step = if w as i64 * h as i64 > 2_500_000 { (1_200_000 / w).max(64) } else { h };
+            let mut y = a[1];
+            while y < a[3] {
+                let b = [a[0], y, a[2], (y + step).min(a[3])];
+                to(&b, &self.replay(&rec.ops, &b));
+                y = b[3];
+            }
+        }
+    }
+    fn replay(&self, ops: &[Ent], a: &Bx) -> Pixmap {
         let (w, h) = ((a[2] - a[0]) as u32, (a[3] - a[1]) as u32);
         let mut c = Canvas::new(w, h, self.s);
         c.ox = self.ox + a[0] as f32;
@@ -345,16 +395,7 @@ impl Canvas {
             }
             i += 1;
         }
-        if w == self.px.width() && h == self.px.height() {
-            self.px = c.px;
-            return;
-        }
-        let pw = self.px.width() as usize;
-        let d = self.px.data_mut();
-        for (y, row) in c.px.data().chunks_exact(w as usize * 4).enumerate() {
-            let o = ((a[1] as usize + y) * pw + a[0] as usize) * 4;
-            d[o..o + row.len()].copy_from_slice(row)
-        }
+        c.px
     }
     /// Index to start from: anything under the last opaque cover can't be seen.
     fn first(&self, ops: &[Ent], a: &Bx) -> usize {
@@ -477,7 +518,7 @@ mod tests {
         for (i, p) in w.data_mut().chunks_exact_mut(4).enumerate() {
             p.copy_from_slice(&[(i % 251) as u8, (i / 450 % 256) as u8, (i % 97) as u8, 255])
         }
-        let bd = Backdrop::new(&w, 0., 0., 12.);
+        let bd = Backdrop::new(&Arc::new(w), 0., 0., 12.);
         let mut pc = Pixmap::new(36, 36).unwrap();
         pc.fill(tiny_skia::Color::from_rgba8(200, 80, 10, 255));
         let pic = Rc::new(pc);

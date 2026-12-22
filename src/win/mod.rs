@@ -289,7 +289,7 @@ struct Shell {
     decos: HashMap<isize, DecoPane>,
     tx: Tx,
     work: mpsc::Sender<Cmd>,
-    wall: Option<std::rc::Rc<Pixmap>>,
+    wall: Option<Arc<Pixmap>>,
     wall_key: String,
     cap: Option<Arc<Backdrop>>,
     catcher: HWND,
@@ -313,7 +313,10 @@ struct Shell {
     covers: Vec<Surface>,
     setup: bool,
     /// The next update check was not asked for, so only speak up if there is news
-    quiet_check: bool,
+    active_at: Instant,
+    rested: bool,
+    /// The version last offered, and when
+    asked: Option<(String, Instant)>,
     checked: Option<Instant>,
     born: Instant,
 }
@@ -536,7 +539,7 @@ impl Shell {
         let (x, y) = (q.x as i32, q.y as i32);
         // every pixel for a panel's worth, since clear glass shows it; half that for a whole large screen
         let k = if q.w * q.h > 3_000_000. { 2 } else { 1 };
-        self.cap = surface::grab(x, y, (q.w as i32).max(k), (q.h as i32).max(k), k).map(|p| Backdrop::scaled(&p, x as f32, y as f32, self.cx.th.blur * s, k as f32));
+        self.cap = surface::grab(x, y, (q.w as i32).max(k), (q.h as i32).max(k), k).map(|p| Backdrop::scaled(&Arc::new(p), x as f32, y as f32, self.cx.th.blur * s, k as f32));
         if trace_on() {
             eprintln!("  capture {:?}", t0.elapsed())
         }
@@ -698,9 +701,9 @@ impl Shell {
         if fx && !self.cx.cfg.reduce_motion {
             let shot = match own {
                 Some(n) => {
-                    let s = &self.panes[n].s;
+                    let s = &mut self.panes[n].s;
                     let (w, h) = s.size();
-                    Some((s.c.px.clone(), r(s.x as f32, s.y as f32, w as f32, h as f32)))
+                    Some((s.picture(), r(s.x as f32, s.y as f32, w as f32, h as f32)))
                 }
                 None => {
                     // The front window can be read straight off the screen, title bar included
@@ -973,7 +976,7 @@ impl Shell {
             Cmd::BootPreview => self.begin_boot(boot::Boot::preview()),
             Cmd::UpdateCheck => {
                 self.cx.sys.update.state = UpState::Checking;
-                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone())
+                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), false)
             }
             Cmd::UpdateInstall => {
                 let u = &mut self.cx.sys.update;
@@ -1468,6 +1471,7 @@ impl Shell {
                 }
             }
         }
+        let solid = p.s.alpha_at(mx as i32, my as i32);
         let i = &mut p.s.i;
         mods(i);
         let mut now = false; // events that must be seen by a frame of their own
@@ -1486,8 +1490,7 @@ impl Shell {
                 }
                 // The soft shadow around a panel counts as outside it
                 if p.v.popup() {
-                    let a = p.s.c.px.pixel(mx.max(0.) as u32, my.max(0.) as u32).map_or(0, |c| c.alpha());
-                    if a < 200 {
+                    if solid < 200 {
                         return self.dismiss();
                     }
                 }
@@ -1697,11 +1700,6 @@ impl Shell {
                     self.end_boot();
                     self.popup(Popup::Alert("Simple Shell wasn't updated".into(), e.clone(), "OK".into(), Box::new(Cmd::Dismiss)))
                 }
-                if u.state == UpState::Available && was.state != UpState::Available && self.quiet_check {
-                    self.quiet_check = false;
-                    self.panes.retain(|p| !matches!(p.v, V::Toast(_)));
-                    self.panel(V::Toast(notify::Toast::new("Software Update", &format!("Simple Shell {} is available", u.version), "Open Settings to install it.")));
-                }
             }
             Upd::Restart => {
                 // the guard sees the shell gone with the desktop still ours, and starts the new version
@@ -1777,8 +1775,8 @@ impl Shell {
             Upd::Hot(h) => self.hot(h),
             Upd::Wall(k, p) => {
                 if k == self.wall_key {
+                    let p = Arc::new(p);
                     self.cx.wall = Backdrop::new(&p, 0., 0., self.cx.th.blur * self.cx.scale);
-                    let p = std::rc::Rc::new(p);
                     self.cx.picture = Some(p.clone());
                     self.wall = Some(p);
                     self.dirty(|_| true)
@@ -2047,20 +2045,38 @@ impl Shell {
         if self.checked.is_none() && self.born.elapsed() > Duration::from_secs(30) {
             update::tidy()
         }
-        let due = self.checked.map_or(self.born.elapsed() > Duration::from_secs(30), |t| t.elapsed() > Duration::from_secs(86_400));
+        let due = self.checked.map_or(self.born.elapsed() > Duration::from_secs(30), |t| t.elapsed() > Duration::from_secs(300));
         if due {
             self.checked = Some(Instant::now());
             if self.cx.cfg.update_auto && !self.cx.cfg.update_repo.trim().is_empty() {
-                self.quiet_check = true;
-                self.exec(Cmd::UpdateCheck, 0)
+                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), true)
             }
+        }
+        let u = &self.cx.sys.update;
+        let fresh = self.asked.as_ref().map_or(true, |(v, t)| *v != u.version || t.elapsed() > Duration::from_secs(86_400));
+        if u.state == UpState::Available && self.cx.cfg.update_auto && fresh && !self.setup && !self.panes.iter().any(|p| matches!(p.v, V::Boot(_))) {
+            let v = u.version.clone();
+            self.asked = Some((v.clone(), Instant::now()));
+            self.panes.retain(|p| !matches!(p.v, V::Toast(_)));
+            self.panel(V::Toast(notify::Toast::update(&v)));
         }
         for p in &mut self.panes {
             match &mut p.v {
+                V::Toast(t) if t.ask.is_some() => p.s.top(),
                 V::Finder(f) => p.s.dirty |= f.poll(),
                 V::Desktop(d) => p.s.dirty |= d.poll(),
                 _ => {}
             }
+        }
+    }
+    /// Nothing has moved for a while: hand memory back until something does.
+    fn rest(&mut self) {
+        self.rested = true;
+        gpu::rest();
+        self.cx.icons.rest();
+        unsafe {
+            use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+            let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
         }
     }
     fn unghost(&mut self) {
@@ -2152,6 +2168,12 @@ impl Shell {
             }
             self.apply();
             stalls.mark("settings");
+            if busy {
+                self.active_at = Instant::now();
+                self.rested = false
+            } else if !self.rested && self.active_at.elapsed() > Duration::from_secs(12) && !self.setup {
+                self.rest()
+            }
             if trace_on() {
                 let on: Vec<String> = self.panes.iter().filter(|p| p.s.dirty || p.s.m.animating || p.fade < 1.).map(|p| format!("{}:{}{}{:.2}", apps::class(p.s.hwnd), p.s.dirty as u8, p.s.m.animating as u8, p.fade)).collect();
                 eprintln!("wait {wait} {on:?} full={} wins={}", self.full, self.cx.sys.windows.len());
@@ -2316,7 +2338,7 @@ fn shell() {
     let (w, h, s) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), GetDpiForSystem() as f32 / 96.) };
     // A small stand-in keeps start-up instant while the full wallpaper is prepared
     let mini = crate::wallpaper::render(cfg.look, th.dark, (w / 8) as u32, (h / 8) as u32);
-    let wall = Backdrop::scaled(&mini, 0., 0., th.blur * s, 8.);
+    let wall = Backdrop::scaled(&Arc::new(mini), 0., 0., th.blur * s, 8.);
     let wk = tx.clone();
     let catcher = unsafe {
         let c = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("SimpleShell.catch"), None, WS_POPUP, 0, 0, w, h, None, None, None, None).unwrap_or_default();
@@ -2363,7 +2385,9 @@ fn shell() {
         mod_drawn: [0; 2],
         covers: vec![],
         setup: false,
-        quiet_check: false,
+        asked: None,
+        active_at: Instant::now(),
+        rested: false,
         checked: None,
         born: Instant::now(),
     };

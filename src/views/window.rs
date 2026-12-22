@@ -220,7 +220,7 @@ impl About {
         ui.c.text(r(q.x + 99., q.y + 302., 150., 18.), &nm, F(11.5, REG), th.text2, Al::L);
         if let (true, Some(n)) = (th.liquid, crate::plat::glass_card()) {
             ui.c.text(r(q.x + 10., q.y + 321., 82., 18.), "Glass", F(11.5, MED), th.text, Al::Rt);
-            ui.c.text(r(q.x + 99., q.y + 321., q.w - 112., 18.), &n, F(11.5, REG), th.text2, Al::L);
+            ui.c.text(r(q.x + 99., q.y + 321., q.w - 112., 18.), &fit(&n, F(11.5, REG), q.w - 112., false), F(11.5, REG), th.text2, Al::L);
         }
         if ui.button(hid("more", 0), R::center(q.cx(), q.y + 356., 98., 24.), "More Info…", false) {
             ui.cx.send(Cmd::Settings("General".into()))

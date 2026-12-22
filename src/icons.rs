@@ -8,12 +8,61 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
+/// Pictures kept under a budget: the ones unused for longest go first, never one that is on screen.
+struct Shelf<K> {
+    map: HashMap<K, (Rc<Pixmap>, u64)>,
+    bytes: usize,
+    tick: u64,
+    max: usize,
+}
+impl<K: std::hash::Hash + Eq + Clone> Shelf<K> {
+    fn new(max: usize) -> Self {
+        Shelf { map: HashMap::new(), bytes: 0, tick: 0, max }
+    }
+    fn get(&mut self, k: &K) -> Option<Rc<Pixmap>> {
+        self.tick += 1;
+        let v = self.map.get_mut(k)?;
+        v.1 = self.tick;
+        Some(v.0.clone())
+    }
+    fn put(&mut self, k: K, p: Rc<Pixmap>) {
+        self.tick += 1;
+        self.bytes += p.data().len();
+        if let Some(o) = self.map.insert(k, (p, self.tick)) {
+            self.bytes -= o.0.data().len()
+        }
+        if self.bytes > self.max {
+            let mut v: Vec<(u64, K)> = self.map.iter().filter(|(_, v)| Rc::strong_count(&v.0) == 1 && v.1 + 24 < self.tick).map(|(k, v)| (v.1, k.clone())).collect();
+            v.sort_by_key(|v| v.0);
+            for (_, k) in v {
+                if self.bytes < self.max * 3 / 4 {
+                    break;
+                }
+                self.drop(&k)
+            }
+        }
+    }
+    fn drop(&mut self, k: &K) {
+        if let Some(o) = self.map.remove(k) {
+            self.bytes -= o.0.data().len()
+        }
+    }
+    fn clear(&mut self) {
+        self.map.clear();
+        self.bytes = 0
+    }
+}
+/// An app's icon as it came, compressed: a tenth of its size, or less.
+type Packed = Option<Rc<Vec<u8>>>;
+
 pub struct IconStore {
-    raw: HashMap<String, Option<Rc<Pixmap>>>,
-    masters: HashMap<(String, u32, u8, bool), Rc<Pixmap>>,
+    raw: HashMap<String, Packed>,
+    /// Icons unpacked lately
+    open: Shelf<String>,
+    masters: Shelf<(String, u32, u8, bool)>,
     pending: HashSet<String>,
     tx: mpsc::Sender<String>,
-    rx: mpsc::Receiver<(String, Option<Pixmap>)>,
+    rx: mpsc::Receiver<(String, Option<Vec<u8>>)>,
     pub fam: Fam,
     /// Uses the shell's own app artwork in every style, for pictures taken away from Windows
     pub own: bool,
@@ -65,28 +114,36 @@ impl IconStore {
             std::thread::spawn(move || loop {
                 let Ok(p) = jr.lock().unwrap().recv() else { break };
                 let img = if let Some(f) = p.strip_prefix("thumb:") { thumb(f) } else { plat::icon(&p, 256) };
+                let img = img.and_then(|i| pack(&i));
                 if rt.send((p, img)).is_err() {
                     break;
                 }
                 wake();
             });
         }
-        IconStore { raw: HashMap::new(), masters: HashMap::new(), pending: HashSet::new(), tx, rx, fam: Fam::Mac, own: false }
+        IconStore { raw: HashMap::new(), open: Shelf::new(8 << 20), masters: Shelf::new(16 << 20), pending: HashSet::new(), tx, rx, fam: Fam::Mac, own: false }
     }
     /// Collects finished loads; true when something new arrived.
     pub fn pump(&mut self) -> bool {
         let mut any = false;
         while let Ok((k, v)) = self.rx.try_recv() {
             self.pending.remove(&k);
-            self.masters.retain(|m, _| m.0 != k);
+            let old: Vec<_> = self.masters.map.keys().filter(|m| m.0 == k).cloned().collect();
+            old.iter().for_each(|m| self.masters.drop(m));
+            self.open.drop(&k);
             self.raw.insert(k, v.map(Rc::new));
             any = true;
         }
         any
     }
     pub fn raw(&mut self, path: &str) -> Option<Rc<Pixmap>> {
+        if let Some(p) = self.open.get(&path.to_string()) {
+            return Some(p);
+        }
         if let Some(v) = self.raw.get(path) {
-            return v.clone();
+            let p = Rc::new(unpack(v.as_ref()?)?);
+            self.open.put(path.to_string(), p.clone());
+            return Some(p);
         }
         if self.raw.len() > 1500 {
             self.raw.clear();
@@ -98,6 +155,10 @@ impl IconStore {
     }
     pub fn thumb(&mut self, path: &str) -> Option<Rc<Pixmap>> {
         self.raw(&format!("thumb:{path}"))
+    }
+    /// Lets go of unpacked icons; what is on screen stays.
+    pub fn rest(&mut self) {
+        self.open.clear()
     }
     pub fn clear_masters(&mut self) {
         self.masters.clear()
@@ -115,7 +176,6 @@ impl IconStore {
         let cache = if builtin { art.unwrap_or(key) } else { path }.to_string();
         let mk = (cache.clone(), px, st as u8, dark);
         if let Some(m) = self.masters.get(&mk) {
-            let m = m.clone();
             c.image(&m, q, op);
             return;
         }
@@ -126,10 +186,7 @@ impl IconStore {
         let m = Rc::new(t.px);
         c.image(&m, q, op);
         if loaded {
-            if self.masters.len() > 900 {
-                self.masters.clear()
-            }
-            self.masters.insert(mk, m);
+            self.masters.put(mk, m);
         }
     }
     /// File-type artwork for Finder.
@@ -155,21 +212,38 @@ impl IconStore {
         let px = *SIZES.iter().find(|s| **s >= need).unwrap_or(&256);
         let special = if dir { folder_symbol(name) } else { "" };
         let mk = (format!("file:{dir}:{ext}:{special}"), px, accent.0 ^ accent.2, false);
-        if !self.masters.contains_key(&mk) {
-            let mut t = Canvas::new(px, px, px as f32 / 100.);
-            if dir {
-                folder(&mut t, r(4., 12., 92., 76.), special, self.fam)
-            } else {
-                page(&mut t, &ext, self.fam)
-            }
-            self.masters.insert(mk.clone(), Rc::new(t.px));
+        if let Some(m) = self.masters.get(&mk) {
+            c.image(&m, q, 1.);
+            return;
         }
-        let m = self.masters[&mk].clone();
+        let mut t = Canvas::new(px, px, px as f32 / 100.);
+        if dir {
+            folder(&mut t, r(4., 12., 92., 76.), special, self.fam)
+        } else {
+            page(&mut t, &ext, self.fam)
+        }
+        let m = Rc::new(t.px);
+        self.masters.put(mk, m.clone());
         c.image(&m, q, 1.);
     }
 }
 pub fn is_image(ext: &str) -> bool {
     matches!(ext, "png" | "jpg" | "jpeg" | "bmp" | "gif" | "webp" | "heic" | "heif")
+}
+/// Premultiplied pixels, squeezed.
+fn pack(p: &Pixmap) -> Option<Vec<u8>> {
+    let mut o = Vec::with_capacity(16 << 10);
+    o.extend_from_slice(&p.width().to_le_bytes());
+    o.extend_from_slice(&p.height().to_le_bytes());
+    let mut z = flate2::write::DeflateEncoder::new(o, flate2::Compression::new(3));
+    std::io::Write::write_all(&mut z, p.data()).ok()?;
+    z.finish().ok()
+}
+fn unpack(b: &[u8]) -> Option<Pixmap> {
+    let n = |i: usize| Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?));
+    let mut p = Pixmap::new(n(0)?, n(4)?)?;
+    std::io::Read::read_exact(&mut flate2::read::DeflateDecoder::new(&b[8..]), p.data_mut()).ok()?;
+    Some(p)
 }
 fn thumb(p: &str) -> Option<Pixmap> {
     if std::fs::metadata(p).ok()?.len() > 60 << 20 {
@@ -940,6 +1014,22 @@ mod tests {
         assert!((q.x + 0.4 * q.w).abs() < 2. && (q.w - 500.).abs() < 25., "{q:?}");
         // and nothing breaks on an empty one
         assert!(matches!(fit(&pic(|_| {})).kind, Shape::Free));
+    }
+    #[test]
+    fn icons_survive_packing_and_stay_in_budget() {
+        let p = pic(|c| c.rr_grad(r(6., 6., 88., 88.), 20., rgb(0x7b83ff), rgb(0x4752e0), false));
+        let b = pack(&p).unwrap();
+        assert!(b.len() * 5 < p.data().len(), "{} bytes", b.len());
+        assert_eq!(unpack(&b).unwrap().data(), p.data());
+        let mut s = Shelf::new(1 << 20);
+        let kept = Rc::new(p.clone());
+        s.put(0, kept.clone());
+        for i in 1..500 {
+            s.put(i, Rc::new(Pixmap::new(64, 64).unwrap()))
+        }
+        assert!(s.bytes <= (1 << 20) + 24 * (64 * 64 * 4), "{}", s.bytes);
+        assert!(s.get(&0).is_some(), "a picture in use was thrown away");
+        assert_eq!(s.bytes, s.map.values().map(|v| v.0.data().len()).sum::<usize>());
     }
     #[test]
     #[ignore]

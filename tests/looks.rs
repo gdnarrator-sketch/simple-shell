@@ -25,7 +25,7 @@ fn cx(look: Look, mode: Mode) -> Cx {
     };
     let mut icons = IconStore::new(|| {});
     icons.fam = th.fam;
-    Cx { cfg, th, sys, cmds: vec![], icons, wall: Backdrop::scaled(&p, 0., 0., 20., 16.), walls: Default::default(), screen: (1024., 640.), scale: 1., picture: None, runner: None, mods: Default::default() }
+    Cx { cfg, th, sys, cmds: vec![], icons, wall: Backdrop::scaled(&std::sync::Arc::new(p), 0., 0., 20., 16.), walls: Default::default(), screen: (1024., 640.), scale: 1., picture: None, runner: None, mods: Default::default() }
 }
 fn poke(cx: &mut Cx, b: R, click: bool, seed: u32, mut f: impl FnMut(&mut Ui)) -> Vec<Cmd> {
     let mut c = Canvas::recording(b.w as u32, b.h as u32, 1.);

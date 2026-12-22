@@ -157,7 +157,7 @@ struct Shell {
     work: mpsc::Sender<Cmd>,
     /// Our own copy of the wallpaper, under the desktop icons
     back: Option<Surface>,
-    wall: Option<std::rc::Rc<Pixmap>>,
+    wall: Option<Arc<Pixmap>>,
     wall_key: String,
     grip: Option<Grip>,
     index: spotlight::Index,
@@ -177,7 +177,8 @@ struct Shell {
     mod_drawn: [u64; 2],
     setup: bool,
     full: bool,
-    quiet_check: bool,
+    /// The version last offered, and when
+    asked: Option<(String, Instant)>,
     checked: Option<Instant>,
     born: Instant,
     nudged: HashMap<isize, (i32, i32, i32, i32)>,
@@ -782,7 +783,7 @@ impl Shell {
             Cmd::BootPreview => self.begin_boot(boot::Boot::preview()),
             Cmd::UpdateCheck => {
                 self.cx.sys.update.state = UpState::Checking;
-                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone())
+                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), false)
             }
             Cmd::UpdateInstall => {
                 let u = &mut self.cx.sys.update;
@@ -1230,10 +1231,6 @@ impl Shell {
                     self.end_boot();
                     self.tell("Simple Shell wasn't updated", e)
                 }
-                if u.state == UpState::Available && was.state != UpState::Available && self.quiet_check {
-                    self.quiet_check = false;
-                    self.toast("Software Update", &format!("Simple Shell {} is available", u.version), "Open Settings to install it.")
-                }
             }
             Upd::Restart => {
                 // the guard sees the shell gone with its record in place, and starts the new version
@@ -1242,8 +1239,8 @@ impl Shell {
             }
             Upd::Wall(k, p) => {
                 if k == self.wall_key {
+                    let p = Arc::new(p);
                     self.cx.wall = Backdrop::new(&p, 0., 0., self.cx.th.blur * self.cx.scale);
-                    let p = std::rc::Rc::new(p);
                     self.cx.picture = Some(p.clone());
                     self.wall = Some(p);
                     self.paint_back();
@@ -1417,12 +1414,19 @@ impl Shell {
                 std::thread::spawn(move || std::fs::remove_dir_all(o));
             }
         }
-        if self.checked.map_or(old_enough, |t| t.elapsed() > Duration::from_secs(86_400)) {
+        if self.checked.map_or(old_enough, |t| t.elapsed() > Duration::from_secs(300)) {
             self.checked = Some(Instant::now());
             if self.cx.cfg.update_auto && !self.cx.cfg.update_repo.trim().is_empty() {
-                self.quiet_check = true;
-                self.exec(Cmd::UpdateCheck, 0)
+                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), true)
             }
+        }
+        let u = &self.cx.sys.update;
+        let fresh = self.asked.as_ref().map_or(true, |(v, t)| *v != u.version || t.elapsed() > Duration::from_secs(86_400));
+        if u.state == UpState::Available && self.cx.cfg.update_auto && fresh && !self.setup && !self.panes.iter().any(|p| matches!(p.v, V::Boot(_))) {
+            let v = u.version.clone();
+            self.asked = Some((v.clone(), Instant::now()));
+            self.panes.retain(|p| !matches!(p.v, V::Toast(_)));
+            self.panel(V::Toast(notify::Toast::update(&v)));
         }
         for p in &mut self.panes {
             match &mut p.v {
@@ -1640,7 +1644,7 @@ fn shell(demo: Option<(Look, &str)>) {
     let th = Theme::new(&cfg);
     // a small stand-in keeps start-up instant while the full wallpaper is prepared
     let mini = crate::wallpaper::render(cfg.look, th.dark, (px.0 / 8).max(1) as u32, (px.1 / 8).max(1) as u32);
-    let wall = Backdrop::scaled(&mini, 0., 0., th.blur * k, 8.);
+    let wall = Backdrop::scaled(&Arc::new(mini), 0., 0., th.blur * k, 8.);
     crate::mods::seed(&crate::mods::dir());
     let runner = Arc::new(crate::mods::Runner::spawn(crate::mods::dir(), || {}));
     if !std::env::args().any(|a| a == "--safe") {
@@ -1676,7 +1680,7 @@ fn shell(demo: Option<(Look, &str)>) {
         mod_drawn: [0; 2],
         setup: false,
         full: false,
-        quiet_check: false,
+        asked: None,
         checked: None,
         born: Instant::now(),
         nudged: Default::default(),

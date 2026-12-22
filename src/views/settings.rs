@@ -5,7 +5,6 @@ use crate::gfx::*;
 use crate::sys::*;
 use crate::theme::ACCENTS;
 use crate::ui::*;
-use std::rc::Rc;
 #[path = "prefs.rs"]
 pub mod prefs;
 
@@ -251,12 +250,12 @@ fn win_link(ui: &mut Ui, q: R, t: &str, sub: &str, uri: &str) {
     }
 }
 /// Small preview render of a built-in wallpaper, cached.
-pub fn wall_thumb(cx: &mut Cx, look: Look, dark: bool) -> Rc<Pixmap> {
+pub fn wall_thumb(cx: &mut Cx, look: Look, dark: bool) -> std::sync::Arc<Pixmap> {
     let k = format!("{}-{dark}", look.name());
     if let Some(p) = cx.walls.get(&k) {
         return p.clone();
     }
-    let p = Rc::new(crate::wallpaper::render(look, dark, 288, 180));
+    let p = std::sync::Arc::new(crate::wallpaper::render(look, dark, 288, 180));
     cx.walls.insert(k, p.clone());
     p
 }
@@ -1181,7 +1180,7 @@ impl Settings {
                 if ui.button(hid("upd", 0), r(g[0].right() - 120., g[0].cy() - 13., 120., 26.), if have { "Update Now" } else { "Check Now" }, have) && idle {
                     ui.cx.send(if have { Cmd::UpdateInstall } else { Cmd::UpdateCheck })
                 }
-                c.update_auto = sw(ui, g[1], "Check every day", "Tells you when there is a new version. It never installs by itself", c.update_auto);
+                c.update_auto = sw(ui, g[1], "Check every 5 minutes", "Asks before it installs anything, and uses almost nothing", c.update_auto);
                 lab(ui, g[2], "GitHub repository", "owner/name");
                 let q = r(g[2].right() - 230., g[2].cy() - 14., 230., 28.);
                 ui.c.rr(q, th.ctl_r.min(7.), th.ctl);
