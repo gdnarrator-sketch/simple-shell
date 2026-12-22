@@ -4,12 +4,15 @@
 <a href="../../releases/latest/download/simple-shell-windows.zip"><img src="docs/images/get-windows.svg" width="270" alt="Download for Windows"></a>
 &nbsp;
 <a href="../../releases/latest/download/simple-shell-macos.zip"><img src="docs/images/get-macos.svg" width="270" alt="Download for Mac"></a>
+&nbsp;
+<a href="https://discord.gg/QBcNkQenZs"><img src="docs/images/discord.svg" width="270" alt="Join the Discord"></a>
 </p>
 
 <p align="center">
 <a href="docs/GUIDE.md">Guide</a> &nbsp;·&nbsp;
 <a href="assets/docs/start.md">Make a mod</a> &nbsp;·&nbsp;
 <a href="CHANGELOG.md">What's new</a> &nbsp;·&nbsp;
+<a href="https://discord.gg/QBcNkQenZs">Discord</a> &nbsp;·&nbsp;
 <a href="../../issues/new/choose">Report a problem</a>
 </p>
 
