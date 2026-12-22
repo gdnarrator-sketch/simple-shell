@@ -1,25 +1,39 @@
-<p align="center"><img src="docs/images/banner.png" alt="Simple Shell: one desktop, any look"></p>
-
-<p align="center"><b>A desktop shell that makes Windows or macOS look and work like the system you'd rather have.</b><br>
-Written entirely in Rust. No web views, no code injected into other programs, no administrator rights.</p>
+<p align="center"><img src="docs/images/hero.svg" width="100%" alt="Simple Shell. One desktop, any look. An animated desktop that changes between Golden Gate, Windows 7, GNOME, Windows 11, KDE Plasma and Windows 10."></p>
 
 <p align="center">
-<a href="../../releases/latest">Download</a> ·
-<a href="docs/GUIDE.md">Guide</a> ·
-<a href="assets/docs/start.md">Make a mod</a> ·
+<a href="../../releases/latest/download/simple-shell-windows.zip"><img src="docs/images/get-windows.svg" width="270" alt="Download for Windows"></a>
+&nbsp;
+<a href="../../releases/latest/download/simple-shell-macos.zip"><img src="docs/images/get-macos.svg" width="270" alt="Download for Mac"></a>
+</p>
+
+<p align="center">
+<a href="docs/GUIDE.md">Guide</a> &nbsp;·&nbsp;
+<a href="assets/docs/start.md">Make a mod</a> &nbsp;·&nbsp;
+<a href="CHANGELOG.md">What's new</a> &nbsp;·&nbsp;
 <a href="../../issues/new/choose">Report a problem</a>
 </p>
 
-## Ten looks
+https://github.com/user-attachments/assets/67fa580b-8c71-4671-a84f-1078a004433a
+
+A desktop shell that makes Windows or macOS look and work like the system you'd rather have.
+Written entirely in Rust. No web views, no code injected into other programs, no administrator rights.
+
+<p align="center">
+<img src="docs/images/card-looks.svg" width="49%" alt="Ten complete looks. Each brings its own file manager, Settings, launcher, menus, icons and lock screen.">
+<img src="docs/images/card-custom.svg" width="49%" alt="Customize anything. Corners, glass, blur, shadows, sizes and colors, on any look.">
+<img src="docs/images/card-mods.svg" width="49%" alt="Mods and plugins. Redraw the taskbar, Dock and lock screen. Add menu bar items and widgets.">
+<img src="docs/images/card-safe.svg" width="49%" alt="Mods are safe to try. They can only draw. They never see your files, apps or name, or use the internet.">
+</p>
+
+## The looks
 
 Golden Gate, Tahoe, Sequoia, Sonoma, Ventura, KDE Plasma, GNOME, Windows 10, Windows 7, and Windows 11 on a Mac.
-Each one brings its own file manager, Settings, launcher, menus, icons, lock screen and setup.
 
 | | |
-|---|---|
-| ![Golden Gate with Control Center and notifications](docs/images/goldengate-light-panels.jpg) | ![Windows 7 with Aero glass](docs/images/win7-light-finder.jpg) |
-| ![KDE Plasma, dark](docs/images/plasma-dark-finder.jpg) | ![Windows 10 action center](docs/images/win10-light-panels.jpg) |
-| ![Windows 11 style file manager](docs/images/win11-light-finder.jpg) | ![GNOME with the built-in documentation](docs/images/gnome-dark-docs.jpg) |
+|:---:|:---:|
+| ![Golden Gate with Control Center and notifications](docs/images/goldengate-light-panels.jpg)<br>**Golden Gate** | ![Windows 7 with Aero glass](docs/images/win7-light-finder.jpg)<br>**Windows 7** |
+| ![KDE Plasma, dark](docs/images/plasma-dark-finder.jpg)<br>**KDE Plasma** | ![Windows 10 action center](docs/images/win10-light-panels.jpg)<br>**Windows 10** |
+| ![Windows 11 style file manager](docs/images/win11-light-finder.jpg)<br>**Windows 11, on a Mac** | ![GNOME with the built-in documentation](docs/images/gnome-dark-docs.jpg)<br>**GNOME** |
 
 ## Get it
 

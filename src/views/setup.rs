@@ -58,6 +58,13 @@ impl Setup {
         s.picked = step > THEME;
         s
     }
+    /// Jumps to a step as if just reached, for filming.
+    pub fn film(&mut self, step: usize) {
+        self.step = step;
+        self.t = 0.;
+        self.picked = false;
+        self.dir = 1.;
+    }
     fn go(&mut self, ui: &mut Ui, to: usize) {
         self.dir = if to > self.step { 1. } else { -1. };
         self.step = to;

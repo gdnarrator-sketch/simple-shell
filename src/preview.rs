@@ -23,7 +23,7 @@ pub fn sample(cfg: Config, w: f32, h: f32, s: f32) -> (Cx, Pixmap) {
     let apps = ["Mail", "Photos", "Calendar", "Maps", "Terminal", "Notepad", "Calculator", "Camera", "Clock", "Microsoft Store", "Paint", "Weather", "Media Player", "Snipping Tool", "Task Manager", "Movies & TV", "Browser", "Editor", "Sound Recorder", "Control Panel", "Get Help", "Zed", "Krita", "Blender"];
     sys.apps = Arc::new(apps.iter().map(|n| App { key: n.to_string(), name: n.to_string(), path: n.to_string(), exe: String::new() }).collect());
     let win = |id, app: &str, t: &str, min| Win { id, title: t.into(), key: app.into(), exe: app.into(), app: app.into(), min, rect: (0, 0, 800, 600) };
-    sys.windows = vec![Win { key: "finder".into(), app: "Finder".into(), ..win(1, "Finder", "Documents", false) }, win(2, "Terminal", "Terminal", false), win(3, "Editor", "main.rs", false), win(4, "Notepad", "Ideas.txt", true)];
+    sys.windows = vec![Win { key: "finder".into(), app: "Finder".into(), ..win(1, "Finder", "Documents", false) }, win(2, "Terminal", "Terminal", false), win(3, "Photos", "Sunset", false), win(4, "Notepad", "Ideas.txt", true)];
     sys.active = 1;
     sys.active_app = "Finder".into();
     sys.notes = vec![Note { id: 1, app: "Mail".into(), title: "Priya Shah".into(), body: "The new mockups are in the shared folder. Let me know what you think before Thursday.".into(), time: "2m ago".into() }, Note { id: 2, app: "Calendar".into(), title: "Design review".into(), body: "Starts in 15 minutes".into(), time: "12m ago".into() }];
@@ -31,6 +31,7 @@ pub fn sample(cfg: Config, w: f32, h: f32, s: f32) -> (Cx, Pixmap) {
     cfg.dock_pins = sys.apps.iter().take(10).map(|a| a.pin()).collect();
     let mut icons = IconStore::new(|| {});
     icons.fam = th.fam;
+    icons.own = true;
     sys.cpu_hist = (0..60).map(|i| 0.22 + 0.16 * (i as f32 * 0.7).sin() + 0.1 * (i as f32 * 0.23).cos()).collect();
     sys.mem_hist = (0..60).map(|i| 0.55 + 0.03 * (i as f32 * 0.2).sin()).collect();
     sys.cores = 16;
@@ -220,6 +221,175 @@ fn art(out: &str) {
         c.px.save_png(format!("{out}/{name}.png")).unwrap();
     }
 }
+/// Moving pictures of the real interface, 1920x1080 at 30 frames a second: `preview film <dir> [name]`. Needs ffmpeg.
+fn film(out: &str, only: &str) {
+    use std::io::Write;
+    std::fs::create_dir_all(out).unwrap();
+    let (w, h, s) = (1536., 864., 1.25);
+    let clip = |name: &str| {
+        let f = format!("{out}/{name}.mp4");
+        std::process::Command::new("ffmpeg")
+            .args(["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "1920x1080", "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "8", "-pix_fmt", "yuv444p", &f])
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let glide = |a: (f32, f32), b: (f32, f32), t: f32| {
+        let k = t.clamp(0., 1.);
+        let k = k * k * (3. - 2. * k);
+        (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k)
+    };
+    // one frame of one view, over whatever is already in the picture
+    fn step(cx: &mut Cx, c: &mut Canvas, m: &mut Mem, i: &Input, f: impl FnOnce(&mut Ui)) {
+        cx.icons.pump();
+        c.clear();
+        let bd = cx.wall.clone();
+        let mut u = Ui::new(c, i, m, cx, 1. / 30., bd);
+        f(&mut u);
+        u.finish();
+        c.flush();
+    }
+    let want = |n: &str| only.is_empty() || only == n;
+    let stage = |look: Look, mode: Mode, files: bool| {
+        let (mut cx, mut d) = sample(Config { look, mode, ..Default::default() }, w, h, s);
+        if files {
+            let mut f = finder::Finder::new("");
+            let p = frames(&mut cx, r(0., 0., 1060., 640.), Some((238., 70.)), &mut Input { focused: true, ..Default::default() }, |u| { f.draw(u, 1060., 640.); });
+            put(&mut d, &p, 238. * s, 70. * s);
+        }
+        if cx.th.bar_h > 0. {
+            let mut mb = menubar::MenuBar::default();
+            let b = r(0., 0., w, cx.th.bar_h);
+            let p = frames(&mut cx, b, None, &mut Input::default(), |u| mb.draw(u, w));
+            put(&mut d, &p, 0., 0.);
+        }
+        (cx, d)
+    };
+    if want("setup") {
+        let (mut cx, _) = sample(Config { look: Look::GoldenGate, mode: Mode::Light, ..Default::default() }, w, h, s);
+        let mut st = setup::Setup::at(0, &mut cx);
+        st.film(0);
+        let mut c = Canvas::recording(1920, 1080, s);
+        c.origin(0., 0.);
+        let mut m = Mem::default();
+        let mut p = clip("setup");
+        for n in 0..165 {
+            if n == 72 { st.film(2) }
+            let t = n as f32 - 72.;
+            let at = glide((1180., 800.), (672., 375.), (t - 8.) / 26.);
+            let mut i = Input { inside: n >= 72, focused: true, mouse: at, ..Default::default() };
+            i.pressed = n == 114;
+            i.down = n == 114 || n == 115;
+            i.released = n == 116;
+            let was = cx.cfg.look;
+            step(&mut cx, &mut c, &mut m, &i, |u| st.draw(u));
+            if cx.cfg.look != was {
+                cx.th = Theme::new(&cx.cfg);
+                cx.icons.fam = cx.th.fam;
+                cx.wall = Backdrop::new(&wallpaper::render(cx.cfg.look, cx.th.dark, 1920, 1080), 0., 0., cx.th.blur * s);
+            }
+            p.stdin.as_mut().unwrap().write_all(c.px.data()).unwrap();
+        }
+        drop(p.stdin.take());
+        p.wait().unwrap();
+    }
+    for (name, look, mode) in [("dock", Look::GoldenGate, Mode::Light), ("start", Look::Win11, Mode::Dark), ("neon", Look::Tahoe, Mode::Dark), ("control", Look::Tahoe, Mode::Dark)] {
+        if !want(name) { continue }
+        let (mut cx, d) = stage(look, mode, name != "start");
+        if name == "neon" {
+            let dir = std::env::temp_dir().join("ss-preview-mods");
+            mods::seed(&dir);
+            let run = Arc::new(mods::Runner::spawn(dir, || {}));
+            run.enable(&["neon-bar".to_string()], true);
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            cx.mods = run.state();
+            cx.runner = Some(run);
+            cx.cfg.mods = vec!["neon-bar".into()];
+        }
+        let mut p = clip(name);
+        let mut dk = dock::Dock::default();
+        let mut pn = panel::Panel::default();
+        let mut sm = start::Start::default();
+        let mut mb = modview::ModBar::default();
+        let mut ct = control::Control;
+        let b = match name { "dock" | "control" => dock::Dock::bounds(&cx), "neon" => modview::ModBar::bounds(&cx), _ => panel::Panel::bounds(&cx) };
+        let b2 = if name == "control" { ct.bounds(&cx) } else { sm.bounds(&cx) };
+        let mk = |b: R| { let mut c = Canvas::recording((b.w * s) as u32, (b.h * s) as u32, s); c.origin(b.x, b.y); c };
+        let (mut c, mut c2) = (mk(b), mk(b2));
+        let (mut m, mut m2) = (Mem::default(), Mem::default());
+        for n in -40i32..105 {
+            let t = n as f32;
+            let at = match name {
+                "dock" => glide((330., 700.), (1210., 826.), t / 88.),
+                "neon" => glide((60., 700.), (900., 838.), t / 88.),
+                _ => glide((1000., 600.), (700., 420.), t / 50.),
+            };
+            let at = if matches!(name, "dock" | "neon") { (at.0, if t < 14. { 700. + 126. * (t / 14.).clamp(0., 1.) } else { 830. }) } else { at };
+            let i = Input { inside: n >= 0 && at.1 > 760., focused: true, mouse: at, ..Default::default() };
+            step(&mut cx, &mut c, &mut m, &i, |u| match name { "dock" | "control" => dk.draw(u), "neon" => mb.draw(u), _ => pn.draw(u) });
+            if name == "neon" { std::thread::sleep(std::time::Duration::from_millis(20)) }
+            let mut f = d.clone();
+            put(&mut f, &c.px, b.x * s, b.y * s);
+            if n >= 12 && matches!(name, "start" | "control") {
+                let i = Input { inside: true, focused: true, mouse: at, ..Default::default() };
+                step(&mut cx, &mut c2, &mut m2, &i, |u| if name == "start" { sm.draw(u) } else { ct.draw(u) });
+                let k = ((t - 11.) / 9.).min(1.);
+                let e = 1. - (1. - k).powi(3);
+                let y = b2.y * s + (1. - e) * if name == "start" { 70. } else { -30. };
+                let pt = tiny_skia::PixmapPaint { opacity: e, ..Default::default() };
+                f.draw_pixmap((b2.x * s).round() as i32, y.round() as i32, c2.px.as_ref(), &pt, Default::default(), None);
+                if name == "start" { put(&mut f, &c.px, b.x * s, b.y * s) }
+            }
+            if n < 0 { continue }
+            p.stdin.as_mut().unwrap().write_all(f.data()).unwrap();
+        }
+        drop(p.stdin.take());
+        p.wait().unwrap();
+        println!("{name}");
+    }
+    if want("orbit") {
+        let (mut cx, _) = sample(Config { look: Look::Tahoe, mode: Mode::Dark, ..Default::default() }, w, h, s);
+        let dir = std::env::temp_dir().join("ss-preview-mods");
+        mods::seed(&dir);
+        let run = Arc::new(mods::Runner::spawn(dir, || {}));
+        run.enable(&["orbit-lock".to_string()], true);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        cx.mods = run.state();
+        cx.runner = Some(run);
+        let mut b = boot::Boot::at(boot::Phase::Lock);
+        let mut c = Canvas::recording(1920, 1080, s);
+        c.origin(0., 0.);
+        let mut m = Mem::default();
+        let mut p = clip("orbit");
+        for n in 0..125 {
+            step(&mut cx, &mut c, &mut m, &Input::default(), |u| b.draw(u));
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            if n >= 40 { p.stdin.as_mut().unwrap().write_all(c.px.data()).unwrap() }
+        }
+        drop(p.stdin.take());
+        p.wait().unwrap();
+    }
+    // resting desktops, one per look
+    if want("looks") {
+        for look in Look::ALL.iter().copied() {
+            for mode in [Mode::Light, Mode::Dark] {
+                let (mut cx, mut d) = stage(look, mode, true);
+                let (b, p);
+                if cx.th.fam.panel() {
+                    let mut v = panel::Panel::default();
+                    b = panel::Panel::bounds(&cx);
+                    p = frames(&mut cx, b, None, &mut Input::default(), |u| v.draw(u));
+                } else {
+                    let mut v = dock::Dock::default();
+                    b = dock::Dock::bounds(&cx);
+                    p = frames(&mut cx, b, None, &mut Input::default(), |u| v.draw(u));
+                }
+                put(&mut d, &p, b.x * s, b.y * s);
+                d.save_png(format!("{out}/{:?}-{:?}.png", look, mode).to_lowercase()).unwrap();
+            }
+        }
+    }
+}
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.get(1).map_or(false, |x| x == "bench") {
@@ -228,6 +398,9 @@ fn main() {
     }
     if a.get(1).map_or(false, |x| x == "art") {
         return art(a.get(2).map_or("art", |s| s));
+    }
+    if a.get(1).map_or(false, |x| x == "film") {
+        return film(a.get(2).map_or("film", |s| s), a.get(3).map_or("", |s| s));
     }
     let out = a.get(1).cloned().unwrap_or("preview".into());
     let s: f32 = a.get(2).and_then(|x| x.parse().ok()).unwrap_or(1.);

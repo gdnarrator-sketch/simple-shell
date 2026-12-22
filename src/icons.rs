@@ -15,6 +15,8 @@ pub struct IconStore {
     tx: mpsc::Sender<String>,
     rx: mpsc::Receiver<(String, Option<Pixmap>)>,
     pub fam: Fam,
+    /// Uses the shell's own app artwork in every style, for pictures taken away from Windows
+    pub own: bool,
 }
 const SIZES: [u32; 8] = [24, 32, 48, 64, 96, 128, 192, 256];
 
@@ -69,7 +71,7 @@ impl IconStore {
                 wake();
             });
         }
-        IconStore { raw: HashMap::new(), masters: HashMap::new(), pending: HashSet::new(), tx, rx, fam: Fam::Mac }
+        IconStore { raw: HashMap::new(), masters: HashMap::new(), pending: HashSet::new(), tx, rx, fam: Fam::Mac, own: false }
     }
     /// Collects finished loads; true when something new arrived.
     pub fn pump(&mut self) -> bool {
@@ -108,7 +110,7 @@ impl IconStore {
         let need = (q.w * c.s).ceil() as u32;
         let px = *SIZES.iter().find(|s| **s >= need).unwrap_or(&256);
         // The Windows styles show Windows' own artwork for Windows' own apps
-        let art = if matches!(self.fam, Fam::Win10 | Fam::Win7) { None } else { art_for(name) };
+        let art = if matches!(self.fam, Fam::Win10 | Fam::Win7) && !self.own { None } else { art_for(name) };
         let builtin = matches!(key, "finder" | "apps" | "settings" | "sysmon" | "trash" | "trash-full" | "folder" | "about" | "docs") || art.is_some();
         let cache = if builtin { art.unwrap_or(key) } else { path }.to_string();
         let mk = (cache.clone(), px, st as u8, dark);
