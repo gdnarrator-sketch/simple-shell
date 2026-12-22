@@ -2,6 +2,7 @@
 pub mod apps;
 pub mod desk;
 pub mod fx;
+pub mod gpu;
 pub mod shellio;
 pub mod skin;
 pub mod surface;
@@ -529,11 +530,12 @@ impl Shell {
             return; // sliding between menus keeps the first picture
         }
         let (w, h) = self.px;
-        let k = if w * h > 3_000_000 { 2 } else { 1 };
         let t0 = Instant::now();
         let s = self.cx.scale;
         let q = area.map_or(r(0., 0., w as f32, h as f32), |a| r(a.x * s, a.y * s, a.w * s, a.h * s).isect(r(0., 0., w as f32, h as f32)));
         let (x, y) = (q.x as i32, q.y as i32);
+        // every pixel for a panel's worth, since clear glass shows it; half that for a whole large screen
+        let k = if q.w * q.h > 3_000_000. { 2 } else { 1 };
         self.cap = surface::grab(x, y, (q.w as i32).max(k), (q.h as i32).max(k), k).map(|p| Backdrop::scaled(&p, x as f32, y as f32, self.cx.th.blur * s, k as f32));
         if trace_on() {
             eprintln!("  capture {:?}", t0.elapsed())

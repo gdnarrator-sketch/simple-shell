@@ -1,0 +1,338 @@
+//! Liquid Glass on the graphics card: a Direct3D 11 pixel shader bends the full-resolution
+//! picture behind a panel. Without a usable card the same material is computed in `gfx.rs`.
+use crate::gfx::{Backdrop, Lens};
+use std::cell::RefCell;
+use std::time::Instant;
+use windows::core::*;
+use windows::Win32::Foundation::HMODULE;
+use windows::Win32::Graphics::Direct3D::Fxc::*;
+use windows::Win32::Graphics::Direct3D::*;
+use windows::Win32::Graphics::Direct3D11::*;
+use windows::Win32::Graphics::Dxgi::Common::*;
+
+/// `Lens::shade`, line for line.
+const GLASS: &str = r#"
+cbuffer P : register(b0) {
+    float2 c; float2 half_; float rad; float k; float bevel; float depth;
+    float2 off; float lens; float rim;
+    float4 tint;
+    float sat; float frost; float2 at;
+    float4 clearMap; float4 blurMap;
+};
+Texture2D clearTex : register(t0);
+Texture2D blurTex : register(t1);
+SamplerState smp : register(s0);
+float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3 : -1, i == 2 ? -3 : 1, 0, 1); }
+float sdf(float2 p) {
+    float2 q = abs(p) - half_ + rad;
+    return length(max(q, 0)) + min(max(q.x, q.y), 0) - rad;
+}
+float3 clearAt(float2 s) { return clearTex.SampleLevel(smp, (s - clearMap.xy) * clearMap.zw, 0).rgb; }
+float3 blurAt(float2 s) { return blurTex.SampleLevel(smp, (s - blurMap.xy) * blurMap.zw, 0).rgb; }
+float4 ps(float4 pos : SV_Position) : SV_Target {
+    float2 px = pos.xy + at;
+    float2 p = px - c;
+    float2 s = px + off;
+    float ta = tint.a, tk = ta, add = 0, shade = 0;
+    float3 col, glow = 1;
+    bool edge = half_.x - abs(p.x) < bevel || half_.y - abs(p.y) < bevel;
+    float d = edge ? -sdf(p) : bevel;
+    if (d < bevel) {
+        const float e = 0.75;
+        float2 n = float2(sdf(p + float2(e, 0)) - sdf(p - float2(e, 0)), sdf(p + float2(0, e)) - sdf(p - float2(0, e)));
+        n /= max(length(n), 1e-4);
+        float t = saturate(d / bevel), u = 1 - t;
+        float h = pow(max(1 - u * u * u * u, 1e-4), 0.25);
+        float m = min(u * u * u / (h * h * h), 12);
+        float ci = 1 / sqrt(1 + m * m), si = m * ci;
+        float st = si / 1.5, ct = sqrt(1 - st * st);
+        float q = (h * 0.7 + 0.3) * depth * min((si * ct - ci * st) / (ci * ct + si * st), 1.6);
+        float3 fr = blurAt(s - n * q);
+        float3 cl = float3(clearAt(s - n * q * 0.93).r, clearAt(s - n * q).g, clearAt(s - n * q * 1.08).b);
+        col = lerp(cl, fr, frost * (0.12 + 0.88 * t * t));
+        tk = ta * (0.55 + 0.45 * t);
+        glow = 1 + (blurAt(s + n * 22 * k) - 1) * 0.28;
+        float dl = -(n.x * 0.5 + n.y * 0.866);
+        float ln = saturate(1 - max(d - 0.1, 0) / (1.3 * k));
+        float face = pow(max(dl, 0), 1.8), back = pow(max(-dl, 0), 2.6);
+        add = rim * (ln * (0.20 + 0.76 * face + 0.56 * back) + u * u * u * (0.20 * face + 0.13 * back));
+        float g = (d - 2.8 * k) / (2.4 * k);
+        shade = rim * lens * exp(-g * g) * (0.05 + 0.08 * max(1 - face - back, 0));
+    } else {
+        col = lerp(clearAt(s), blurAt(s), frost);
+    }
+    const float3 w = float3(0.299, 0.587, 0.114);
+    float l = dot(col, w);
+    if (rim > 0) {
+        float clash = dot(tint.rgb, w) > 0.5 ? 1 - l : l;
+        tk = min(tk + (1 - tk) * 0.30 * max(clash - 0.45, 0), 1);
+    }
+    float3 v = l + (col - l) * sat;
+    v = lerp(v, tint.rgb, tk) * (1 - shade);
+    return float4(saturate(v + (glow - v) * add), 1);
+}
+"#;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Params([f32; 28]);
+
+struct Target {
+    tex: ID3D11Texture2D,
+    view: ID3D11RenderTargetView,
+    read: ID3D11Texture2D,
+    w: u32,
+    h: u32,
+}
+struct Gpu {
+    dev: ID3D11Device,
+    ctx: ID3D11DeviceContext,
+    vs: ID3D11VertexShader,
+    ps: ID3D11PixelShader,
+    buf: ID3D11Buffer,
+    target: Option<Target>,
+    /// Backdrops already on the card, newest last
+    pics: Vec<(u64, [ID3D11ShaderResourceView; 2])>,
+    calls: u32,
+    /// Running mean, milliseconds
+    pace: f32,
+}
+enum State {
+    Untried,
+    On(Box<Gpu>),
+    Off,
+}
+thread_local! { static GPU: RefCell<State> = const { RefCell::new(State::Untried) }; }
+
+/// Name of the card in use, for Settings.
+pub fn name() -> Option<String> {
+    use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+    GPU.with(|g| match &*g.borrow() {
+        State::On(g) => unsafe {
+            let d = g.dev.cast::<IDXGIDevice>().ok()?.GetAdapter().ok()?.GetDesc().ok()?;
+            let n = d.Description.iter().position(|c| *c == 0).unwrap_or(d.Description.len());
+            Some(String::from_utf16_lossy(&d.Description[..n]).trim().to_string())
+        },
+        _ => None,
+    })
+}
+/// Shades `w` x `h` pixels of a panel starting at canvas pixel (`x`, `y`), or None when the processor should.
+pub fn glass(bd: &Backdrop, p: &Lens, x: i32, y: i32, w: u32, h: u32) -> Option<Vec<u32>> {
+    // for a slider's thumb the trip to the card costs more than it saves
+    if bd.full.is_none() || w * h < 3000 {
+        return None;
+    }
+    GPU.with(|g| {
+        let mut g = g.borrow_mut();
+        if let State::Untried = *g {
+            *g = match Gpu::new() {
+                Ok(n) => State::On(Box::new(n)),
+                Err(_) => State::Off,
+            };
+        }
+        let State::On(n) = &mut *g else { return None };
+        let t = Instant::now();
+        let r = n.draw(bd, p, x, y, w, h);
+        let ms = t.elapsed().as_secs_f32() * 1000.;
+        n.calls += 1;
+        n.pace += (ms - n.pace) * 0.08;
+        if super::trace_on() {
+            eprintln!("    glass {w}x{h} {ms:.2} ms")
+        }
+        match r {
+            Ok(v) => {
+                // a card this busy, say with a game, would make the shell wait
+                if n.calls > 40 && n.pace > 9. {
+                    *g = State::Off
+                }
+                Some(v)
+            }
+            Err(_) => {
+                // the driver restarted: begin again next time, unless it never worked
+                *g = if n.calls > 1 { State::Untried } else { State::Off };
+                None
+            }
+        }
+    })
+}
+fn compile(entry: PCSTR, kind: PCSTR) -> Result<ID3DBlob> {
+    let (mut code, mut log) = (None, None);
+    unsafe {
+        let r = D3DCompile(GLASS.as_ptr() as *const _, GLASS.len(), None, None, None, entry, kind, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &mut code, Some(&mut log));
+        if let (Err(_), Some(l)) = (&r, &log) {
+            let l: &ID3DBlob = l;
+            eprintln!("{}", String::from_utf8_lossy(std::slice::from_raw_parts(l.GetBufferPointer() as *const u8, l.GetBufferSize())));
+        }
+        r?;
+    }
+    code.ok_or_else(Error::empty)
+}
+impl Gpu {
+    fn new() -> Result<Gpu> {
+        let how = std::env::var("SS_GPU").unwrap_or_default();
+        if how == "off" {
+            return Err(Error::empty());
+        }
+        unsafe {
+            let (mut dev, mut ctx) = (None, None);
+            let kind = if how == "warp" { D3D_DRIVER_TYPE_WARP } else { D3D_DRIVER_TYPE_HARDWARE };
+            D3D11CreateDevice(None, kind, HMODULE::default(), D3D11_CREATE_DEVICE_SINGLETHREADED, Some(&[D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0]), D3D11_SDK_VERSION, Some(&mut dev), None, Some(&mut ctx))?;
+            let (dev, ctx) = (dev.ok_or_else(Error::empty)?, ctx.ok_or_else(Error::empty)?);
+            let bytes = |b: &ID3DBlob| std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize());
+            let (mut vs, mut ps, mut buf, mut smp) = (None, None, None, None);
+            dev.CreateVertexShader(bytes(&compile(s!("vs"), s!("vs_4_0"))?), None, Some(&mut vs))?;
+            dev.CreatePixelShader(bytes(&compile(s!("ps"), s!("ps_4_0"))?), None, Some(&mut ps))?;
+            let d = D3D11_BUFFER_DESC { ByteWidth: std::mem::size_of::<Params>() as u32, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, ..Default::default() };
+            dev.CreateBuffer(&d, None, Some(&mut buf))?;
+            let d = D3D11_SAMPLER_DESC {
+                Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR,
+                AddressU: D3D11_TEXTURE_ADDRESS_CLAMP,
+                AddressV: D3D11_TEXTURE_ADDRESS_CLAMP,
+                AddressW: D3D11_TEXTURE_ADDRESS_CLAMP,
+                MaxLOD: f32::MAX,
+                MaxAnisotropy: 1,
+                ComparisonFunc: D3D11_COMPARISON_NEVER,
+                ..Default::default()
+            };
+            dev.CreateSamplerState(&d, Some(&mut smp))?;
+            ctx.PSSetSamplers(0, Some(&[smp]));
+            ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            Ok(Gpu { dev, ctx, vs: vs.ok_or_else(Error::empty)?, ps: ps.ok_or_else(Error::empty)?, buf: buf.ok_or_else(Error::empty)?, target: None, pics: vec![], calls: 0, pace: 0. })
+        }
+    }
+    fn texture(&self, w: u32, h: u32, f: DXGI_FORMAT, usage: D3D11_USAGE, bind: u32, cpu: u32, data: Option<(*const u8, u32)>) -> Result<ID3D11Texture2D> {
+        let d = D3D11_TEXTURE2D_DESC {
+            Width: w,
+            Height: h,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: f,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Usage: usage,
+            BindFlags: bind,
+            CPUAccessFlags: cpu,
+            MiscFlags: 0,
+        };
+        let init = data.map(|(p, pitch)| D3D11_SUBRESOURCE_DATA { pSysMem: p as *const _, SysMemPitch: pitch, SysMemSlicePitch: 0 });
+        let mut t = None;
+        unsafe { self.dev.CreateTexture2D(&d, init.as_ref().map(|i| i as *const _), Some(&mut t))? };
+        t.ok_or_else(Error::empty)
+    }
+    fn picture(&mut self, bd: &Backdrop) -> Result<[ID3D11ShaderResourceView; 2]> {
+        if let Some(i) = self.pics.iter().position(|p| p.0 == bd.id) {
+            let p = self.pics.remove(i);
+            self.pics.push(p);
+            return Ok(self.pics.last().unwrap().1.clone());
+        }
+        let (px, w, h, _) = bd.full.as_ref().ok_or_else(Error::empty)?;
+        let view = |t: ID3D11Texture2D| -> Result<ID3D11ShaderResourceView> {
+            let mut v = None;
+            unsafe { self.dev.CreateShaderResourceView(&t, None, Some(&mut v))? };
+            v.ok_or_else(Error::empty)
+        };
+        let shader = D3D11_BIND_SHADER_RESOURCE.0 as u32;
+        let a = view(self.texture(*w, *h, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_USAGE_IMMUTABLE, shader, 0, Some((px.as_ptr(), w * 4)))?)?;
+        // sixteen bits a channel, or wide blurs show steps
+        let soft: Vec<[u16; 4]> = bd.px.iter().map(|c| [(c[0] * 257.) as u16, (c[1] * 257.) as u16, (c[2] * 257.) as u16, 65535]).collect();
+        let b = view(self.texture(bd.w as u32, bd.h as u32, DXGI_FORMAT_R16G16B16A16_UNORM, D3D11_USAGE_IMMUTABLE, shader, 0, Some((soft.as_ptr() as *const u8, bd.w as u32 * 8)))?)?;
+        // the wallpaper and what a panel covers; more would only fill the card's memory
+        if self.pics.len() > 2 {
+            self.pics.remove(0);
+        }
+        self.pics.push((bd.id, [a.clone(), b.clone()]));
+        Ok([a, b])
+    }
+    fn draw(&mut self, bd: &Backdrop, p: &Lens, x: i32, y: i32, w: u32, h: u32) -> Result<Vec<u32>> {
+        let pics = self.picture(bd)?;
+        if self.target.as_ref().map_or(true, |t| t.w < w || t.h < h) {
+            let (tw, th) = self.target.as_ref().map_or((0, 0), |t| (t.w, t.h));
+            let (tw, th) = (tw.max(w.next_multiple_of(256)), th.max(h.next_multiple_of(128)));
+            let tex = self.texture(tw, th, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0 as u32, 0, None)?;
+            let read = self.texture(tw, th, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32, None)?;
+            let mut view = None;
+            unsafe { self.dev.CreateRenderTargetView(&tex, None, Some(&mut view))? };
+            self.target = Some(Target { tex, view: view.ok_or_else(Error::empty)?, read, w: tw, h: th });
+        }
+        let t = self.target.as_ref().unwrap();
+        let f = bd.full.as_ref().ok_or_else(Error::empty)?;
+        let c = 1. / 255.;
+        #[rustfmt::skip]
+        let v = Params([
+            p.cx, p.cy, p.hw, p.hh,
+            p.rad, p.k, p.bevel, p.depth,
+            p.off.0, p.off.1, p.lens, p.rim,
+            p.tint[0] * c, p.tint[1] * c, p.tint[2] * c, p.tint[3],
+            p.sat, p.frost, x as f32, y as f32,
+            bd.x, bd.y, 1. / (f.1 as f32 * f.3), 1. / (f.2 as f32 * f.3),
+            bd.x, bd.y, 1. / (bd.w as f32 * bd.ds), 1. / (bd.h as f32 * bd.ds),
+        ]);
+        unsafe {
+            let x = &self.ctx;
+            x.UpdateSubresource(&self.buf, 0, None, &v as *const _ as *const _, 0, 0);
+            x.VSSetShader(&self.vs, None);
+            x.PSSetShader(&self.ps, None);
+            x.PSSetConstantBuffers(0, Some(&[Some(self.buf.clone())]));
+            x.PSSetShaderResources(0, Some(&[Some(pics[0].clone()), Some(pics[1].clone())]));
+            x.OMSetRenderTargets(Some(&[Some(t.view.clone())]), None);
+            x.RSSetViewports(Some(&[D3D11_VIEWPORT { TopLeftX: 0., TopLeftY: 0., Width: w as f32, Height: h as f32, MinDepth: 0., MaxDepth: 1. }]));
+            x.Draw(3, 0);
+            let part = D3D11_BOX { left: 0, top: 0, front: 0, right: w, bottom: h, back: 1 };
+            x.CopySubresourceRegion(&t.read, 0, 0, 0, 0, &t.tex, 0, Some(&part));
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            x.Map(&t.read, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+            let mut out = Vec::with_capacity((w * h) as usize);
+            for j in 0..h as usize {
+                out.extend_from_slice(std::slice::from_raw_parts((m.pData as *const u8).add(j * m.RowPitch as usize) as *const u32, w as usize));
+            }
+            x.Unmap(&t.read, 0);
+            Ok(out)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gfx::*;
+    /// The card and the processor must agree, or panels would change look between machines.
+    #[test]
+    fn the_card_draws_the_same_glass() {
+        if Gpu::new().is_err() {
+            std::env::set_var("SS_GPU", "warp");
+        }
+        match Gpu::new() {
+            Ok(_) => {}
+            Err(e) => {
+                assert!(std::env::var_os("CI").is_none(), "no Direct3D here: {e}");
+                return eprintln!("skipped: no Direct3D here ({e})");
+            }
+        }
+        let mut src = Canvas::new(900, 600, 1.);
+        src.rr_grad(r(0., 0., 900., 600.), 0., rgb(0xf08040), rgb(0x2040c0), true);
+        src.circle(450., 300., 180., rgb(0x40c080));
+        let bd = Backdrop::new(&src.px, 0., 0., 12.);
+        let g = Glass { tint: Col::WHITE.a(0.2), lens: 1., rim: 1., sat: 1.3, frost: 0.3 };
+        let run = |bd: &std::sync::Arc<Backdrop>| {
+            let mut c = Canvas::new(700, 300, 1.);
+            c.origin(100., 150.);
+            c.glass(r(120., 170., 640., 240.), 60., bd, g);
+            c.px
+        };
+        let gpu = run(&bd);
+        assert!(name().is_some(), "the card was not used");
+        eprintln!("drawn by {}", name().unwrap());
+        let mut plain = Backdrop::new(&src.px, 0., 0., 12.);
+        std::sync::Arc::get_mut(&mut plain).unwrap().full = None;
+        let cpu = run(&plain);
+        let (mut sum, mut far) = (0u64, 0);
+        for (a, b) in gpu.data().iter().zip(cpu.data()) {
+            let d = a.abs_diff(*b) as u64;
+            sum += d;
+            far += (d > 24) as u64;
+        }
+        let n = gpu.data().len() as f32;
+        eprintln!("mean difference {:.3}, far off {:.4}%", sum as f32 / n, far as f32 / n * 100.);
+        // the circle's edge is sharper on the card, which works at full resolution
+        assert!(sum as f32 / n < 1.0 && far as f32 / n < 0.02);
+    }
+}
