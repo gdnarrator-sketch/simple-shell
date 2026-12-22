@@ -108,7 +108,7 @@ pub fn paint(ui: &mut Ui, f: &Frame, x: f32, y: f32, its: &[DItem], pics: &mut P
                 ui.c.cover(&p, f, 0.);
                 if *blur {
                     let bd = ui.cx.wall.clone();
-                    ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(*dim), lens: 0., rim: 0., sat: 1.1 })
+                    ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(*dim), lens: 0., rim: 0., sat: 1.1, frost: 1. })
                 } else if *dim > 0. {
                     ui.c.rect(f, Col::BLACK.a(*dim))
                 }

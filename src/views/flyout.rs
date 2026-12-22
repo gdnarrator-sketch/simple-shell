@@ -289,7 +289,7 @@ fn action_center(ui: &mut Ui, q: R) {
     let th = ui.cx.th.clone();
     let bd = ui.bd.clone();
     ui.c.shadow(q, 0., 30., 0., Col::BLACK.a(0.4));
-    ui.c.glass(q, 0., &bd, Glass { tint: rgb(if th.dark { 0x1f1f1f } else { 0xe9e9e9 }).a(0.90), lens: 0., rim: 0., sat: 1.5 });
+    ui.c.glass(q, 0., &bd, Glass { tint: rgb(if th.dark { 0x1f1f1f } else { 0xe9e9e9 }).a(0.90), lens: 0., rim: 0., sat: 1.5, frost: 1. });
     if super::finder::files::link7(ui, hid("manage", 0), q.right() - 16. - measure("Manage notifications", F(12.5, REG)), q.y + 14., "Manage notifications", F(12.5, REG), Some(th.text2)) {
         go(ui, Cmd::Settings("Notifications".into()))
     }
@@ -591,7 +591,7 @@ pub fn clock(ui: &mut Ui, off: &mut i32) {
         Fam::Win10 => {
             let bd = ui.bd.clone();
             ui.c.shadow(q, 0., 24., 0., Col::BLACK.a(0.4));
-            ui.c.glass(q, 0., &bd, Glass { tint: rgb(if th.dark { 0x1f1f1f } else { 0xe9e9e9 }).a(0.93), lens: 0., rim: 0., sat: 1.5 });
+            ui.c.glass(q, 0., &bd, Glass { tint: rgb(if th.dark { 0x1f1f1f } else { 0xe9e9e9 }).a(0.93), lens: 0., rim: 0., sat: 1.5, frost: 1. });
             let t = date_time(ui, true);
             ui.c.text(r(q.x + 22., q.y + 16., q.w - 40., 54.), &t, F(43., LIGHT), th.text, Al::L);
             if super::finder::files::link7(ui, hid("cdate", 0), q.x + 24., q.y + 74., &now.format("%A, %B %-d, %Y").to_string(), F(13.5, REG), Some(th.accent)) {

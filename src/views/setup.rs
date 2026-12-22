@@ -225,7 +225,7 @@ impl Setup {
                 let p = super::boot::pic(ui);
                 ui.c.cover(&p, f, 0.);
                 let bd = ui.cx.wall.clone();
-                ui.c.glass(f, 0., &bd, Glass { tint: th.win_alt.a(if th.dark { 0.55 } else { 0.45 }), lens: 0., rim: 0., sat: 1.4 });
+                ui.c.glass(f, 0., &bd, Glass { tint: th.win_alt.a(if th.dark { 0.55 } else { 0.45 }), lens: 0., rim: 0., sat: 1.4, frost: 1. });
             }
             Fam::Win10 => {
                 ui.c.rr_grad(f, 0., rgb(0x0a4c86), rgb(0x06305c), true);
