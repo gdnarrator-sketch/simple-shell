@@ -65,7 +65,7 @@ float4 ps(float4 pos : SV_Position) : SV_Target {
     float l = dot(col, w);
     if (rim > 0) {
         float clash = dot(tint.rgb, w) > 0.5 ? 1 - l : l;
-        tk = min(tk + (1 - tk) * 0.30 * max(clash - 0.45, 0), 1);
+        tk = min(tk + (1 - tk) * 0.42 * max(clash - 0.45, 0), 1);
     }
     float3 v = l + (col - l) * sat;
     v = lerp(v, tint.rgb, tk) * (1 - shade);
@@ -118,8 +118,9 @@ pub fn name() -> Option<String> {
 }
 /// Shades `w` x `h` pixels of a panel starting at canvas pixel (`x`, `y`), or None when the processor should.
 pub fn glass(bd: &Backdrop, p: &Lens, x: i32, y: i32, w: u32, h: u32) -> Option<Vec<u32>> {
-    // for a slider's thumb the trip to the card costs more than it saves
-    if bd.full.is_none() || w * h < 3000 {
+    // For a slider's thumb the trip to the card costs more than it saves. Judged by the whole
+    // panel, so that redrawing a corner of it never switches painters.
+    if bd.full.is_none() || p.hw * p.hh * 4. < 3000. {
         return None;
     }
     GPU.with(|g| {
