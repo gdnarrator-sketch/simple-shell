@@ -101,6 +101,7 @@ folders. `cargo run --release --bin preview -- out 2` renders every theme to PNG
 
 - `src/gfx.rs` renderer: continuous corners, text, shadows, glass with edge refraction
 - `src/record.rs` compares each frame with the last and repaints only what changed
+- `src/win/gpu.rs` the Direct3D shader behind Liquid Glass; `Lens::shade` in `src/gfx.rs` is the same material for the processor
 - `src/ui.rs` immediate-mode toolkit; `src/views/` every screen; `src/theme.rs` per-release tokens
 - `src/wallpaper.rs`, `src/icons.rs` procedural artwork
 - `src/plugins.rs` script host; `src/heic.rs` HEIC decoding
