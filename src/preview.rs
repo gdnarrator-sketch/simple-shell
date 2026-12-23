@@ -561,7 +561,7 @@ fn main() {
                         let mut m = menu::Menu::new("ctx", it.clone(), (640. * s, 330. * s, false), &cx);
                         let q = m.bounds();
                         // rest on the entry so that its choices open
-                        let y = q.y + 24. + th_rows(&it[..n], cx.th.menu_row) + cx.th.menu_row / 2.;
+                        let y = q.y + 24. + cx.th.menu_row * 0.9 + th_rows(&it[..n], cx.th.menu_row) + cx.th.menu_row / 2.;
                         let mut i = Input { inside: true, mouse: (q.x + 60., y), ..Default::default() };
                         frames(&mut cx, q, None, &mut i, |u| m.draw(u));
                         let b = m.bounds();
