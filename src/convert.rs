@@ -541,7 +541,7 @@ mod tests {
         let d = scratch("pack");
         std::fs::create_dir_all(d.join("in/things/empty")).unwrap();
         std::fs::write(d.join("in/things/a.txt"), "hello ".repeat(5000)).unwrap();
-        std::fs::write(d.join("in/ünïcode b.bin"), (0..70_000u32).map(|i| (i * i >> 7) as u8).collect::<Vec<_>>()).unwrap();
+        std::fs::write(d.join("in/ünïcode b.bin"), (0..70_000u32).map(|i| (i.wrapping_mul(i) >> 7) as u8).collect::<Vec<_>>()).unwrap();
         let look = |r: &Path| {
             let (mut l, mut todo) = (vec![], vec![r.to_path_buf()]);
             while let Some(p) = todo.pop() {

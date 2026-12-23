@@ -77,6 +77,8 @@ pub struct Config {
     pub minimize_effect_genie: bool,
     pub dock_pins: Vec<Pin>,
     pub pins_seeded: bool,
+    /// Our own apps have been put into the Dock once. Whoever takes them out again keeps them out
+    pub pins_core: bool,
     pub menubar_autohide: bool,
     pub menubar_background: bool,
     pub battery_percent: bool,
@@ -206,6 +208,8 @@ pub struct Config {
     pub update_auto: bool,
     /// The version that ran last
     pub seen_version: String,
+    /// The version before the last update, so What's New only tells what really is
+    pub came_from: String,
     /// An update hasn't been introduced yet
     pub news: bool,
     /// Offer experimental builds instead of finished ones
@@ -264,6 +268,7 @@ impl Default for Config {
             minimize_effect_genie: true,
             dock_pins: vec![],
             pins_seeded: false,
+            pins_core: false,
             menubar_autohide: false,
             menubar_background: false,
             battery_percent: true,
@@ -361,6 +366,7 @@ impl Default for Config {
             update_repo: option_env!("SS_REPO").unwrap_or("").into(),
             update_auto: true,
             seen_version: String::new(),
+            came_from: String::new(),
             news: false,
             update_test: false,
             guard_on: true,
@@ -394,6 +400,22 @@ pub fn dir() -> PathBuf {
     p
 }
 impl Config {
+    /// Puts the apps that come with Simple Shell into the Dock, once, and Wayfarer in front of them as soon as it is there.
+    pub fn pin_core(&mut self, wayfarer: Option<&str>) {
+        if let Some(p) = wayfarer.filter(|_| !self.pins_core) {
+            if !self.dock_pins.iter().any(|x| x.name == "Wayfarer" || x.path.eq_ignore_ascii_case(p)) {
+                self.dock_pins.insert(0, Pin { key: p.to_lowercase(), name: "Wayfarer".into(), path: p.into() })
+            }
+        }
+        if !self.pins_core {
+            self.pins_core = true;
+            for (k, n) in [("isender", "iSender"), ("maps", "Maps"), ("terminal", "Terminal"), ("space", "Disk Map"), ("sysmon", "System Monitor")] {
+                if !self.dock_pins.iter().any(|x| x.key == k) {
+                    self.dock_pins.push(Pin { key: k.into(), name: n.into(), path: String::new() })
+                }
+            }
+        }
+    }
     pub fn load() -> Config {
         let mut c = std::fs::read_to_string(dir().join("config.json")).map_or_else(|_| Config::default(), |s| Config::read(&s));
         if !c.custom.is_empty() {
@@ -406,7 +428,7 @@ impl Config {
             // whoever starts a test build wants the next one too
             c.update_test |= crate::update::testing();
             c.news = c.setup_done;
-            c.seen_version = crate::update::VERSION.into()
+            c.came_from = std::mem::replace(&mut c.seen_version, crate::update::VERSION.into())
         }
         c
     }

@@ -86,7 +86,7 @@ pub fn load(d: &[u8], to: &Path) -> Result<Config, String> {
 }
 /// The settings as they were on the first day, but still theirs.
 pub fn fresh(c: &Config) -> Config {
-    Config { user_name: c.user_name.clone(), setup_done: true, wayfarer_asked: c.wayfarer_asked, launch_at_login: c.launch_at_login, seen_version: c.seen_version.clone(), dock_pins: c.dock_pins.clone(), look: c.look, ..Default::default() }
+    Config { user_name: c.user_name.clone(), setup_done: true, wayfarer_asked: c.wayfarer_asked, launch_at_login: c.launch_at_login, seen_version: c.seen_version.clone(), came_from: c.came_from.clone(), dock_pins: c.dock_pins.clone(), pins_core: c.pins_core, look: c.look, ..Default::default() }
 }
 #[cfg(test)]
 mod tests {

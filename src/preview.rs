@@ -33,6 +33,11 @@ pub fn sample(cfg: Config, w: f32, h: f32, s: f32) -> (Cx, Pixmap) {
     sys.notes = vec![Note { id: 1, app: "Mail".into(), title: "Priya Shah".into(), body: "The new mockups are in the shared folder. Let me know what you think before Thursday.".into(), time: "2m ago".into() }, Note { id: 2, app: "Calendar".into(), title: "Design review".into(), body: "Starts in 15 minutes".into(), time: "12m ago".into() }];
     let mut cfg = cfg;
     cfg.dock_pins = sys.apps.iter().take(10).map(|a| a.pin()).collect();
+    if std::env::var("SS_CORE").is_ok() {
+        (cfg.dock_pins, cfg.came_from) = (vec![], "0.7.0".into());
+        cfg.pin_core(Some("C:\\Wayfarer\\Wayfarer.exe"));
+        cfg.dock_pins.extend(sys.apps.iter().take(4).map(|a| a.pin()))
+    }
     let mut icons = IconStore::new(|| {});
     icons.suit(&th);
     icons.own = true;
@@ -642,7 +647,7 @@ fn main() {
                     }
                     "news" => {
                         let mut v = simple_shell::views::news::News;
-                        let (w, h) = simple_shell::views::news::News::size(&cx.th);
+                        let (w, h) = simple_shell::views::news::News::size(&cx.th, &cx.cfg.came_from);
                         win(&mut cx, &mut d, 500., 120., w + 128., h + 128., &mut |u| { v.draw(u, w + 128., h + 128.); });
                     }
                     "settings" => {
@@ -873,6 +878,10 @@ fn letters(what: &str) -> simple_shell::sender::engine::View {
     v.town.posts[0][1].react = [(j.clone(), "🎉"), (l.clone(), "🎉"), (me.clone(), "🔥")].map(|x| (x.0, x.1.to_string())).into_iter().collect();
     v.town.posts[2] = vec![m(&l, 50, "Morning everybody ☀️"), m(&k("Rico"), 44, "Is there a way to put the taskbar on top?"), m(&maya, 42, "Yes: Settings, Desktop & Dock, Position. It even hides when a window fills the screen."), m(&maya, 41, "And you can drag it to a set place"), m(&k("Rico"), 40, "🔥")];
     v.town.posts[2][2].reply = Some(v.town.posts[2][1].id.clone());
+    let mut says = m(&maya, 20, "Version 0.7.1 is out. It keeps spam away from iSender, and puts our apps into your Dock.");
+    says.official = true;
+    v.town.posts[2].push(says);
+    v.official = what == "town2";
     v.town.reports = vec![Report { id: "r1".into(), at: now - 900, who: k("Rico"), name: "Rico#0412".into(), why: "Flagged several times by someone under 18".into(), texts: vec!["(a message that was flagged)".into(), "(another message that was flagged, long enough to need a second line when it is shown in the list of reports for the administrators)".into()], held: true }];
     match what {
         "codes" => v.codes = Some(((0..8).map(|_| simple_shell::sender::crypt::code()).collect(), "/home/a/Downloads/iSender backup codes.txt".into())),
