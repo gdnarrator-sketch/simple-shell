@@ -384,7 +384,8 @@ fn disguise(name: &str, f: &mut Finding) {
     let mut p = name.rsplit('.');
     let (_, inner) = (p.next(), p.next().unwrap_or(""));
     let clean = inner.trim_end().to_lowercase();
-    if CALM.contains(&clean.as_str()) && p.next().is_some() && ending(name) != "lnk" {
+    // nobody opens a library by hand, so its name can't fool anyone
+    if CALM.contains(&clean.as_str()) && p.next().is_some() && !matches!(ending(name).as_str(), "lnk" | "dll" | "sys") {
         f.add(70, &format!("Pretends to be a .{clean} file, but opening it runs a program"))
     } else if name.contains("          ") {
         f.add(70, "Its name has a long gap that pushes the real ending out of sight")
@@ -418,9 +419,10 @@ fn look(facts: &Facts, d: &[u8], deep: u8) -> Finding {
         let late = crate::cure::starts_at_the_end(d);
         if crate::cure::intact(d) == Some(false) {
             f.changed = true;
-            f.add(70, "Was changed after its maker finished and signed it");
+            // also true of patched games and of some programs built with .NET, so it isn't enough by itself
+            f.add(45, "Was changed after its maker finished and signed it");
             if late {
-                f.add(50, "Starts in a part that was added at the end, as infected programs do")
+                f.add(75, "Starts in a part that was added at the end, as infected programs do")
             }
         } else if late {
             f.add(25, "Starts in a part at its very end that can rewrite itself")
@@ -490,7 +492,7 @@ fn words_of(r: &Read, f: &mut Finding) {
     let has = |m: Mark| r.marks.get(&m).copied().unwrap_or(0) > 0;
     let loot = (r.login_data as u32) * 2 + (has(Mark::Logins) && has(Mark::Browser)) as u32 + has(Mark::Wallet) as u32 + has(Mark::Tokens) as u32 + has(Mark::Unlock) as u32;
     if loot >= 4 && (r.robot || has(Mark::Send)) {
-        f.add(if r.robot { 90 } else { 60 }, STEAL)
+        f.add(if r.robot { 90 } else { 25 }, STEAL)
     }
 }
 /// Looks at the files in a zip. The worst one decides.
@@ -649,7 +651,7 @@ mod tests {
         assert!(judge(&named("svchost.exe"), &program(b"")).odd());
         assert!(!judge(&Facts { name: "svchost.exe".into(), system: true, signer: None }, &program(b"")).odd());
         assert!(!judge(&named("readme.pdf"), b"%PDF-1.7").odd());
-        assert!(!judge(&named("report.pdf.lnk"), b"L\0\0\0").odd());
+        assert!(!judge(&named("report.pdf.lnk"), b"L\0\0\0").odd() && !judge(&named("Serializers.Csv.dll"), &program(b"")).odd());
     }
     #[test]
     fn harmful_commands_plain_wide_and_scrambled() {

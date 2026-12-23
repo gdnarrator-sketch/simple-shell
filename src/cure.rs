@@ -190,7 +190,9 @@ fn rebuild(d: &[u8]) -> Option<Vec<u8>> {
     }
     o[h.count..h.count + 2].copy_from_slice(&(keep as u16).to_le_bytes());
     let last = parts[keep - 1];
-    put(&mut o, h.image, (last[1] + last[0].max(1)).div_ceil(h.align) * h.align);
+    // the usual size in memory, or the one the added part was put behind
+    let mut sizes = vec![(last[1] + last[0].max(1)).div_ceil(h.align) * h.align, parts[keep][1]];
+    sizes.dedup();
     // where the program began before: the intruder has to know it, to start the real one afterwards
     let runs = |v: usize| parts[..keep].iter().any(|p| p[4] & 0x2000_0000 != 0 && v >= p[1] && v < p[1] + p[0]);
     let now = u32at(d, h.entry)?;
@@ -214,10 +216,13 @@ fn rebuild(d: &[u8]) -> Option<Vec<u8>> {
         if let Some(f) = flags {
             put(&mut o, h.table + (keep - 1) * 40 + 36, f)
         }
-        for e in tries.iter().take(most) {
-            put(&mut o, h.entry, *e);
-            if fits(&o, &h, &s) {
-                return Some(o);
+        for size in &sizes {
+            put(&mut o, h.image, *size);
+            for e in tries.iter().take(most / sizes.len()) {
+                put(&mut o, h.entry, *e);
+                if fits(&o, &h, &s) {
+                    return Some(o);
+                }
             }
         }
     }
@@ -351,6 +356,20 @@ mod tests {
         }
     }
     #[test]
+    fn an_unusual_size_in_memory() {
+        let mut g = signed(true);
+        let h = Head::of(&g).unwrap();
+        put(&mut g, h.image, 0x9000);
+        let at = u32at(&g, h.sig).unwrap();
+        let p = print_of::<Sha256>(&g, &h, at, 0x80).unwrap();
+        let k = find(&g[at..], &[0x05, 0x00, 0x04, 0x20]).unwrap() + at + 4;
+        g[k..k + 32].copy_from_slice(&p);
+        let c = checksum(&g, h.sum);
+        put(&mut g, h.sum, c);
+        assert_eq!(intact(&g), Some(true));
+        assert_eq!(cure(&infect(&g, true, 1)), Some(g))
+    }
+    #[test]
     fn no_proof_no_repair() {
         let mut d = infect(&signed(true), false, 0);
         d[0x500] ^= 1; // the program itself was changed as well
@@ -392,9 +411,18 @@ mod tests {
                     }
                     // hang a harmless part on a real program, then take it out again
                     let h = Head::of(&d);
-                    if let (Some(true), Some(h)) = (r, h.filter(|h| d.len() < 6 << 20 && d[h.table + h.first * 40..][..40].iter().all(|b| *b == 0))) {
+                    if let (Some(true), Some(_)) = (r, h.filter(|h| d.len() < 6 << 20 && d[h.table + h.first * 40..][..40].iter().all(|b| *b == 0))) {
                         let back = cure(&infect(&d, n[1] % 2 == 0, 2));
-                        let same = back.map_or(false, |b| b == d);
+                        // a few makers leave the sum in the header empty; nothing reads it
+                        let same = back.map_or(false, |mut b| {
+                            let c = u32at(&d, Head::of(&d).unwrap().sum).unwrap();
+                            let x = b == d;
+                            put(&mut b, Head::of(&d).unwrap().sum, c);
+                            if !x && b == d {
+                                println!("SUM ONLY")
+                            }
+                            b == d
+                        });
                         println!("{} {}", if same { "REPAIRED" } else { "FAILED" }, e.path().display())
                     }
                 }
