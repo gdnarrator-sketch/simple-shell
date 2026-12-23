@@ -61,7 +61,9 @@ fn needed(p: &Path) -> bool {
         return true;
     }
     if crate::plat::mac() {
-        return ["\\system", "\\usr", "\\bin", "\\sbin", "\\private", "\\library"].iter().any(|s| l.starts_with(s)) || deep < 2;
+        return ["\\system", "\\usr", "\\bin", "\\sbin", "\\private", "\\library"].iter().any(|s| l.starts_with(s)) || deep < 2
+            // somebody's home, and whole disks
+            || (deep == 2 && ["\\users\\", "\\volumes\\"].iter().any(|s| l.starts_with(s)));
     }
     // the folders right on the disk, everybody's folders, and what the disk keeps for itself
     deep < 2 || (deep == 2 && ["users", "windows", "program files", "program files (x86)", "programdata", "recovery", "boot", "efi", "system volume information", "$recycle.bin", "pagefile.sys", "hiberfil.sys", "swapfile.sys", "bootmgr"].iter().any(|s| l.ends_with(&format!("\\{s}")))) || (deep == 3 && l.contains("\\users\\"))
@@ -605,6 +607,15 @@ mod tests {
     use super::*;
     #[test]
     fn the_system_is_safe_from_the_bin() {
+        if crate::plat::mac() {
+            for p in ["/", "/System", "/System/Library/Fonts", "/Users", "/Users/alex", "/Applications", "/Library/Fonts", "/private/var", "/usr/bin", "/Volumes/Backup"] {
+                assert!(needed(Path::new(p)), "{p}")
+            }
+            for p in ["/Users/alex/Movies/a.mov", "/Users/alex/Downloads", "/Applications/Old.app", "/Volumes/Backup/Games"] {
+                assert!(!needed(Path::new(p)), "{p}")
+            }
+            return;
+        }
         for p in ["C:\\", "C:\\Windows", "C:\\Users", "C:\\Users\\Alex", "C:\\Program Files", "C:\\pagefile.sys", "D:\\"] {
             assert!(needed(Path::new(p)), "{p}")
         }

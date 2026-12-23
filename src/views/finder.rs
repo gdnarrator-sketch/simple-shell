@@ -483,6 +483,11 @@ impl Finder {
             }
         }
     }
+    /// Chooses an item by name and gives its right-click menu; for pictures of the shell.
+    pub fn film(&mut self, name: &str, cx: &Cx) -> Vec<Item> {
+        self.sel = self.list.iter().position(|e| e.name == name).into_iter().collect();
+        self.menu_for(true, cx)
+    }
     fn menu_for(&self, on_item: bool, cx: &Cx) -> Vec<Item> {
         let a = |l: &str, c: &str, i: &str| {
             let it = Item::new(l, Cmd::FinderAct(c.into()));

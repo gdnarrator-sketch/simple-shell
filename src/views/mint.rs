@@ -324,7 +324,7 @@ impl MenuBar {
         let mut show: Option<Popup> = None;
         let mut x = 5.;
         let apps = Start::apps(ui.cx, "");
-        let mut by: Vec<Vec<Item>> = (0..9).map(|_| vec![]).collect();
+        let mut by: Vec<Vec<Item>> = (0..CATS.len()).map(|_| vec![]).collect();
         for a in &apps {
             by[category(a)].push(Item::new(&fit(&a.name, F(13., REG), 260., false), cmd(a)))
         }
