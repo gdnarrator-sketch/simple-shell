@@ -50,6 +50,23 @@ jobs:
             [Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 5; Shot "4-added"
             Get-ChildItem "$d/apps" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
             Quit
+            # a program nobody has signed, marked the way browsers mark downloads
+            Set-Content hello.rs 'fn main() { std::fs::write(std::env::temp_dir().join("hello-ran.txt"), "ran").unwrap(); }'
+            rustc -O hello.rs -o "$HOME/Downloads/Hello-Setup.exe"
+            $h = "$HOME\Downloads\Hello-Setup.exe"; $r = "$env:TEMP/hello-ran.txt"
+            Set-Content -Path $h -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nReferrerUrl=https://www.example.com/get`r`nHostUrl=https://cdn.example.com/Hello-Setup.exe"
+            Begin $h "GoldenGate"; Shot "5-unsigned"; "ran before the answer: $(Test-Path $r)"
+            [U.M]::SetCursorPos(411, 463) | Out-Null; Start-Sleep 1; [U.M]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 90; [U.M]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 5
+            Shot "6-opened"; "ran after Open: $(Test-Path $r)"; Remove-Item $r -ErrorAction SilentlyContinue; Quit
+            Begin $h "GoldenGate"; Shot "7-again"; "ran the second time without a question: $(Test-Path $r)"; Remove-Item $r -ErrorAction SilentlyContinue
+            # meanwhile the scheduled tasks have been learned; now one that gives orders to PowerShell, and an ordinary one
+            Start-Sleep 20
+            schtasks /create /tn "Ordinary" /tr "$env:WINDIR\System32\calc.exe" /sc daily /f | Out-Null
+            schtasks /create /tn "Sneaky" /tr "powershell.exe -WindowStyle Hidden -Command exit" /sc daily /f | Out-Null
+            Start-Sleep 75; Shot "8-task"
+            (Get-Content "$d/defender.json" -Raw | ConvertFrom-Json).log | ForEach-Object { "$_" }
+            Quit
+            Begin "settings" "GoldenGate"; Quit
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
           } *>&1 | Tee-Object shots/log.txt
       - shell: pwsh
