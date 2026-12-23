@@ -6,6 +6,8 @@
 <a href="../../releases/latest/download/simple-shell-macos.zip"><img src="docs/images/get-macos.svg" width="270" alt="Download for Mac"></a>
 &nbsp;
 <a href="https://discord.gg/QBcNkQenZs"><img src="docs/images/discord.svg" width="270" alt="Join the Discord"></a>
+&nbsp;
+<a href="../../releases/tag/v0.55.0-beta.2"><img src="docs/images/experimental.svg" width="270" alt="Try the experimental build"></a>
 </p>
 
 <p align="center">
