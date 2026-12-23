@@ -1,5 +1,14 @@
 # What's new
 
+## 0.5.11
+
+- **Simple Shell Defender**, a light helper beside Windows' own antivirus, which stays on. It looks at new downloads and at programs before they open, puts harmful ones in quarantine, and tells you when something adds itself to start-up. A program being unsigned is never a reason to bother you
+- **It repairs apps instead of removing them**: when something was added to an app after its maker signed it, Defender takes it out and checks that the maker's own fingerprint fits again. If it doesn't, only the changed file goes to quarantine. It also looks at Discord's start file and your browser shortcuts
+- **Light**: a typical program takes a few hundredths of a second, unchanged files aren't checked twice, and it steps back while a game fills the screen
+- **VirusTotal**, if you like: add your own free key and new programs are looked up by their fingerprint. The files themselves never leave your PC
+- **Experimental builds**: Settings > Software Update has a switch to try what's being tested, and to come back
+- Notices stay for five seconds, as meant, instead of much longer
+
 ## 0.5.1
 
 - **Far less memory**: 31 to 40 MB on our Windows test machine, where 0.5.0 took 68 to 90 MB, and 66 MB instead of 249 MB in our 2560 x 1440 test. The picture on screen is the same. The wallpaper is held once instead of four times, app icons are kept compressed, and fonts are shared with Windows instead of copied

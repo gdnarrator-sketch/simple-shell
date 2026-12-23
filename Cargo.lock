@@ -884,6 +884,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
+]
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -908,7 +919,7 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
 name = "simple-shell"
-version = "0.5.1"
+version = "0.5.11"
 dependencies = [
  "ab_glyph",
  "chrono",
@@ -924,6 +935,7 @@ dependencies = [
  "rustybuzz",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "tiny-skia",
  "windows",

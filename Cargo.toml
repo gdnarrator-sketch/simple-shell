@@ -1,6 +1,6 @@
 [package]
 name = "simple-shell"
-version = "0.5.1"
+version = "0.5.11"
 edition = "2021"
 description = "A desktop shell for Windows and macOS with ten looks, written entirely in Rust"
 license = "MIT"
@@ -29,6 +29,7 @@ include_dir = "0.7"
 heic-decoder = "0.1"
 rhai = { version = "1", features = ["sync"] }
 sha2 = "0.10"
+sha1 = "0.10"
 memmap2 = "0.9"
 flate2 = "1"
 zip = { version = "9", default-features = false, features = ["deflate"] }
@@ -45,7 +46,7 @@ windows = { version = "0.62", features = [
   "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_Globalization", "Win32_System_SystemServices",
   "Win32_System_WindowsProgramming", "Win32_System_Ole", "Win32_System_DataExchange", "Win32_System_Memory",
   "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_NetworkManagement_WiFi",
-  "Win32_Devices_Display", "Win32_Devices_FunctionDiscovery", "Win32_Networking_NetworkListManager", "Win32_Security", "Win32_System_Console",
+  "Win32_Devices_Display", "Win32_Devices_FunctionDiscovery", "Win32_Networking_NetworkListManager", "Win32_Security", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_System_Console",
   "Media_Control", "Devices_Radios", "Foundation", "Foundation_Collections", "Storage_Streams",
   "Win32_Networking_WinHttp", "Win32_System_UpdateAgent", "System_UserProfile", "Storage", "UI_Notifications", "UI_Notifications_Management", "ApplicationModel",
 ] }
