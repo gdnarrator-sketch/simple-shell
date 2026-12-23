@@ -39,6 +39,46 @@ pub struct Relay {
 /// How long to listen before looking whether there is something to say: with nothing waiting, and with a queue.
 const CALM: Duration = Duration::from_millis(220);
 const BUSY: Duration = Duration::from_millis(25);
+/// Sleeps until something comes in or the time is up. Windows rounds a socket's own time limit up to half a second, so this asks properly.
+fn listen_for(s: &TcpStream, t: Duration) {
+    let ms = t.as_millis() as i32;
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawSocket;
+        #[repr(C)]
+        struct Poll(usize, i16, i16);
+        #[link(name = "ws2_32")]
+        extern "system" {
+            fn WSAPoll(p: *mut Poll, n: u32, ms: i32) -> i32;
+        }
+        // POLLRDNORM; a closed line counts as something too
+        if unsafe { WSAPoll(&mut Poll(s.as_raw_socket() as usize, 0x100, 0), 1, ms) } < 0 {
+            std::thread::sleep(Duration::from_millis(20))
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        #[repr(C)]
+        struct Poll(i32, i16, i16);
+        #[cfg(target_os = "macos")]
+        type Count = u32;
+        #[cfg(not(target_os = "macos"))]
+        type Count = std::ffi::c_ulong;
+        extern "C" {
+            fn poll(p: *mut Poll, n: Count, ms: i32) -> i32;
+        }
+        if unsafe { poll(&mut Poll(s.as_raw_fd(), 1, 0), 1, ms) } < 0 {
+            std::thread::sleep(Duration::from_millis(20))
+        }
+    }
+}
+/// Says something and waits until it is out; only listening never waits.
+fn tell(w: &mut WebSocket<Box<dyn Pipe>>, line: &TcpStream, m: Message) -> bool {
+    let _ = line.set_nonblocking(false);
+    let ok = w.send(m).is_ok();
+    line.set_nonblocking(true).is_ok() && ok
+}
 trait Pipe: Read + Write + Send {}
 impl<T: Read + Write + Send> Pipe for T {}
 
@@ -73,7 +113,7 @@ fn open(url: &str) -> Option<(WebSocket<Box<dyn Pipe>>, TcpStream)> {
     };
     let c = WebSocketConfig { max_message_size: Some(1 << 20), max_frame_size: Some(1 << 20), ..Default::default() };
     let (w, _) = tungstenite::client::client_with_config(url, pipe, Some(c)).ok()?;
-    keep.set_read_timeout(Some(CALM)).ok()?;
+    keep.set_nonblocking(true).ok()?;
     Some((w, keep))
 }
 impl Relay {
@@ -93,6 +133,7 @@ impl Relay {
                         return;
                     }
                     let gone = talk(&mut w, &line, &u, &rx, &to, &stop, &subs, me);
+                    let _ = line.set_nonblocking(false);
                     let _ = w.close(None);
                     st.store(DOWN, Relaxed);
                     if gone || to.send((u.clone(), In::Down)).is_err() {
@@ -157,7 +198,6 @@ fn request(name: &str, what: &Value) -> String {
 fn talk(w: &mut WebSocket<Box<dyn Pipe>>, line: &TcpStream, url: &str, rx: &Receiver<String>, to: &Sender<(String, In)>, stop: &AtomicBool, subs: &Mutex<Vec<(String, Value)>>, me: Option<Key>) -> bool {
     let mut later: VecDeque<String> = subs.lock().unwrap().iter().map(|(n, s)| request(n, s)).collect();
     let (mut heard, mut pinged, mut sent) = (Instant::now(), Instant::now(), Instant::now() - Duration::from_secs(1));
-    let mut busy = false;
     loop {
         if stop.load(Relaxed) {
             return true;
@@ -174,17 +214,13 @@ fn talk(w: &mut WebSocket<Box<dyn Pipe>>, line: &TcpStream, url: &str, rx: &Rece
             if event && sent.elapsed() < Duration::from_millis(90) {
                 break;
             }
-            if w.send(Message::Text(m.clone())).is_err() {
+            if !tell(w, line, Message::Text(m.clone())) {
                 return false;
             }
             if event {
                 sent = Instant::now()
             }
             later.pop_front();
-        }
-        if busy == later.is_empty() {
-            busy = !busy;
-            let _ = line.set_read_timeout(Some(if busy { BUSY } else { CALM }));
         }
         match w.read() {
             Ok(Message::Text(t)) => {
@@ -214,12 +250,12 @@ fn talk(w: &mut WebSocket<Box<dyn Pipe>>, line: &TcpStream, url: &str, rx: &Rece
             }
             Ok(Message::Close(_)) => return false,
             Ok(_) => heard = Instant::now(),
-            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => {}
+            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => listen_for(line, if later.is_empty() { CALM } else { BUSY }),
             Err(_) => return false,
         }
         if pinged.elapsed() > Duration::from_secs(40) {
             pinged = Instant::now();
-            if w.send(Message::Ping(vec![])).is_err() {
+            if !tell(w, line, Message::Ping(vec![])) {
                 return false;
             }
         }
@@ -256,11 +292,12 @@ pub mod small {
                 std::thread::spawn(move || {
                     let keep = s.try_clone().unwrap();
                     let Ok(mut w) = tungstenite::accept(s) else { return };
-                    keep.set_read_timeout(Some(Duration::from_millis(15))).unwrap();
+                    keep.set_nonblocking(true).unwrap();
                     let (tx, rx) = channel::<String>();
                     loop {
                         for m in rx.try_iter() {
-                            if w.send(Message::Text(m)).is_err() {
+                            let _ = keep.set_nonblocking(false);
+                            if w.send(Message::Text(m)).is_err() || keep.set_nonblocking(true).is_err() {
                                 return;
                             }
                         }
@@ -303,7 +340,7 @@ pub mod small {
                                 }
                             }
                             Ok(_) => {}
-                            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+                            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => listen_for(&keep, Duration::from_millis(15)),
                             Err(_) => return,
                         }
                     }

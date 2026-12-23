@@ -1915,6 +1915,9 @@ mod tests {
         let ben = b.join("Ben", "");
         let cat = c.join("Cat", "");
         // ---- found by name, with the number that belongs to the key
+        while !kept.lock().unwrap().iter().any(|e| e.kind == 0 && e.pubkey == ben.key) {
+            std::thread::sleep(Duration::from_millis(10)) // he has only just joined
+        }
         a.do_(Do::Look(ben.handle().to_uppercase()));
         let f = a.until("finding Ben", |v| v.found.clone().and_then(|f| f.1).filter(|l| !l.is_empty()));
         assert_eq!((f.len(), &f[0].key, f[0].name.as_str()), (1, &ben.key, "Ben"));
