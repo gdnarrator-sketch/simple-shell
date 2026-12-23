@@ -1,0 +1,9 @@
+{
+  "name": "isender-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The relay of iSender, the messenger of Simple Shell. Runs on Cloudflare's free plan and only ever sees closed envelopes.",
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev", "start": "wrangler dev" },
+  "dependencies": { "@noble/curves": "1.9.7", "@noble/hashes": "1.8.0" },
+  "devDependencies": { "wrangler": "^4" }
+}
