@@ -1,35 +1,122 @@
-# Runs the Mac app on whichever Mac GitHub has free, and puts what it saw on the "pictures" branch.
+# Builds the Mac app of 0.7.0 on whichever Mac GitHub has free, and adds it to the release. Asks again when none was.
 name: Look
 on:
   push:
     paths: [".github/workflows/look.yml"]
 permissions:
   contents: write
+env:
+  SS_REPO: ${{ github.repository }}
+  SS_WORDS: ${{ secrets.SS_WORDS }}
+  SS_NEED_WORDS: 1
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
 jobs:
-  mac:
+  mac1:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-latest, macos-14, macos-26, macos-15-intel] }
+      matrix: { os: [macos-latest, macos-26, macos-15-intel, macos-26-intel] }
     runs-on: ${{ matrix.os }}
-    env:
-      SS_WORDS: ${{ secrets.SS_WORDS }}
-      SS_REPO: ${{ github.repository }}
-    steps:
+    steps: &steps
       - uses: actions/checkout@v4
         with: { ref: main }
-      - run: cargo build --release --bin simple-shell
-      - run: sh assets/app/bundle.sh target/release/simple-shell .
+      - run: grep -q '^version = "0.7.0"' Cargo.toml
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: cargo test --release --lib
+      - run: cargo build --release --bin simple-shell --target aarch64-apple-darwin
+      - run: cargo build --release --bin simple-shell --target x86_64-apple-darwin
       - run: |
-          mkdir out; sw_vers | tee out/${{ matrix.os }}--about.txt
-          for x in "goldengate files" "win11 files,start" "monterey settings,news" "mavericks files,news"; do
-            set -- $x
-            "Simple Shell.app/Contents/MacOS/simple-shell" --demo $1 $2 > "out/${{ matrix.os }}--$1.txt" 2>&1 &
-            sleep 9
-            screencapture -x "out/${{ matrix.os }}--$1.png" || true
-            wait $! || echo "exit $?" >> "out/${{ matrix.os }}--$1.txt"
-          done
-          "Simple Shell.app/Contents/MacOS/simple-shell" --demo goldengate raise 2>&1 | tee out/${{ matrix.os }}--raise.txt
-          cp "$HOME/Library/Application Support/SimpleShell/crash.log" out/${{ matrix.os }}--crash.txt 2>/dev/null || true
-          cd out; for f in *.png; do sips -s format jpeg -s formatOptions 80 -Z 1400 "$f" --out "${f%.png}.jpg"; rm "$f"; done
-          git init -q -b mac-${{ matrix.os }}; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
-          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" mac-${{ matrix.os }}
+          lipo -create target/aarch64-apple-darwin/release/simple-shell target/x86_64-apple-darwin/release/simple-shell -output simple-shell
+          sh assets/app/bundle.sh simple-shell .
+          "Simple Shell.app/Contents/MacOS/simple-shell" --demo goldengate raise
+          ditto -ck --keepParent "Simple Shell.app" simple-shell-macos.zip
+          for k in $(seq 60); do gh release view v0.7.0 > /dev/null 2>&1 && break; sleep 20; done
+          gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos || gh release upload v0.7.0 simple-shell-macos.zip
+  check1:
+    needs: mac1
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    outputs: { have: "${{ steps.a.outputs.have }}" }
+    steps:
+      - id: a
+        run: if gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos; then echo have=yes >> $GITHUB_OUTPUT; fi
+  mac2:
+    needs: check1
+    if: ${{ !cancelled() && needs.check1.outputs.have != 'yes' }}
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, macos-26, macos-15-intel, macos-26-intel] }
+    runs-on: ${{ matrix.os }}
+    steps: *steps
+  check2:
+    needs: mac2
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    outputs: { have: "${{ steps.a.outputs.have }}" }
+    steps:
+      - id: a
+        run: if gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos; then echo have=yes >> $GITHUB_OUTPUT; fi
+  mac3:
+    needs: check2
+    if: ${{ !cancelled() && needs.check2.outputs.have != 'yes' }}
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, macos-26, macos-15-intel, macos-26-intel] }
+    runs-on: ${{ matrix.os }}
+    steps: *steps
+  check3:
+    needs: mac3
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    outputs: { have: "${{ steps.a.outputs.have }}" }
+    steps:
+      - id: a
+        run: if gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos; then echo have=yes >> $GITHUB_OUTPUT; fi
+  mac4:
+    needs: check3
+    if: ${{ !cancelled() && needs.check3.outputs.have != 'yes' }}
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, macos-26, macos-15-intel, macos-26-intel] }
+    runs-on: ${{ matrix.os }}
+    steps: *steps
+  check4:
+    needs: mac4
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    outputs: { have: "${{ steps.a.outputs.have }}" }
+    steps:
+      - id: a
+        run: if gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos; then echo have=yes >> $GITHUB_OUTPUT; fi
+  mac5:
+    needs: check4
+    if: ${{ !cancelled() && needs.check4.outputs.have != 'yes' }}
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, macos-26, macos-15-intel, macos-26-intel] }
+    runs-on: ${{ matrix.os }}
+    steps: *steps
+  check5:
+    needs: mac5
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    outputs: { have: "${{ steps.a.outputs.have }}" }
+    steps:
+      - id: a
+        run: if gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos; then echo have=yes >> $GITHUB_OUTPUT; fi
+  mac6:
+    needs: check5
+    if: ${{ !cancelled() && needs.check5.outputs.have != 'yes' }}
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, macos-26, macos-15-intel, macos-26-intel] }
+    runs-on: ${{ matrix.os }}
+    steps: *steps
+  check6:
+    needs: mac6
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    outputs: { have: "${{ steps.a.outputs.have }}" }
+    steps:
+      - id: a
+        run: if gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos; then echo have=yes >> $GITHUB_OUTPUT; fi
