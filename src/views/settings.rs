@@ -543,9 +543,10 @@ impl Settings {
             f.head(ui, "Fun");
             let g = f.group(ui, if c.wobbly { &[46., 46.] } else { &[46.] });
             c.wobbly = sw(ui, g[0], "Wobbly windows", if c.lite { "Lite mode keeps them stiff" } else { "Windows bend like jelly while you drag them" }, c.wobbly);
-            if c.wobbly {
-                lab(ui, g[1], "How wobbly", "");
-                ui.slider(hid("wobble", 0), r(g[1].right() - 220., g[1].y, 220., 46.), &mut c.wobble);
+            // the second row appears on the next frame, not in the one that switched it on
+            if let Some(g) = g.get(1) {
+                lab(ui, *g, "How wobbly", "");
+                ui.slider(hid("wobble", 0), r(g.right() - 220., g.y, 220., 46.), &mut c.wobble);
             }
         }
         f.head(ui, "Add plugins");
