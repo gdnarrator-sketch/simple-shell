@@ -203,6 +203,8 @@ pub enum Do {
     Town(bool),
     /// Write in the community as iSender, for the team
     Official(bool),
+    /// Hang up on every relay and call again
+    Reconnect,
     Post { chan: usize, text: String, reply: Option<String>, file: Option<PathBuf> },
     Like { chan: usize, id: String, with: String },
     /// For administrators
@@ -1822,6 +1824,18 @@ impl Work {
                 self.announce()
             }
             Do::Receipts(on) => self.mark(Line::Receipts(on)),
+            Do::Reconnect => {
+                if self.read(|v| v.phase == Phase::Ready) {
+                    self.pool.clear();
+                    for u in self.o.relays.clone() {
+                        self.line(&u);
+                    }
+                    self.town_rules();
+                    if self.read(|v| v.town.open) {
+                        self.town_open(true)
+                    }
+                }
+            }
             Do::Official(on) => self.mark(Line::Official(on)),
             Do::SignOut => {
                 crate::vault::drop(self.o.vault);
@@ -1996,6 +2010,14 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(10))
             }
         }
+        /// A notice follows a moment after the message can be seen.
+        fn told(&self, what: &str, f: impl Fn(&Note) -> bool) {
+            let t = Instant::now();
+            while !self.notes.lock().unwrap().iter().any(&f) {
+                assert!(t.elapsed() < Duration::from_secs(10), "no notice of {what}: {:?}", self.notes.lock().unwrap());
+                std::thread::sleep(Duration::from_millis(10))
+            }
+        }
         fn do_(&self, d: Do) {
             self.e.send(d)
         }
@@ -2057,8 +2079,8 @@ mod tests {
         let (_, r) = a.hears("Hi Ann! 👋");
         assert_eq!(r.reply.as_deref(), Some(m.id.as_str()));
         b.until("let in", |v| (!v.chats.first()?.request).then_some(()));
-        assert_eq!(b.notes.lock().unwrap()[0].title, "Message request");
-        assert!(a.notes.lock().unwrap().iter().any(|n| n.title == "Ben" && n.body == "Hi Ann! 👋"));
+        b.told("the request", |n| n.title == "Message request");
+        a.told("the answer", |n| n.title == "Ben" && n.body == "Hi Ann! 👋");
         // ---- read, reactions, taking back
         b.do_(Do::Seen(ch.id.clone()));
         a.until("read", |v| (v.chats.first()?.msgs.first()?.fate == Fate::Read).then_some(()));
