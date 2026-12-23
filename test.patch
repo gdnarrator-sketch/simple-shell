@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 20c185c..7381e58 100644
+index 20c185c..cacb126 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -1,5 +1,16 @@
+@@ -1,5 +1,18 @@
  # What's new
  
 +## 0.75 alpha 1
@@ -15,6 +15,8 @@ index 20c185c..7381e58 100644
 +- **Our own question for unsigned downloads.** Before a downloaded program that nobody has signed opens for the first time, you see where it came from and what the check found. Each program is asked about once, and “Don't show ever again” turns it off. Harmful ones are always stopped
 +- Simple Shell Defender notices new scheduled tasks that give orders to Windows by themselves
 +- **A new update page**, and a picture of its own for every version
++- iSender's own pictures can change without a new version
++- Solved: with administrator rights for everything, some programs opened from Simple Shell stopped with “unable to start correctly”
 +
  ## 0.7.1
  
@@ -1838,6 +1840,27 @@ t=BZ!*`%Qa~m|SQ<)Y81Nt|AlL?@Mi;&6pM1@i(Eztf`*qfA95rMgUORGL--T
 literal 0
 HcmV?d00001
 
+diff --git a/community/README.md b/community/README.md
+new file mode 100644
+index 0000000..bb3d859
+--- /dev/null
++++ b/community/README.md
+@@ -0,0 +1,15 @@
++# iSender's own pictures
++
++These can change without a new version of Simple Shell. iSender looks at `community.json` when it starts and every six hours.
++
++1. Put the new picture in this folder, for example `face-2.png`. It should be square, at least 512 by 512.
++2. In `community.json`, name the file and its SHA-256 fingerprint:
++
++```json
++"pictures": {
++  "profile": { "file": "face-2.png", "sha256": "…64 letters and digits…" },
++  "welcome": { "file": "welcome-2.png", "sha256": "…" }
++}
++```
++
++`profile` is the face of the iSender account in the community. `welcome` greets people before they sign in. Take an entry out and the built-in picture is back. A file whose fingerprint doesn't match isn't shown. Needs Simple Shell 0.75 or newer.
 diff --git a/kit/Cargo.lock b/kit/Cargo.lock
 new file mode 100644
 index 0000000..7a1837f
@@ -2901,7 +2924,7 @@ index 46375b9..dbfde76 100644
  fn over(d: PremultipliedColorU8, c: Col, a: f32) -> PremultipliedColorU8 {
      let ia = 1. - a;
 diff --git a/src/icons.rs b/src/icons.rs
-index bae346e..ce8bbbb 100644
+index bae346e..3c71653 100644
 --- a/src/icons.rs
 +++ b/src/icons.rs
 @@ -135,7 +135,7 @@ impl IconStore {
@@ -2909,7 +2932,7 @@ index bae346e..ce8bbbb 100644
              std::thread::spawn(move || loop {
                  let Ok(p) = jr.lock().unwrap().recv() else { break };
 -                let img = if let Some(f) = p.strip_prefix("own:") { crate::pictures::path(f).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("thumb:") { thumb(f) } else { plat::icon(&p, 256) };
-+                let img = if let Some(k) = p.strip_prefix("app:") { crate::sse::picture(k).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("own:") { crate::pictures::path(f).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("thumb:") { thumb(f) } else { plat::icon(&p, 256) };
++                let img = if p.starts_with("ours:") { crate::sender::pics::file(&p).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(k) = p.strip_prefix("app:") { crate::sse::picture(k).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("own:") { crate::pictures::path(f).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("thumb:") { thumb(f) } else { plat::icon(&p, 256) };
                  let img = img.and_then(|i| pack(&i));
                  if rt.send((p, img)).is_err() {
                      break;
@@ -2918,7 +2941,7 @@ index bae346e..ce8bbbb 100644
          let builtin = matches!(key, "finder" | "apps" | "settings" | "sysmon" | "trash" | "trash-full" | "folder" | "about" | "docs" | "maker") || art.is_some() || (path.is_empty() && tiles::known(key));
          let own = self.mine.get(key).or_else(|| self.mine.get(art?)).or_else(|| self.mine.get(match key { "trash-full" => "trash", "about" => "logo", _ => return None }));
 -        if let Some(k) = own.map(|n| format!("own:{n}")) {
-+        let added = || key.starts_with("sse:").then(|| format!("app:{key}"));
++        let added = || if key.starts_with("ours:") { Some(key.to_string()) } else { key.starts_with("sse:").then(|| format!("app:{key}")) };
 +        if let Some(k) = own.map(|n| format!("own:{n}")).or_else(added) {
              let mk = (k.clone(), px, 0, false);
              if let Some(m) = self.masters.get(&mk) {
@@ -3240,6 +3263,181 @@ index 1e0d1a2..3115475 100644
          c.ox = self.ox + a[0] as f32;
          c.oy = self.oy + a[1] as f32;
          c.screen = self.screen;
+diff --git a/src/sender/engine.rs b/src/sender/engine.rs
+index 02abbf6..600c2ca 100644
+--- a/src/sender/engine.rs
++++ b/src/sender/engine.rs
+@@ -217,6 +217,8 @@ pub enum Do {
+     Owner(String),
+     Relays(Vec<String>),
+     Releases(Vec<(String, String, i64)>),
++    /// A picture of iSender's own has changed
++    Redraw,
+     /// Leaves our settings for our other computers
+     Leave(String),
+     /// Back into an account from elsewhere: name with number, and the password or a backup code
+@@ -445,6 +447,7 @@ impl Work {
+         let _ = std::fs::create_dir_all(&self.o.dir);
+         if let Ok(b) = std::fs::read(self.o.dir.join("community.json")) {
+             self.more(town::read_relays(&b));
++            super::pics::keep(&self.o.dir, &town::read_pictures(&b))
+         }
+         let Some(k) = crate::vault::get(self.o.vault).and_then(|b| serde_json::from_slice::<Kept>(&b).ok()) else { return };
+         let me = Person { key: k.public.clone(), name: k.name.clone(), relays: vec![], band: 0, ours: true };
+@@ -1603,6 +1606,7 @@ impl Work {
+                 }
+             }
+             Do::Releases(l) => self.edit(|v| v.town.releases(l)),
++            Do::Redraw => self.edit(|_| ()),
+             Do::Leave(t) => {
+                 let s = self.sec;
+                 if let Some(e) = unhex(&self.me()).and_then(|p| shared(&s, &p)).and_then(|k| lock(&k, &t)).and_then(|c| Event::signed(&s, APP, now(), vec![vec!["d".into(), "simple-settings".into()]], c)) {
+@@ -1895,6 +1899,18 @@ impl Work {
+                     if let Some(k) = town::read_owner(&b) {
+                         ask(Do::Owner(k))
+                     }
++                    let l = town::read_pictures(&b);
++                    super::pics::keep(&dir, &l);
++                    for (k, file, sum) in l {
++                        if super::pics::has(&k, &sum) {
++                            continue;
++                        }
++                        if let Some(d) = f(&format!("https://raw.githubusercontent.com/gdnarrator-sketch/simple-shell/main/community/{file}")) {
++                            if super::pics::put(&dir, &k, &sum, &d) {
++                                ask(Do::Redraw)
++                            }
++                        }
++                    }
+                 }
+             }
+             if let Some(b) = f("https://api.github.com/repos/gdnarrator-sketch/simple-shell/releases?per_page=20") {
+diff --git a/src/sender/mod.rs b/src/sender/mod.rs
+index 3416736..658c8a9 100644
+--- a/src/sender/mod.rs
++++ b/src/sender/mod.rs
+@@ -3,6 +3,7 @@
+ pub mod crypt;
+ pub mod engine;
+ pub mod guard;
++pub mod pics;
+ pub mod town;
+ pub mod wire;
+ use engine::{default_relays, Engine, Note, Options};
+diff --git a/src/sender/pics.rs b/src/sender/pics.rs
+new file mode 100644
+index 0000000..ac91ef7
+--- /dev/null
++++ b/src/sender/pics.rs
+@@ -0,0 +1,74 @@
++//! iSender's own pictures: the profile picture and the one that greets people. They come from the project's page on
++//! GitHub, so they can change without a new version. Without them, the ones that are built in are shown.
++use std::collections::BTreeMap;
++use std::path::{Path, PathBuf};
++use std::sync::Mutex;
++
++/// What for, its fingerprint, and where it lies
++static NOW: Mutex<BTreeMap<String, (String, PathBuf)>> = Mutex::new(BTreeMap::new());
++fn at(dir: &Path, k: &str, sum: &str) -> PathBuf {
++    dir.join("ours").join(format!("{k}-{}.png", &sum[..16]))
++}
++/// Takes the ones that are on this computer already, and forgets those that are no longer wanted.
++pub fn keep(dir: &Path, l: &[(String, String, String)]) {
++    let mut n = NOW.lock().unwrap();
++    n.clear();
++    for (k, _, sum) in l {
++        let p = at(dir, k, sum);
++        if p.exists() {
++            n.insert(k.clone(), (sum.clone(), p));
++        }
++    }
++    for e in std::fs::read_dir(dir.join("ours")).into_iter().flatten().flatten() {
++        if !n.values().any(|v| v.1 == e.path()) {
++            let _ = std::fs::remove_file(e.path());
++        }
++    }
++}
++pub fn has(k: &str, sum: &str) -> bool {
++    NOW.lock().unwrap().get(k).is_some_and(|v| v.0 == sum)
++}
++/// Checks the fingerprint, and keeps the picture drawn anew, so the file is a picture and nothing else.
++pub fn put(dir: &Path, k: &str, sum: &str, d: &[u8]) -> bool {
++    use sha2::Digest;
++    if sha2::Sha256::digest(d).iter().map(|b| format!("{b:02x}")).collect::<String>() != sum {
++        return false;
++    }
++    let Some(b) = crate::gfx::decode(d, 512).and_then(|p| p.encode_png().ok()) else { return false };
++    let p = at(dir, k, sum);
++    let ok = std::fs::create_dir_all(dir.join("ours")).and_then(|_| std::fs::write(&p, b)).is_ok();
++    if ok {
++        NOW.lock().unwrap().insert(k.into(), (sum.into(), p));
++    }
++    ok
++}
++/// Its name for the store of icons, if there is one.
++pub fn key(k: &str) -> Option<String> {
++    NOW.lock().unwrap().get(k).map(|v| format!("ours:{k}:{}", &v.0[..16]))
++}
++pub fn file(key: &str) -> Option<PathBuf> {
++    let k = key.strip_prefix("ours:")?.split(':').next()?;
++    NOW.lock().unwrap().get(k).map(|v| v.1.clone())
++}
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn comes_and_goes() {
++        use sha2::Digest;
++        let dir = std::env::temp_dir().join(format!("ss-ours-{}", std::process::id()));
++        let png = crate::gfx::Pixmap::new(8, 8).unwrap().encode_png().unwrap();
++        let sum: String = sha2::Sha256::digest(&png).iter().map(|b| format!("{b:02x}")).collect();
++        let l = [("profile".to_string(), "a.png".to_string(), sum.clone())];
++        keep(&dir, &l);
++        assert!(!has("profile", &sum) && key("profile").is_none());
++        assert!(!put(&dir, "profile", &"0".repeat(64), &png) && put(&dir, "profile", &sum, &png));
++        assert!(has("profile", &sum) && file(&key("profile").unwrap()).unwrap().exists());
++        // still there after a restart, gone when the page no longer names it
++        keep(&dir, &l);
++        assert!(has("profile", &sum));
++        keep(&dir, &[]);
++        assert!(!has("profile", &sum) && std::fs::read_dir(dir.join("ours")).unwrap().next().is_none());
++        let _ = std::fs::remove_dir_all(dir);
++    }
++}
+diff --git a/src/sender/town.rs b/src/sender/town.rs
+index d94b389..f65abcb 100644
+--- a/src/sender/town.rs
++++ b/src/sender/town.rs
+@@ -242,6 +242,19 @@ pub fn read_relays(d: &[u8]) -> Vec<String> {
+     let ok = |s: &str| s.len() < 120 && s.strip_prefix("wss://").is_some_and(|h| h.contains('.') && !h.starts_with('.') && h.chars().all(|c| c.is_ascii_alphanumeric() || "-./_".contains(c)));
+     v["relays"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).map(|s| s.trim_end_matches('/').to_string()).filter(|s| ok(s)).take(4).collect()
+ }
++/// iSender's own pictures, from the same page, so changing one doesn't need a new version either: what it is for,
++/// its file in the `community` folder, and the fingerprint the file must have.
++pub fn read_pictures(d: &[u8]) -> Vec<(String, String, String)> {
++    let Ok(v) = serde_json::from_slice::<serde_json::Value>(d) else { return vec![] };
++    let word = |s: &str, dot: bool| (1..=60).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || dot && b == b'.') && !s.contains("..");
++    v["pictures"].as_object().into_iter().flatten().filter_map(|(k, p)| {
++        let (f, s) = (p["file"].as_str()?, p["sha256"].as_str()?.to_lowercase());
++        let good = PICTURES.contains(&k.as_str()) && word(f, true) && [".png", ".jpg", ".webp"].iter().any(|e| f.ends_with(e)) && s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
++        good.then(|| (k.clone(), f.to_string(), s))
++    }).collect()
++}
++/// What can be changed that way: the profile picture, and the one that greets people.
++pub const PICTURES: &[&str] = &["profile", "welcome"];
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -291,6 +304,10 @@ mod tests {
+     fn relays_can_be_added_later() {
+         let l = read_relays(br#"{"owner":"","relays":["wss://a.example.org/","ws://open.example.org","wss://x y.org","wss://localhost","https://b.org","wss://c.example.org/path"]}"#);
+         assert_eq!(l, ["wss://a.example.org", "wss://c.example.org/path"]);
++        let sum = "ab".repeat(32);
++        let page = format!(r#"{{"pictures":{{"profile":{{"file":"face-2.png","sha256":"{sum}"}},"welcome":{{"file":"../up.png","sha256":"{sum}"}},"dock":{{"file":"a.png","sha256":"{sum}"}}}}}}"#);
++        assert_eq!(read_pictures(page.as_bytes()), [("profile".to_string(), "face-2.png".to_string(), sum)]);
++        assert!(read_pictures(page.replace("abab", "zz").as_bytes()).is_empty() && read_pictures(b"[]").is_empty());
+         assert!(read_owner(br#"{"owner":""}"#).is_none() && read_relays(b"{}").is_empty());
+     }
+     #[test]
 diff --git a/src/shield.rs b/src/shield.rs
 index 6c71a64..5116d6b 100644
 --- a/src/shield.rs
@@ -4436,6 +4634,29 @@ index f7d4d1f..1799848 100644
          // ---- opened apps
          f.head(ui, "Opened apps");
          let g = f.group(ui, &vec![46.; 1 + s.trusted.len().min(20)]);
+diff --git a/src/views/sender.rs b/src/views/sender.rs
+index 4b81533..24fd132 100644
+--- a/src/views/sender.rs
++++ b/src/views/sender.rs
+@@ -488,7 +488,8 @@ impl Sender {
+         let w = 340.;
+         let x = q.cx() - w / 2.;
+         let (st, dk) = (ui.cx.cfg.icon_style, th.dark);
+-        let logo = |ui: &mut Ui, y: f32| ui.cx.icons.app(ui.c, "isender", "iSender", "", R::center(q.cx(), y, 84., 84.), 1., st, dk);
++        let hello = crate::sender::pics::key("welcome").unwrap_or("isender".into());
++        let logo = |ui: &mut Ui, y: f32| ui.cx.icons.app(ui.c, &hello, "iSender", "", R::center(q.cx(), y, 84., 84.), 1., st, dk);
+         if self.fresh {
+             self.fresh = false;
+             if self.name.is_empty() {
+@@ -1533,7 +1534,7 @@ impl Sender {
+                 let fq = r(b.x + 20., y, 38., 38.);
+                 if ours {
+                     let (st, dk) = (ui.cx.cfg.icon_style, th.dark);
+-                    ui.cx.icons.app(ui.c, "isender", "iSender", "", fq, 1., st, dk)
++                    ui.cx.icons.app(ui.c, &crate::sender::pics::key("profile").unwrap_or("isender".into()), "iSender", "", fq, 1., st, dk)
+                 } else {
+                     face(ui, &m.from, &name, fq)
+                 }
 diff --git a/src/views/settings.rs b/src/views/settings.rs
 index 6b3ad31..c79680c 100644
 --- a/src/views/settings.rs
@@ -4893,7 +5114,7 @@ index 0000000..5307770
 +    }
 +}
 diff --git a/src/win/apart.rs b/src/win/apart.rs
-index 1620889..62eb7d6 100644
+index 1620889..78ae144 100644
 --- a/src/win/apart.rs
 +++ b/src/win/apart.rs
 @@ -120,7 +120,7 @@ pub fn way(p: &str) -> Option<Way> {
@@ -4905,6 +5126,31 @@ index 1620889..62eb7d6 100644
      let mut b = vec![0u16; 4096];
      let n = unsafe { windows::Win32::System::Environment::ExpandEnvironmentStringsW(&hs(s), Some(&mut b)) } as usize;
      if n == 0 || n > b.len() { s.into() } else { String::from_utf16_lossy(&b[..n - 1]) }
+@@ -169,6 +169,24 @@ fn token() -> Result<Own> {
+             CreateWellKnownSid(WinMediumLabelSid, None, Some(sid), &mut n)?;
+             let l = TOKEN_MANDATORY_LABEL { Label: SID_AND_ATTRIBUTES { Sid: sid, Attributes: 0x20 } };
+             SetTokenInformation(o.0, TokenIntegrityLevel, &l as *const _ as *const _, std::mem::size_of_val(&l) as u32 + GetLengthSid(sid))?;
++            // What such a shell makes belongs to the administrators, and only they may touch it. An app without their
++            // rights would be locked out of its own console and shared memory, so its things belong to the person.
++            let mut b = [0u64; 32];
++            let mut n = 0;
++            GetTokenInformation(t.0, TokenUser, Some(b.as_mut_ptr() as *mut _), 256, &mut n)?;
++            let me = (*(b.as_ptr() as *const TOKEN_USER)).User.Sid;
++            let mut y = [0u8; 68];
++            let mut n = y.len() as u32;
++            let system = PSID(y.as_mut_ptr() as *mut _);
++            CreateWellKnownSid(WinLocalSystemSid, None, Some(system), &mut n)?;
++            let mut acl = [0u32; 128];
++            let list = acl.as_mut_ptr() as *mut ACL;
++            InitializeAcl(list, 512, ACL_REVISION)?;
++            for who in [me, system] {
++                AddAccessAllowedAce(list, ACL_REVISION, 0x1000_0000, who)?
++            }
++            SetTokenInformation(o.0, TokenOwner, &TOKEN_OWNER { Owner: me } as *const _ as *const _, std::mem::size_of::<TOKEN_OWNER>() as u32)?;
++            SetTokenInformation(o.0, TokenDefaultDacl, &TOKEN_DEFAULT_DACL { DefaultDacl: list } as *const _ as *const _, std::mem::size_of::<TOKEN_DEFAULT_DACL>() as u32)?;
+         }
+         Ok(o)
+     }
 diff --git a/src/win/apps.rs b/src/win/apps.rs
 index 01ca2e6..dfce860 100644
 --- a/src/win/apps.rs
