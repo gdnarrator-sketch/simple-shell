@@ -40,12 +40,17 @@ fn fetch(url: &str, max: usize, tag: &str, more: &str, on: &mut dyn FnMut(usize)
     let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
     let off = "Couldn't reach GitHub. Check your internet connection.";
     unsafe {
-        let s = Net(WinHttpOpen(w!("SimpleShell"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0));
-        if s.0.is_null() {
+        // one session for all, so that connections to the same place are used again
+        static NET: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        let s = *NET.get_or_init(|| {
+            let s = WinHttpOpen(&hs(crate::plat::AGENT), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0);
+            let _ = WinHttpSetTimeouts(s, 10_000, 10_000, 15_000, 30_000);
+            s as usize
+        }) as *mut std::ffi::c_void;
+        if s.is_null() {
             return Err(off.into());
         }
-        let _ = WinHttpSetTimeouts(s.0, 10_000, 10_000, 15_000, 30_000);
-        let c = Net(WinHttpConnect(s.0, &hs(host), 443, 0));
+        let c = Net(WinHttpConnect(s, &hs(host), 443, 0));
         let q = Net(WinHttpOpenRequest(c.0, w!("GET"), &hs(&format!("/{path}")), None, None, std::ptr::null(), WINHTTP_FLAG_SECURE));
         if q.0.is_null() {
             return Err(off.into());
@@ -90,6 +95,13 @@ fn fetch(url: &str, max: usize, tag: &str, more: &str, on: &mut dyn FnMut(usize)
             on(out.len())
         }
     }
+}
+/// One file of a repository's newest release, experimental ones included for those who asked.
+pub fn asset(name: &str, file: &str, test: bool) -> Res<Release> {
+    let r = repo(name).ok_or("That repository name isn't valid.")?;
+    let b = get(&format!("https://api.github.com/repos/{r}/releases{}", if test { "?per_page=30" } else { "/latest" }), 8 << 20, &mut |_| {})?;
+    let b = String::from_utf8_lossy(&b);
+    if test { newest_for(&b, file) } else { parse_for(&b, file) }
 }
 fn latest(name: &str, test: bool) -> Res<Release> {
     latest_with(name, test, |url, tag| fetch(url, 8 << 20, tag, "", &mut |_| {}))

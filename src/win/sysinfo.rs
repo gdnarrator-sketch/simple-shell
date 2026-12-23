@@ -538,12 +538,12 @@ fn run(c: Cmd) {
                 }
             }
             Cmd::Launch(_, p) => {
-                if super::shield::gate(&p) {
+                if super::shield::gate(&p) && !super::shield::apart(&p) {
                     sh(&p, "", "", "open")
                 }
             }
             Cmd::Open(p) => {
-                if !super::shield::gate(&p) {
+                if !super::shield::gate(&p) || super::shield::apart(&p) {
                     return;
                 }
                 let d = std::path::Path::new(&p).parent().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();

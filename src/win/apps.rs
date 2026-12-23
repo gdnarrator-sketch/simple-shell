@@ -22,6 +22,10 @@ fn take(p: PWSTR) -> Option<String> {
     }
 }
 /// Everything in the Start menu, Store apps included.
+/// The apps that come with Simple Shell.
+pub fn own() -> Vec<App> {
+    [("terminal", "Terminal"), ("maps", "Maps")].map(|(k, n)| App { key: k.into(), name: n.into(), ..Default::default() }).into()
+}
 pub fn installed() -> Vec<App> {
     com();
     let mut v: Vec<App> = vec![];
@@ -49,6 +53,13 @@ pub fn installed() -> Vec<App> {
         n == "task manager" || n.starts_with("uninstall") || n.ends_with(" readme") || n.contains("release notes") || [".url", ".chm", ".html", ".htm", ".txt", ".pdf"].iter().any(|x| a.exe.ends_with(x)) || a.key.starts_with("http")
     };
     v.retain(|a| !junk(a));
+    for a in &mut v {
+        // Simple Shell has a Terminal and Maps of its own
+        if matches!(a.name.as_str(), "Terminal" | "Maps") {
+            a.name = format!("Windows {}", a.name)
+        }
+    }
+    v.extend(own());
     v.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     v.dedup_by(|a, b| a.name == b.name && a.exe == b.exe);
     v
@@ -220,7 +231,7 @@ pub fn windows(id: &mut Ident, apps: &[App], margin: i32) -> Vec<Win> {
                 continue;
             }
             r = RECT { left: r.left + margin, top: r.top + margin, right: r.right - margin, bottom: r.bottom - margin };
-            (k.to_string(), String::new(), match k { "finder" => "Finder", "settings" => "System Settings", "sysmon" => "System Monitor", "docs" => "Documentation", _ => "About This PC" }.to_string())
+            (k.to_string(), String::new(), match k { "finder" => "Finder", "settings" => "System Settings", "sysmon" => "System Monitor", "docs" => "Documentation", "terminal" => "Terminal", "maps" => "Maps", _ => "About This PC" }.to_string())
         } else {
             let mut pid = 0;
             unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };

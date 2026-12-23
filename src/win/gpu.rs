@@ -135,6 +135,14 @@ pub fn name() -> Option<String> {
     })
     .clone()
 }
+/// The main card and its own memory in megabytes.
+pub fn card() -> Option<(String, u32)> {
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+    unsafe {
+        let d = CreateDXGIFactory1::<IDXGIFactory1>().ok()?.EnumAdapters(0).ok()?.GetDesc().ok()?;
+        Some((name()?, (d.DedicatedVideoMemory >> 20) as u32))
+    }
+}
 /// The processor drew some glass in `ms`. Enough of that within a moment calls the card.
 pub fn took(ms: f32) {
     GPU.with(|g| {

@@ -128,7 +128,7 @@ impl Mission {
         let th = ui.cx.th.clone();
         let (sw, sh) = ui.cx.screen;
         let s = ui.c.s;
-        let rate = if ui.cx.cfg.reduce_motion { 100. } else { 1. / 0.26 };
+        let rate = if ui.cx.cfg.calm() { 100. } else { 1. / 0.26 };
         self.t = (self.t + ui.dt * rate * if self.closing { -1. } else { 1. }).clamp(0., 1.);
         if self.t > 0. && self.t < 1. {
             ui.m.animating = true

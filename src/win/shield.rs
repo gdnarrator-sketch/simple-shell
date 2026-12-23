@@ -54,6 +54,8 @@ struct Memory {
     starts: Vec<String>,
     log: Vec<(String, String)>,
     checked: u64,
+    /// Apps that may change the system without a question
+    trusted: Vec<String>,
 }
 static MEMORY: Mutex<Option<Memory>> = Mutex::new(None);
 fn remember<T>(f: impl FnOnce(&mut Memory) -> T) -> T {
@@ -83,11 +85,11 @@ fn tell(f: impl FnOnce(&mut Shield) + Send + 'static) {
 }
 /// Sends the current state to Settings.
 fn show() {
-    let (log, checked) = remember(|m| (m.log.clone(), m.checked));
+    let (log, checked, trusted) = remember(|m| (m.log.clone(), m.checked, m.trusted.clone()));
     let boxed = boxes();
     let key = key_file().exists();
     tell(move |s| {
-        (s.log, s.checked, s.boxed, s.key) = (log, checked, boxed, key);
+        (s.log, s.checked, s.boxed, s.key, s.trusted) = (log, checked, boxed, key, trusted);
     })
 }
 
@@ -261,6 +263,34 @@ pub fn gate(p: &str) -> bool {
         return false;
     }
     true
+}
+/// Opens an app apart from the system where that is possible. False leaves it to Windows.
+pub fn apart(p: &str) -> bool {
+    use super::apart::*;
+    let same = |a: &str, b: &Path| a.eq_ignore_ascii_case(&b.to_string_lossy());
+    match open(p, |e| remember(|m| m.trusted.iter().any(|t| same(t, e)))) {
+        Went::Started(_) => true,
+        Went::Leave => false,
+        Went::Asks(w) => {
+            let n = label(&w.exe);
+            let by = match signer(&w.exe) {
+                Some(s) => format!("Its maker, {s}, has signed it."),
+                None => "Nobody has signed it, so there is no telling who made it.".into(),
+            };
+            let (e, a, d) = (w.exe.to_string_lossy().into_owned(), w.args, w.dir);
+            if let Some(t) = OUT.get() {
+                t.send(Upd::Pop(Popup::Choice(
+                    "Are you SURE you trust this?".into(),
+                    format!("“{n}” wants to change Windows itself, which can affect everything on your PC. {by} Simple Shell Defender will tell you what it leaves behind."),
+                    "Open".into(),
+                    Box::new(Cmd::Guard(Guard::Trust(e.clone(), a.clone(), d.clone(), false))),
+                    "Always Open".into(),
+                    Box::new(Cmd::Guard(Guard::Trust(e, a, d, true))),
+                )))
+            }
+            true
+        }
+    }
 }
 /// Where a shortcut leads, and what it adds to that.
 fn link(p: &Path) -> Option<(String, String)> {
@@ -895,6 +925,26 @@ fn act(g: Guard) {
             if let Some(t) = OUT.get() {
                 t.send(Upd::Do(Cmd::Open(p)))
             }
+        }
+        Guard::Trust(e, a, d, always) => {
+            let w = super::apart::Way { exe: e.clone().into(), args: a, dir: d };
+            let n = label(&w.exe);
+            if always {
+                remember(|m| {
+                    m.trusted.retain(|t| !t.eq_ignore_ascii_case(&e));
+                    m.trusted.push(e)
+                });
+            }
+            note(format!("You trusted “{n}” to change Windows"));
+            super::apart::trusted(&w, move |c| {
+                note(format!("“{n}” added {c}"));
+                say(format!("“{n}” changed Windows"), format!("It added {c}. If you didn't expect that, uninstall it."))
+            })
+        }
+        Guard::Distrust(e) => {
+            remember(|m| m.trusted.retain(|t| *t != e));
+            keep();
+            show()
         }
         Guard::Box(p) => {
             settle(&p);
