@@ -96,8 +96,9 @@ pub fn install(tx: Tx, edition: String) {
                     Ok(())
                 });
             }
+            // the Firefox edition has only been out as a test version so far
             let name = if edition == "firefox" { "wayfarer-firefox-windows.zip" } else { "wayfarer-windows.zip" };
-            let a = super::update::asset(REPO, name, crate::update::testing()).map_err(|e| if e.contains("has no") && edition == "firefox" { "The Firefox edition isn't available for download yet. It comes with the Simple Shell test build.".to_string() } else { e })?;
+            let a = super::update::asset(REPO, name, crate::update::testing() || edition == "firefox").map_err(|e| if e.contains("has no") && edition == "firefox" { "The Firefox edition couldn't be found. Try again later, or take the Chromium one.".to_string() } else { e })?;
             let total = a.size.max(1) as f32;
             let zip = super::update::get(&a.url, 400 << 20, &mut |n| say(0.85 * (n as f32 / total).min(1.)))?;
             crate::update::verify(&zip, &a.sha256)?;
