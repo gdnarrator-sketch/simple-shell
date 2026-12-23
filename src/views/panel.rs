@@ -122,7 +122,7 @@ impl Panel {
             ui.cx.sys.volume = v;
             ui.cx.send(Cmd::Volume(v))
         }
-        rx = b.x;
+        rx = super::tray::icons(ui, q, b.x, 16., ink, true);
         for o in ui.cx.sys.plug.clone().into_iter().filter(|o| o.bar).take(4) {
             let w = 28. + if o.text.is_empty() { 0. } else { measure(&o.text, cf) + 6. };
             let b = r(rx - w, q.y, w, q.h);
@@ -153,7 +153,7 @@ impl Panel {
             tip = Some(("Start".into(), b.cx()))
         }
         if resp.right {
-            let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new("Settings", Cmd::Settings("".into())), Item::new("File Explorer", Cmd::Finder("".into())), Item::new("Search", Cmd::Show(Popup::Spotlight)), Item::sep(), Item::sub("Shut down or sign out", menubar::power_items()), Item::sep(), Item::new("Desktop", Cmd::MinimizeAll), Item::new("Quit Simple Shell", Cmd::QuitShell)];
+            let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new("Settings", Cmd::Settings("".into())), Item::new("File Explorer", Cmd::Finder("".into())), Item::new("Search", Cmd::Show(Popup::Spotlight)), Item::sep(), Item::sub("Shut down or sign out", menubar::power_items()), Item::sep(), Item::new("Desktop", Cmd::MinimizeAll), Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question()))];
             ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, (b.cx() * s, (q.y - 8.) * s, true))))
         }
         x += 44.;
@@ -241,6 +241,9 @@ impl Panel {
         if th.eleven {
             return self.eleven(ui);
         }
+        if th.cin || th.mate {
+            return self.mint(ui);
+        }
         let cfg = ui.cx.cfg.clone();
         let fam = th.fam;
         let (sw, sh) = ui.cx.screen;
@@ -313,7 +316,7 @@ impl Panel {
                 Item::sub("Power", menubar::power_items()),
                 Item::sep(),
                 Item::new(if crate::plat::mac() { "Show the Mac's Dock" } else { "Show Windows Taskbar" }, Cmd::WindowsTaskbar),
-                Item::new("Quit Simple Shell", Cmd::QuitShell),
+                Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question())),
             ];
             ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, (110. * s, (q.y - 2.) * s, true))));
         }
@@ -421,6 +424,7 @@ impl Panel {
             }
             rx = b.x;
         }
+        rx = super::tray::icons(ui, q, rx, 16., ink, true);
         for o in ui.cx.sys.plug.clone().into_iter().filter(|o| o.bar).take(5) {
             let w = 26. + if o.text.is_empty() { 0. } else { measure(&o.text, cf) + 6. };
             let b = r(rx - w, q.y, w, q.h);
@@ -530,7 +534,15 @@ impl Panel {
             ];
             ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, (ui.i.mouse.0 * s, (q.y - 2.) * s, true))))
         }
-        // ---- tooltip after a short rest
+        self.tip(ui, q, tip);
+        if ui.i.pressed && self.open.is_some() && ui.cx.cmds.is_empty() {
+            ui.cx.send(Cmd::Dismiss)
+        }
+    }
+    /// A tooltip after a short rest.
+    pub(super) fn tip(&mut self, ui: &mut Ui, q: R, tip: Option<(String, f32)>) {
+        let th = ui.cx.th.clone();
+        let sw = ui.cx.screen.0;
         self.hover = if tip.is_some() { self.hover + ui.dt } else { 0. };
         if let Some((t, x)) = tip {
             if self.hover < 0.45 {
@@ -542,9 +554,6 @@ impl Panel {
                 ui.panel(b, th.menu_r.min(5.), th.glass_menu);
                 ui.c.text(b.inset(4.), &t, f, th.text, Al::C);
             }
-        }
-        if ui.i.pressed && self.open.is_some() && ui.cx.cmds.is_empty() {
-            ui.cx.send(Cmd::Dismiss)
         }
     }
 }

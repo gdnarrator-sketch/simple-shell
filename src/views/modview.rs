@@ -203,7 +203,7 @@ impl ModBar {
         // whatever a mod draws, a right-click always offers the way out
         if ui.i.right && ui.hot(b) {
             let at = (ui.i.mouse.0 * s, ui.i.mouse.1 * s, b.y > ui.cx.screen.1 / 2.);
-            let m = vec![off(ui.cx), crate::sys::Item::new("Mod Settings…", Cmd::Settings("Themes".into())), crate::sys::Item::sep(), crate::sys::Item::new("System Monitor", Cmd::SysMon), crate::sys::Item::new("Quit Simple Shell", Cmd::QuitShell)];
+            let m = vec![off(ui.cx), crate::sys::Item::new("Mod Settings…", Cmd::Settings("Themes".into())), crate::sys::Item::sep(), crate::sys::Item::new("System Monitor", Cmd::SysMon), crate::sys::Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question()))];
             ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, at)))
         }
     }

@@ -15,6 +15,10 @@ fn alert(t: &str, b: &str, ok: &str, c: Cmd) -> Cmd {
     Cmd::Show(Popup::Alert(t.into(), b.into(), ok.into(), Box::new(c)))
 }
 /// Sleep, Restart, Shut Down, Lock and Log Out, with confirmation where it matters.
+/// The question before leaving.
+pub fn quit_question() -> Popup {
+    Popup::Alert("Are you sure you want to quit?".into(), "Simple Shell includes a lot of optimizations beneficial for your hardware.".into(), "Quit".into(), Box::new(Cmd::QuitNow))
+}
 pub fn power_items() -> Vec<Item> {
     vec![
         Item::new("Sleep", Cmd::Sleep),
@@ -57,7 +61,7 @@ pub fn logo_menu(cx: &Cx) -> Vec<Item> {
     ];
     let mut lo = ic(n(), "log-out");
     lo.label = format!("Log Out {u}…");
-    v.extend([lo, Item::sep(), ic(Item::new(if crate::plat::mac() { "Show the Mac's Dock" } else { "Show Windows Taskbar" }, Cmd::WindowsTaskbar), "panel-top"), ic(Item::new("Quit Simple Shell", Cmd::QuitShell).k("⌃⌥⇧F12"), "circle-ellipsis")]);
+    v.extend([lo, Item::sep(), ic(Item::new(if crate::plat::mac() { "Show the Mac's Dock" } else { "Show Windows Taskbar" }, Cmd::WindowsTaskbar), "panel-top"), ic(Item::new("Quit Simple Shell", Cmd::Show(quit_question())).k("⌃⌥⇧F12"), "circle-ellipsis")]);
     v
 }
 const CTRL: u8 = 0x11;
@@ -198,6 +202,9 @@ impl MenuBar {
         if th.fam == Fam::Gnome {
             return self.gnome(ui, w);
         }
+        if th.mate {
+            return self.mate(ui, w);
+        }
         let h = th.bar_h;
         let bd = ui.bd.clone();
         let q = r(0., 0., w, h);
@@ -292,12 +299,12 @@ impl MenuBar {
                 show = Some(Cmd::Show(Popup::Spotlight))
             }
         }
-        if c.focus {
+        if c.quiet() {
             x -= 28.;
             let (go, q) = slot(ui, &mut self.slots, "s:focus", x, 28.);
             ui.c.sym("*moon", q.cx(), h / 2., 14., ink);
             if go {
-                show = Some(Cmd::Show(Popup::Menu("s:focus".into(), vec![Item::set("Turn Off Focus", |c| c.focus = false)], (q.x * ui.c.s, h * ui.c.s, false))))
+                show = Some(Cmd::Show(Popup::Menu("s:focus".into(), vec![if ui.cx.cfg.silent { Item::set("Turn Off Silent Mode", |c| c.silent = false) } else { Item::set("Turn Off Focus", |c| c.focus = false) }], (q.x * ui.c.s, h * ui.c.s, false))))
             }
         }
         if c.show_wifi {
@@ -366,6 +373,7 @@ impl MenuBar {
                 show = Some(Cmd::Show(Popup::Menu("s:vol".into(), m, (q.x * ui.c.s, h * ui.c.s, false))))
             }
         }
+        x = super::tray::icons(ui, r(0., 0., w, h), x, 16., ink, false);
         for o in ui.cx.sys.plug.clone().into_iter().filter(|o| o.bar).take(6) {
             let f = F(12.5, MED);
             let wd = 27. + if o.text.is_empty() { 0. } else { measure(&o.text, f) + 7. };
@@ -453,6 +461,7 @@ impl MenuBar {
         }
         ui.c.sym_w("power", ix, h / 2., 15.5, ink, 2.3);
         let mut rx = q.x - 4.;
+        rx = super::tray::icons(ui, r(0., 0., w, h), rx, 16., ink, false);
         for o in sys.plug.iter().filter(|o| o.bar).take(6) {
             let f = F(12.5, SEMI);
             let wd = 34. + if o.text.is_empty() { 0. } else { measure(&o.text, f) + 6. };

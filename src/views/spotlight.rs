@@ -206,6 +206,15 @@ impl Spotlight {
         for (n, i, _) in super::settings::PANES.iter().filter(|p| score(p.0, &q) < 3).take(2) {
             self.hits.push(Hit { group: "System Settings", title: n.to_string(), sub: String::new(), icon: Default::default(), file: None, sym: i, cmd: Cmd::Settings(n.to_string()) })
         }
+        if q.len() > 2 && !crate::plat::mac() {
+            let (a, b) = crate::perf::find(&q);
+            for t in a.into_iter().take(2) {
+                self.hits.push(Hit { group: "System Settings", title: t.name.into(), sub: t.page.into(), icon: Default::default(), file: None, sym: "sliders-horizontal", cmd: Cmd::Settings(t.page.into()) })
+            }
+            for l in b.into_iter().take(2) {
+                self.hits.push(Hit { group: "System Settings", title: l.1.into(), sub: "Windows".into(), icon: Default::default(), file: None, sym: "external-link", cmd: Cmd::Uri(l.3.into()) })
+            }
+        }
         if q.len() > 1 {
             let ix = self.index.lock().unwrap();
             let mut f: Vec<(i32, &(String, String, bool))> = ix.iter().map(|x| (score(&x.0, &q), x)).filter(|x| x.0 < 4).collect();

@@ -71,7 +71,7 @@ impl Desktop {
             Fam::Win10 => v.push(sys("trash", "Recycle Bin", "trash:")),
             Fam::Plasma => {
                 v.push(sys("folder", "Home", ""));
-                v.push(sys("trash", "Wastebin", "trash:"))
+                v.push(sys("trash", th.app_name("trash"), "trash:"))
             }
             _ => {}
         }

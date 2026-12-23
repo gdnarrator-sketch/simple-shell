@@ -61,6 +61,16 @@ impl Settings {
         let g = f.group(ui, &[46., 46.]);
         c.guard_on = sw(ui, g[0], "Check new files and programs", "Downloads, and programs before they open", c.guard_on);
         c.guard_startup = sw(ui, g[1], "Ask about new start-up programs", "Tells you when something adds itself", c.guard_startup);
+        // ---- opened apps
+        f.head(ui, "Opened apps");
+        let g = f.group(ui, &vec![46.; 1 + s.trusted.len().min(20)]);
+        c.guard_apps = sw(ui, g[0], "Keep opened apps out of Windows", "No administrator rights unless you say so", c.guard_apps);
+        for (q, t) in g[1..].iter().zip(&s.trusted) {
+            lab(ui, *q, t.rsplit('\\').next().unwrap_or(t), "Opens without a question");
+            if ui.button(hid(t, 95), r(q.right() - 84., q.cy() - 12., 84., 24.), "Ask Again", false) {
+                ui.cx.send(Cmd::Guard(Guard::Distrust(t.clone())))
+            }
+        }
         f.head(ui, "Installed apps");
         let g = f.group(ui, &[58.])[0];
         if act(ui, g, "Look for anything added to your apps", "Takes it out and keeps the app and its settings", "Check Apps") && !going {
@@ -92,7 +102,7 @@ impl Settings {
         if s.key {
             c.guard_online = on
         }
-        lab(ui, g[1], "Your key", if s.key { "Stored, locked to your Windows account" } else if s.key_note.is_empty() { "Paste it here. Free keys are for private use" } else { &s.key_note });
+        lab(ui, g[1], "Your key", if s.key { "Stored, locked to your Windows account" } else if s.key_note.is_empty() { "Free keys are for private use" } else { &s.key_note });
         if s.key {
             if ui.button(hid("vtkey", 0), r(g[1].right() - 84., g[1].cy() - 12., 84., 24.), "Remove", false) {
                 c.guard_online = false;

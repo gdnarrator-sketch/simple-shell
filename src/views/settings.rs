@@ -5,6 +5,8 @@ use crate::gfx::*;
 use crate::sys::*;
 use crate::theme::ACCENTS;
 use crate::ui::*;
+#[path = "extra.rs"]
+pub mod extra;
 #[path = "security.rs"]
 mod security;
 #[path = "prefs.rs"]
@@ -33,6 +35,8 @@ pub const PANES: &[(&str, &str, u32)] = &[
     ("Lock Screen", "app-window", 0x1c1c1e),
     ("Software Update", "refresh-cw", 0x8e8e93),
     ("Privacy & Security", "lock", 0x0a7aff),
+    ("Performance", "gauge", 0x34c759),
+    ("Wayfarer", "compass", 0x6a5cf0),
     ("Security", "shield", 0x34c759),
 ];
 fn pane(n: &str) -> usize {
@@ -50,6 +54,7 @@ pub struct Settings {
     mixing: Option<(&'static str, [f32; 3])>,
     /// A VirusTotal key being typed
     key: String,
+    asked: bool,
 }
 struct Form {
     x: f32,
@@ -63,7 +68,7 @@ fn title_of(th: &crate::theme::Theme, n: &'static str) -> &'static str {
 /// Windows 11 lays its forms out as cards, the way GNOME's are built.
 fn form(ui: &Ui) -> crate::theme::Theme {
     let mut th = ui.cx.th.clone();
-    if th.eleven {
+    if th.eleven || th.cin || th.mate {
         th.fam = Fam::Gnome
     }
     th
@@ -275,10 +280,14 @@ impl Settings {
         }
     }
     pub fn new(p: &str) -> Settings {
-        let mut s = Settings { pane: pane("Appearance"), search: String::new(), back: vec![], fwd: vec![], home: p.is_empty(), searching: false, mixing: None, key: String::new() };
+        let mut s = Settings { pane: pane("Appearance"), search: String::new(), back: vec![], fwd: vec![], home: p.is_empty(), searching: false, mixing: None, key: String::new(), asked: false };
         s.show(p);
         s.back.clear();
         s
+    }
+    /// Fills the search field, for pictures.
+    pub fn type_in(&mut self, q: &str) {
+        self.search = q.into()
     }
     pub fn show(&mut self, p: &str) {
         // a style's own name leads to its options
@@ -408,6 +417,24 @@ impl Settings {
                 let g = *g.last().unwrap();
                 c.menubar_background = sw(ui, g, "Show menu bar background", "", c.menubar_background);
             }
+            Fam::Plasma if th.cin => {
+                f.head(ui, "Cinnamon panel");
+                let g = f.group(ui, &[54., 38., 38.]);
+                lab(ui, g[0], "Panel height", "");
+                let mut v = (c.cin_height - 32.) / 32.;
+                if pct(ui, "cih", g[0], &mut v) {
+                    c.cin_height = (32. + v * 32.).round()
+                }
+                c.cin_labels = sw(ui, g[1], "Show window titles in the window list", "", c.cin_labels);
+                c.clock_date = sw(ui, g[2], "Show the date beside the clock", "", c.clock_date);
+            }
+            Fam::Plasma if th.mate => {
+                f.head(ui, "MATE panels");
+                let g = f.group(ui, &[46., 38., 38.]);
+                c.mate_bottom = sw(ui, g[0], "Bottom panel", "The window list and workspaces", c.mate_bottom);
+                c.clock_date = sw(ui, g[1], "Show the date beside the clock", "", c.clock_date);
+                c.clock_seconds = sw(ui, g[2], "Show seconds", "", c.clock_seconds);
+            }
             Fam::Plasma => {
                 f.head(ui, "Plasma panel");
                 let g = f.group(ui, &[38., 54., 54., 38., 38.]);
@@ -433,6 +460,7 @@ impl Settings {
                 c.gnome_hot_corner = sw(ui, g[2], "Hot corner", "Touch the top-left corner to open the overview", c.gnome_hot_corner);
                 c.gnome_center_clock = sw(ui, g[3], "Center the clock", "", c.gnome_center_clock);
             }
+            Fam::Win10 if th.stock => {}
             Fam::Win10 => {
                 f.head(ui, if th.eleven { "Windows 11 taskbar" } else { "Windows 10 taskbar" });
                 if th.eleven {
@@ -511,6 +539,15 @@ impl Settings {
                 }
             }
         }
+        if !crate::plat::mac() {
+            f.head(ui, "Fun");
+            let g = f.group(ui, if c.wobbly { &[46., 46.] } else { &[46.] });
+            c.wobbly = sw(ui, g[0], "Wobbly windows", if c.lite { "Lite mode keeps them stiff" } else { "Windows bend like jelly while you drag them" }, c.wobbly);
+            if c.wobbly {
+                lab(ui, g[1], "How wobbly", "");
+                ui.slider(hid("wobble", 0), r(g[1].right() - 220., g[1].y, 220., 46.), &mut c.wobble);
+            }
+        }
         f.head(ui, "Add plugins");
         let g = f.group(ui, &[46., 46., 46., 46., 40.]);
         if act(ui, g[2], "Make your own", "Creates a small working plugin and shows its folder", "New Plugin") {
@@ -558,9 +595,11 @@ impl Settings {
                 c.tweak.numbers.remove(n.0);
             }
         }
-        f.head(ui, "Colors");
+        let (apps, land) = (super::terminal::colors(ui), super::maps::colors(ui));
+        for (title, list) in [("Colors", COLORS), ("Terminal and Maps", APP_COLORS)] {
+        f.head(ui, title);
         let mut hs = vec![];
-        for x in COLORS {
+        for x in list {
             hs.push(40.);
             if self.mixing.map_or(false, |m| m.0 == x.0) {
                 hs.push(112.)
@@ -568,11 +607,11 @@ impl Settings {
         }
         let g = f.group(ui, &hs);
         let mut k = 0;
-        for x in COLORS {
+        for x in list {
             let q = g[k];
             k += 1;
             let set = c.tweak.colors.get(x.0).copied();
-            let now = set.map(|c| Col(c[0], c[1], c[2], c[3])).unwrap_or_else(|| base.color(x.0));
+            let now = set.map(|c| Col(c[0], c[1], c[2], c[3])).unwrap_or_else(|| apps.iter().chain(&land).find(|a| a.0 == x.0).map_or_else(|| base.color(x.0), |a| a.1));
             lab(ui, q, x.1, "");
             let b = r(q.right() - 70., q.cy() - 11., 40., 22.);
             ui.c.rr(b, th.ctl_r.min(6.), now.a(1.));
@@ -608,6 +647,7 @@ impl Settings {
                     c.tweak.colors.insert(x.0.into(), [n.0, n.1, n.2, 255]);
                 }
             }
+        }
         }
         let g = f.group(ui, &[46., 46., 46.]);
         if act(ui, g[0], "Save as a theme mod", "Makes a folder you can zip and share", "Save…") {
@@ -702,6 +742,17 @@ impl Settings {
         ui.c.para(r(q.x + 18., q.y + 78., q.w - 36., 16.), text, F(11.5, REG), th.text2, 16., 4, Al::C);
     }
     fn pane_body(&mut self, ui: &mut Ui, f: &mut Form) {
+        if !self.search.is_empty() && self.found(ui, f) {
+            return;
+        }
+        self.page(ui, f);
+        // one look at Windows' settings is enough to know which ones it has
+        if !ui.cx.sys.perf.read && !std::mem::replace(&mut self.asked, true) {
+            ui.cx.send(Cmd::PerfRead)
+        }
+        self.from_windows(ui, f, PANES[self.pane].0)
+    }
+    fn page(&mut self, ui: &mut Ui, f: &mut Form) {
         let th = ui.cx.th.clone();
         let mut c = ui.cx.cfg.clone();
         match PANES[self.pane].0 {
@@ -730,6 +781,8 @@ impl Settings {
                 }
             }
             "Plugins" => self.plugins(ui, f, &mut c),
+            "Performance" => self.performance(ui, f, &mut c),
+            "Wayfarer" => self.wayfarer(ui, f, &mut c),
             "Customize" => self.customize(ui, f, &mut c),
             "Mods" => self.mods(ui, f, &mut c),
             "Appearance" => {
@@ -797,6 +850,7 @@ impl Settings {
                 c.reduce_motion = sw(ui, g, "Reduce motion", if th.fam == Fam::Mac { "Turns off magnification easing, bounces and the genie effect" } else { "Turns off sliding, fading and window effects" }, c.reduce_motion);
             }
             "Wallpaper" => {
+                self.live(ui, f, &mut c);
                 f.head(ui, if th.fam == Fam::Mac { "Dynamic Wallpapers" } else { "Choose a picture" });
                 let cols = 3;
                 let tw = (f.w - 24. - 2. * 12.) / 3.;
@@ -877,6 +931,7 @@ impl Settings {
                 c.dock_recents = sw(ui, g[8], "Show open apps that aren't pinned", "", c.dock_recents);
                 }
                 }
+                self.takeover(ui, f, &mut c);
                 if crate::plat::mac() {
                     f.head(ui, "This Mac");
                     let g = f.group(ui, &[46.; 5]);
@@ -1095,11 +1150,19 @@ impl Settings {
                 self.hero(ui, f, if th.fam == Fam::Mac { "Focus shows a moon in the menu bar and holds back Notification Center updates." } else { "Holds back pop-up notifications until you turn it off." });
                 let g = f.group(ui, &[40., 40.]);
                 c.focus = sw(ui, g[0], "Focus", "", c.focus);
+                if !crate::plat::mac() {
+                    f.head(ui, "Silent mode");
+                    let g = f.group(ui, &[58.])[0];
+                    c.silent = sw(ui, g, "Silent mode", "No pop-ups or pings. Music, games and calls stay on", c.silent);
+                    f.y += ui.c.para(r(f.x, f.y, f.w, 17.), "Notifications still collect in the background, and Simple Shell Defender can still warn you. Sounds that an app plays itself, like a chat app's own ping, are part of that app's audio and stay.", F(12., REG), th.text2, 17., 4, Al::L) + 12.;
+                }
                 win_link(ui, g[1], &crate::plat::os("Windows Do Not Disturb"), "", "ms-settings:quiethours");
             }
             "Finder" => {
                 let mac = th.fam == Fam::Mac;
                 let g = f.group(ui, if mac { &[38., 38., 54., 38.] } else { &[38., 38., 54.] });
+                let a = f.group(ui, &[46.])[0];
+                c.archives_own = sw(ui, a, "Open archives here", "ZIP, 7z, RAR and TAR open with Simple Shell's archiver", c.archives_own);
                 c.finder_extensions = sw(ui, g[0], "Show all filename extensions", "", c.finder_extensions);
                 c.finder_hidden = sw(ui, g[1], "Show hidden files", "", c.finder_hidden);
                 if mac {

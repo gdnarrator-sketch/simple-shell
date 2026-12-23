@@ -218,11 +218,11 @@ impl Control {
         self.media(ui, b, true);
         let b = cell(0, 2, two, u);
         self.module(ui, b, u / 2.);
-        let f = ui.cx.cfg.focus;
+        let f = ui.cx.cfg.quiet();
         if self.dot(ui, hid("focus", 0), b.x + u / 2., b.cy(), 42., "*moon", f, rgb(0x5e5ce6)) {
-            ui.cx.cfg.focus = !f
+            ui.cx.cfg.hush()
         }
-        ui.c.text(r(b.x + 59., b.cy() - 9., b.w - 68., 17.), "Focus", F(12.5, SEMI), th.text, Al::L);
+        ui.c.text(r(b.x + 59., b.cy() - 9., b.w - 68., 17.), if ui.cx.cfg.silent { "Silent" } else { "Focus" }, F(12.5, SEMI), th.text, Al::L);
         let round = |ui: &mut Ui, me: &Self, c: usize, rw: f32, sym: &str, on: bool| -> bool {
             let b = r(q.x + c as f32 * (u + g), rw, u, u);
             me.module(ui, b, u / 2.);
@@ -277,11 +277,11 @@ impl Control {
         ui.c.text(r(b.x + 46., y - 1., b.w - 52., 15.), "Settings", F(11., REG), th.text2, Al::L);
         let f = r(i.x + half + 10., i.y, half, 62.);
         self.module(ui, f, th.module_r.min(16.));
-        let on = ui.cx.cfg.focus;
+        let on = ui.cx.cfg.quiet();
         if self.dot(ui, hid("focus", 0), f.x + 25., f.cy(), 28., "*moon", on, rgb(0x5e5ce6)) {
-            ui.cx.cfg.focus = !on
+            ui.cx.cfg.hush()
         }
-        ui.c.text(r(f.x + 46., f.cy() - 9., 90., 17.), "Focus", F(12.5, SEMI), th.text, Al::L);
+        ui.c.text(r(f.x + 46., f.cy() - 9., 90., 17.), if ui.cx.cfg.silent { "Silent" } else { "Focus" }, F(12.5, SEMI), th.text, Al::L);
         let sw = (half - 10.) / 2.;
         for (k, (s, l, on)) in [("contrast", "Dark Mode", th.dark), ("airplay", "Screen Mirror", false)].into_iter().enumerate() {
             let b = r(f.x + k as f32 * (sw + 10.), i.y + 72., sw, 62.);

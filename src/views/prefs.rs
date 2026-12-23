@@ -14,11 +14,11 @@ const fn cat(name: &'static str, icon: &'static str, sub: &'static str, items: &
     Cat { name, icon, sub, items }
 }
 static TEN: &[Cat] = &[
-    cat("System", "laptop", "Display, sound, notifications, power", &[("Display", "monitor", "Displays"), ("Sound", "volume-2", "Sound"), ("Notifications & actions", "bell", "Notifications"), ("Focus assist", "moon", "Focus"), ("Power & sleep", "power", "Battery"), ("About", "info", "General")]),
+    cat("System", "laptop", "Display, sound, notifications, power", &[("Display", "monitor", "Displays"), ("Sound", "volume-2", "Sound"), ("Notifications & actions", "bell", "Notifications"), ("Focus assist", "moon", "Focus"), ("Power & sleep", "power", "Battery"), ("Performance", "gauge", "Performance"), ("About", "info", "General")]),
     cat("Devices", "keyboard", "Bluetooth, printers, mouse", &[("Bluetooth & other devices", "bluetooth", "Bluetooth"), ("Printers & scanners", "printer", "ms-settings:printers"), ("Mouse", "circle", "ms-settings:mousetouchpad"), ("Typing", "keyboard", "Keyboard")]),
     cat("Network & Internet", "globe", "Wi-Fi, airplane mode, VPN", &[("Status", "globe", "Network"), ("Wi-Fi", "wifi", "Wi-Fi"), ("VPN", "shield", "ms-settings:network-vpn"), ("Proxy", "network", "ms-settings:network-proxy")]),
     cat("Personalization", "paintbrush", "Background, lock screen, colors", &[("Background", "image", "Wallpaper"), ("Colors", "palette", "Appearance"), ("Lock screen", "lock", "Lock Screen"), ("Themes", "paintbrush", "Themes"), ("Customize", "sliders-horizontal", "Customize"), ("Mods", "layers", "Mods"), ("Taskbar", "panel-top", "Desktop & Dock"), ("Notification area", "sliders-horizontal", "Control Center")]),
-    cat("Apps", "list", "Uninstall, defaults, plugins", &[("Apps & features", "list", "ms-settings:appsfeatures"), ("Default apps", "app-window", "ms-settings:defaultapps"), ("File Explorer", "folder", "Finder"), ("Plugins", "puzzle", "Plugins")]),
+    cat("Apps", "list", "Uninstall, defaults, plugins", &[("Apps & features", "list", "ms-settings:appsfeatures"), ("Default apps", "app-window", "ms-settings:defaultapps"), ("File Explorer", "folder", "Finder"), ("Plugins", "puzzle", "Plugins"), ("Wayfarer", "compass", "Wayfarer")]),
     cat("Accounts", "user", "Your accounts, email, sign-in", &[("Your info", "id-card", "ms-settings:yourinfo"), ("Sign-in options", "lock", "ms-settings:signinoptions")]),
     cat("Time & Language", "languages", "Speech, region, date", &[("Date & time", "clock-3", "ms-settings:dateandtime"), ("Region", "globe", "ms-settings:regionformatting"), ("Language", "languages", "ms-settings:regionlanguage")]),
     cat("Ease of Access", "accessibility", "Narrator, magnifier, high contrast", &[("Display", "monitor", "ms-settings:easeofaccess-display"), ("Narrator", "mic", "ms-settings:easeofaccess-narrator"), ("Keyboard", "keyboard", "ms-settings:easeofaccess-keyboard")]),
@@ -26,10 +26,10 @@ static TEN: &[Cat] = &[
     cat("Update & Security", "refresh-cw", "Updates, recovery, backup", &[("Update", "refresh-cw", "Software Update"), ("Simple Shell Defender", "shield", "Security"), ("Windows Security", "shield", "windowsdefender:"), ("Recovery", "history", "ms-settings:recovery"), ("Troubleshoot", "circle-help", "ms-settings:troubleshoot")]),
 ];
 static SEVEN: &[Cat] = &[
-    cat("System and Security", "*shield", "", &[("Review your computer's status", "", "General"), ("Check for updates", "", "Software Update"), ("Change power settings", "", "Battery"), ("Simple Shell Defender", "", "Security"), ("Windows Security", "", "windowsdefender:")]),
+    cat("System and Security", "*shield", "", &[("Review your computer's status", "", "General"), ("Check for updates", "", "Software Update"), ("Make this computer faster", "", "Performance"), ("Change power settings", "", "Battery"), ("Simple Shell Defender", "", "Security"), ("Windows Security", "", "windowsdefender:")]),
     cat("Network and Internet", "globe", "", &[("View network status and tasks", "", "Network"), ("Connect to a wireless network", "", "Wi-Fi")]),
     cat("Hardware and Sound", "printer", "", &[("Adjust system volume", "", "Sound"), ("Add a Bluetooth device", "", "Bluetooth"), ("Adjust screen brightness", "", "Displays"), ("Keyboard", "", "Keyboard")]),
-    cat("Programs", "disc", "", &[("Uninstall a program", "", "ms-settings:appsfeatures"), ("Plugins", "", "Plugins"), ("Default programs", "", "ms-settings:defaultapps")]),
+    cat("Programs", "disc", "", &[("Uninstall a program", "", "ms-settings:appsfeatures"), ("Wayfarer browser", "", "Wayfarer"), ("Plugins", "", "Plugins"), ("Default programs", "", "ms-settings:defaultapps")]),
     cat("User Accounts", "user", "", &[("Change your account picture", "", "ms-settings:yourinfo"), ("Change the lock screen", "", "Lock Screen"), ("Privacy", "", "Privacy & Security")]),
     cat("Appearance and Personalization", "monitor", "", &[("Change the theme", "", "Themes"), ("Customize", "", "Customize"), ("Mods", "", "Mods"), ("Change desktop background", "", "Wallpaper"), ("Change light or dark mode", "", "Appearance"), ("Taskbar and window color", "", "Desktop & Dock"), ("Notification area icons", "", "Control Center"), ("Folder options", "", "Finder")]),
     cat("Clock, Language, and Region", "clock-3", "", &[("Set the time and date", "", "ms-settings:dateandtime"), ("Change keyboards or other input methods", "", "ms-settings:regionlanguage")]),
@@ -40,15 +40,21 @@ static KDE: &[Cat] = &[
     cat("Connected Devices", "", "", &[("Bluetooth", "bluetooth", "Bluetooth")]),
     cat("Networking", "", "", &[("Wi-Fi & Internet", "wifi", "Wi-Fi"), ("Connections", "globe", "Network")]),
     cat("Appearance & Style", "", "", &[("Colors & Themes", "palette", "Themes"), ("Customize", "sliders-horizontal", "Customize"), ("Mods", "layers", "Mods"), ("Light and Dark", "contrast", "Appearance"), ("Wallpaper", "image", "Wallpaper")]),
-    cat("Apps & Windows", "", "", &[("Notifications", "bell", "Notifications"), ("Do Not Disturb", "bell-off", "Focus"), ("File Manager", "folder", "Finder"), ("Window Management", "app-window", "Desktop & Dock"), ("Plugins", "puzzle", "Plugins")]),
+    cat("Apps & Windows", "", "", &[("Notifications", "bell", "Notifications"), ("Do Not Disturb", "bell-off", "Focus"), ("File Manager", "folder", "Finder"), ("Window Management", "app-window", "Desktop & Dock"), ("Wayfarer", "compass", "Wayfarer"), ("Plugins", "puzzle", "Plugins")]),
     cat("Workspace", "", "", &[("System Tray", "sliders-horizontal", "Control Center"), ("Screen Locking", "lock", "Lock Screen")]),
     cat("Security & Privacy", "", "", &[("Privacy", "lock", "Privacy & Security"), ("Simple Shell Defender", "shield", "Security")]),
-    cat("System", "", "", &[("Power Management", "battery-charging", "Battery"), ("Software Update", "refresh-cw", "Software Update"), ("About this System", "info", "General")]),
+    cat("System", "", "", &[("Power Management", "battery-charging", "Battery"), ("Performance", "gauge", "Performance"), ("Software Update", "refresh-cw", "Software Update"), ("About this System", "info", "General")]),
+];
+static MINT: &[Cat] = &[
+    cat("Appearance", "", "", &[("Themes", "palette", "Themes"), ("Backgrounds", "image", "Wallpaper"), ("Light and Dark", "contrast", "Appearance"), ("Customize", "sliders-horizontal", "Customize"), ("Mods", "layers", "Mods")]),
+    cat("Preferences", "", "", &[("Panel", "panel-top", "Desktop & Dock"), ("Applets", "puzzle", "Plugins"), ("Notifications", "bell", "Notifications"), ("Do Not Disturb", "bell-off", "Focus"), ("File Management", "folder", "Finder"), ("Screensaver", "lock", "Lock Screen"), ("System Tray", "sliders-horizontal", "Control Center")]),
+    cat("Hardware", "", "", &[("Bluetooth", "bluetooth", "Bluetooth"), ("Display", "monitor", "Displays"), ("Keyboard", "keyboard", "Keyboard"), ("Network", "globe", "Network"), ("Power Management", "battery-charging", "Battery"), ("Sound", "volume-2", "Sound"), ("Wi-Fi", "wifi", "Wi-Fi")]),
+    cat("Administration", "", "", &[("Performance", "gauge", "Performance"), ("Wayfarer", "compass", "Wayfarer"), ("Security & Privacy", "lock", "Privacy & Security"), ("Simple Shell Defender", "shield", "Security"), ("Update Manager", "refresh-cw", "Software Update"), ("System Info", "info", "General")]),
 ];
 static GNOME: &[Cat] = &[
     cat("", "", "", &[("Wi-Fi", "wifi", "Wi-Fi"), ("Network", "globe", "Network"), ("Bluetooth", "bluetooth", "Bluetooth")]),
-    cat("", "", "", &[("Displays", "monitor", "Displays"), ("Sound", "volume-2", "Sound"), ("Power", "power", "Battery"), ("Multitasking", "copy", "Desktop & Dock"), ("Appearance", "paintbrush", "Appearance"), ("Background", "image", "Wallpaper"), ("Themes", "palette", "Themes"), ("Customize", "sliders-horizontal", "Customize"), ("Mods", "layers", "Mods")]),
-    cat("", "", "", &[("Apps", "layout-grid", "Plugins"), ("Notifications", "bell", "Notifications"), ("Do Not Disturb", "bell-off", "Focus"), ("Top Bar", "panel-top", "Control Center"), ("Files", "folder", "Finder")]),
+    cat("", "", "", &[("Displays", "monitor", "Displays"), ("Sound", "volume-2", "Sound"), ("Power", "power", "Battery"), ("Performance", "gauge", "Performance"), ("Multitasking", "copy", "Desktop & Dock"), ("Appearance", "paintbrush", "Appearance"), ("Background", "image", "Wallpaper"), ("Themes", "palette", "Themes"), ("Customize", "sliders-horizontal", "Customize"), ("Mods", "layers", "Mods")]),
+    cat("", "", "", &[("Apps", "layout-grid", "Plugins"), ("Notifications", "bell", "Notifications"), ("Do Not Disturb", "bell-off", "Focus"), ("Top Bar", "panel-top", "Control Center"), ("Files", "folder", "Finder"), ("Wayfarer", "compass", "Wayfarer")]),
     cat("", "", "", &[("Keyboard", "keyboard", "Keyboard"), ("Lock Screen", "lock", "Lock Screen")]),
     cat("", "", "", &[("Privacy & Security", "hand", "Privacy & Security"), ("Defender", "shield", "Security"), ("Updates", "refresh-cw", "Software Update"), ("System", "settings", "General")]),
 ];
@@ -84,6 +90,7 @@ impl Settings {
             Fam::Win10 if th.eleven => self.eleven(ui, q),
             Fam::Win10 => self.ten(ui, q),
             Fam::Win7 => self.panel7(ui, q),
+            Fam::Plasma if th.cin || th.mate => self.mint(ui, q),
             Fam::Plasma => self.kde(ui, q),
             _ => self.gnome(ui, q),
         };
@@ -503,7 +510,7 @@ impl Settings {
         ui.field(hid("setq", 0), r(s.x + 22., s.y, s.w - 26., s.h), &mut self.search, "Search…", F(13., REG), true);
         if ui.tool(hid("sm", 0), r(q.x + side - 38., q.y + 34., 32., 32.), "menu", false, false).clicked {
             let (x, y) = ui.to_screen(q.x + side - 38., q.y + 68.);
-            ui.cx.send(Cmd::Show(Popup::Menu("picker".into(), vec![Item::new("About Simple Shell", Cmd::Settings("General".into())), Item::new("Run Setup Again…", Cmd::SetupAgain), Item::new("Quit Simple Shell", Cmd::QuitShell)], (x, y, false))))
+            ui.cx.send(Cmd::Show(Popup::Menu("picker".into(), vec![Item::new("About Simple Shell", Cmd::Settings("General".into())), Item::new("Run Setup Again…", Cmd::SetupAgain), Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question()))], (x, y, false))))
         }
         ui.c.text(r(q.x + side + 18., q.y + 32., 400., 36.), title, F(19., REG), th.text, Al::L);
         ui.c.rect(r(q.x, q.y + 71., q.w, 1.), th.sep);
@@ -547,6 +554,78 @@ impl Settings {
         (out, r(q.x, q.y, q.w, 72.))
     }
 
+    // ------------------------------------------------------------ Cinnamon and MATE
+
+    /// A page of icons by group; each opens in place with a way back.
+    fn mint(&mut self, ui: &mut Ui, q: R) -> (u8, R) {
+        let th = ui.cx.th.clone();
+        let hb = if th.cin { 46. } else { 38. };
+        let name = th.app_name("settings");
+        ui.c.rect(q, th.win_alt);
+        ui.c.rect(r(q.x, q.y, q.w, hb), th.toolbar);
+        ui.c.rect(r(q.x, q.y + hb - 1., q.w, 1.), th.sep);
+        let cur = PANES[self.pane].0;
+        let title = MINT.iter().flat_map(|c| c.items).find(|l| l.2 == cur).map_or(cur, |l| l.0);
+        ui.c.text(r(q.x + 150., q.y, q.w - 300., hb), if self.home { name } else { title }, F(14., SEMI), th.text.a(if ui.i.focused { 1. } else { 0.55 }), Al::C);
+        let out = ui.buttons(q, q.y + hb / 2., ui.i.focused, true);
+        let grab = r(q.x, q.y, q.w, hb);
+        if !self.home {
+            let b = r(q.x + 7., q.cy().min(q.y + hb / 2.) - 15., 32., 30.);
+            if ui.tool(hid("mbk", 0), b, "chevron-left", false, false).clicked {
+                self.home = true
+            }
+            self.body(ui, r(q.x, q.y + hb, q.w, q.h - hb), 28., 620., true);
+            return (out, grab);
+        }
+        let s = R::center(q.cx(), q.y + hb + 28., 280., 32.);
+        ui.c.rr(s, th.ctl_r, th.win);
+        ui.c.stroke(s, th.ctl_r, 1.2, if ui.m.focus == hid("setq", 0) { th.accent } else { th.text.a(0.22) });
+        ui.c.sym_w("search", s.x + 16., s.cy(), 14.5, th.text2, 2.);
+        ui.field(hid("setq", 0), r(s.x + 27., s.y, s.w - 32., s.h), &mut self.search, "Search", F(13., REG), true);
+        let sq = self.search.to_lowercase();
+        let v = r(q.x, s.bottom() + 8., q.w, q.bottom() - s.bottom() - 8.);
+        let (cw, ch) = (112., 98.);
+        let cols = ((v.w - 48.) / cw).floor().max(3.);
+        let show = |l: &&Link| sq.is_empty() || l.0.to_lowercase().contains(&sq);
+        let total = MINT.iter().map(|c| c.items.iter().filter(show).count()).filter(|n| *n > 0).map(|n| 38. + (n as f32 / cols).ceil() * ch).sum::<f32>() + 14.;
+        let id = hid("mhome", 0);
+        let off = ui.scroll_begin(id, v, total);
+        let mut y = v.y + 2. - off;
+        let mut to = None;
+        for (ci, c) in MINT.iter().enumerate() {
+            let l: Vec<&Link> = c.items.iter().filter(show).collect();
+            if l.is_empty() {
+                continue;
+            }
+            ui.c.text(r(v.x + 24., y + 4., 300., 26.), c.name, F(14.5, BOLD), th.text, Al::L);
+            let lx = v.x + 32. + measure(c.name, F(14.5, BOLD));
+            ui.c.rect(r(lx, y + 18., (v.right() - 24. - lx).max(0.), 1.), th.sep);
+            y += 36.;
+            for (i, l) in l.iter().enumerate() {
+                let b = r(v.x + 24. + (i % cols as usize) as f32 * cw, y + (i / cols as usize) as f32 * ch, cw - 6., ch - 6.);
+                let resp = ui.click(hid(l.0, 74), b);
+                if resp.hover {
+                    ui.c.rr(b, th.panel_r.min(9.), th.text.a(0.07))
+                }
+                let t = R::center(b.cx(), b.y + 33., 42., 42.);
+                let col = rgb([[0x9a5fd0, 0x3f8fe0, 0x4a5568, 0xe0803a, 0x2fa08a], [0x35a854, 0x2f9fb0, 0xe0a030, 0x6a6f7a, 0x3f8fe0]][ci % 2][i % 5]);
+                ui.c.shadow(t, 11., 5., 2., Col::BLACK.a(0.25));
+                ui.c.rr_grad(t, if th.cin { 11. } else { 5. }, col.mix(Col::WHITE, 0.24), col, false);
+                glyph(ui, l.1, t.cx(), t.cy(), 22., Col::WHITE, 2.);
+                ui.c.para(r(b.x + 3., b.y + 60., b.w - 6., 14.), l.0, F(12., REG), th.text, 14., 2, Al::C);
+                if resp.clicked {
+                    to = Some(l.2)
+                }
+            }
+            y += (l.len() as f32 / cols).ceil() * ch + 2.;
+        }
+        ui.scroll_end(id, v, total);
+        if let Some(t) = to {
+            self.open(ui, t)
+        }
+        (out, grab)
+    }
+
     // ------------------------------------------------------------ GNOME
 
     fn gnome(&mut self, ui: &mut Ui, q: R) -> (u8, R) {
@@ -564,7 +643,7 @@ impl Settings {
         }
         if ui.tool(hid("gmb", 0), r(v.right() - 40., v.y + 7., 33., 33.), "menu", false, false).clicked {
             let (x, y) = ui.to_screen(v.right() - 40., v.y + 42.);
-            ui.cx.send(Cmd::Show(Popup::Menu("picker".into(), vec![Item::new("Run Setup Again…", Cmd::SetupAgain), Item::new("About Simple Shell", Cmd::Settings("General".into())), Item::sep(), Item::new("Quit Simple Shell", Cmd::QuitShell)], (x, y, false))))
+            ui.cx.send(Cmd::Show(Popup::Menu("picker".into(), vec![Item::new("Run Setup Again…", Cmd::SetupAgain), Item::new("About Simple Shell", Cmd::Settings("General".into())), Item::sep(), Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question()))], (x, y, false))))
         }
         ui.c.text(r(v.x, v.y, v.w, hb), "Settings", F(14.5, BOLD), th.text, Al::C);
         let mut top = v.y + hb;

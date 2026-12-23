@@ -14,9 +14,11 @@ const LOOK: usize = 3;
 const NAME: usize = 4;
 const GREET: usize = 5;
 const OPTIONS: usize = 6;
-const WORK: usize = 7;
-const DONE: usize = 8;
-const STEPS: [(usize, &str); 5] = [(REGION, "Region"), (THEME, "Desktop style"), (LOOK, "Appearance"), (NAME, "About you"), (OPTIONS, "Options")];
+const TUNE: usize = 7;
+const BROWSER: usize = 8;
+const WORK: usize = 9;
+const DONE: usize = 10;
+const STEPS: [(usize, &str); 7] = [(REGION, "Region"), (THEME, "Desktop style"), (LOOK, "Appearance"), (NAME, "About you"), (OPTIONS, "Options"), (TUNE, "Performance"), (BROWSER, "Browser")];
 const WORDS: [&str; 6] = ["hello", "hola", "bonjour", "ciao", "hallo", "olá"];
 /// Name, 24-hour clock
 const REGIONS: [(&str, &str, bool); 40] = [
@@ -35,6 +37,11 @@ pub struct Setup {
     sent: bool,
     /// 1 forwards, -1 backwards: which way content slides in
     dir: f32,
+    /// Only the browser question, for people who already have Simple Shell
+    solo: bool,
+    /// 0 Firefox edition, 1 Chromium edition, 2 neither
+    pick: usize,
+    tune: bool,
 }
 impl Setup {
     /// `geo` is the two-letter region Windows is set to.
@@ -49,7 +56,17 @@ impl Setup {
         }
         let region = REGIONS.iter().position(|r| r.1 == geo).unwrap_or(39);
         cx.cfg.clock_24h = REGIONS[region].2;
-        Setup { step: HELLO, t: 0., picked: false, find: String::new(), region, sent: false, dir: 1. }
+        Setup { step: HELLO, t: 0., picked: false, find: String::new(), region, sent: false, dir: 1., solo: false, pick: 0, tune: true }
+    }
+    /// One page for people who have just updated: would they like Wayfarer?
+    pub fn browser(cx: &mut Cx) -> Setup {
+        let keep = cx.cfg.clone();
+        let mut s = Setup::new(cx, "");
+        cx.cfg = keep;
+        s.step = BROWSER;
+        s.picked = true;
+        s.solo = true;
+        s
     }
     pub fn at(step: usize, cx: &mut Cx) -> Setup {
         let mut s = Setup::new(cx, "US");
@@ -266,13 +283,18 @@ impl Setup {
             REGION => ("Select your country or region", "This sets how your clock and dates appear."),
             THEME => ("Choose your desktop", "Pick a style. You can switch any time in Settings."),
             LOOK => ("Make it yours", "Choose light or dark, and an accent color."),
+            TUNE => ("Get the most from your PC", "Windows settings that help games and speed. You can change each one later in Settings."),
+            BROWSER if self.solo => ("Would you like to install Wayfarer?", "A private browser that matches your desktop. New with this version of Simple Shell."),
+            BROWSER => ("Choose your browser", "Wayfarer matches your desktop and keeps trackers out. Your current browser stays."),
             NAME => ("Tell us your name", if crate::plat::mac() { "This stays on this Mac. Your Mac account isn't changed." } else { "This stays on this PC. Your Windows account isn't changed." }),
             _ => ("A few last choices", "These are all in Settings later."),
         };
         let slide = ui.anim_from(hid("suin", 0), 1., 0., 9.);
         let sx = slide * 40. * self.dir;
         let ok = self.step != NAME || !ui.cx.cfg.user_name.trim().is_empty();
-        let last = self.step == OPTIONS;
+        let last = self.step == BROWSER || (self.step == OPTIONS && crate::plat::mac());
+        let solo = self.solo;
+        let (back, yes) = if solo { ("Not Now", if self.pick < 2 { "Install" } else { "Continue" }) } else { ("Back", "") };
         let mut act = 0; // 1 next, -1 back
         let c;
         match fam {
@@ -283,10 +305,10 @@ impl Setup {
                 let w = (f.w - 80.).min(780.);
                 c = r(f.cx() - w / 2., top + 96., w, f.h - top - 96. - 118.);
                 let y = f.bottom() - 84.;
-                if ui.button(hid("subk", 0), r(f.cx() - 130., y, 122., 40.), "Back", false) {
+                if ui.button(hid("subk", 0), r(f.cx() - 130., y, 122., 40.), back, false) {
                     act = -1
                 }
-                if ok_button(ui, r(f.cx() + 8., y, 122., 40.), "Continue", ok) {
+                if ok_button(ui, r(f.cx() + 8., y, 122., 40.), if solo { yes } else { "Continue" }, ok) {
                     act = 1
                 }
             }
@@ -295,14 +317,14 @@ impl Setup {
                 let h = r(f.x, f.y, f.w, 47.);
                 ui.c.rect(h, th.toolbar);
                 ui.c.rect(r(f.x, h.bottom(), f.w, 1.), th.sep);
-                ui.c.text(h, STEPS.iter().find(|s| s.0 == self.step).map_or("", |s| s.1), F(14., BOLD), th.text, Al::C);
-                if ui.button(hid("subk", 0), r(8., 7., 88., 33.), "Previous", false) {
+                ui.c.text(h, if solo { "Wayfarer" } else { STEPS.iter().find(|s| s.0 == self.step).map_or("", |s| s.1) }, F(14., BOLD), th.text, Al::C);
+                if ui.button(hid("subk", 0), r(8., 7., 88., 33.), if solo { back } else { "Previous" }, false) {
                     act = -1
                 }
-                if ok_button(ui, r(f.right() - 86., 7., 78., 33.), "Next", ok) {
+                if ok_button(ui, r(f.right() - 86., 7., 78., 33.), if solo { yes } else { "Next" }, ok) {
                     act = 1
                 }
-                let s = match self.step { REGION => "globe", THEME => "palette", LOOK => "contrast", NAME => "user", _ => "sliders-horizontal" };
+                let s = match self.step { REGION => "globe", THEME => "palette", LOOK => "contrast", NAME => "user", TUNE => "gauge", BROWSER => "compass", _ => "sliders-horizontal" };
                 let top = (f.h * 0.09).clamp(56., 100.);
                 ui.c.sym_w(s, f.cx() + sx, top + 18., 46., th.accent, 1.6);
                 ui.c.text(r(f.x + sx, top + 50., f.w, 38.), title, F(28., BOLD), th.text, Al::C);
@@ -320,7 +342,11 @@ impl Setup {
                 let s = r(q.x, q.y + 34., 200., q.h - 34.);
                 ui.c.rr4(s, [0., 0., 0., 6.], th.toolbar);
                 ui.c.rect(r(s.right(), s.y, 1., s.h), th.sep);
-                for (i, (n, t)) in STEPS.iter().enumerate() {
+                if solo {
+                    super::settings::extra::logo(ui, R::center(s.cx(), s.y + 90., 92., 92.));
+                    ui.c.text(R::center(s.cx(), s.y + 160., s.w, 26.), "Wayfarer", F(17., SEMI), th.text, Al::C);
+                }
+                for (i, (n, t)) in STEPS.iter().enumerate().filter(|_| !solo) {
                     let b = r(s.x + 6., s.y + 10. + i as f32 * 38., s.w - 12., 35.);
                     let on = *n == self.step;
                     if on {
@@ -333,10 +359,10 @@ impl Setup {
                 }
                 let y = q.bottom() - 48.;
                 ui.c.rect(r(s.right(), y, q.w - 200., 1.), th.sep);
-                if ui.button(hid("subk", 0), r(q.right() - 212., y + 9., 96., 30.), "Back", false) {
+                if ui.button(hid("subk", 0), r(q.right() - 212., y + 9., 96., 30.), back, false) {
                     act = -1
                 }
-                if ok_button(ui, r(q.right() - 108., y + 9., 96., 30.), "Next", ok) {
+                if ok_button(ui, r(q.right() - 108., y + 9., 96., 30.), if solo { yes } else { "Next" }, ok) {
                     act = 1
                 }
                 ui.c.text(r(s.right() + 24. + sx, q.y + 48., 600., 30.), title, F(22., REG), th.text, Al::L);
@@ -355,10 +381,10 @@ impl Setup {
                 let w = (f.w - 80.).min(780.);
                 c = r(f.cx() - w / 2., top + 92., w, f.h - top - 92. - 100.);
                 let y = f.bottom() - 72.;
-                if ui.button(hid("subk", 0), r(f.right() - 300., y, 126., 34.), "Back", false) {
+                if ui.button(hid("subk", 0), r(f.right() - 300., y, 126., 34.), back, false) {
                     act = -1
                 }
-                if ok_button(ui, r(f.right() - 164., y, 126., 34.), if last { "Accept" } else { "Next" }, ok) {
+                if ok_button(ui, r(f.right() - 164., y, 126., 34.), if solo { yes } else if last { "Accept" } else { "Next" }, ok) {
                     act = 1
                 }
             }
@@ -379,7 +405,7 @@ impl Setup {
                 let y = q.bottom() - 46.;
                 ui.c.rect(r(q.x + 7., y, q.w - 14., 39.), th.win_alt);
                 ui.c.rect(r(q.x + 7., y, q.w - 14., 1.), th.sep);
-                if ok_button(ui, r(q.right() - 98., y + 8., 78., 24.), "Next", ok) {
+                if ok_button(ui, r(q.right() - 98., y + 8., 78., 24.), if solo { yes } else { "Next" }, ok) {
                     act = 1
                 }
                 c = r(q.x + 38., q.y + 104., q.w - 76., y - q.y - 112.);
@@ -391,6 +417,8 @@ impl Setup {
             THEME => self.theme_page(ui, c),
             LOOK => self.look_page(ui, c, fam),
             NAME => act = act.max(self.name_page(ui, c) as i32 * ok as i32),
+            TUNE => self.tune_page(ui, c),
+            BROWSER => self.browser_page(ui, c),
             _ => self.option_page(ui, c),
         }
         if ui.key(Key::Enter) && ok && self.step != NAME {
@@ -403,6 +431,9 @@ impl Setup {
                     THEME => LOOK,
                     LOOK => NAME,
                     NAME => GREET,
+                    // the pages after this change Windows settings, or need a Windows program
+                    OPTIONS if !crate::plat::mac() => TUNE,
+                    TUNE => BROWSER,
                     _ => WORK,
                 }
             } else {
@@ -411,6 +442,28 @@ impl Setup {
                     s => s - 1,
                 }
             };
+            if solo {
+                // "Back" is "Not now" on this page
+                ui.cx.cfg.wayfarer_asked = true;
+                if act == 1 && self.pick < 2 && !self.sent {
+                    ui.cx.send(Cmd::WayfarerGet(super::settings::extra::EDITIONS[self.pick].0.into()))
+                }
+                if !self.sent {
+                    self.sent = true;
+                    ui.cx.send(Cmd::SetupDone)
+                }
+                return;
+            }
+            if to == WORK && !crate::plat::mac() {
+                ui.cx.cfg.wayfarer_asked = true;
+                if self.pick < 2 {
+                    ui.cx.send(Cmd::WayfarerGet(super::settings::extra::EDITIONS[self.pick].0.into()))
+                }
+                let adv = crate::perf::advice(&ui.cx.sys.perf.on);
+                if self.tune && !adv.is_empty() {
+                    ui.cx.send(Cmd::PerfSet(adv))
+                }
+            }
             if act == 1 && self.step == THEME {
                 self.picked = true
             }
@@ -598,6 +651,105 @@ impl Setup {
             [g.mac_titlebars, g.skin_menus, g.own_desktop, g.sysmon_hotkey, g.mac_shortcuts, g.launch_at_login] = v;
         }
         ui.cx.cfg = g;
+    }
+}
+impl Setup {
+    /// What we'd change in Windows, spelled out before anything happens.
+    fn tune_page(&mut self, ui: &mut Ui, c: R) {
+        let th = ui.cx.th.clone();
+        let w = c.w.min(620.);
+        let x = c.cx() - w / 2.;
+        let k = th.ctl_r.min(14.);
+        let p = ui.cx.sys.perf.clone();
+        let adv = crate::perf::advice(&p.on);
+        let list: Vec<&crate::perf::Tweak> = if p.read { adv.iter().filter_map(|a| crate::perf::get(a.0)).collect() } else { crate::perf::ALL.iter().filter(|t| t.want.is_some()).collect() };
+        let head = r(x, c.y, w, 58.);
+        let fill = if th.group.3 == 255 { th.group } else { th.text.a(0.045) };
+        ui.c.rr(head, k, fill);
+        ui.c.stroke(head, k, 1., th.text.a(0.12));
+        ui.c.sym_w("gauge", head.x + 28., head.cy(), 22., th.accent, 1.8);
+        ui.c.text(r(head.x + 54., head.cy() - 18., w - 130., 19.), "Use the suggested settings", F(14., MED), th.text, Al::L);
+        let t = if self.tune && list.iter().any(|t| t.admin) { "Windows will ask for your approval once" } else if self.tune { "No approval needed" } else { "Nothing in Windows is changed" };
+        ui.c.text(r(head.x + 54., head.cy() + 1., w - 130., 17.), t, F(12., REG), th.text2, Al::L);
+        self.tune ^= ui.toggle(hid("sutune", 0), head.right() - 16., head.cy(), self.tune);
+        let b = r(x, head.bottom() + 12., w, (c.bottom() - head.bottom() - 12.).max(80.));
+        let rh = 34.;
+        let tot = list.len() as f32 * rh + 14.;
+        let v = r(b.x, b.y, b.w, b.h.min(tot));
+        ui.c.rr(v, k, fill);
+        ui.c.stroke(v, k, 1., th.text.a(0.12));
+        if list.is_empty() {
+            ui.c.text(v, "Your PC already has everything we'd suggest", F(13.5, REG), th.text2, Al::C);
+            return;
+        }
+        let id = hid("sutl", 0);
+        let off = ui.scroll_begin(id, v, tot);
+        for (i, t) in list.iter().enumerate() {
+            let q = r(v.x + 16., v.y + 7. + i as f32 * rh - off, v.w - 32., rh);
+            let on = t.want == Some(true);
+            let a = if self.tune { 1. } else { 0.45 };
+            ui.c.sym_w(if on { "circle-check" } else { "circle-x" }, q.x + 9., q.cy(), 16., if on { rgb(0x2fa84f) } else { rgb(0xd0603a) }.a(a), 2.);
+            let n = format!("{} {}", if on { "Turn on:" } else { "Turn off:" }, t.name);
+            let tw = ui.c.text(r(q.x + 28., q.y, q.w - 30., q.h), &n, F(13., MED), th.text.a(a), Al::L);
+            let room = q.w - 44. - tw;
+            if room > 80. {
+                ui.c.text(r(q.x + 40. + tw, q.y, room, q.h), &fit(t.sub, F(12., REG), room, false), F(12., REG), th.text2.a(a), Al::L);
+            }
+        }
+        ui.scroll_end(id, v, tot);
+    }
+    fn browser_page(&mut self, ui: &mut Ui, c: R) {
+        use super::settings::extra::{logo, star, EDITIONS};
+        let th = ui.cx.th.clone();
+        let g = 20.;
+        let w = ((c.w - g) / 2.).min(330.);
+        let h = (c.h - 50.).min(290.);
+        let x0 = c.cx() - w - g / 2.;
+        let k = th.ctl_r.min(18.).max(th.panel_r.min(18.) * 0.6);
+        let points: [[&str; 3]; 2] = [["Stops trackers and never reports home", "Light on older PCs", "Firefox extensions"], ["Starts in a moment, very small", "Uses the engine Windows already has", "Chrome extensions from a folder"]];
+        for (i, (_, name, _)) in EDITIONS.iter().enumerate() {
+            let b = r(x0 + i as f32 * (w + g), c.y + 4., w, h);
+            let resp = ui.click(hid(name, 712), b);
+            let on = self.pick == i;
+            ui.c.rr(b, k, if th.group.3 == 255 { th.group } else { th.text.a(if resp.hover { 0.07 } else { 0.045 }) });
+            ui.c.stroke(b, k, if on { 2.5 } else { 1. }, if on { th.accent } else { th.text.a(if resp.hover { 0.3 } else { 0.14 }) });
+            logo(ui, r(b.x + 22., b.y + 22., 54., 54.));
+            if i == 1 {
+                // the second edition's icon is cooler, to tell them apart
+                ui.c.rr(r(b.x + 22., b.y + 22., 54., 54.), 12.4, rgb(0x1f8ad0).a(0.28));
+            }
+            if i == 0 {
+                star(ui, b.x + 90., b.y + 34.);
+            }
+            ui.c.text(r(b.x + 90., b.y + if i == 0 { 46. } else { 38. }, w - 100., 24.), name, F(17., SEMI), th.text, Al::L);
+            for (j, p) in points[i].iter().enumerate() {
+                let y = b.y + 98. + j as f32 * 30.;
+                ui.c.sym_w("check", b.x + 32., y + 11., 15., th.accent, 2.6);
+                ui.c.text(r(b.x + 48., y, w - 58., 22.), p, F(13., REG), th.text, Al::L);
+            }
+            let t = if i == 0 { "About 100 MB to download" } else { "Under 3 MB to download" };
+            let t = if i == 0 && ui.cx.sys.wayfarer.bundled { "Already here, nothing to download" } else { t };
+            ui.c.text(r(b.x + 24., b.bottom() - 36., w - 40., 20.), t, F(12., REG), th.text2, Al::L);
+            let d = (b.right() - 28., b.y + 30.);
+            ui.c.ring(d.0, d.1, 9., 1.6, if on { th.accent } else { th.text.a(0.35) });
+            if on {
+                ui.c.circle(d.0, d.1, 5.2, th.accent)
+            }
+            if resp.clicked {
+                self.pick = i
+            }
+        }
+        if !self.solo {
+            let l = R::center(c.cx(), c.y + h + 28., 230., 26.);
+            let resp = ui.click(hid("sunob", 0), l);
+            let t = if self.pick == 2 { "✓  Keep my browser" } else { "Keep my browser" };
+            ui.c.text(l, t, F(13.5, if self.pick == 2 { SEMI } else { REG }), if resp.hover || self.pick == 2 { th.accent } else { th.text2 }, Al::C);
+            if resp.clicked {
+                self.pick = 2
+            }
+        } else {
+            ui.c.text(R::center(c.cx(), c.y + h + 28., c.w, 22.), "It can bring your bookmarks and history over from Chrome, Edge or Firefox.", F(12.5, REG), th.text2, Al::C);
+        }
     }
 }
 pub(super) fn ease(t: f32) -> f32 {

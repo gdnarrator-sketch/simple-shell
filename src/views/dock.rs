@@ -322,7 +322,7 @@ impl Dock {
         }
     }
     fn press(&mut self, ui: &mut Ui, it: &DItem) {
-        let bounce = ui.cx.cfg.dock_bounce && !ui.cx.cfg.reduce_motion;
+        let bounce = ui.cx.cfg.dock_bounce && !ui.cx.cfg.calm();
         let cmd = match (it.kind, it.key.as_str()) {
             (Kind::Trash, _) => Cmd::Finder("trash:".into()),
             (_, "apps") => Cmd::Show(Popup::Launchpad),

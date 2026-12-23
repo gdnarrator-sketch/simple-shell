@@ -280,7 +280,7 @@ impl Finder {
     }
     /// Reloads when something else changed the folder. True if a redraw is needed.
     pub fn poll(&mut self) -> bool {
-        if self.load.is_some() {
+        if self.load.is_some() || !crate::pack::JOBS.lock().unwrap().is_empty() {
             return true;
         }
         let bin = self.path == "trash:";
@@ -306,6 +306,10 @@ impl Finder {
         if e.dir {
             self.go(&e.path.clone(), true)
         } else {
+            // disc images stay with the system, which can mount them
+            if cx.cfg.archives_own && crate::pack::stem(&e.name).is_some() && !matches!(crate::shield::ending(&e.name).as_str(), "iso" | "cab") {
+                return crate::pack::open(&e.path, None);
+            }
             cx.send(Cmd::Open(e.path.clone()))
         }
     }
@@ -321,6 +325,8 @@ impl Finder {
                 cx.send(Cmd::Guard(Guard::Scan(p.iter().map(|e| e.path.clone()).collect())));
                 cx.send(Cmd::Settings("Security".into()))
             }
+            "extract" => p.iter().filter(|e| crate::pack::stem(&e.name).is_some()).for_each(|e| crate::pack::open(&e.path, None)),
+            "compress" if !paths.is_empty() && self.real() => crate::pack::make(paths),
             "openwith" => {
                 if let Some(e) = p.first() {
                     cx.send(Cmd::OpenWith(e.path.clone()))
@@ -470,10 +476,14 @@ impl Finder {
         if fam != Fam::Mac {
             let win = matches!(fam, Fam::Win10 | Fam::Win7);
             let one = self.picked().len() == 1;
+            let packed = self.picked().iter().any(|e| !e.dir && crate::pack::stem(&e.name).is_some());
             if on_item {
                 return vec![
                     a("Open", "open", ""),
                     a(if win { "Open with…" } else { "Open With…" }, "openwith", "").dis(!one),
+                    Item::sep(),
+                    a("Extract", "extract", ""),
+                    a(if win { "Compress to ZIP" } else { "Compress" }, "compress", ""),
                     Item::sep(),
                     a("Cut", "cut", "").k("⌘X"),
                     a("Copy", "copy", "").k("⌘C"),
@@ -484,7 +494,7 @@ impl Finder {
                     a(if win { "Copy as path" } else { "Copy Location" }, "copypath", ""),
                     a(if win { "Check for threats" } else { "Check for Threats" }, "scan", ""),
                     a("Properties", "info", "").dis(!one),
-                ];
+                ].into_iter().filter(|i| packed || i.label != "Extract").collect();
             }
             let s = |l: &str, k: &str, c: Sort| Item::new(l, Cmd::FinderAct(format!("sort:{k}"))).on(self.sort == c);
             let z = |l: &str, f: fn(&mut crate::config::Config), on: bool| Item::set(l, f).on(on);
@@ -506,6 +516,7 @@ impl Finder {
         }
         if on_item {
             let one = self.picked().len() == 1;
+            let packed = self.picked().iter().any(|e| !e.dir && crate::pack::stem(&e.name).is_some());
             vec![
                 a("Open", "open", "external-link"),
                 a("Open With…", "openwith", "app-window").dis(!one),
@@ -515,13 +526,15 @@ impl Finder {
                 a("Get Info", "info", "info").dis(!one),
                 a("Rename", "rename", "pencil").dis(!one),
                 a("Duplicate", "duplicate", "copy"),
+                a("Extract", "extract", "package-open"),
+                a("Compress", "compress", "package"),
                 a("Quick Look", "look", "eye"),
                 Item::sep(),
                 a("Cut", "cut", "scissors"),
                 a("Copy", "copy", "copy"),
                 a("Copy as Pathname", "copypath", "clipboard"),
                 a("Check for Threats", "scan", "shield"),
-            ].into_iter().filter(|i| !(crate::plat::mac() && i.label == "Check for Threats")).collect()
+            ].into_iter().filter(|i| !(crate::plat::mac() && i.label == "Check for Threats") && (packed || i.label != "Extract")).collect()
         } else {
             let s = |l: &str, k: &str, c: Sort| Item::new(l, Cmd::FinderAct(format!("sort:{k}"))).on(self.sort == c);
             vec![
@@ -564,6 +577,57 @@ impl Finder {
 
     /// Returns 1 close, 2 minimise, 3 zoom.
     pub fn draw(&mut self, ui: &mut Ui, w: f32, h: f32) -> u8 {
+        let out = self.draw_window(ui, w, h);
+        self.packing(ui, w, h);
+        out
+    }
+    /// What is being packed or unpacked, in a card at the bottom.
+    fn packing(&mut self, ui: &mut Ui, w: f32, h: f32) {
+        let l = crate::pack::JOBS.lock().unwrap().clone();
+        let th = ui.cx.th.clone();
+        let mut y = h - 64. - 16.;
+        for (i, j) in l.iter().enumerate() {
+            if j.over() {
+                crate::pack::JOBS.lock().unwrap().retain(|x| !std::sync::Arc::ptr_eq(x, j));
+                match j.end.lock().unwrap().take() {
+                    Some(Ok(p)) => {
+                        self.after = Some(p.to_string_lossy().into());
+                        self.reload()
+                    }
+                    Some(Err(e)) if e != "Stopped" => ui.cx.send(Cmd::Show(Popup::Alert(format!("{} didn't work", j.title), e, "OK".into(), Box::new(Cmd::Dismiss)))),
+                    _ => {}
+                }
+                ui.m.animating = true;
+                continue;
+            }
+            let q = r(w - 64. - 16. - 300., y - 58., 300., 58.);
+            y -= 66.;
+            let rad = th.module_r.min(14.);
+            ui.c.shadow(q, rad, 18., 5., Col::BLACK.a(0.28));
+            ui.c.rr(q, rad, th.win_alt);
+            ui.c.stroke(q, rad, 0.8, th.text.a(0.14));
+            ui.c.text(r(q.x + 14., q.y + 9., q.w - 60., 18.), &j.title, F(12.5, SEMI), th.text, Al::L);
+            let b = r(q.x + 14., q.y + 36., q.w - 60., 6.);
+            ui.c.rr(b, 3., th.text.a(0.13));
+            // kinds that only the system can open don't say how far they are
+            let k = j.part();
+            if k > 0. {
+                ui.c.rr(r(b.x, b.y, (b.w * k).max(6.), 6.), 3., th.accent)
+            } else {
+                let t = (std::time::SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0., |d| (d.as_millis() % 1400) as f32) / 1400. * (b.w + 60.) - 60.).max(0.);
+                ui.c.rr(r(b.x + t, b.y, 60f32.min(b.w - t).max(0.), 6.), 3., th.accent)
+            }
+            let x = R::center(q.right() - 23., q.cy(), 24., 24.);
+            let resp = ui.click(hid("packx", i), x);
+            ui.c.circle(x.cx(), x.cy(), 10., th.text.a(if resp.hover { 0.2 } else { 0.1 }));
+            ui.c.sym_w("x", x.cx(), x.cy(), 12., th.text, 2.6);
+            if resp.clicked {
+                j.stop.store(true, std::sync::atomic::Ordering::Relaxed)
+            }
+            ui.m.animating = true
+        }
+    }
+    fn draw_window(&mut self, ui: &mut Ui, w: f32, h: f32) -> u8 {
         // finish background loads and notice outside changes
         let mut done = None;
         if let Some(l) = &self.load {

@@ -41,6 +41,7 @@ impl Finder {
             Fam::Win10 if th.eleven => self.explorer11(ui, q),
             Fam::Win10 => self.explorer(ui, q),
             Fam::Win7 => self.aero(ui, q),
+            Fam::Plasma if th.cin || th.mate => self.nemo(ui, q),
             Fam::Plasma => self.dolphin(ui, q),
             _ => self.nautilus(ui, q),
         };
@@ -736,6 +737,140 @@ impl Finder {
 
     // ------------------------------------------------------------ KDE
 
+    /// Nemo and Caja: menus across the top, a path of buttons, places by group.
+    fn nemo(&mut self, ui: &mut Ui, q: R) -> (u8, R) {
+        let th = ui.cx.th.clone();
+        let f = F(13., REG);
+        let tb = 32.;
+        let (mb, bar) = (26., 42.);
+        let top0 = tb + mb + bar;
+        ui.c.rect(r(q.x, q.y, q.w, top0), th.toolbar);
+        let here = if plat::known("Home").as_deref() == Some(&self.path) { "Home".to_string() } else { self.names.clone() };
+        ui.c.text(r(q.x + 100., q.y, q.w - 200., tb), &here, F(13.5, SEMI), th.text.a(if ui.i.focused { 1. } else { 0.55 }), Al::C);
+        let out = ui.buttons(q, q.y + tb / 2., ui.i.focused, true);
+        // menus
+        let any = !self.sel.is_empty();
+        let mut x = q.x + 6.;
+        let act = |a: &str| Cmd::FinderAct(a.into());
+        let go = |n: &str, i: &str| Item::new(n, Cmd::FinderAct(format!("go:{}", plat::known(n).unwrap_or_default()))).i(i);
+        let menus: Vec<(&str, Vec<Item>)> = vec![
+            ("File", self.menu_for(any, ui.cx)),
+            ("Edit", vec![Item::new("Cut", act("cut")).k("⌘X").dis(!any), Item::new("Copy", act("copy")).k("⌘C").dis(!any), Item::new("Paste", act("paste")).k("⌘V"), Item::sep(), Item::new("Select All", act("all")).k("⌘A")]),
+            ("View", vec![Item::set("Icons", |c| c.finder_view = 0).on(ui.cx.cfg.finder_view == 0), Item::set("List", |c| c.finder_view = 1).on(ui.cx.cfg.finder_view == 1), Item::sep(), Item::set("Show Hidden Files", |c| c.finder_hidden = !c.finder_hidden).on(ui.cx.cfg.finder_hidden)]),
+            ("Go", vec![go("Home", "house"), go("Desktop", "monitor"), go("Documents", "file-text"), go("Downloads", "download"), Item::sep(), Item::new("Computer", act("go:computer:")).i("hard-drive"), Item::new("Trash", act("go:trash:")).i("trash-2")]),
+            ("Help", vec![Item::new("Documentation", Cmd::Docs("".into())), Item::new(if th.cin { "About Files" } else { "About Caja" }, Cmd::Settings("General".into()))]),
+        ];
+        for (t, m) in menus {
+            let b = r(x, q.y + tb, measure(t, f) + 18., mb);
+            let resp = ui.click(hid(t, 88), b);
+            if resp.hover {
+                ui.c.rr(b.inset(1.), 4., th.text.a(0.09))
+            }
+            ui.c.text(b, t, f, th.text, Al::C);
+            if resp.down {
+                let (sx, sy) = ui.to_screen(b.x, b.bottom());
+                ui.cx.send(Cmd::Show(Popup::Menu("finder".into(), m, (sx, sy, false))))
+            }
+            x = b.right();
+        }
+        // toolbar
+        let y = q.y + tb + mb + 5.;
+        let mut x = q.x + 6.;
+        let up = std::path::Path::new(&self.path).parent().is_none();
+        for (s, a, off) in [("arrow-left", "back", self.back.is_empty()), ("arrow-right", "fwd", self.fwd.is_empty()), ("arrow-up", "up", up)] {
+            if self.mini(ui, a, r(x, y, 32., 32.), s, off) {
+                self.act(a, ui.cx)
+            }
+            x += 33.
+        }
+        x += 6.;
+        let mut rx = q.right() - 38.;
+        for (s, v) in [("list", 1u8), ("layout-grid", 0)] {
+            let b = r(rx, y, 32., 32.);
+            if ui.cx.cfg.finder_view == v {
+                ui.c.rr(b, th.ctl_r, th.text.a(0.14))
+            }
+            if self.mini(ui, s, b, s, false) {
+                ui.cx.cfg.finder_view = v;
+                self.cols.clear()
+            }
+            rx -= 34.
+        }
+        if self.mini(ui, "ksearch", r(rx, y, 32., 32.), "search", false) {
+            self.searching = !self.searching;
+            ui.m.focus = if self.searching { hid("fsearch", 0) } else { 0 };
+            if !self.searching {
+                self.search.clear();
+                self.arrange()
+            }
+        }
+        let l = r(x, y, rx - x - 6., 32.);
+        ui.c.rr(l, th.ctl_r, th.win.a(if th.cin { 0.75 } else { 1. }));
+        ui.c.stroke(l, th.ctl_r, 1., th.text.a(0.14));
+        self.crumbs(ui, r(l.x + 6., l.y + 3., l.w - 12., 26.), "chevron-right", f, th.text);
+        ui.c.rect(r(q.x, q.y + top0 - 1., q.w, 1.), th.sep);
+        let mut top = q.y + top0;
+        let side = (q.w * 0.22).clamp(150., 195.);
+        if self.searching {
+            let s = r(q.x + side, top, q.w - side, 42.);
+            ui.c.rect(s, th.toolbar);
+            let b = s.inset(6.);
+            ui.c.rr(b, th.ctl_r, th.win);
+            ui.c.stroke(b, th.ctl_r, 1.3, th.accent);
+            self.find_box(ui, b, "Search…", false);
+            top += 42.;
+        }
+        let st = 26.;
+        self.content(ui, r(q.x + side, top, q.w - side, q.bottom() - top - st));
+        // places
+        let v = r(q.x, q.y + top0, side, q.h - top0 - st);
+        ui.c.rect(v, th.glass_side.tint);
+        ui.c.rect(r(v.right() - 1., v.y, 1., v.h), th.sep);
+        let mut rows = vec![head(if th.cin { "My Computer" } else { "Computer" })];
+        rows.extend(places(&[("Home", "house"), ("Desktop", "monitor"), ("Documents", "file-text"), ("Downloads", "download"), ("Music", "music"), ("Pictures", "image"), ("Videos", "film")], 0.));
+        rows.push(row("Trash", "trash-2", "trash:".into(), 0.));
+        rows.push(head("Devices"));
+        for d in ui.cx.sys.drives.clone() {
+            rows.push(row(&d.name, "hard-drive", d.root, 0.))
+        }
+        let total = rows.len() as f32 * 30. + 12.;
+        let id = hid("fside", 0);
+        let off = ui.scroll_begin(id, v, total);
+        let mut yy = v.y + 4. - off;
+        for (i, x) in rows.iter().enumerate() {
+            let b = r(v.x + 5., yy, v.w - 11., 29.);
+            yy += 30.;
+            if x.head {
+                ui.c.text(r(b.x + 6., b.y + 4., b.w, 22.), &x.name, F(12.5, BOLD), th.text, Al::L);
+                continue;
+            }
+            let resp = ui.click(hid("place", i), b);
+            let on = x.to == self.path;
+            let drop = self.go_here(ui, &x.to, b, resp.clicked);
+            if on || drop {
+                ui.c.rr(b, th.item_r, th.accent.a(if ui.i.focused { 1. } else { 0.55 }))
+            } else if resp.hover {
+                ui.c.rr(b, th.item_r, th.text.a(0.08))
+            }
+            let ink = if on || drop { Col::WHITE } else { th.text };
+            ui.c.sym_w(x.icon, b.x + 20., b.cy(), 16., ink.a(0.92), 1.9);
+            ui.c.text(r(b.x + 37., b.y, b.w - 40., b.h), &x.name, f, ink, Al::L);
+        }
+        ui.scroll_end(id, v, total);
+        // status bar across the whole window
+        let s = r(q.x, q.bottom() - st, q.w, st);
+        ui.c.rect(s, th.toolbar);
+        ui.c.rect(r(s.x, s.y, s.w, 1.), th.sep);
+        let n = self.list.len();
+        let free = ui.cx.sys.drives.iter().find(|d| self.path.starts_with(&d.root)).map(|d| format!(", Free space: {}", plat::size_str(d.free))).unwrap_or_default();
+        let t = if any { self.count().1 } else { format!("{n} item{}{free}", if n == 1 { "" } else { "s" }) };
+        ui.c.text(s, &t, F(12., REG), th.text2, Al::C);
+        let mut z = ((ui.cx.cfg.finder_icon_size - 32.) / 96.).clamp(0., 1.);
+        if s.w > 560. && ui.slider(hid("kzoom", 0), r(s.right() - 130., s.y, 116., st), &mut z) {
+            ui.cx.cfg.finder_icon_size = 32. + z * 96.
+        }
+        (out, r(q.x, q.y, q.w, tb))
+    }
     fn dolphin(&mut self, ui: &mut Ui, q: R) -> (u8, R) {
         let th = ui.cx.th.clone();
         let f = F(13., REG);
