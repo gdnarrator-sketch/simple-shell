@@ -1,0 +1,86 @@
+{
+  "name": "Cloud Nine",
+  "author": "Simple Shell",
+  "about": "Windows 11 gone soft: big round corners, a clear taskbar, a bar on top and an island.",
+  "based_on": "Win11",
+  "wallpaper": "scene:swell",
+  "look": {
+    "accent": [
+      "#5b7cfa",
+      "#8aa2ff"
+    ],
+    "win": [
+      "#fafbff",
+      "#1a1d2b"
+    ],
+    "win_alt": [
+      "#f1f4ff",
+      "#20243a"
+    ],
+    "toolbar": [
+      "#f0f3ff",
+      "#23273c"
+    ],
+    "pane": [
+      "#f4f6ff",
+      "#1b1e2e"
+    ],
+    "group": [
+      "#ffffff",
+      "#282c44"
+    ],
+    "glass_dock": {
+      "color": [
+        "#ffffff",
+        "#1d2136"
+      ],
+      "alpha": [
+        0.34,
+        0.42
+      ],
+      "sat": 1.7,
+      "frost": 0.6,
+      "lens": 0.8,
+      "rim": 1
+    },
+    "glass_menu": {
+      "color": [
+        "#f7f9ff",
+        "#20243a"
+      ],
+      "alpha": [
+        0.78,
+        0.74
+      ]
+    },
+    "glass_side": {
+      "color": [
+        "#eef2ff",
+        "#1c2033"
+      ],
+      "alpha": [
+        0.86,
+        0.8
+      ]
+    },
+    "win_r": 22,
+    "menu_r": 16,
+    "item_r": 10,
+    "panel_r": 24,
+    "module_r": 16,
+    "ctl_r": 12,
+    "pane_r": 16,
+    "side_sel_r": 10,
+    "panel_h": 58,
+    "bar_h": 30,
+    "bar_hl_r": 14,
+    "bar_hl_in": 3,
+    "shadow_blur": 52
+  },
+  "choices": {
+    "finder_bar": true,
+    "island": true,
+    "island_notch": false,
+    "w10_search": false
+  }
+}

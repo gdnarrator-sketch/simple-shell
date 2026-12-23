@@ -1,0 +1,82 @@
+{
+  "name": "Moss",
+  "author": "Simple Shell",
+  "about": "A quiet green Plasma with a tall floating panel.",
+  "based_on": "Plasma",
+  "wallpaper": "scene:dew",
+  "look": {
+    "accent": [
+      "#4f7f3a",
+      "#8fc46b"
+    ],
+    "text": [
+      "#1d2a18",
+      "#e3eedb"
+    ],
+    "win": [
+      "#f6f9f1",
+      "#161d14"
+    ],
+    "win_alt": [
+      "#edf3e5",
+      "#1b2419"
+    ],
+    "toolbar": [
+      "#e9f0df",
+      "#1f291c"
+    ],
+    "pane": [
+      "#f1f5ea",
+      "#182016"
+    ],
+    "group": [
+      "#ffffffb0",
+      "#26321f90"
+    ],
+    "sep": [
+      "#4f7f3a30",
+      "#8fc46b2c"
+    ],
+    "glass_dock": {
+      "color": [
+        "#eef5e4",
+        "#1a2317"
+      ],
+      "alpha": [
+        0.62,
+        0.6
+      ],
+      "sat": 1.5
+    },
+    "glass_menu": {
+      "color": [
+        "#f3f8ec",
+        "#1c2619"
+      ],
+      "alpha": [
+        0.86,
+        0.86
+      ],
+      "sat": 1.5
+    },
+    "glass_side": {
+      "color": [
+        "#e7efdc",
+        "#1a2217"
+      ],
+      "alpha": 0.94
+    },
+    "win_r": 14,
+    "menu_r": 12,
+    "item_r": 8,
+    "ctl_r": 10,
+    "panel_r": 18,
+    "module_r": 12,
+    "pane_r": 12,
+    "panel_h": 64
+  },
+  "choices": {
+    "plasma_floating": true,
+    "plasma_labels": false
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "name": "Neon Arcade",
+  "author": "Simple Shell",
+  "about": "Hot pink and electric blue glass, with a notch and wobbly windows.",
+  "based_on": "Tahoe",
+  "wallpaper": "scene:beams",
+  "look": {
+    "accent": [
+      "#d9228f",
+      "#ff3fae"
+    ],
+    "text": [
+      "#2a0f33",
+      "#fbeaff"
+    ],
+    "text2": [
+      "#2a0f33a6",
+      "#e9c8ffb8"
+    ],
+    "win": [
+      "#fff6fd",
+      "#150a24"
+    ],
+    "win_alt": [
+      "#fbeaf8",
+      "#1c0f30"
+    ],
+    "toolbar": [
+      "#fdeffa",
+      "#200f38"
+    ],
+    "pane": [
+      "#fdf2fb",
+      "#180b2a"
+    ],
+    "group": [
+      "#d9228f12",
+      "#ff3fae1c"
+    ],
+    "sep": [
+      "#d9228f2e",
+      "#ff5cc044"
+    ],
+    "sel_dim": [
+      "#d9228f26",
+      "#ff3fae38"
+    ],
+    "shadow": "#3a005c",
+    "glass_dock": {
+      "color": [
+        "#ffd6f2",
+        "#1c0838"
+      ],
+      "alpha": [
+        0.24,
+        0.34
+      ],
+      "lens": 1.6,
+      "rim": 1.7,
+      "sat": 2.0,
+      "frost": 0.3
+    },
+    "glass_menu": {
+      "color": [
+        "#ffe9f9",
+        "#1d0a38"
+      ],
+      "alpha": [
+        0.66,
+        0.62
+      ],
+      "rim": 1.6,
+      "sat": 1.9
+    },
+    "glass_side": {
+      "color": [
+        "#ffeefa",
+        "#220d3e"
+      ],
+      "alpha": [
+        0.86,
+        0.66
+      ]
+    },
+    "glass_module": {
+      "color": [
+        "#ffe0f5",
+        "#36125e"
+      ],
+      "alpha": [
+        0.3,
+        0.4
+      ],
+      "rim": 1.6
+    },
+    "glass_bar": {
+      "color": [
+        "#ffe9f9",
+        "#12041f"
+      ],
+      "alpha": [
+        0.0,
+        0.2
+      ]
+    },
+    "win_r": 30,
+    "menu_r": 18,
+    "item_r": 12,
+    "shadow_blur": 70,
+    "light_d": 16,
+    "light_1": "#ff2e88",
+    "light_2": "#ffd23f",
+    "light_3": "#2ee6ff",
+    "dock_r": 0.45,
+    "dock_gap": 0.14
+  },
+  "choices": {
+    "mode": "Dark",
+    "island": true,
+    "island_notch": true,
+    "wobbly": true,
+    "dock_mag": true,
+    "icon_shade": "Dark"
+  }
+}

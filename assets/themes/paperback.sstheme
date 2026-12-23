@@ -1,0 +1,121 @@
+{
+  "name": "Paperback",
+  "author": "Simple Shell",
+  "about": "Warm paper, ink and square corners. No glass at all.",
+  "based_on": "Sonoma",
+  "wallpaper": "scene:folds",
+  "look": {
+    "accent": [
+      "#a8432a",
+      "#e0805f"
+    ],
+    "text": [
+      "#33261b",
+      "#efe3d0"
+    ],
+    "text2": [
+      "#33261ba0",
+      "#efe3d0a8"
+    ],
+    "win": [
+      "#fbf5e9",
+      "#26201a"
+    ],
+    "win_alt": [
+      "#f5ecdb",
+      "#2c251e"
+    ],
+    "toolbar": [
+      "#f1e6d2",
+      "#302820"
+    ],
+    "pane": [
+      "#f6eddc",
+      "#241e18"
+    ],
+    "group": [
+      "#fffaf0",
+      "#2f2720"
+    ],
+    "pane_line": [
+      "#cdb995",
+      "#4a3d30"
+    ],
+    "sep": [
+      "#cdb995",
+      "#4a3d30"
+    ],
+    "ctl": [
+      "#fffaf0",
+      "#3a3027"
+    ],
+    "shadow": "#5a3c1e",
+    "glass_dock": {
+      "color": [
+        "#efe3cc",
+        "#2b231c"
+      ],
+      "alpha": 1,
+      "lens": 0,
+      "rim": 0,
+      "sat": 1
+    },
+    "glass_menu": {
+      "color": [
+        "#fbf5e9",
+        "#2b231c"
+      ],
+      "alpha": 1,
+      "lens": 0,
+      "rim": 0,
+      "sat": 1
+    },
+    "glass_side": {
+      "color": [
+        "#eee1c9",
+        "#211b15"
+      ],
+      "alpha": 1
+    },
+    "glass_bar": {
+      "color": [
+        "#f1e6d2",
+        "#211b15"
+      ],
+      "alpha": 1
+    },
+    "glass_module": {
+      "color": [
+        "#fffaf0",
+        "#372d24"
+      ],
+      "alpha": 1
+    },
+    "win_r": 3,
+    "menu_r": 2,
+    "item_r": 1,
+    "panel_r": 3,
+    "module_r": 2,
+    "ctl_r": 2,
+    "pane_r": 2,
+    "side_sel_r": 1,
+    "side_search_r": 2,
+    "shadow_blur": 14,
+    "light_d": 13,
+    "light_1": "#a8432a",
+    "light_2": "#d3a03c",
+    "light_3": "#6f8a4c",
+    "dock_r": 0.03,
+    "dock_edge": 0,
+    "dock_top": 8,
+    "dock_bot": 8,
+    "dock_side": 14,
+    "icon_glass": false
+  },
+  "choices": {
+    "dock_mag": false,
+    "island": false,
+    "menubar_background": true,
+    "wobbly": false
+  }
+}
