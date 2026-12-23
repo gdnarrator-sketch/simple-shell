@@ -18,6 +18,20 @@ const REST: [(&str, &str); 7] = [
     ("moon-star", "Always On Display and Dynamic Island"),
     ("wrench", "Bug Fixes"),
 ];
+/// For people who already have 0.7.
+const SMALL: [(&str, &str); 4] = [
+    ("shield-check", "No More Spam in iSender"),
+    ("message-circle", "Write as iSender, for the Team"),
+    ("app-window", "Our Apps and Wayfarer in the Dock"),
+    ("wrench", "Bug Fixes"),
+];
+/// What is new for whoever comes from this version.
+fn rows(from: &str) -> Vec<(&'static str, String)> {
+    if from.starts_with("0.7.") {
+        return SMALL.iter().map(|x| (x.0, x.1.to_string())).collect();
+    }
+    std::iter::once(("palette", format!("{} Themes Added to macOS", LOOKS.len()))).chain(REST.iter().map(|x| (x.0, x.1.to_string()))).collect()
+}
 const PAGE: &str = "https://github.com/gdnarrator-sketch/simple-shell/blob/main/CHANGELOG.md";
 const HERO: f32 = 124.;
 const ROW: f32 = 25.;
@@ -29,8 +43,8 @@ impl News {
     fn strip(th: &Theme) -> f32 {
         if th.fam != Fam::Mac { 34. } else if th.flat() { 22. } else { 0. }
     }
-    pub fn size(th: &Theme) -> (f32, f32) {
-        (340., Self::strip(th) + HERO + 74. + (REST.len() + 1) as f32 * ROW + 76.)
+    pub fn size(th: &Theme, from: &str) -> (f32, f32) {
+        (340., Self::strip(th) + HERO + 74. + rows(from).len() as f32 * ROW + 76.)
     }
     pub fn draw(&mut self, ui: &mut Ui, w: f32, h: f32) -> u8 {
         let th = ui.cx.th.clone();
@@ -69,9 +83,7 @@ impl News {
         ui.c.text(r(q.x, y, q.w, 26.), &format!("Simple Shell {}", crate::update::pretty(crate::update::VERSION)), F(20., BOLD), th.text, Al::C);
         ui.c.text(r(q.x, y + 26., q.w, 16.), "Here's what's new", F(12.5, REG), th.text2, Al::C);
         y += 59.;
-        let first = format!("{} Themes Added to macOS", LOOKS.len());
-        let rows = std::iter::once(("palette", first.as_str())).chain(REST);
-        for (i, (icon, t)) in rows.enumerate() {
+        for (i, (icon, t)) in rows(&ui.cx.cfg.came_from).iter().enumerate() {
             // one after the other
             let k = ((ui.anim_from(hid("newsr", 0), 0., 1., 3.) * 1.9 - i as f32 * 0.11) / 0.55).clamp(0., 1.);
             let x = q.x + 34. - 10. * (1. - k);
@@ -96,7 +108,7 @@ mod tests {
     use super::*;
     #[test]
     fn every_line_has_its_picture() {
-        for (i, _) in REST {
+        for (i, _) in REST.iter().chain(&SMALL) {
             assert!(crate::gfx::has_sym(i), "{i}")
         }
         assert!(LOOKS.iter().all(|l| Look::ALL.contains(l)));

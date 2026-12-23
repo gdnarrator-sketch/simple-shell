@@ -872,7 +872,7 @@ impl Sender {
         if let Some(m) = self.reply.clone() {
             let y = b.y + 8.;
             ui.c.rr(r(b.x + 56., y + 2., 3., 24.), 1.5, th.accent);
-            let t = format!("Replying to {}: {}", v.name(&m.from), if m.pic.is_some() { "Picture".into() } else { m.text.replace('\n', " ") });
+            let t = format!("Replying to {}: {}", v.by(&m), if m.pic.is_some() { "Picture".into() } else { m.text.replace('\n', " ") });
             ui.c.text(r(b.x + 66., y, b.w - 130., 28.), &t, F(12.3, REG), th.text2, Al::L);
             if ui.tool(hid("sd-rx", 0), r(b.right() - 44., y + 2., 24., 24.), "x", false, false).clicked {
                 self.reply = None
@@ -1160,7 +1160,7 @@ impl Sender {
         if m.fate == Fate::Failed {
             l.push(("Try Again", "refresh-cw", 5))
         }
-        if !mine && !m.from.is_empty() {
+        if !mine && !m.from.is_empty() && !(p.chan.is_some() && v.speaks(m)) {
             l.push(("Report…", "flag", 6));
             l.push(("Block…", "ban", 7))
         }
@@ -1415,11 +1415,24 @@ impl Sender {
         let mut draft = self.drafts.remove(&key).unwrap_or_default();
         let n = rows(&draft, f, c.w - 150.).min(6) as f32;
         let quote = self.reply.is_some() as u8 as f32 * 34.;
-        let foot = if can { 28. + n * 19. + quote } else { 44. };
+        // the team chooses in whose name it writes
+        let staff = me >= Role::Team;
+        let pick = staff as u8 as f32 * 36.;
+        let foot = if can { 28. + n * 19. + quote + pick } else { 44. };
         let b = r(c.x, c.bottom() - foot, c.w, foot);
         let body = r(c.x, t.bottom(), c.w, b.y - t.bottom());
         self.posts(ui, body, v, i);
         ui.c.rect(r(b.x, b.y, b.w, 0.7), th.sep);
+        if staff {
+            let w = ui.c.text(r(b.x + 54., b.y + 8., 90., 26.), "Write as", F(12.3, REG), th.text2, Al::L);
+            let mine: String = if v.me.name.is_empty() { "Me".into() } else { v.me.name.chars().take(16).collect() };
+            let l = [mine.as_str(), "iSender"];
+            let sw = (l.iter().map(|t| measure(t, F(12.5, MED))).fold(0., f32::max) + 34.) * 2.;
+            if let Some(k) = ui.segmented(hid("sd-as", 0), r(b.x + 64. + w, b.y + 8., sw, 26.), &l, v.official as usize, false) {
+                self.e.send(Do::Official(k == 1))
+            }
+        }
+        let b = r(b.x, b.y + pick, b.w, b.h - pick);
         if can {
             let w = self.compose(ui, b, &mut draft, &format!("Message #{name}"), v, n * 19., quote);
             if w.0 {
@@ -1443,6 +1456,7 @@ impl Sender {
         let l: Vec<&Msg> = v.town.posts[chan].iter().filter(|m| !v.blocked.contains(&m.from)).collect();
         let l = &l[l.len().saturating_sub(self.more)..];
         let w = b.w - 92.;
+        let staff = v.town.role(&v.me.key) >= Role::Team;
         if l.is_empty() {
             let (a, t) = if v.relays.iter().any(|r| r.1) { ("Nothing here yet", if CHANNELS[chan].3 { "News will show up here." } else { "Be the first to write something." }) } else { ("Connecting…", "One moment.") };
             ui.c.sym_w(CHANNELS[chan].1, b.cx(), b.cy() - 50., 44., th.text3, 1.5);
@@ -1454,7 +1468,7 @@ impl Sender {
         let mut tot = 12.;
         for (i, m) in l.iter().enumerate() {
             let p = i.checked_sub(1).map(|i| l[i]);
-            let head = m.reply.is_some() || p.is_none_or(|p| p.from != m.from || m.at - p.at > 600);
+            let head = m.reply.is_some() || p.is_none_or(|p| p.from != m.from || v.speaks(p) != v.speaks(m) || m.at - p.at > 600);
             let mut h = if head { 12. + 20. } else { 3. };
             if m.reply.is_some() {
                 h += 20.
@@ -1507,32 +1521,39 @@ impl Sender {
                 ui.c.rr(row, 8f32.min(th.item_r), th.text.a(0.035))
             }
             let x = b.x + 70.;
-            let name = if m.from.is_empty() { "Simple Shell".to_string() } else { v.name(&m.from) };
+            let (name, ours) = (v.by(m), v.speaks(m));
             if head {
                 y += 12.;
                 if let Some(a) = &m.reply {
-                    let t = v.town.posts[chan].iter().find(|n| n.id == *a).map_or("An earlier message".into(), |n| format!("{}: {}", v.name(&n.from), if n.pic.is_some() { "Picture".into() } else { n.text.replace('\n', " ") }));
+                    let t = v.town.posts[chan].iter().find(|n| n.id == *a).map_or("An earlier message".into(), |n| format!("{}: {}", v.by(n), if n.pic.is_some() { "Picture".into() } else { n.text.replace('\n', " ") }));
                     ui.c.sym_w("reply", x + 6., y + 8., 12., th.text2, 2.2);
                     ui.c.text(r(x + 18., y, w - 20., 17.), &t, F(12., REG), th.text2, Al::L);
                     y += 20.
                 }
                 let fq = r(b.x + 20., y, 38., 38.);
-                face(ui, &m.from, &name, fq);
-                if !m.from.is_empty() && ui.click(hid(&m.id, 951), fq).clicked {
+                if ours {
+                    let (st, dk) = (ui.cx.cfg.icon_style, th.dark);
+                    ui.cx.icons.app(ui.c, "isender", "iSender", "", fq, 1., st, dk)
+                } else {
+                    face(ui, &m.from, &name, fq)
+                }
+                if !m.from.is_empty() && (!ours || staff) && ui.click(hid(&m.id, 951), fq).clicked {
                     self.sheet = Some(Sheet::Person(m.from.clone()))
                 }
                 let nw = ui.c.text(r(x, y, 260., 18.), &name, F(13.8, SEMI), th.text, Al::L);
                 let mut nx = x + nw + 7.;
                 let role = if m.from.is_empty() { Role::Team } else { v.town.role(&m.from) };
                 if role > Role::Member {
-                    let t = if m.from.is_empty() { "Updates" } else { role.name() };
+                    let t = if m.from.is_empty() { "Updates" } else if ours { "Official" } else { role.name() };
                     let bw = measure(t, F(10., BOLD)) + 12.;
                     let g = r(nx, y + 2., bw, 15.);
-                    ui.c.rr(g, 7.5f32.min(th.ctl_r + 2.), if role == Role::Team { th.accent } else { rgb(0xd9822b) });
+                    ui.c.rr(g, 7.5f32.min(th.ctl_r + 2.), if role == Role::Team || ours { th.accent } else { rgb(0xd9822b) });
                     ui.c.text(g, t, F(10., BOLD), Col::WHITE, Al::C);
                     nx += bw + 7.
                 }
-                ui.c.text(r(nx, y, 240., 18.), &format!("{} {}", day(m.at), clock(ui, m.at)), F(11.2, REG), th.text2, Al::L);
+                // among themselves, the team sees who it was
+                let who = if ours && staff { format!("  ·  written by {}", v.name(&m.from)) } else { String::new() };
+                ui.c.text(r(nx, y, 340., 18.), &format!("{} {}{who}", day(m.at), clock(ui, m.at)), F(11.2, REG), th.text2, Al::L);
                 y += 20.
             } else {
                 y += 3.;

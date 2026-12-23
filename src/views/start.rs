@@ -51,7 +51,7 @@ impl Start {
     pub(super) fn pins(cx: &Cx) -> Vec<App> {
         let all = Self::apps(cx, "");
         let mut v: Vec<App> = all.iter().filter(|a| matches!(a.key.as_str(), "finder" | "settings" | "sysmon")).cloned().collect();
-        v.extend(cx.cfg.dock_pins.iter().map(|p| App { key: p.key.clone(), name: p.name.clone(), path: p.path.clone(), exe: String::new() }));
+        v.extend(cx.cfg.dock_pins.iter().filter(|p| p.key != "sysmon").map(|p| App { key: p.key.clone(), name: p.name.clone(), path: p.path.clone(), exe: String::new() }));
         v
     }
     pub(super) fn go(ui: &mut Ui, a: &App) {

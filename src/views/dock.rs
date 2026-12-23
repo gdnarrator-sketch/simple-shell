@@ -504,7 +504,7 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
     if cx.cfg.icons.contains_key(&it.key) {
         look.push(Item::new("Use Its Own Icon", Cmd::IconReset(it.key.clone())))
     }
-    if matches!(it.key.as_str(), "finder" | "apps" | "settings" | "sysmon") {
+    if matches!(it.key.as_str(), "finder" | "apps" | "settings") {
         v.append(&mut look);
         v.push(Item::sep())
     } else {
