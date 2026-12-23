@@ -14,7 +14,7 @@ page. Styles can be changed later in Settings > Themes.
 | Emergency exit, even if the shell is stuck | Ctrl+Alt+Shift+F12 |
 | Undo everything by hand | `simple-shell.exe --restore` |
 | Start with Windows | System Settings > General > Open at login |
-| Reach the Windows tray | menu bar logo > Show Windows Taskbar (again to hide) |
+| Get the Windows taskbar back | menu bar logo > Show Windows Taskbar (again to replace it) |
 
 While running it hides the taskbar, reserves space for the bar and Dock, sets the wallpaper and
 follows light/dark mode. The original values are saved to `%APPDATA%\SimpleShell\restore.json`
@@ -27,6 +27,23 @@ crashes or hangs, and gives the desktop back after three failures in a minute.
 Ctrl+Shift+Esc: System Monitor (Task Manager is still on Ctrl+Alt+Del). Win: launcher. Win+Space: Spotlight. Win+Tab: Mission Control. Alt+Tab: app switcher.
 In Finder: Space = Quick Look, F2/Enter = rename, Del = Trash, Ctrl+1/2/3 = views, Ctrl+Shift+N = new folder.
 Turn the global keys off under System Settings > Keyboard.
+
+With Settings > Desktop & Dock (or Taskbar) > "Windows key shortcuts" on, Win+A, N, S, Q, E, I, X, D, M and Win+arrows open Simple Shell's panels, and
+the volume keys show its volume display. Win+L, Ctrl+Alt+Del and everything else stay Windows' own.
+
+## Performance
+
+Settings > Performance (in Default: the Simple Shell tray icon > Performance). Each switch changes one Windows setting and
+shows what that setting is now. The first time one is changed, its old value is noted in `%APPDATA%\SimpleShell\tweaks.json`;
+"Put everything back" uses that. Quitting Simple Shell does not undo them, because they are your settings. Switches that say
+"Asks for approval" need an administrator; a few count only after a restart.
+
+Not offered: turning off Windows Defender, memory integrity or security updates.
+
+## Default
+
+The Default look leaves the taskbar, Start menu and wallpaper alone. Simple Shell is then an icon in the tray, with the
+Performance page, Wayfarer, updates and all other looks a click away.
 
 ## Each look is its own system
 
@@ -80,6 +97,30 @@ has and asks it too; it never turns it off, and it doesn't replace it.
 - Modded games and patched programs were changed on purpose. Choose Keep, and they aren't asked about again.
 
 It has no driver, so a program that is already running can act before it is noticed. Keep Windows' antivirus on, and keep backups.
+
+### Opened apps
+
+Apps you open from Simple Shell get your everyday rights and nothing more: no administrator rights, and no power to shut the PC down or change its clock. They can still use your files and their own settings, so everyday apps work as always. There is no cost while they run.
+
+When an app asks for administrator rights, Simple Shell asks you first: **Are you SURE you trust this?** It names who signed the app. If you open it, Simple Shell compares Windows before and after, and tells you when a service, a driver or a web address redirection was added.
+
+Left exactly as they were: Windows' own programs, Store apps (Windows keeps those apart itself), command lines, game launchers, and games with an anti-cheat driver. Apps opened from outside Simple Shell, and documents that open in an app, start the way Windows starts them. The switch is in **Settings > Security**.
+
+## Terminal
+
+Open it from the apps list, or with **Open Terminal Here** on the desktop and in the file manager. **Ctrl+Shift+T** opens a tab, **Ctrl+Shift+C** and **Ctrl+Shift+V** copy and paste. The arrow beside the tabs chooses between PowerShell, Command Prompt, Linux (WSL) and Git Bash, whichever you have.
+
+## Maps
+
+Type a place and press Enter. **Directions** finds a way by car, on foot or by bike. Maps asks these services, and only for what you look at: OpenFreeMap for the map, OpenStreetMap's Nominatim for search, and FOSSGIS for directions. No account, and nothing about you is sent. Parts of the map you have seen are kept for a month, so they open without internet.
+
+## Archives
+
+Double-click a ZIP, 7z, RAR, TAR, GZ, XZ, BZ2, ZST, CAB or ISO file to extract it beside itself. Right-click files to compress them to a ZIP.
+
+## Silent mode
+
+**Settings > Focus > Silent mode** switches on Windows' Do Not Disturb, mutes the sound of notifications, and sends away pop-ups that background apps put in a corner by themselves. Music, games and calls stay audible. Notifications still collect in the background. A ping that an app plays itself, such as a chat app's, is part of that app's own sound and stays.
 
 ## Experimental builds
 
