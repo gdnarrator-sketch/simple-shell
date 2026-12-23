@@ -1,3 +1,24 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 20c185c..7381e58 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,16 @@
+ # What's new
+ 
++## 0.75 alpha 1
++
++The first test build on the way to PearlOS 27. Things can break or look unfinished.
++
++- **Apps of a new kind: `.sse`.** They run in a sealed box where they can't see your files, the internet or other apps, take on whichever look you use, and open at once. Double-click one to add it. Before it is added you see who says they made it and what it may do
++- **Calculator**, the first of them, with a history that stays
++- **The Dock draws more than twice as fast** while icons grow and shrink under the pointer. It looks exactly as before, in every look and theme
++- **Our own question for unsigned downloads.** Before a downloaded program that nobody has signed opens for the first time, you see where it came from and what the check found. Each program is asked about once, and “Don't show ever again” turns it off. Harmful ones are always stopped
++- Simple Shell Defender notices new scheduled tasks that give orders to Windows by themselves
++- **A new update page**, and a picture of its own for every version
++
+ ## 0.7.1
+ 
+ A quick one, because of spam, with a few things on top.
 diff --git a/Cargo.lock b/Cargo.lock
 index ff2833f..40d1bff 100644
 --- a/Cargo.lock
@@ -832,7 +853,7 @@ index ff2833f..40d1bff 100644
  name = "windows"
  version = "0.62.2"
 diff --git a/Cargo.toml b/Cargo.toml
-index 721ab1a..47dd853 100644
+index 721ab1a..483efda 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -1,6 +1,6 @@
@@ -851,6 +872,15 @@ index 721ab1a..47dd853 100644
  k256 = { version = "0.13", default-features = false, features = ["schnorr", "ecdh", "std"] }
  chacha20 = "0.9"
  hmac = "0.12"
+@@ -61,7 +62,7 @@ windows = { version = "0.62", features = [
+   "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_Globalization", "Win32_System_SystemServices",
+   "Win32_System_WindowsProgramming", "Win32_System_Ole", "Win32_System_DataExchange", "Win32_System_Memory",
+   "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_NetworkManagement_WiFi",
+-  "Win32_Devices_Display", "Win32_Devices_FunctionDiscovery", "Win32_Networking_NetworkListManager", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_System_Console", "Win32_System_Pipes",
++  "Win32_Devices_Display", "Win32_Devices_FunctionDiscovery", "Win32_Networking_NetworkListManager", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_System_Console", "Win32_System_Pipes", "Win32_System_TaskScheduler",
+   "Media_Control", "Media_Transcoding", "Media_MediaProperties", "Media_Core", "Devices_Radios", "Foundation", "Foundation_Collections", "Storage_Streams",
+   "Win32_Networking_WinHttp", "Win32_System_UpdateAgent", "System_UserProfile", "Storage", "Storage_Search", "Storage_FileProperties", "UI_Notifications", "UI_Notifications_Management", "ApplicationModel",
+ ] }
 diff --git a/assets/apps/calculator.sse b/assets/apps/calculator.sse
 new file mode 100644
 index 0000000000000000000000000000000000000000..8adce20b22db6e3b3dba72a34e469c2a9a06a898
@@ -2634,8 +2664,29 @@ index 0000000..00d91a5
 +        }
 +    };
 +}
+diff --git a/src/config.rs b/src/config.rs
+index 5d125b5..44a695a 100644
+--- a/src/config.rs
++++ b/src/config.rs
+@@ -221,6 +221,8 @@ pub struct Config {
+     pub guard_startup: bool,
+     /// Opened apps get no administrator rights without a yes
+     pub guard_apps: bool,
++    /// Ask before a downloaded program that nobody has signed opens for the first time
++    pub guard_unsigned: bool,
+     /// Ask VirusTotal about new programs, with the person's own key
+     pub guard_online: bool,
+     // ---- on a Mac
+@@ -375,6 +377,7 @@ impl Default for Config {
+             guard_on: true,
+             guard_startup: true,
+             guard_apps: true,
++            guard_unsigned: true,
+             guard_online: false,
+             mac_hide_dock: true,
+             mac_app_menus: true,
 diff --git a/src/gfx.rs b/src/gfx.rs
-index 46375b9..4ac9e58 100644
+index 46375b9..dbfde76 100644
 --- a/src/gfx.rs
 +++ b/src/gfx.rs
 @@ -508,7 +508,6 @@ fn small(p: &Rc<Pixmap>, px: u32) -> Rc<Pixmap> {
@@ -2646,6 +2697,209 @@ index 46375b9..4ac9e58 100644
  pub fn has_sym(n: &str) -> bool {
      ICONS.get_file(format!("{n}.svg")).is_some()
  }
+@@ -770,7 +769,8 @@ impl Lens {
+                 let (a, b) = (bd.clear(x, y), bd.sample(x, y));
+                 busy += (0..3).map(|c| (a[c] - b[c]).abs()).sum::<f32>() / 765.;
+             }
+-            busy = ((busy / (nx * ny) as f32 - 0.03) / 0.07).clamp(0., 1.);
++            // in steps, so glass that only grows keeps its look
++            busy = (((busy / (nx * ny) as f32 - 0.03) / 0.07).clamp(0., 1.) * 24.).round() / 24.;
+         }
+         Lens {
+             cx: o.x + hw,
+@@ -1344,8 +1344,25 @@ impl Canvas {
+         bands(&mut data[(y0 * pw) as usize..(y1 * pw) as usize], pw as usize, (x1 - x0) as usize / 3, |row, data| {
+             let y = y0 + row as i32;
+             let py = y as f32 + 0.5 - cy;
++            // along the straight edges a row has one color
++            let (qa, qb) = (py.abs() - hh + rad, (py - dy).abs() - hh + srad);
++            let flat = (hw - rad + qa.min(0.)).min(hw - srad + qb.min(0.)) - 1.;
++            let (fa, fb) = ((cx - flat).ceil() as i32, (cx + flat).floor() as i32);
+             let mut x = x0;
+             while x < x1 {
++                if x == fa.max(x0) && fb - x > 8 && !SLOW.load(std::sync::atomic::Ordering::Relaxed) {
++                    let inside = (rad - qa.max(0.) - qa.min(0.) + 0.5).clamp(0., 1.);
++                    if inside < 1. {
++                        let t = (((qb - srad) / sg / 2.6 + 1.) * 128.).clamp(0., 256.);
++                        let a = lut[t as usize] * (col.3 as f32 / 255.) * (1. - inside);
++                        let end = fb.min(x1);
++                        if a > 0.002 {
++                            fill_over(&mut data[x as usize..end as usize], col, a)
++                        }
++                        x = end;
++                        continue;
++                    }
++                }
+                 let px = x as f32 + 0.5 - cx;
+                 // skip the solid interior quickly
+                 if py.abs() < hh - rad.max(1.) && px.abs() < hw - 1. {
+@@ -1394,8 +1411,34 @@ impl Canvas {
+             mask.fill_path(&q, FillRule::Winding, true, Transform::identity());
+         }
+         let md = mask.data();
++        let strips = STRIPS.with(|s| s.take());
++        let mut strips = strips;
++        let slab = p.lens > 0. || p.rim > 0.;
++        let span = if slab { p.straight() } else { p.hw - 1. };
++        // the straight part that can be seen, in pixels of this canvas
++        let (sa, sb) = (((p.cx - span).ceil() as i32 + 1).max(bx0), ((p.cx + span).floor() as i32 - 1).min(bx1));
++        let whole = by0 == o.y.floor() as i32 && by1 == o.bottom().ceil() as i32 && !SLOW.load(std::sync::atomic::Ordering::Relaxed);
++        let to = p.off.0.floor() as i32;
++        let strip = if whole && sb - sa > 160 {
++            let mut k = 0x9E37_79B9u64 ^ bd.id;
++            for v in [p.k, p.rad, p.bevel, p.depth, p.tint[0], p.tint[1], p.tint[2], p.tint[3], p.lens, p.rim, p.sat, p.frost, p.side, p.hh, p.cy + p.off.1, by0 as f32 + p.off.1, p.off.0 - to as f32] {
++                k = (k.rotate_left(5) ^ v.to_bits() as u64).wrapping_mul(0x517c_c1b7_2722_0a95)
++            }
++            strips.get(k, mh as usize, sa + to, sb + to, |a, b, px, w, at| {
++                bands(px, w, (b - a) as usize, |row, px| {
++                    let y = (by0 + row as i32) as f32 + 0.5;
++                    let bend = p.at(p.cx, y);
++                    for (i, d) in px[at..at + (b - a) as usize].iter_mut().enumerate() {
++                        let c = p.mix(bd, &bend, (a - to + i as i32) as f32 + 0.5, y);
++                        *d = [(c[0] + 0.5) as u8, (c[1] + 0.5) as u8, (c[2] + 0.5) as u8, 255]
++                    }
++                })
++            })
++        } else {
++            None
++        };
+         #[cfg(windows)]
+-        let gpu = if p.lens > 0. || p.rim > 0. { crate::win::gpu::glass(bd, &p, bx0, by0, mw, mh) } else { None };
++        let gpu = if slab && strip.is_none() { crate::win::gpu::glass(bd, &p, bx0, by0, mw, mh) } else { None };
+         #[cfg(not(windows))]
+         let gpu: Option<Vec<u32>> = None;
+         let gpu = gpu.as_deref();
+@@ -1406,7 +1449,8 @@ impl Canvas {
+             let y = (by0 + row as i32) as f32 + 0.5;
+             // along the straight part of an edge every pixel of a row bends the same way
+             let span = p.straight();
+-            let same = (gpu.is_none() && span > 0.).then(|| p.at(p.cx, y));
++            let ready = strip.map(|s| &s.px[row * (s.room.1 - s.room.0) as usize..][..(s.room.1 - s.room.0) as usize]);
++            let same = (gpu.is_none() && ready.is_none() && span > 0.).then(|| p.at(p.cx, y));
+             for i in 0..mw as usize {
+                 let at = row * mw as usize + i;
+                 let cov = md[at];
+@@ -1414,6 +1458,11 @@ impl Canvas {
+                     continue;
+                 }
+                 let x = bx0 as usize + i;
++                if let Some(s) = ready.filter(|_| x as i32 >= sa && (x as i32) < sb) {
++                    let v = s[(x as i32 + to - strip.unwrap().room.0) as usize];
++                    data[x] = if cov == 255 { PremultipliedColorU8::from_rgba(v[0], v[1], v[2], 255).unwrap() } else { over(data[x], Col(v[0], v[1], v[2], 255), cov as f32 / 255.) };
++                    continue;
++                }
+                 let c = match gpu {
+                     Some(g) => {
+                         let v = g[at].to_le_bytes();
+@@ -1432,6 +1481,7 @@ impl Canvas {
+                 data[x] = over(data[x], c, cov as f32 / 255.);
+             }
+         });
++        STRIPS.with(|s| s.replace(strips));
+         #[cfg(windows)]
+         if let Some(t) = t0 {
+             crate::win::gpu::took(t.elapsed().as_secs_f32() * 1000.)
+@@ -1503,7 +1553,7 @@ impl Canvas {
+ }
+ 
+ /// Runs `f(row, pixels)` for every row, on several cores when there is enough to do.
+-fn bands(data: &mut [PremultipliedColorU8], stride: usize, w: usize, f: impl Fn(usize, &mut [PremultipliedColorU8]) + Sync) {
++fn bands<T: Send>(data: &mut [T], stride: usize, w: usize, f: impl Fn(usize, &mut [T]) + Sync) {
+     use std::sync::OnceLock;
+     static N: OnceLock<usize> = OnceLock::new();
+     let rows = data.len() / stride;
+@@ -1530,6 +1580,91 @@ fn bands(data: &mut [PremultipliedColorU8], stride: usize, w: usize, f: impl Fn(
+         work()
+     });
+ }
++/// `over` for many pixels in a row.
++fn fill_over(row: &mut [PremultipliedColorU8], c: Col, a: f32) {
++    // shadows mostly fall on nothing, and then all of the row comes out alike
++    let (mut from, mut to) = (row[0], over(row[0], c, a));
++    for p in row {
++        if *p != from {
++            (from, to) = (*p, over(*p, c, a))
++        }
++        *p = to
++    }
++}
++/// Draws everything the long way round, to compare with.
++pub static SLOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++/// Colors of glass along its straight part. They depend on what is behind and on the height, not on how wide the
++/// glass is, so a Dock that grows and shrinks under the pointer only has to work out its ends.
++struct Strip {
++    key: u64,
++    h: usize,
++    /// Columns there is room for, and those that are filled, in pixels of the screen
++    room: (i32, i32),
++    have: (i32, i32),
++    px: Vec<[u8; 4]>,
++}
++#[derive(Default)]
++struct Strips {
++    l: Vec<Strip>,
++    /// Asked for once so far. Only what comes again is worth keeping.
++    seen: Vec<u64>,
++}
++thread_local! { static STRIPS: RefCell<Strips> = RefCell::default(); }
++/// Gives back the memory while nothing moves.
++pub fn forget_glass() {
++    STRIPS.with(|s| *s.borrow_mut() = Strips::default())
++}
++impl Strips {
++    /// Makes sure columns `a..b` are there, asking `make(columns, room to write to, its width)` for what is missing.
++    fn get(&mut self, key: u64, h: usize, a: i32, b: i32, mut make: impl FnMut(i32, i32, &mut [[u8; 4]], usize, usize)) -> Option<&Strip> {
++        let n = match self.l.iter().position(|s| s.key == key) {
++            Some(n) => n,
++            None => {
++                if !self.seen.contains(&key) {
++                    if self.seen.len() > 15 {
++                        self.seen.remove(0);
++                    }
++                    self.seen.push(key);
++                    return None;
++                }
++                if self.l.len() > 3 {
++                    self.l.remove(0);
++                }
++                self.l.push(Strip { key, h, room: (a, a), have: (a, a), px: vec![] });
++                self.l.len() - 1
++            }
++        };
++        let s = &mut self.l[n];
++        if a < s.room.0 || b > s.room.1 {
++            let to = (a.min(s.room.0) - 64, b.max(s.room.1) + 64);
++            let (w, old) = ((to.1 - to.0) as usize, (s.room.1 - s.room.0) as usize);
++            let mut px = vec![[0; 4]; w * h];
++            if old > 0 {
++                let o = (s.room.0 - to.0) as usize;
++                for (n, l) in px.chunks_exact_mut(w).zip(s.px.chunks_exact(old)) {
++                    n[o..o + old].copy_from_slice(l)
++                }
++            }
++            (s.px, s.room) = (px, to)
++        }
++        let (w, r0) = ((s.room.1 - s.room.0) as usize, s.room.0);
++        if s.have.0 >= s.have.1 {
++            s.have = (a, a)
++        }
++        // a few more than needed, since the next picture will want them
++        if a < s.have.0 {
++            let c = (a - 12).max(r0);
++            make(c, s.have.0, &mut s.px, w, (c - r0) as usize);
++            s.have.0 = c
++        }
++        if b > s.have.1 {
++            let c = (b + 12).min(s.room.1);
++            make(s.have.1, c, &mut s.px, w, (s.have.1 - r0) as usize);
++            s.have.1 = c
++        }
++        Some(s)
++    }
++}
+ #[inline]
+ fn over(d: PremultipliedColorU8, c: Col, a: f32) -> PremultipliedColorU8 {
+     let ia = 1. - a;
 diff --git a/src/icons.rs b/src/icons.rs
 index bae346e..ce8bbbb 100644
 --- a/src/icons.rs
@@ -2682,7 +2936,7 @@ index 80549f6..b6d81c2 100644
  pub mod sys;
  pub mod term;
 diff --git a/src/mac/mod.rs b/src/mac/mod.rs
-index 6bde3cd..fc00217 100644
+index 6bde3cd..bd28b8c 100644
 --- a/src/mac/mod.rs
 +++ b/src/mac/mod.rs
 @@ -90,6 +90,7 @@ enum V {
@@ -2693,8 +2947,20 @@ index 6bde3cd..fc00217 100644
      Space(space::Space),
      Sender(Box<sender::Sender>),
      Menu(menu::Menu),
-@@ -112,10 +113,10 @@ impl V {
-         matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_))
+@@ -98,6 +99,7 @@ enum V {
+     Spot(spotlight::Spotlight),
+     Launch(launchpad::Launchpad),
+     Alert(window::Alert),
++    Stranger(stranger::Asks),
+     Finder(finder::Finder),
+     Settings(settings::Settings),
+     About(window::About),
+@@ -109,13 +111,13 @@ enum V {
+ impl V {
+     /// Transient surfaces that close on an outside click.
+     fn popup(&self) -> bool {
+-        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_))
++        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_))
      }
      fn window(&self) -> bool {
 -        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
@@ -2706,7 +2972,23 @@ index 6bde3cd..fc00217 100644
      }
      fn strip(&self) -> bool {
          matches!(self, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_))
-@@ -669,6 +670,15 @@ impl Shell {
+@@ -141,6 +143,7 @@ impl V {
+             V::Spot(s) => s.bounds(cx),
+             V::Launch(l) => l.bounds(cx),
+             V::Alert(a) => a.bounds(cx),
++            V::Stranger(a) => a.bounds(cx),
+             V::Setup(_) | V::Boot(_) | V::Desktop(_) => r(0., 0., cx.screen.0, cx.screen.1),
+             V::Panel(_) => panel::Panel::bounds(cx),
+             V::Start(s) => s.bounds(cx),
+@@ -631,6 +634,7 @@ impl Shell {
+                 return;
+             }
+             Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: None }),
++            Popup::Stranger(s) => V::Stranger(stranger::Asks::new(*s)),
+             Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: Some((t, *c)) }),
+             Popup::MissionControl => return,
+         };
+@@ -669,6 +673,15 @@ impl Shell {
          }
          q
      }
@@ -2722,7 +3004,7 @@ index 6bde3cd..fc00217 100644
      fn window(&mut self, v: V, title: &str, w: f32, h: f32) {
          let s = self.cx.scale;
          let a = self.area();
-@@ -687,12 +697,15 @@ impl Shell {
+@@ -687,12 +700,15 @@ impl Shell {
          let mut v: Vec<Win> = vec![];
          let mut key = 0;
          for p in self.panes.iter().filter(|p| p.v.window() && !p.dying) {
@@ -2740,7 +3022,7 @@ index 6bde3cd..fc00217 100644
          }
          let popup = self.popup_open();
          v.extend(self.others.iter().cloned());
-@@ -946,8 +959,30 @@ impl Shell {
+@@ -946,8 +962,30 @@ impl Shell {
                  } else if k == "maps" {
                      let (w, h) = maps::Maps::SIZE;
                      self.window(V::Maps(maps::Maps::new(&a)), "Maps", w, h)
@@ -2771,7 +3053,7 @@ index 6bde3cd..fc00217 100644
              Cmd::Account => drop(self.isender()),
              Cmd::AccountOut => {
                  self.isender().send(crate::sender::engine::Do::SignOut);
-@@ -1231,7 +1266,7 @@ impl Shell {
+@@ -1231,7 +1269,7 @@ impl Shell {
      }
      /// Hides or quits an app of someone else's, or closes ours.
      fn each_app(&mut self, k: &str, what: &str) {
@@ -2780,7 +3062,15 @@ index 6bde3cd..fc00217 100644
              if what == "hide" { self.minimize(id) } else { self.close(id) }
          }
          let Some(pid) = self.others.iter().find(|w| w.key == k).and_then(|w| sysinfo::spot(w.id)).map(|s| s.pid) else { return };
-@@ -1306,6 +1341,7 @@ impl Shell {
+@@ -1295,6 +1333,7 @@ impl Shell {
+             V::Spot(v) => v.draw(&mut ui),
+             V::Launch(v) => v.draw(&mut ui),
+             V::Alert(v) => v.draw(&mut ui),
++            V::Stranger(v) => v.draw(&mut ui),
+             V::Panel(v) => v.draw(&mut ui),
+             V::Desktop(v) => v.draw(&mut ui),
+             V::Setup(v) => v.draw(&mut ui),
+@@ -1306,6 +1345,7 @@ impl Shell {
              V::Sysmon(v) => act = v.draw(&mut ui, w, h),
              V::Terminal(v) => act = v.draw(&mut ui, w, h),
              V::Maps(v) => act = v.draw(&mut ui, w, h),
@@ -2788,7 +3078,7 @@ index 6bde3cd..fc00217 100644
              V::Space(v) => act = v.draw(&mut ui, w, h),
              V::Sender(v) => act = v.draw(&mut ui, w, h),
              V::Finder(v) => act = v.draw(&mut ui, w, h),
-@@ -1328,6 +1364,10 @@ impl Shell {
+@@ -1328,6 +1368,10 @@ impl Shell {
              p.dying = true;
              p.fade = 0.
          }
@@ -2799,7 +3089,7 @@ index 6bde3cd..fc00217 100644
          for c in std::mem::take(&mut self.cx.cmds) {
              self.exec(c, id)
          }
-@@ -1364,7 +1404,8 @@ impl Shell {
+@@ -1364,7 +1408,8 @@ impl Shell {
                  (What::Move, Grip::Size(h, ed, q, c0)) => {
                      let (h, ed, mut q, c0) = (*h, *ed, *q, *c0);
                      let (dx, dy) = (c.0 - c0.0, c.1 - c0.1);
@@ -2809,7 +3099,7 @@ index 6bde3cd..fc00217 100644
                      if ed & 1 != 0 { q.0 = (q.0 + dx).min(q.2 - mw) }
                      if ed & 2 != 0 { q.2 = (q.2 + dx).max(q.0 + mw) }
                      if ed & 4 != 0 { q.1 = (q.1 + dy).min(q.3 - mh) }
-@@ -1991,7 +2032,8 @@ impl Shell {
+@@ -1991,7 +2036,8 @@ impl Shell {
                  }
                  self.poll_mods();
                  for p in &mut self.panes {
@@ -2819,7 +3109,7 @@ index 6bde3cd..fc00217 100644
                          V::Terminal(t) => p.s.dirty |= t.fresh(),
                          V::Maps(m) => p.s.dirty |= m.fresh(),
                          _ => {}
-@@ -2278,6 +2320,10 @@ fn shell(demo: Option<(Look, &str)>) {
+@@ -2278,6 +2324,10 @@ fn shell(demo: Option<(Look, &str)>) {
          if crate::sender::known() {
              sh.isender();
          }
@@ -2830,7 +3120,7 @@ index 6bde3cd..fc00217 100644
      }
      sh.run(&rx, None);
      crate::sender::close();
-@@ -2346,6 +2392,10 @@ fn guard() {
+@@ -2346,6 +2396,10 @@ fn guard() {
  }
  pub fn main() {
      let a: Vec<String> = std::env::args().collect();
@@ -2854,7 +3144,7 @@ index f22b489..b2a0265 100644
      v
  }
 diff --git a/src/preview.rs b/src/preview.rs
-index 8d968c6..f3af16d 100644
+index 8d968c6..ee970ef 100644
 --- a/src/preview.rs
 +++ b/src/preview.rs
 @@ -411,6 +411,9 @@ fn film(out: &str, only: &str) {
@@ -2873,8 +3163,8 @@ index 8d968c6..f3af16d 100644
          for mode in [Mode::Light, Mode::Dark] {
 -            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg"] {
 -                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
-+            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg", "calc", "calc2"] {
-+                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg" | "calc" | "calc2") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
++            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg", "calc", "calc2", "stranger"] {
++                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg" | "calc" | "calc2" | "stranger") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
                      continue;
                  }
                  let name = format!("{:?}-{:?}-{scene}", look, mode).to_lowercase();
@@ -2897,6 +3187,116 @@ index 8d968c6..f3af16d 100644
                      "docs" => {
                          let mut v = docs::Docs::new("taskbar");
                          win(&mut cx, &mut d, 180., 40., 1088., 788., &mut |u| { v.draw(u, 1088., 788.); });
+@@ -717,6 +732,11 @@ fn main() {
+                             log: vec![("6:41 PM".into(), "Quarantined “invoice.pdf.exe”".into())],
+                             ..Default::default()
+                         };
++                        if let Ok(w) = std::env::var("SS_UP") {
++                            cx.cfg.update_repo = "gdnarrator-sketch/simple-shell".into();
++                            cx.sys.update = Update { state: if w == "now" { UpState::Current } else if w == "go" { UpState::Working } else { UpState::Available }, version: w.clone(), size: 25_300_000, pct: 0.62, msg: "Downloading, 15.7 of 25.3 MB".into(), checked: "today at 9:41".into(), notes: "**Apps of a new kind**\n- `.sse` apps run in a sealed box and open at once\n- A calculator, the first of them\n\n**Faster**\n- The Dock draws more than twice as fast\n- Less memory\n- One more".into(), ..Default::default() };
++                            if w == "go" { cx.sys.update.version = "0.8.0".into() }
++                        }
+                         let mut st = settings::Settings::new(if scene == "guard" { "Security" } else { "Software Update" });
+                         let (w, h) = settings::Settings::size(&cx.th);
+                         let (w, h) = (w + 128., h + 128. + 200.);
+@@ -727,6 +747,11 @@ fn main() {
+                         let b = t.bounds(&cx);
+                         pop(&mut cx, &mut d, b, &mut idle, &mut |u| t.draw(u));
+                     }
++                    "stranger" => {
++                        let mut a = stranger::Asks::new(Stranger { name: "PaintBuddy-Setup.exe".into(), from: "paintbuddy.example".into(), size: 18_400_000, ..Default::default() });
++                        let b = a.bounds(&cx);
++                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| a.draw(u));
++                    }
+                     "warn" => {
+                         let mut a = window::Alert { title: "“invoice.pdf.exe” looks unsafe".into(), body: "Pretends to be a .pdf file, but opening it runs a program. If you don't know where it came from, put it in quarantine. You can bring it back at any time.".into(), ok: "Quarantine".into(), cmd: Cmd::Dismiss, also: Some(("Open Anyway".into(), Cmd::Dismiss)) };
+                         let b = a.bounds(&cx);
+diff --git a/src/record.rs b/src/record.rs
+index 1e0d1a2..3115475 100644
+--- a/src/record.rs
++++ b/src/record.rs
+@@ -343,14 +343,23 @@ impl Canvas {
+             let mut y = a[1];
+             while y < a[3] {
+                 let b = [a[0], y, a[2], (y + step).min(a[3])];
+-                to(&b, &self.replay(&rec.ops, &b));
++                let p = self.replay(&rec.ops, &b);
++                let t0 = PROF.with(|p| p.borrow().is_some()).then(std::time::Instant::now);
++                to(&b, &p);
++                if let Some(t) = t0 {
++                    PROF.with(|p| *p.borrow_mut().as_mut().unwrap().entry("hand over").or_default() += t.elapsed().as_secs_f32() * 1000.)
++                }
+                 y = b[3];
+             }
+         }
+     }
+     fn replay(&self, ops: &[Ent], a: &Bx) -> Pixmap {
+         let (w, h) = ((a[2] - a[0]) as u32, (a[3] - a[1]) as u32);
++        let t0 = PROF.with(|p| p.borrow().is_some()).then(std::time::Instant::now);
+         let mut c = Canvas::new(w, h, self.s);
++        if let Some(t) = t0 {
++            PROF.with(|p| *p.borrow_mut().as_mut().unwrap().entry("new canvas").or_default() += t.elapsed().as_secs_f32() * 1000.)
++        }
+         c.ox = self.ox + a[0] as f32;
+         c.oy = self.oy + a[1] as f32;
+         c.screen = self.screen;
+diff --git a/src/shield.rs b/src/shield.rs
+index 6c71a64..5116d6b 100644
+--- a/src/shield.rs
++++ b/src/shield.rs
+@@ -369,6 +369,34 @@ pub fn ending(name: &str) -> String {
+ pub fn runs(name: &str) -> bool {
+     RUNS.contains(&ending(name).as_str())
+ }
++/// Reads the note Windows keeps beside a downloaded file: whether it came from the internet, and from which site.
++pub fn origin(zone: &str) -> Option<String> {
++    let get = |k: &str| zone.lines().find_map(|l| l.trim().strip_prefix(k)).unwrap_or("").trim();
++    if get("ZoneId=").parse::<u32>().unwrap_or(0) < 3 {
++        return None;
++    }
++    // the page it was on says more than the server that sent it
++    let host = |u: &str| {
++        let h = u.strip_prefix("https://").or(u.strip_prefix("http://"))?.split(['/', '?', '#']).next()?;
++        let h = h.rsplit('@').next()?.split(':').next()?.trim_start_matches("www.").to_lowercase();
++        (h.contains('.') && h.len() < 80 && h.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')).then_some(h)
++    };
++    Some(host(get("ReferrerUrl=")).or(host(get("HostUrl="))).unwrap_or_default())
++}
++/// Programs that carry out whatever they are told, so it says little that they are signed.
++pub fn obeys(name: &str) -> bool {
++    let n = name.to_lowercase();
++    matches!(n.rsplit(['\\', '/']).next().unwrap_or("").trim_end_matches(".exe"), "powershell" | "pwsh" | "cmd" | "wscript" | "cscript" | "mshta" | "rundll32" | "regsvr32" | "msbuild" | "installutil" | "certutil" | "bitsadmin" | "curl" | "python" | "pythonw" | "node" | "autohotkey" | "forfiles" | "wmic")
++}
++/// The program and its arguments in a scheduled task, as Windows writes one down.
++pub fn task(xml: &str) -> Option<(String, String)> {
++    let get = |k: &str| {
++        let a = xml.find(&format!("<{k}>"))? + k.len() + 2;
++        let b = a + xml[a..].find(&format!("</{k}>"))?;
++        Some(xml[a..b].trim().replace("&quot;", "\"").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
++    };
++    Some((get("Command")?.trim_matches('"').to_string(), get("Arguments").unwrap_or_default()))
++}
+ /// Whether a new file is worth a look at all.
+ pub fn matters(name: &str) -> bool {
+     let e = ending(name);
+@@ -599,6 +627,17 @@ fn stir(d: &mut [u8]) {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    #[test]
++    fn where_from() {
++        let z = |s: &str| origin(&format!("[ZoneTransfer]\r\n{s}"));
++        assert_eq!(z("ZoneId=3\r\nReferrerUrl=https://www.example.com/get?x=1\r\nHostUrl=https://cdn.example.net/a.exe").as_deref(), Some("example.com"));
++        assert_eq!(z("ZoneId=3\r\nHostUrl=https://user@GitHub.com:443/a.exe").as_deref(), Some("github.com"));
++        assert_eq!(z("ZoneId=3\r\nHostUrl=about:internet").as_deref(), Some(""));
++        assert_eq!((z("ZoneId=2"), z(""), origin("")), (None, None, None));
++        assert!(obeys("C:\\Windows\\System32\\WScript.exe") && obeys("cmd") && !obeys("C:\\Apps\\Paint.exe"));
++        assert_eq!(task("<Exec><Command>\"C:\\a b.exe\"</Command><Arguments>/x &amp; &quot;y&quot;</Arguments></Exec>"), Some(("C:\\a b.exe".into(), "/x & \"y\"".into())));
++        assert_eq!((task("<Exec><Command>calc.exe</Command></Exec>"), task("<Task></Task>")), (Some(("calc.exe".into(), String::new())), None));
++    }
+     fn named(n: &str) -> Facts {
+         Facts { name: n.into(), ..Default::default() }
+     }
 diff --git a/src/sse.rs b/src/sse.rs
 new file mode 100644
 index 0000000..f98fbdc
@@ -3880,11 +4280,58 @@ index 0000000..f98fbdc
 +        assert!(install(&p.write(None).unwrap()).unwrap_err().contains("belongs"));
 +    }
 +}
+diff --git a/src/sync.rs b/src/sync.rs
+index 0787488..54e8521 100644
+--- a/src/sync.rs
++++ b/src/sync.rs
+@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
+ /// What stays on its own PC: files, sizes, what Windows is told, and everything about safety.
+ const HERE: &[&str] = &[
+     "wallpaper", "look_walls", "wall_each", "icons", "photos", "dock_pins", "pins_seeded", "pins_core", "titlebar_exclude", "launch_at_login", "setup_done", "pc_name", "term_shell", "lite", "lite_auto", "live", "live_fps", "live_battery", "game_mode", "game_priority", "game_power", "game_quiet", "own_tray", "close_explorer", "ctrl_q", "wayfarer_asked",
+-    "boot_lock", "lock_image", "update_repo", "update_auto", "update_test", "seen_version", "came_from", "news", "guard_on", "guard_startup", "guard_apps", "guard_online", "mac_hide_dock", "mac_app_menus", "mac_keep_clear", "plugins", "mods", "custom", "before", "over", "mod_tweak", "mod_wallpaper", "sync", "awake", "focus", "silent", "font", "emoji_font", "region",
++    "boot_lock", "lock_image", "update_repo", "update_auto", "update_test", "seen_version", "came_from", "news", "guard_on", "guard_startup", "guard_apps", "guard_unsigned", "guard_online", "mac_hide_dock", "mac_app_menus", "mac_keep_clear", "plugins", "mods", "custom", "before", "over", "mod_tweak", "mod_wallpaper", "sync", "awake", "focus", "silent", "font", "emoji_font", "region",
+ ];
+ /// What is shared, as text.
+ pub fn share(c: &Config) -> String {
 diff --git a/src/sys.rs b/src/sys.rs
-index 2cba2e3..3e15b7e 100644
+index 2cba2e3..ea5d799 100644
 --- a/src/sys.rs
 +++ b/src/sys.rs
-@@ -525,5 +525,5 @@ pub struct StartApp {
+@@ -197,6 +197,16 @@ pub struct Doubt {
+     /// Can be repaired rather than taken away
+     pub changed: bool,
+ }
++/// A downloaded program that nobody has signed, about to open for the first time.
++#[derive(Clone, Debug, Default, PartialEq)]
++pub struct Stranger {
++    pub path: String,
++    pub name: String,
++    pub sha: String,
++    /// The website it came from, where that is known
++    pub from: String,
++    pub size: u64,
++}
+ /// Where Simple Shell Defender stands.
+ #[derive(Clone, Debug, Default, PartialEq)]
+ pub struct Shield {
+@@ -234,6 +244,8 @@ pub enum Guard {
+     /// fingerprint, name
+     Keep(String, String),
+     OpenAnyway(String, String),
++    /// Opens a program nobody has signed; it isn't asked about again: path, fingerprint
++    Meet(String, String),
+     /// Opens an app that may change the system: program, arguments, folder, and whether to ask again next time
+     Trust(String, String, String, bool),
+     Distrust(String),
+@@ -309,6 +321,7 @@ pub enum Popup {
+     Alert(String, String, String, Box<Cmd>),
+     /// The same with a third way: title, body, confirm label, action, other label, other action
+     Choice(String, String, String, Box<Cmd>, String, Box<Cmd>),
++    Stranger(Box<Stranger>),
+ }
+ #[derive(Clone, Debug, PartialEq)]
+ pub enum Cmd {
+@@ -525,5 +538,5 @@ pub struct StartApp {
  }
  /// The apps that come with Simple Shell, besides the file manager, Settings and System Monitor.
  /// What comes with Simple Shell and is always as new as Simple Shell itself.
@@ -3892,17 +4339,232 @@ index 2cba2e3..3e15b7e 100644
 -pub const APPS: &[(&str, &str)] = &[("terminal", "Terminal"), ("maps", "Maps"), ("space", "Disk Map"), ("isender", "iSender")];
 +pub const CORE: &[&str] = &["finder", "settings", "isender", "maps", "terminal", "sysmon", "space", "maker", "docs", "calc"];
 +pub const APPS: &[(&str, &str)] = &[("terminal", "Terminal"), ("maps", "Maps"), ("space", "Disk Map"), ("isender", "iSender"), ("calc", "Calculator")];
+diff --git a/src/views/dock.rs b/src/views/dock.rs
+index bcda473..08f8637 100644
+--- a/src/views/dock.rs
++++ b/src/views/dock.rs
+@@ -540,3 +540,63 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
+     }
+     v
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::config::{Config, Mode};
++    use std::sync::atomic::Ordering::Relaxed;
++    use std::sync::Arc;
++    /// The quick way of drawing glass and shadows gives the same picture as the long way, in every look.
++    #[test]
++    fn same_as_ever() {
++        let (w, h) = (900., 500.);
++        let mut wall = Pixmap::new(1125, 625).unwrap();
++        for (i, p) in wall.data_mut().chunks_exact_mut(4).enumerate() {
++            let (x, y) = (i % 1125, i / 1125);
++            p.copy_from_slice(&[(x / 5) as u8, (y / 3 + if (x / 40 + y / 40) % 2 == 0 { 30 } else { 0 }) as u8, (200 - x / 8) as u8, 255])
++        }
++        let wall = Arc::new(wall);
++        for look in crate::looks::Look::ALL.iter().copied().filter(|l| !crate::theme::Theme::new(&Config { look: *l, ..Default::default() }).fam.panel()) {
++            for mode in [Mode::Light, Mode::Dark] {
++                let cfg = Config { look, mode, dock_pins: (0..5).map(|i| Pin { key: format!("p{i}"), name: format!("App {i}"), path: String::new() }).collect(), ..Default::default() };
++                let th = crate::theme::Theme::new(&cfg);
++                let bd = Backdrop::new(&wall, 0., 0., th.blur * 1.25);
++                let mut cx = Cx { cfg, th, sys: Default::default(), cmds: vec![], icons: crate::icons::IconStore::new(|| {}), wall: bd.clone(), walls: Default::default(), screen: (w, h), scale: 1.25, picture: None, runner: None, mods: Default::default() };
++                let b = Dock::bounds(&cx);
++                let new = || {
++                    let (dw, dh) = ((b.w * 1.25) as u32, (b.h * 1.25) as u32);
++                    let mut c = Canvas::recording(dw, dh, 1.25);
++                    c.origin(b.x, b.y);
++                    c
++                };
++                let (mut c, mut m, mut d) = (new(), Mem::default(), Dock::default());
++                let (mut o, mut m2, mut d2) = (new(), Mem::default(), Dock::default());
++                // the first round only fills the store of icons: glass mirrors what was drawn before
++                for n in 0..28 {
++                    let i = Input { inside: true, focused: true, mouse: (200. + 41. * (n % 14) as f32, h - 30.), ..Default::default() };
++                    let mut go = |c: &mut Canvas, m: &mut Mem, d: &mut Dock| {
++                        c.clear();
++                        let mut u = Ui::new(c, &i, m, &mut cx, 0.02, bd.clone());
++                        d.draw(&mut u);
++                        u.finish()
++                    };
++                    go(&mut c, &mut m, &mut d);
++                    c.flush();
++                    SLOW.store(true, Relaxed);
++                    go(&mut o, &mut m2, &mut d2);
++                    o.flush();
++                    SLOW.store(false, Relaxed);
++                    if n < 14 {
++                        continue;
++                    }
++                    let far = c.px.data().iter().zip(o.px.data()).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
++                    if n < 14 {
++                        continue;
++                    }
++                    assert!(far <= 2, "{look:?} {mode:?} picture {n}: {far}")
++                }
++            }
++        }
++    }
++}
 diff --git a/src/views/mod.rs b/src/views/mod.rs
-index c600cb2..f7f74bc 100644
+index c600cb2..daa1459 100644
 --- a/src/views/mod.rs
 +++ b/src/views/mod.rs
-@@ -34,5 +34,6 @@ fn icons7_net(ui: &mut crate::ui::Ui, q: crate::gfx::R) {
+@@ -34,5 +34,8 @@ fn icons7_net(ui: &mut crate::ui::Ui, q: crate::gfx::R) {
  }
  pub mod maps;
  pub mod space;
 +pub mod sse;
++pub mod stranger;
++pub mod verlogo;
  pub mod terminal;
  pub mod tray;
+diff --git a/src/views/security.rs b/src/views/security.rs
+index f7d4d1f..1799848 100644
+--- a/src/views/security.rs
++++ b/src/views/security.rs
+@@ -58,9 +58,10 @@ impl Settings {
+         }
+         // ---- what it does
+         f.head(ui, "Protection");
+-        let g = f.group(ui, &[46., 46.]);
++        let g = f.group(ui, &[46., 46., 46.]);
+         c.guard_on = sw(ui, g[0], "Check new files and programs", "Downloads, and programs before they open", c.guard_on);
+         c.guard_startup = sw(ui, g[1], "Ask about new start-up programs", "Tells you when something adds itself", c.guard_startup);
++        c.guard_unsigned = sw(ui, g[2], "Ask before opening unsigned downloads", "Once for each program. Harmful ones are always stopped", c.guard_unsigned);
+         // ---- opened apps
+         f.head(ui, "Opened apps");
+         let g = f.group(ui, &vec![46.; 1 + s.trusted.len().min(20)]);
+diff --git a/src/views/settings.rs b/src/views/settings.rs
+index 6b3ad31..c79680c 100644
+--- a/src/views/settings.rs
++++ b/src/views/settings.rs
+@@ -5,6 +5,7 @@ use crate::gfx::*;
+ use crate::sys::*;
+ use crate::theme::ACCENTS;
+ use crate::ui::*;
++use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+ #[path = "extra.rs"]
+ pub mod extra;
+ #[path = "security.rs"]
+@@ -184,6 +185,8 @@ impl Form {
+ }
+ /// Where a form's controls start in the KDE layout.
+ const COL: f32 = 0.40;
++/// All of a release's notes are shown, not only the first lines
++static MORE_NOTES: AtomicBool = AtomicBool::new(false);
+ fn lab(ui: &mut Ui, q: R, t: &str, sub: &str) {
+     let th = form(ui);
+     let f = F(if th.fam == Fam::Win10 { 14. } else if th.fam == Fam::Gnome { 13.5 } else { 13. }, REG);
+@@ -1373,35 +1376,62 @@ impl Settings {
+             }
+             "Software Update" => {
+                 let u = ui.cx.sys.update.clone();
+-                f.head(ui, "Simple Shell");
+-                let g = f.group(ui, &[58., 40., 46., 46.]);
+-                lab(ui, g[1], "What's new in this version", "");
+-                if ui.button(hid("newsb", 0), r(g[1].right() - 90., g[1].cy() - 12., 90., 24.), "Show…", false) {
+-                    ui.cx.send(Cmd::Show(crate::sys::Popup::News))
+-                }
+-                let g = [g[0], g[2], g[3]];
+                 let v = crate::update::pretty(crate::update::VERSION);
++                let have = u.state == UpState::Available;
++                let going = u.state == UpState::Working;
++                // the new version while there is one, else the one that runs
++                let shown = if (have || going) && !u.version.is_empty() { u.version.as_str() } else { crate::update::VERSION };
+                 let (t, b) = match &u.state {
+                     UpState::Idle => (format!("Version {v}"), if c.update_repo.trim().is_empty() { "Enter a repository below to get updates".into() } else { "Not checked yet".to_string() }),
+-                    UpState::Checking => (format!("Version {v}"), "Checking for updates…".into()),
+-                    UpState::Current => (format!("Version {v} is up to date"), format!("Checked {}", u.checked)),
+-                    UpState::Available => (format!("Version {} is available", crate::update::pretty(&u.version)), format!("You have {v}. Download size {}", crate::plat::size_str(u.size))),
+-                    UpState::Working => ("Installing…".into(), u.msg.clone()),
+-                    UpState::Failed(e) => (format!("Version {v}"), e.clone()),
++                    UpState::Checking => ("Checking for updates…".into(), format!("You have version {v}")),
++                    UpState::Current => ("Simple Shell is up to date".into(), format!("Version {v}  ·  Checked {}", u.checked)),
++                    UpState::Available => (format!("Simple Shell {}", crate::update::pretty(&u.version)), format!("{}  ·  You have {v}", crate::plat::size_str(u.size))),
++                    UpState::Working => (format!("Simple Shell {}", crate::update::pretty(shown)), if u.msg.is_empty() { "Installing…".into() } else { u.msg.clone() }),
++                    UpState::Failed(e) => ("The update didn't work".into(), e.clone()),
+                 };
+-                ui.c.text(r(g[0].x, g[0].cy() - 19., g[0].w - 130., 19.), &t, F(14., SEMI), th.text, Al::L);
+-                ui.c.text(r(g[0].x, g[0].cy() + 1., g[0].w - 130., 17.), &b, F(12., REG), th.text2, Al::L);
+-                let have = u.state == UpState::Available;
+-                let idle = !matches!(u.state, UpState::Checking | UpState::Working) && !c.update_repo.trim().is_empty();
+-                if ui.button(hid("upd", 0), r(g[0].right() - 120., g[0].cy() - 13., 120., 26.), if have { "Update Now" } else { "Check Now" }, have) && idle {
+-                    ui.cx.send(if have { Cmd::UpdateInstall } else { Cmd::UpdateCheck })
++                // what is new, without the marks GitHub's text has
++                let all = MORE_NOTES.load(Relaxed);
++                let notes: Vec<String> = if have || going { u.notes.lines().map(|l| l.trim().trim_start_matches('#').trim().replace("**", "").replace('`', "")).filter(|l| !l.is_empty()).map(|l| if let Some(l) = l.strip_prefix("- ").or(l.strip_prefix("* ")) { format!("•  {l}") } else { l }).flat_map(|l| wrap(&l, F(12.5, REG), f.w - 44., 6)).collect() } else { vec![] };
++                let n = if all { notes.len().min(60) } else { notes.len().min(4) };
++                let g = f.group(ui, &[108. + if n > 0 { n as f32 * 18. + 12. + if notes.len() > 4 { 24. } else { 0. } } else { 0. }])[0];
++                super::verlogo::draw(ui.c, shown, r(g.x + 4., g.y + 16., 76., 76.));
++                let (tx, tw) = (g.x + 98., g.w - 98.);
++                let bw = 112.;
++                let y = g.y + 33.;
++                ui.c.text(r(tx, y, tw - bw - 10., 22.), &fit(&t, F(16., BOLD), tw - bw - 12., false), F(16., BOLD), th.text, Al::L);
++                if going {
++                    let bar = r(tx, y + 27., tw - 6., 6.);
++                    ui.c.rr(bar, 3., th.text.a(0.14));
++                    let k = ui.anim(hid("uppct", 0), u.pct.clamp(0.02, 1.), 8.);
++                    ui.c.rr(r(bar.x, bar.y, (bar.w * k).max(6.), 6.), 3., th.accent);
++                    ui.c.text(r(tx, y + 36., tw, 17.), &b, F(12., REG), th.text2, Al::L);
++                } else {
++                    ui.c.para(r(tx, y + 23., tw - bw - 12., 16.), &b, F(12., REG), th.text2, 16., 2, Al::L);
++                    let idle = u.state != UpState::Checking && !c.update_repo.trim().is_empty();
++                    if ui.button(hid("upd", 0), r(g.right() - bw, y + 8., bw, 28.), if have { "Update Now" } else { "Check Now" }, have) && idle {
++                        ui.cx.send(if have { Cmd::UpdateInstall } else { Cmd::UpdateCheck })
++                    }
+                 }
+-                c.update_auto = sw(ui, g[1], "Check every 5 minutes", "Asks before it installs anything, and uses almost nothing", c.update_auto);
+-                lab(ui, g[2], "GitHub repository", "owner/name");
+-                let q = r(g[2].right() - 230., g[2].cy() - 14., 230., 28.);
+-                ui.c.rr(q, th.ctl_r.min(7.), th.ctl);
+-                if ui.field(hid("repo", 0), q, &mut c.update_repo, "owner/name", F(13., REG), true).0 {
+-                    ui.cx.sys.update.state = UpState::Idle
++                if n > 0 {
++                    let y = g.y + 108.;
++                    ui.c.rect(r(g.x, y - 4., g.w, 0.7), th.sep);
++                    for (i, l) in notes[..n].iter().enumerate() {
++                        ui.c.text(r(g.x + 4., y + 4. + i as f32 * 18., g.w - 8., 18.), l, F(12.5, REG), th.text, Al::L);
++                    }
++                    if notes.len() > 4 {
++                        let q = r(g.x + 4., y + 6. + n as f32 * 18., 110., 18.);
++                        let e = ui.click(hid("upmore", 0), q);
++                        ui.c.text(q, if all { "Show less" } else { "More…" }, F(12.5, MED), th.accent.a(if e.hover { 0.7 } else { 1. }), Al::L);
++                        if e.clicked {
++                            MORE_NOTES.store(!all, Relaxed)
++                        }
++                    }
++                }
++                let g = f.group(ui, &[46., 40.]);
++                c.update_auto = sw(ui, g[0], "Check every 5 minutes", "Asks before it installs anything, and uses almost nothing", c.update_auto);
++                lab(ui, g[1], "What's new in this version", "");
++                if ui.button(hid("newsb", 0), r(g[1].right() - 90., g[1].cy() - 12., 90., 24.), "Show…", false) {
++                    ui.cx.send(Cmd::Show(crate::sys::Popup::News))
+                 }
+                 f.head(ui, "Simple Shell Core Apps");
+                 let rows = CORE.len().div_ceil(2);
+@@ -1425,13 +1455,13 @@ impl Settings {
+                         ui.cx.send(Cmd::Channel(false))
+                     }
+                 }
+-                if have && !u.notes.is_empty() {
+-                    f.head(ui, "What's new");
+-                    let l = wrap(&u.notes, F(12.5, REG), f.w - 30., 14);
+-                    let g = f.group(ui, &[24. + l.len() as f32 * 18.])[0];
+-                    for (i, t) in l.iter().enumerate() {
+-                        ui.c.text(r(g.x, g.y + 12. + i as f32 * 18., g.w, 18.), t, F(12.5, REG), th.text, Al::L);
+-                    }
++                f.head(ui, "Where updates come from");
++                let g = f.group(ui, &[46.])[0];
++                lab(ui, g, "GitHub repository", "owner/name");
++                let q = r(g.right() - 230., g.cy() - 14., 230., 28.);
++                ui.c.rr(q, th.ctl_r.min(7.), th.ctl);
++                if ui.field(hid("repo", 0), q, &mut c.update_repo, "owner/name", F(13., REG), true).0 {
++                    ui.cx.sys.update.state = UpState::Idle
+                 }
+                 if crate::plat::mac() {
+                     f.head(ui, "macOS");
 diff --git a/src/views/sse.rs b/src/views/sse.rs
 new file mode 100644
 index 0000000..b208227
@@ -4049,6 +4711,200 @@ index 0000000..b208227
 +        act
 +    }
 +}
+diff --git a/src/views/stranger.rs b/src/views/stranger.rs
+new file mode 100644
+index 0000000..414cb08
+--- /dev/null
++++ b/src/views/stranger.rs
+@@ -0,0 +1,77 @@
++//! What is asked before a downloaded program that nobody has signed opens for the first time.
++use crate::config::Fam;
++use crate::gfx::*;
++use crate::sys::*;
++use crate::ui::*;
++
++pub struct Asks {
++    who: Stranger,
++    never: bool,
++}
++impl Asks {
++    pub fn new(who: Stranger) -> Asks {
++        Asks { who, never: false }
++    }
++    pub fn bounds(&self, cx: &Cx) -> R {
++        R::center(cx.screen.0 / 2., cx.screen.1 * 0.42, 440., 356.).inset(-60.)
++    }
++    pub fn draw(&mut self, ui: &mut Ui) {
++        let q = self.bounds(ui.cx).inset(60.);
++        let th = ui.cx.th.clone();
++        let rad = if th.fam == Fam::Mac && !th.liquid { th.panel_r.min(11.) } else { th.panel_r.min(26.) };
++        // solid, so the words are easy to read over anything
++        ui.c.shadow(q, rad, 44., 14., Col::BLACK.a(0.42));
++        ui.c.shadow(q, rad, 2.5, 0., Col::BLACK.a(0.35));
++        ui.c.rr(q, rad, Col(th.win.0, th.win.1, th.win.2, 255));
++        ui.c.stroke(q, rad, 0.8, th.text.a(0.18));
++        let x = q.x + 26.;
++        let i = r(x, q.y + 24., 56., 56.);
++        let amber = rgb(0xf0a020);
++        ui.c.rr_grad(i, 15f32.min(th.ctl_r + 6.), amber.mix(Col::WHITE, 0.25), amber, false);
++        ui.c.sym_w("shield-alert", i.cx(), i.cy(), 32., Col::WHITE, 2.);
++        let tx = i.right() + 16.;
++        let t = ui.c.para(r(tx, i.y + 2., q.right() - tx - 24., 21.), "Nobody has signed this program", F(17., BOLD), th.text, 21., 2, Al::L);
++        ui.c.para(r(tx, i.y + 7. + t, q.right() - tx - 24., 17.), "Open it only if you know where it came from.", F(12.5, REG), th.text2, 17., 2, Al::L);
++        // ---- what is known
++        let g = r(q.x + 22., q.y + 98., q.w - 44., 4. * 32.);
++        ui.c.rr(g, th.pane_r.clamp(0., 12.), th.group);
++        ui.c.stroke(g, th.pane_r.clamp(0., 12.), 0.8, th.pane_line);
++        let from = if self.who.from.is_empty() { "The internet" } else { &self.who.from };
++        let green = if th.dark { rgb(0x32d158) } else { rgb(0x1f8f3a) };
++        let rows = [("Program", self.who.name.clone(), th.text), ("Size", crate::plat::size_str(self.who.size), th.text), ("Came from", from.to_string(), th.text), ("Checked", "No harm was found".into(), green)];
++        for (n, (a, b, c)) in rows.iter().enumerate() {
++            let l = r(g.x + 14., g.y + n as f32 * 32., g.w - 28., 32.);
++            if n > 0 {
++                ui.c.rect(r(l.x, l.y, l.w, 0.7), th.sep)
++            }
++            ui.c.text(l, a, F(13., REG), th.text2, Al::L);
++            ui.c.text(l, &fit(b, F(13., MED), l.w - 96., true), F(13., MED), *c, Al::Rt);
++        }
++        // ---- the tick
++        let y = g.bottom() + 24.;
++        let line = r(q.x + 24., y - 13., q.w - 48., 40.);
++        let e = ui.click(hid("st-never", 0), line);
++        if e.clicked {
++            self.never ^= true
++        }
++        ui.check(q.x + 26., y, self.never, e.held);
++        ui.c.text(r(q.x + 50., y - 10., q.w - 80., 20.), "Don't show ever again", F(13., REG), th.text, Al::L);
++        ui.c.text(r(q.x + 50., y + 8., q.w - 80., 16.), "Harmful programs are still stopped. Change it in Settings > Security.", F(11., REG), th.text2, Al::L);
++        // ---- the answer
++        let bh = if th.fam == Fam::Mac && !th.liquid { 25. } else { 32. };
++        let by = q.bottom() - 22. - bh;
++        let w = (q.w - 44. - 10.) / 2.;
++        let no = ui.button(hid("st-no", 0), r(q.x + 22. + w + 10., by, w, bh), "Don't Open", true) || ui.key(Key::Esc) || ui.key(Key::Enter);
++        let yes = ui.button(hid("st-yes", 0), r(q.x + 22., by, w, bh), "Open", false);
++        if (yes || no) && self.never {
++            ui.cx.cfg.guard_unsigned = false;
++            ui.cx.send(Cmd::ConfigChanged)
++        }
++        if no {
++            ui.cx.send(Cmd::Dismiss)
++        } else if yes {
++            ui.cx.send(Cmd::Dismiss);
++            ui.cx.send(Cmd::Guard(Guard::Meet(self.who.path.clone(), self.who.sha.clone())))
++        }
++    }
++}
+diff --git a/src/views/verlogo.rs b/src/views/verlogo.rs
+new file mode 100644
+index 0000000..5307770
+--- /dev/null
++++ b/src/views/verlogo.rs
+@@ -0,0 +1,92 @@
++//! A picture for every version. It is worked out from the number alone, so an older version can already show the
++//! picture of the one it is about to install.
++use crate::gfx::*;
++
++/// 0.7 is 70, 0.75 is 75, 1.0 is 100, and the small steps after that.
++fn number(v: &str) -> (i32, i32) {
++    let v = v.trim_start_matches('v').split('-').next().unwrap_or("");
++    let mut p = v.split('.');
++    let mut n = || p.next().unwrap_or("").chars().filter(|c| c.is_ascii_digit()).take(4).collect::<String>();
++    let (a, b, c) = (n(), n(), n());
++    let two: String = b.chars().chain("00".chars()).take(2).collect();
++    (a.parse::<i32>().unwrap_or(0) * 100 + two.parse::<i32>().unwrap_or(0), c.parse().unwrap_or(0))
++}
++fn hue(h: f32, s: f32, l: f32) -> Col {
++    let k = |n: f32| (n + h / 30.).rem_euclid(12.);
++    let a = s * l.min(1. - l);
++    let f = |n: f32| ((l - a * (k(n) - 3.).min(9. - k(n)).clamp(-1., 1.)) * 255.) as u8;
++    Col(f(0.), f(8.), f(4.), 255)
++}
++/// Draws the picture of version `v` into the square `q`.
++pub fn draw(c: &mut Canvas, v: &str, q: R) {
++    let (n, step) = number(v);
++    let h = (262. + (n - 75) as f32 * 47. + step as f32 * 31.).rem_euclid(360.);
++    let k = q.w / 100.;
++    let rad = 23. * k;
++    c.shadow(q, rad, 9. * k, 3. * k, Col::BLACK.a(0.28));
++    c.rr_grad(q, rad, hue(h - 8., 0.92, 0.70), hue(h + 16., 0.78, 0.34), true);
++    // everything that is drawn on it stays on it
++    c.push(q, 1.);
++    let at = |x: f32, y: f32| (q.x + x * k, q.y + y * k);
++    let (cx, cy) = at(66., 104.);
++    let light = |a: f32| Col::WHITE.a(a);
++    match (n / 5 + step).rem_euclid(4) {
++        // a shell, opened like a fan
++        3 => {
++            for i in -5i32..=5 {
++                let (r0, w) = ((96. - i.abs() as f32 * 3.) * k, 13f32.to_radians());
++                let a = (i as f32 * 26. / 2. - 90.).to_radians();
++                let mut p = vec![(cx, cy)];
++                for j in 0..=8 {
++                    let t = a - w / 2. * 0.96 + w * 0.96 * j as f32 / 8.;
++                    let b = r0 + (1. - (j as f32 / 4. - 1.).powi(2)).max(0.).sqrt() * 10. * k;
++                    p.push((cx + b * t.cos(), cy + b * t.sin()))
++                }
++                c.poly(&p, light(if i % 2 == 0 { 0.22 } else { 0.11 }))
++            }
++        }
++        // rings of water
++        0 => (1..7).for_each(|i| c.ring(cx, cy, i as f32 * 16. * k, 6. * k, light(0.30 - i as f32 * 0.035))),
++        // waves
++        1 => {
++            for i in 0..5 {
++                let y = 42. + i as f32 * 13.;
++                let mut p: Vec<(f32, f32)> = (0..=40).map(|j| at(j as f32 * 2.5, y + (j as f32 * 0.30 + i as f32 * 1.1).sin() * 5.)).collect();
++                p.extend([at(100., 100.), at(0., 100.)]);
++                c.poly(&p, light(0.10))
++            }
++        }
++        // pearls
++        _ => (0..16).for_each(|i| {
++            let t = i as f32 * 2.399;
++            let d = 11. * (i as f32).sqrt();
++            let (x, y) = at(58. + d * t.cos(), 62. + d * t.sin());
++            c.circle(x, y, (3. + i as f32 * 0.42) * k, light(0.24))
++        }),
++    }
++    // the pearl every version has
++    let (px, py) = at(76., 25.);
++    c.circle(px + 0.6 * k, py + 1.6 * k, 11.6 * k, Col::BLACK.a(0.16));
++    c.circle(px, py, 11. * k, hue(h, 0.7, 0.93));
++    c.circle(px - 3.2 * k, py - 3.6 * k, 4.4 * k, Col::WHITE);
++    let t = crate::update::pretty(v);
++    let (a, b) = t.split_once(' ').unwrap_or((&t, ""));
++    let size = if a.len() > 5 { 21. } else if a.len() > 4 { 25. } else { 31. } * k;
++    let y = if b.is_empty() { 58. } else { 46. };
++    c.text(r(q.x + 10. * k, q.y + y * k, q.w - 14. * k, 34. * k), a, F(size, BOLD), Col::WHITE, Al::L);
++    if !b.is_empty() {
++        c.text(r(q.x + 11. * k, q.y + 77. * k, q.w - 14. * k, 14. * k), b, F(11.5 * k, SEMI), light(0.92), Al::L);
++    }
++    c.clip_window(q, rad);
++    c.pop();
++    c.stroke(q, rad, 0.7, light(0.28));
++}
++#[cfg(test)]
++mod tests {
++    #[test]
++    fn numbers() {
++        for (v, n) in [("0.7.1", (70, 1)), ("0.75.0-alpha.1", (75, 0)), ("0.8.0", (80, 0)), ("v1.0.0", (100, 0)), ("0.5.11", (50, 11)), ("", (0, 0)), ("x.y", (0, 0))] {
++            assert_eq!(super::number(v), n, "{v}")
++        }
++    }
++}
+diff --git a/src/win/apart.rs b/src/win/apart.rs
+index 1620889..62eb7d6 100644
+--- a/src/win/apart.rs
++++ b/src/win/apart.rs
+@@ -120,7 +120,7 @@ pub fn way(p: &str) -> Option<Way> {
+     let e = PathBuf::from(p);
+     (exe(&l) && e.is_file()).then(|| Way { dir: own(&e), args: String::new(), exe: e })
+ }
+-fn expand(s: &str) -> String {
++pub fn expand(s: &str) -> String {
+     let mut b = vec![0u16; 4096];
+     let n = unsafe { windows::Win32::System::Environment::ExpandEnvironmentStringsW(&hs(s), Some(&mut b)) } as usize;
+     if n == 0 || n > b.len() { s.into() } else { String::from_utf16_lossy(&b[..n - 1]) }
 diff --git a/src/win/apps.rs b/src/win/apps.rs
 index 01ca2e6..dfce860 100644
 --- a/src/win/apps.rs
@@ -4073,7 +4929,7 @@ index 01ca2e6..dfce860 100644
              let mut pid = 0;
              unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
 diff --git a/src/win/mod.rs b/src/win/mod.rs
-index eaa0ca8..636e980 100644
+index eaa0ca8..068fa5b 100644
 --- a/src/win/mod.rs
 +++ b/src/win/mod.rs
 @@ -221,6 +221,7 @@ enum V {
@@ -4084,8 +4940,20 @@ index eaa0ca8..636e980 100644
      Space(space::Space),
      Sender(Box<sender::Sender>),
      Menu(menu::Menu),
-@@ -246,11 +247,11 @@ impl V {
-         matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_))
+@@ -230,6 +231,7 @@ enum V {
+     Launch(launchpad::Launchpad),
+     Switch(switcher::Switcher),
+     Alert(window::Alert),
++    Stranger(stranger::Asks),
+     Mission(fx::Mission),
+     Genie(fx::Genie),
+     Finder(finder::Finder),
+@@ -243,14 +245,14 @@ enum V {
+ impl V {
+     /// Transient surfaces that close on an outside click.
+     fn popup(&self) -> bool {
+-        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_))
++        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_) | V::Stranger(_))
      }
      fn window(&self) -> bool {
 -        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
@@ -4098,7 +4966,15 @@ index eaa0ca8..636e980 100644
      }
      fn bounds(&self, cx: &Cx) -> Option<R> {
          Some(match self {
-@@ -421,6 +422,18 @@ impl Shell {
+@@ -265,6 +267,7 @@ impl V {
+             V::Launch(l) => l.bounds(cx),
+             V::Switch(s) => s.bounds(cx),
+             V::Alert(a) => a.bounds(cx),
++            V::Stranger(a) => a.bounds(cx),
+             V::Mission(_) | V::Setup(_) | V::Boot(_) | V::Desktop(_) => r(0., 0., cx.screen.0, cx.screen.1),
+             V::Panel(_) => panel::Panel::bounds(cx),
+             V::Start(s) => s.bounds(cx),
+@@ -421,6 +424,18 @@ impl Shell {
              Err(e) => self.exec(Cmd::Show(Popup::Alert("This picture can't be used".into(), e, "OK".into(), Box::new(Cmd::Dismiss))), 0),
          }
      }
@@ -4117,7 +4993,42 @@ index eaa0ca8..636e980 100644
      /// iSender's engine, started when it is needed.
      fn isender(&mut self) -> Arc<crate::sender::engine::Engine> {
          let tx = self.tx.clone();
-@@ -1252,9 +1265,28 @@ impl Shell {
+@@ -687,7 +702,7 @@ impl Shell {
+     fn panel(&mut self, v: V) -> Option<isize> {
+         let s = self.cx.scale;
+         let b = v.bounds(&self.cx)?;
+-        let focus = matches!(v, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_));
++        let focus = matches!(v, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_));
+         let opaque = matches!(v, V::Mission(_));
+         let ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | if focus { WINDOW_EX_STYLE(0) } else { WS_EX_NOACTIVATE } | if matches!(v, V::Skin(_) | V::Hud(_)) { WS_EX_TRANSPARENT } else { WINDOW_EX_STYLE(0) };
+         let q = ((b.x * s) as i32, (b.y * s) as i32, (b.w * s).ceil() as i32, (b.h * s).ceil() as i32);
+@@ -750,7 +765,7 @@ impl Shell {
+         for p in &mut self.panes {
+             if p.v.popup() && !p.dying {
+                 p.dying = true;
+-                focus |= matches!(p.v, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_));
++                focus |= matches!(p.v, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_));
+                 if matches!(p.v, V::Menu(_)) {
+                     p.fade = p.fade.min(0.6)
+                 }
+@@ -844,6 +859,7 @@ impl Shell {
+                 return;
+             }
+             Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: None }),
++            Popup::Stranger(s) => V::Stranger(stranger::Asks::new(*s)),
+             Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: Some((t, *c)) }),
+         };
+         self.catch(true);
+@@ -1081,7 +1097,7 @@ impl Shell {
+                 let l: Vec<&Win> = self.cx.sys.windows.iter().filter(|w| !w.min).collect();
+                 match l.iter().find(|w| w.id == self.cx.sys.active).or(l.first()).map(|w| w.key.clone()) {
+                     Some(k) => self.exec(Cmd::QuitApp(k), 0),
+-                    None if self.panes.iter().any(|p| matches!(p.v, V::Alert(_)) && !p.dying) => {}
++                    None if self.panes.iter().any(|p| matches!(p.v, V::Alert(_) | V::Stranger(_)) && !p.dying) => {}
+                     None => self.popup(menubar::leave_question()),
+                 }
+             }
+@@ -1252,9 +1268,28 @@ impl Shell {
                          let (w, h) = maps::Maps::SIZE;
                          self.window(V::Maps(maps::Maps::new(&a)), w!("SimpleShell.maps"), "Maps", w, h)
                      }
@@ -4146,7 +5057,15 @@ index eaa0ca8..636e980 100644
              Cmd::Account => drop(self.isender()),
              Cmd::AccountOut => {
                  self.isender().send(crate::sender::engine::Do::SignOut);
-@@ -1585,6 +1617,7 @@ impl Shell {
+@@ -1573,6 +1608,7 @@ impl Shell {
+             V::Launch(v) => v.draw(&mut ui),
+             V::Switch(v) => v.draw(&mut ui),
+             V::Alert(v) => v.draw(&mut ui),
++            V::Stranger(v) => v.draw(&mut ui),
+             V::Mission(v) => v.draw(&mut ui),
+             V::Panel(v) => v.draw(&mut ui),
+             V::Desktop(v) => v.draw(&mut ui),
+@@ -1585,6 +1621,7 @@ impl Shell {
              V::Sysmon(v) => act = v.draw(&mut ui, w, h),
              V::Terminal(v) => act = v.draw(&mut ui, w, h),
              V::Maps(v) => act = v.draw(&mut ui, w, h),
@@ -4154,7 +5073,7 @@ index eaa0ca8..636e980 100644
              V::Space(v) => act = v.draw(&mut ui, w, h),
              V::Sender(v) => act = v.draw(&mut ui, w, h),
              V::Finder(v) => act = v.draw(&mut ui, w, h),
-@@ -1622,6 +1655,10 @@ impl Shell {
+@@ -1622,6 +1659,10 @@ impl Shell {
                  }
              }
          }
@@ -4165,7 +5084,7 @@ index eaa0ca8..636e980 100644
          for c in std::mem::take(&mut self.cx.cmds) {
              self.exec(c, id)
          }
-@@ -1850,8 +1887,9 @@ impl Shell {
+@@ -1850,8 +1891,9 @@ impl Shell {
                  (WM_MOUSEMOVE, Grip::Size(h, ed, r0, c0)) => {
                      let (h, ed, r0, c0) = (*h, *ed, *r0, *c0);
                      let (dx, dy) = (c.0 - c0.0, c.1 - c0.1);
@@ -4177,7 +5096,32 @@ index eaa0ca8..636e980 100644
                      let mut q = r0;
                      if ed & 1 != 0 { q.left = (q.left + dx).min(q.right - min) }
                      if ed & 2 != 0 { q.right = (q.right + dx).max(q.left + min) }
-@@ -3010,7 +3048,8 @@ impl Shell {
+@@ -1995,7 +2037,7 @@ impl Shell {
+                 // clicking another app closes Spotlight and friends
+                 // (activation can bounce once while the panel is first shown)
+                 // a question waits for its answer whatever happens around it
+-                if !i.focused && p.v.popup() && !matches!(p.v, V::Alert(_)) && !p.dying && p.s.m.age > 0.3 {
++                if !i.focused && p.v.popup() && !matches!(p.v, V::Alert(_) | V::Stranger(_)) && !p.dying && p.s.m.age > 0.3 {
+                     return self.dismiss();
+                 }
+             }
+@@ -2929,6 +2971,7 @@ impl Shell {
+         wobble::SOFT.store((c.wobble * 100.) as u32, Relaxed);
+         silent::set(c.silent);
+         shield::STARTUP.store(c.guard_on && c.guard_startup, Relaxed);
++        shield::UNSIGNED.store(c.guard_unsigned, Relaxed);
+         shield::ONLINE.store(c.guard_on && c.guard_online, Relaxed)
+     }
+     /// Nothing has moved for a while: hand memory back until something does.
+@@ -2936,6 +2979,7 @@ impl Shell {
+         self.rested = true;
+         gpu::rest();
+         self.cx.icons.rest();
++        crate::gfx::forget_glass();
+         unsafe {
+             use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+             let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+@@ -3010,7 +3054,8 @@ impl Shell {
              }
              self.poll_mods();
              for p in &mut self.panes {
@@ -4187,7 +5131,7 @@ index eaa0ca8..636e980 100644
                      V::Terminal(t) => p.s.dirty |= t.fresh(),
                      V::Maps(m) => p.s.dirty |= m.fresh(),
                      _ => {}
-@@ -3217,7 +3256,7 @@ fn plugin_thread(tx: Tx, rx: mpsc::Receiver<PMsg>) {
+@@ -3217,7 +3262,7 @@ fn plugin_thread(tx: Tx, rx: mpsc::Receiver<PMsg>) {
  fn classes() {
      unsafe {
          let inst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
@@ -4196,16 +5140,16 @@ index eaa0ca8..636e980 100644
              RegisterClassExW(&WNDCLASSEXW {
                  cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                  style: CS_DBLCLKS,
-@@ -3390,7 +3429,7 @@ fn shell() {
+@@ -3390,7 +3435,7 @@ fn shell() {
      // SS_OPEN=maps opens one of our apps right away, for tests and pictures
      if let Ok(a) = std::env::var("SS_OPEN") {
          for a in a.split(',') {
 -            sh.exec(if a == "diagnostics" { Cmd::Diagnose } else { Cmd::Launch(a.into(), String::new()) }, 0)
-+            sh.exec(if a == "diagnostics" { Cmd::Diagnose } else if a.ends_with(".sse") { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
++            sh.exec(if a == "diagnostics" { Cmd::Diagnose } else if a.contains('\\') { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
          }
      }
      sh.run(rx);
-@@ -3481,6 +3520,10 @@ fn guard() {
+@@ -3481,6 +3526,10 @@ fn guard() {
  }
  pub fn main() {
      let a: Vec<String> = std::env::args().collect();
@@ -4216,3 +5160,215 @@ index eaa0ca8..636e980 100644
      match a.get(1).map(|s| s.as_str()) {
          Some("--restore") => {
              shellio::com();
+diff --git a/src/win/shield.rs b/src/win/shield.rs
+index cc2c623..c1b4568 100644
+--- a/src/win/shield.rs
++++ b/src/win/shield.rs
+@@ -5,7 +5,7 @@ use super::{Tx, Upd};
+ use crate::config::dir;
+ use crate::shield::{self, Facts, Finding};
+ use crate::cure;
+-use crate::sys::{Boxed, Cmd, Doubt, Guard, Popup, Shield};
++use crate::sys::{Boxed, Cmd, Doubt, Guard, Popup, Shield, Stranger};
+ use serde::{Deserialize, Serialize};
+ use sha2::{Digest, Sha256};
+ use std::collections::{HashMap, HashSet};
+@@ -30,6 +30,7 @@ const WHOLE: u64 = 300 << 20;
+ pub static ON: AtomicBool = AtomicBool::new(true);
+ pub static STARTUP: AtomicBool = AtomicBool::new(true);
+ pub static ONLINE: AtomicBool = AtomicBool::new(false);
++pub static UNSIGNED: AtomicBool = AtomicBool::new(true);
+ /// A game or film fills the screen: everything that can wait does.
+ pub static CALM: AtomicBool = AtomicBool::new(false);
+ static STOP: AtomicBool = AtomicBool::new(false);
+@@ -56,6 +57,10 @@ struct Memory {
+     checked: u64,
+     /// Apps that may change the system without a question
+     trusted: Vec<String>,
++    /// Fingerprints of unsigned programs that were opened once
++    met: HashSet<String>,
++    /// Scheduled tasks have been learned
++    tasks: bool,
+ }
+ static MEMORY: Mutex<Option<Memory>> = Mutex::new(None);
+ fn remember<T>(f: impl FnOnce(&mut Memory) -> T) -> T {
+@@ -262,8 +267,36 @@ pub fn gate(p: &str) -> bool {
+         }
+         return false;
+     }
++    // nothing is wrong with it, but nobody vouches for it either
++    if let Some(from) = web_note(&p) {
++        if !h.is_empty() && !remember(|m| m.met.contains(&h)) && signer(&p).is_none() {
++            if UNSIGNED.load(Relaxed) {
++                if let Some(t) = OUT.get() {
++                    let size = std::fs::metadata(&p).map_or(0, |m| m.len());
++                    t.send(Upd::Pop(Popup::Stranger(Box::new(Stranger { path: p.to_string_lossy().into(), name: label(&p), sha: h, from, size }))))
++                }
++                return false;
++            }
++            meet(&p, h)
++        }
++    }
+     true
+ }
++/// The site a file was downloaded from, empty where only that it was downloaded is known.
++fn web_note(p: &Path) -> Option<String> {
++    let b = std::fs::read(format!("{}:Zone.Identifier", p.display())).ok()?;
++    shield::origin(&String::from_utf8_lossy(&b[..b.len().min(8192)]))
++}
++/// The person said yes. The program is remembered by its fingerprint, and Windows doesn't have to ask the same again:
++/// its note goes, as with “Unblock” in a file's properties. A changed file has another fingerprint and is asked about.
++fn meet(p: &Path, h: String) {
++    let same = std::fs::read(p).map_or(false, |d| sha(&d[..d.len().min(WHOLE as usize)]) == h);
++    if same {
++        remember(|m| m.met.insert(h));
++        keep();
++        let _ = std::fs::remove_file(format!("{}:Zone.Identifier", p.display()));
++    }
++}
+ /// Opens an app apart from the system where that is possible. False leaves it to Windows.
+ pub fn apart(p: &str) -> bool {
+     use super::apart::*;
+@@ -614,6 +647,61 @@ fn starts() -> Vec<(String, String, String)> {
+     }
+     l
+ }
++/// Scheduled tasks, apart from Windows' own.
++fn tasks() -> Vec<(String, String, String)> {
++    use windows::Win32::System::Com::*;
++    use windows::Win32::System::TaskScheduler::*;
++    use windows::Win32::System::Variant::VARIANT;
++    com();
++    fn go(f: &ITaskFolder, deep: u32, l: &mut Vec<(String, String, String)>) {
++        unsafe {
++            if let Ok(c) = f.GetTasks(TASK_ENUM_HIDDEN.0) {
++                for i in 1..=c.Count().unwrap_or(0).min(300) {
++                    let Ok(t) = c.get_Item(&VARIANT::from(i)) else { continue };
++                    let (Ok(path), Ok(name), Ok(xml)) = (t.Path(), t.Name(), t.Xml()) else { continue };
++                    if let Some((e, a)) = shield::task(&xml.to_string()) {
++                        l.push((format!("task|{path}|{e}|{a}"), name.to_string(), format!("\"{}\" {a}", super::apart::expand(&e))))
++                    }
++                }
++            }
++            if deep < 3 {
++                if let Ok(c) = f.GetFolders(0) {
++                    for i in 1..=c.Count().unwrap_or(0).min(60) {
++                        if let Ok(d) = c.get_Item(&VARIANT::from(i)) {
++                            if !d.Path().is_ok_and(|p| p.to_string().starts_with("\\Microsoft")) {
++                                go(&d, deep + 1, l)
++                            }
++                        }
++                    }
++                }
++            }
++        }
++    }
++    let mut l = vec![];
++    unsafe {
++        let v = VARIANT::default();
++        if let Ok(s) = CoCreateInstance::<_, ITaskService>(&TaskScheduler, None, CLSCTX_INPROC_SERVER) {
++            if s.Connect(&v, &v, &v, &v).is_ok() {
++                if let Ok(f) = s.GetFolder(&BSTR::from("\\")) {
++                    go(&f, 0, &mut l)
++                }
++            }
++        }
++    }
++    l
++}
++/// Takes a task away. Those made by an administrator stay, and are left to Settings.
++fn drop_task(path: &str) -> bool {
++    use windows::Win32::System::Com::*;
++    use windows::Win32::System::TaskScheduler::*;
++    use windows::Win32::System::Variant::VARIANT;
++    com();
++    unsafe {
++        let v = VARIANT::default();
++        let Ok(s) = CoCreateInstance::<_, ITaskService>(&TaskScheduler, None, CLSCTX_INPROC_SERVER) else { return false };
++        s.Connect(&v, &v, &v, &v).is_ok() && s.GetFolder(&BSTR::from("\\")).and_then(|f| f.DeleteTask(&BSTR::from(path.trim_start_matches('\\')), 0)).is_ok()
++    }
++}
+ /// The program at the front of a command line.
+ pub fn program(c: &str) -> PathBuf {
+     let c = c.trim();
+@@ -626,7 +714,16 @@ pub fn program(c: &str) -> PathBuf {
+     }
+ }
+ fn watch_starts() {
+-    let now = starts();
++    let mut now = starts();
++    // asking Windows for its tasks takes longer, so that happens once a minute
++    static TASKS: Mutex<Option<(Instant, Vec<(String, String, String)>)>> = Mutex::new(None);
++    {
++        let mut t = TASKS.lock().unwrap_or_else(|e| e.into_inner());
++        if t.as_ref().is_none_or(|t| t.0.elapsed() > Duration::from_secs(60)) {
++            *t = Some((Instant::now(), tasks()))
++        }
++        now.extend(t.as_ref().unwrap().1.iter().cloned())
++    }
+     let ids: Vec<String> = now.iter().map(|s| s.0.clone()).collect();
+     let old = remember(|m| std::mem::replace(&mut m.starts, ids.clone()));
+     if old == ids {
+@@ -634,8 +731,14 @@ fn watch_starts() {
+     }
+     keep();
+     if old.is_empty() {
++        remember(|m| m.tasks = true);
++        keep();
+         return; // the first look only learns what is normal here
+     }
++    let learned = remember(|m| std::mem::replace(&mut m.tasks, true));
++    if !learned {
++        keep()
++    }
+     let me = std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
+     for (id, name, cmd) in now {
+         if old.contains(&id) || cmd.to_lowercase().contains(&me) {
+@@ -648,6 +751,16 @@ fn watch_starts() {
+             away(&p, &f);
+             continue;
+         }
++        if id.starts_with("task|") {
++            // updaters of all kinds make tasks. Only one that hides who is behind it is worth a question.
++            if !learned || !f.odd() && !shield::obeys(&p.to_string_lossy()) && (guarded(&p) || signer(&p).is_some()) {
++                continue;
++            }
++            note(format!("Asked about the task “{name}”"));
++            let why = if f.odd() { reasons(&f) } else if shield::obeys(&p.to_string_lossy()) { format!("It gives orders to {} by itself: {}", label(&p), cmd.chars().take(160).collect::<String>()) } else { format!("It starts {} by itself, and nobody has signed that.", label(&p)) };
++            ask(format!("A new task was added: “{name}”"), why, ("Allow", Guard::Seen), ("Remove", Guard::DropStart(id)));
++            continue;
++        }
+         note(format!("“{name}” added itself to start-up"));
+         let why = if f.odd() { reasons(&f) } else { format!("{} will start with Windows.", label(&p)) };
+         ask(format!("“{name}” wants to start with your PC"), why, ("Allow", Guard::Seen), if id.starts_with("pc|") { ("Settings…", Guard::Starts) } else { ("Remove", Guard::DropStart(id)) })
+@@ -659,6 +772,7 @@ fn drop_start(id: &str) -> bool {
+     unsafe {
+         match p[..] {
+             ["me", k, n, _] if k.starts_with("Software\\") => RegDeleteKeyValueW(HKEY_CURRENT_USER, &hs(k), &hs(n)).is_ok(),
++            ["task", t, ..] => drop_task(t),
+             ["file", f, ..] if startup_folder().map_or(false, |d| Path::new(f).parent() == Some(&d)) => {
+                 super::shellio::trash(vec![f.to_string()]);
+                 true
+@@ -926,6 +1040,13 @@ fn act(g: Guard) {
+                 t.send(Upd::Do(Cmd::Open(p)))
+             }
+         }
++        Guard::Meet(p, h) => {
++            meet(Path::new(&p), h);
++            note(format!("You opened “{}”, which nobody has signed", label(Path::new(&p))));
++            if let Some(t) = OUT.get() {
++                t.send(Upd::Do(Cmd::Open(p)))
++            }
++        }
+         Guard::Trust(e, a, d, always) => {
+             let w = super::apart::Way { exe: e.clone().into(), args: a, dir: d };
+             let n = label(&w.exe);
+@@ -970,6 +1091,8 @@ fn act(g: Guard) {
+             if drop_start(&id) {
+                 note("Removed something from start-up".into());
+                 remember(|m| m.starts.retain(|s| *s != id))
++            } else if id.starts_with("task|") {
++                say("The task is still there".into(), "It was made by an administrator. Open Task Scheduler as administrator to remove it.".into())
+             }
+         }
+         Guard::Scan(l) => scan(l),
