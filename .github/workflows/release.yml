@@ -37,7 +37,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: simple-shell-windows.zip }
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel # builds for both kinds of Mac, and is free more often than macos-latest
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin

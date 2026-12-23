@@ -125,7 +125,7 @@ jobs:
           name: pictures-${{ matrix.os }}
           path: shots
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --release
