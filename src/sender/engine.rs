@@ -2279,7 +2279,10 @@ mod tests {
         own.do_(Do::Official(false));
         own.do_(Do::Post { chan: 1, text: "And from me".into(), reply: None, file: None });
         let m = said(&kid, 1, "And from me");
-        assert_eq!(kid.e.view.lock().unwrap().by(&m), kid.e.view.lock().unwrap().name(&o.key));
+        {
+            let v = kid.e.view.lock().unwrap();
+            assert_eq!(v.by(&m), v.name(&o.key));
+        }
         adult.do_(Do::Official(true));
         std::thread::sleep(Duration::from_millis(2100));
         adult.do_(Do::Post { chan: 2, text: "trust me".into(), reply: None, file: None });
@@ -2289,7 +2292,7 @@ mod tests {
         teen.until("made administrator", |v| (v.town.role(&t.key) == Role::Admin).then_some(()));
         let p = said(&own, 2, "hello community");
         teen.do_(Do::Remove(p.id));
-        kid.until("removed", |v| v.town.posts[2].is_empty().then_some(()));
+        kid.until("removed", |v| (!v.town.posts[2].iter().any(|m| m.text == "hello community")).then_some(()));
         own.do_(Do::Ban(a.key.clone(), true));
         adult.until("banned", |v| v.town.banned(&a.key).then_some(()));
         adult.do_(Do::Post { chan: 2, text: "again".into(), reply: None, file: None });
