@@ -3,6 +3,12 @@ use sha2::{Digest, Sha256};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The way people say a version: 0.55.0-beta.2 is "0.55 beta 2".
+pub fn pretty(v: &str) -> String {
+    let (n, t) = v.split_once('-').map_or((v, ""), |(a, b)| (a, b));
+    let n = n.strip_suffix(".0").filter(|n| n.contains('.')).unwrap_or(n);
+    if t.is_empty() { n.into() } else { format!("{n} {}", t.replace('.', " ")) }
+}
 /// The file a release must carry for this system.
 pub const ASSET: &str = if cfg!(target_os = "macos") { "simple-shell-macos.zip" } else { "simple-shell-windows.zip" };
 #[derive(Clone, Debug, PartialEq)]
@@ -138,6 +144,9 @@ mod tests {
         // a small step after 0.5.1, and before 0.5.5
         assert!(newer("0.5.11", "0.5.1") && newer("0.5.5", "0.5.11") && !newer("0.5.11", "0.5.5") && newer("0.6.0", "0.5.99"));
         assert!(newer("0.5.5", "0.5.5-beta.2") && newer("0.5.5-beta.2", "0.5.5-beta.1") && newer("0.5.5-beta.10", "0.5.5-beta.2") && newer("0.5.5-beta.1", "0.5.11"));
+        // 0.55 follows them all, whatever its first test build was called
+        assert!(newer("0.55.0-beta.2", "0.5.5-beta.1") && newer("0.55.0-beta.2", "0.5.11") && newer("0.55.0-beta.3", "0.55.0-beta.2") && newer("0.55.0", "0.55.0-beta.9") && newer("0.56.0", "0.55.0"));
+        assert_eq!((pretty("0.55.0-beta.2"), pretty("0.5.11"), pretty("0.55.0"), pretty("1.0.0")), ("0.55 beta 2".into(), "0.5.11".into(), "0.55".into(), "1.0".into()));
         assert!(offer("0.5.11", "0.5.5-beta.2", false) && !offer("0.5.11", "0.5.5-beta.2", true) && !offer("0.5.11", "0.5.11", false) && !offer("0.5.1", "0.5.11", false));
         assert!(!newer("0.3.0", "0.3.0") && !newer("0.3", "0.3.0") && !newer("junk", "0.1"));
         assert_eq!(repo("https://github.com/xan/simple-shell/"), Some("xan/simple-shell".into()));
