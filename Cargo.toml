@@ -1,8 +1,8 @@
 [package]
 name = "simple-shell"
-version = "0.5.11"
+version = "0.5.5-beta.2"
 edition = "2021"
-description = "A desktop shell for Windows and macOS with ten looks, written entirely in Rust"
+description = "A desktop shell for Windows and macOS with thirteen looks, written entirely in Rust"
 license = "MIT"
 default-run = "simple-shell"
 
@@ -31,7 +31,13 @@ rhai = { version = "1", features = ["sync"] }
 sha2 = "0.10"
 sha1 = "0.10"
 memmap2 = "0.9"
-flate2 = "1"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+tar = { version = "0.4", default-features = false }
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "xz", "optimization"] }
+bzip2 = "0.6"
+ruzstd = "0.9"
+vte = "0.15"
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "deflate"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp"] }
 
@@ -42,19 +48,21 @@ windows = { version = "0.62", features = [
   "Win32_UI_Shell_PropertiesSystem", "Win32_UI_Accessibility", "Win32_UI_Controls",
   "Win32_Storage_FileSystem", "Win32_Storage_Xps", "Win32_Storage_EnhancedStorage", "Win32_System_Com",
   "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_LibraryLoader", "Win32_System_Threading",
-  "Win32_System_Registry", "Win32_System_Power", "Win32_System_Shutdown", "Win32_System_SystemInformation",
+  "Win32_System_Registry", "Win32_System_Environment", "Win32_System_Power", "Win32_System_Shutdown", "Win32_System_SystemInformation",
   "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_Globalization", "Win32_System_SystemServices",
   "Win32_System_WindowsProgramming", "Win32_System_Ole", "Win32_System_DataExchange", "Win32_System_Memory",
   "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_NetworkManagement_WiFi",
-  "Win32_Devices_Display", "Win32_Devices_FunctionDiscovery", "Win32_Networking_NetworkListManager", "Win32_Security", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_System_Console",
+  "Win32_Devices_Display", "Win32_Devices_FunctionDiscovery", "Win32_Networking_NetworkListManager", "Win32_Security", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_System_Console", "Win32_System_Pipes",
   "Media_Control", "Devices_Radios", "Foundation", "Foundation_Collections", "Storage_Streams",
   "Win32_Networking_WinHttp", "Win32_System_UpdateAgent", "System_UserProfile", "Storage", "UI_Notifications", "UI_Notifications_Management", "ApplicationModel",
 ] }
 windows-core = "0.62"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-libc = "0.2"
 
 [profile.release]
 opt-level = 3

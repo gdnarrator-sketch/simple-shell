@@ -23,10 +23,10 @@ https://github.com/user-attachments/assets/d0e2125a-74fd-486f-b6f4-aebdb19da4b4
 
 
 A desktop shell that makes Windows or macOS look and work like the system you'd rather have.
-Written entirely in Rust. No web views, no code injected into other programs, no administrator rights.
+Written entirely in Rust. No web views, no code injected into other programs. It runs without administrator rights; the few performance switches that need them ask each time.
 
 <p align="center">
-<img src="docs/images/card-looks.svg" width="49%" alt="Ten complete looks. Each brings its own file manager, Settings, launcher, menus, icons and lock screen.">
+<img src="docs/images/card-looks.svg" width="49%" alt="Thirteen looks. Each brings its own file manager, Settings, launcher, menus, icons and lock screen.">
 <img src="docs/images/card-custom.svg" width="49%" alt="Customize anything. Corners, glass, blur, shadows, sizes and colors, on any look.">
 <img src="docs/images/card-mods.svg" width="49%" alt="Mods and plugins. Redraw the taskbar, Dock and lock screen. Add menu bar items and widgets.">
 <img src="docs/images/card-safe.svg" width="49%" alt="Mods are safe to try. They can only draw. They never see your files, apps or name, or use the internet.">
@@ -34,7 +34,7 @@ Written entirely in Rust. No web views, no code injected into other programs, no
 
 ## The looks
 
-Golden Gate, Tahoe, Sequoia, Sonoma, Ventura, KDE Plasma, GNOME, Windows 10, Windows 7, and Windows 11 on a Mac.
+Golden Gate, Tahoe, Sequoia, Sonoma, Ventura, KDE Plasma, GNOME, Cinnamon, MATE, Windows 11, Windows 10 and Windows 7. Or **Default**: Windows' own desktop, with Simple Shell's settings added.
 
 | | |
 |:---:|:---:|
@@ -59,13 +59,19 @@ Golden Gate, Tahoe, Sequoia, Sonoma, Ventura, KDE Plasma, GNOME, Windows 10, Win
 
 Quitting puts back your taskbar or Dock, wallpaper and other settings.
 
-## Simple Shell Defender
+## Faster games, on your terms
 
-A light helper that works beside Windows' own antivirus and never turns it off.
+**Settings > Performance** gathers the Windows switches that players look for: Nagle's algorithm, network throttling, Game Mode, background recording, sharing updates with strangers' PCs, and more. Each says what it does, none is hidden, and one button puts everything back. How much they help depends on your PC and your game, so there are no made-up numbers here.
 
-- Looks at downloads, and at programs before they open. **Being unsigned is never a reason to bother you**: over 115,000 programs and files on a real Windows machine raised 22 questions, and the three habits behind them are gone.
-- **Repairs apps instead of removing them.** When something was added to a signed app, it is taken out, and the repair counts only if the maker's own fingerprint fits again.
-- Asks when something adds itself to start-up, and keeps a quarantine you can bring things back from.
+**Lite mode** and **live wallpapers** are there too: the first for older computers, the second for the others.
+
+## Apps of its own
+
+**Terminal** and **Maps** come with the shell and wear its look, and every file manager opens and makes archives. **Simple Shell Defender** works beside Windows' own antivirus, and apps you open can't change Windows without your yes.
+
+## Wayfarer, the browser
+
+[Wayfarer](https://github.com/gdnarrator-sketch/wayfarer) comes with the shell and follows its look. Bookmarks and history come over from Chrome, Firefox and others.
 
 ## Make it yours
 
