@@ -16,9 +16,10 @@ jobs:
       - name: How often Defender would ask about ordinary programs
         shell: pwsh
         run: |
-          $env:SS_JUDGE_PC = "C:\Program Files"; cargo test --release --lib false_alarms -- --nocapture
+          $env:SS_JUDGE_PC = "C:\Program Files\PostgreSQL"; cargo test --release --lib false_alarms -- --nocapture
+          $env:SS_JUDGE_PC = "C:\Program Files\dotnet"; cargo test --release --lib false_alarms -- --nocapture
           $env:SS_JUDGE_PC = "C:\Windows\System32"; cargo test --release --lib false_alarms -- --nocapture
-          $env:SS_SIGNED = "C:\Program Files\dotnet"; cargo test --release --lib real_signatures -- --nocapture | Select-String "SIGNED|FAILED|CHANGED" | Select-Object -Last 20
+          $env:SS_SIGNED = "C:\Program Files\dotnet"; cargo test --release --lib real_signatures -- --nocapture | Select-String "SIGNED|FAILED|CHANGED|SUM" | Select-Object -Last 20
       - run: cargo build --release --bin simple-shell
         env:
           SS_REPO: ${{ github.repository }}
