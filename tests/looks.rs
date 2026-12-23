@@ -63,9 +63,9 @@ fn settings_survive_anything() {
         for (i, p) in settings::PANES.iter().enumerate() {
             let mut x = cx(look, if i % 2 == 0 { Mode::Light } else { Mode::Dark });
             let mut s = settings::Settings::new(p.0);
-            let (w, h) = settings::Settings::size(look.fam());
+            let (w, h) = settings::Settings::size(&simple_shell::theme::Theme::new(&simple_shell::config::Config { look, ..Default::default() }));
             let b = r(0., 0., w + 128., h + 128.);
-            let v = poke(&mut x, b, true, 77 + i as u32, |u| {
+            let v = poke(&mut x, b, true, std::env::var("SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(77) + i as u32, |u| {
                 s.draw(u, b.w, b.h);
             });
             harmless(look, p.0, &v);
@@ -73,13 +73,43 @@ fn settings_survive_anything() {
     }
 }
 #[test]
+fn theme_maker_survives_anything() {
+    for (i, look) in Look::ALL.iter().copied().enumerate() {
+        for (j, p) in ["Start", "Colors", "Glass", "Windows", "Settings", "Dock", "Taskbar", "Top bar", "Menus", "Icons", "Wallpaper", "Behavior", "Save and share"].iter().enumerate() {
+            let mut x = cx(look, Mode::Light);
+            let mut m = settings::maker::Maker::new("", &x.cfg);
+            m.go(p);
+            let (w, h) = settings::maker::Maker::SIZE;
+            let b = r(0., 0., w + 128., h + 128.);
+            let v = poke(&mut x, b, true, (i * 31 + j) as u32, |u| {
+                m.draw(u, b.w, b.h);
+            });
+            harmless(look, p, &v);
+            // whatever was clicked together still makes a theme that can be read back
+            let t = simple_shell::custom::Custom::parse(&m.t.text()).unwrap();
+            assert_eq!(t.look.len(), m.t.look.len(), "{look:?} {p}: a setting was written that can't be read");
+        }
+    }
+}
+#[test]
 fn flyouts_and_startup_survive_anything() {
     for look in Look::ALL.iter().copied() {
         let mut x = cx(look, Mode::Dark);
-        let mut c = control::Control;
+        let mut c = control::Control::default();
         let b = c.bounds(&x);
         harmless(look, "tray", &poke(&mut x, b, true, 5, |u| c.draw(u)));
         let mut x = cx(look, Mode::Light);
+        // the island, open under the pointer, and Control Center while it is being filled
+        for notch in [false, true] {
+            x.cfg.island_notch = notch;
+            let mut v = island::Island::pose(true);
+            let b = island::Island::bounds(&x);
+            harmless(look, "island", &poke(&mut x, b, false, 7, |u| v.draw(u)));
+        }
+        let mut v = control::Control::default();
+        v.edit = true;
+        let b = v.bounds(&x);
+        harmless(look, "controls", &poke(&mut x, b, true, 11, |u| v.draw(u)));
         let mut n = notify::Notify::default();
         let b = n.bounds(&x);
         harmless(look, "clock", &poke(&mut x, b, true, 6, |u| n.draw(u)));
