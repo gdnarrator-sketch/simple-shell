@@ -428,8 +428,8 @@ fn main() {
     let (w, h) = (1440., 900.);
     for look in Look::ALL.iter().copied() {
         for mode in [Mode::Light, Mode::Dark] {
-            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "convert", "maker", "island", "notch", "space", "clean", "big", "msg"] {
-                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
+            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg"] {
+                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
                     continue;
                 }
                 let name = format!("{:?}-{:?}-{scene}", look, mode).to_lowercase();
@@ -644,6 +644,23 @@ fn main() {
                         let (w, h) = settings::Settings::size(&cx.th);
                         let (w, h) = (w + 128., h + 128.);
                         win(&mut cx, &mut d, 200., 20., w, h, &mut |u| { st.draw(u, w, h); });
+                    }
+                    "diag" | "diag2" => {
+                        use simple_shell::diag::{self, Stage};
+                        diag::begin(&["bars", "room", "game", "taskbar", "keys", "explorer", "tray", "wall", "glass", "save", "crash", "net", "isender", "update"], Stage::Looking);
+                        for (i, t) in [("bars", "They are on the screen"), ("room", "Maximized windows leave it free"), ("game", "No app is mistaken for a game"), ("taskbar", "Hidden"), ("keys", "The keyboard is heard"), ("explorer", "Running"), ("tray", "Apps can put them there"), ("wall", "Loaded"), ("glass", "NVIDIA GeForce RTX 4060"), ("save", "A test file could be written and read"), ("crash", "Nothing in the last two days"), ("net", "GitHub answers"), ("update", "Simple Shell 0.7.1")] { diag::ok(i, t) }
+                        diag::off("isender", "No account on this computer");
+                        if scene == "diag2" {
+                            diag::bad("room", "Windows gives their room to other windows, so maximized ones can cover them", true);
+                            diag::bad("keys", "Windows has stopped telling us about keys, so the Windows key opens its own Start", true);
+                            diag::bad("crash", "It crashed 3 hours ago. Copy the report and send it to us", false)
+                        }
+                        let mut r = diag::now();
+                        r.since = None;
+                        diag::pretend(r);
+                        let mut v = simple_shell::views::diag::Diag::default();
+                        let (w, h) = simple_shell::views::diag::Diag::size(&cx.th, 900.);
+                        win(&mut cx, &mut d, 400., 0., w + 128., h + 128., &mut |u| { v.draw(u, w + 128., h + 128.); });
                     }
                     "news" => {
                         let mut v = simple_shell::views::news::News;

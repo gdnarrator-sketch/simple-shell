@@ -197,6 +197,8 @@ pub struct Config {
     /// Also close Explorer's desktop while the shell runs
     pub close_explorer: bool,
     pub win_keys: bool,
+    /// Ctrl+Q quits the app in front, like Command-Q on a Mac
+    pub ctrl_q: bool,
     pub own_osd: bool,
     // ---- Wayfarer
     pub wayfarer_asked: bool,
@@ -358,6 +360,7 @@ impl Default for Config {
             own_tray: true,
             close_explorer: false,
             win_keys: true,
+            ctrl_q: true,
             own_osd: true,
             wayfarer_asked: false,
             boot_screen: true,

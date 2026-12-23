@@ -5,6 +5,7 @@ pub mod bomb;
 pub mod clean;
 pub mod config;
 pub mod convert;
+pub mod diag;
 pub mod disk;
 pub mod cure;
 pub mod custom;

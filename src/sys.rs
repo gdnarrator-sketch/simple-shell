@@ -346,6 +346,12 @@ pub enum Cmd {
     /// Every app but this one
     HideOthers(String),
     QuitApp(String),
+    /// Ctrl+Q: the app in front, then the next, and in the end the question whether to sign out
+    QuitFront,
+    /// Looks whether everything is well, and shows it
+    Diagnose,
+    /// Tries to solve what Diagnostics has found
+    Mend,
     ShowAll,
     MinimizeAll,
     Finder(String),
