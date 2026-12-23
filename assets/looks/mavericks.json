@@ -1,0 +1,10 @@
+{ "based_on": "yosemite", "name": "Mavericks", "version": "10.9", "blurb": "OS X 10.9", "traits": "The last Aqua: glossy buttons and a glass shelf for a Dock", "scene": "mavericks",
+  "era": 2, "win_r": 4.5, "ctl_r": 4, "light_x": 8, "light_y": 11,
+  "light_1": "#e0504a", "light_2": "#e8a93c", "light_3": "#7fb94e",
+  "accent": ["#3d6ee8", "#3d6ee8"],
+  "toolbar": ["#cfcfcf", "#3c3c3e"], "win_alt": ["#e5e5e5", "#2d2d2d"], "pane": ["#ededed", "#323232"], "sep": ["#00000066", "#000000a0"],
+  "glass_side": { "color": ["#dfe3ea", "#2b2d33"], "alpha": [1, 1] },
+  "glass_menu": { "color": ["#f6f8f9", "#2a2a2c"], "alpha": [0.95, 0.92], "sat": 1.2 },
+  "glass_bar": { "color": ["#ffffff", "#1e1e20"], "alpha": [0.66, 0.70], "sat": 1.5 },
+  "glass_dock": { "color": ["#c4cfdc", "#3a3f48"], "alpha": [0.62, 0.62], "sat": 1.2 },
+  "dock_top": 0, "dock_bot": 20, "dock_side": 34, "dock_gap": 0.10, "side_row": 24 }

@@ -1,5 +1,82 @@
 # What's new
 
+## 0.7
+
+The largest update so far. Everything from 0.55 beta 2 is in it as well.
+
+**iSender, private messages**
+- Messages, groups of up to 11, pictures, replies and reactions. They are locked on your PC, and only the people you write to can open them
+- **No email, no phone number.** Your name gets a number, such as `xemp#4821`, that belongs to you alone. A password is up to you, and backup codes land in your Downloads folder
+- It runs over several relays that pass on closed envelopes, one of them ours. They can't read anything, and their code is open
+- Blue bubbles for friends, green for everybody else. Chat backgrounds, confetti, messages that disappear
+- **The community**: one place with five channels, for new versions, announcements, talk, help and showing your desktop
+- **Safe for younger people**: iSender asks for your age and keeps it on your PC. What isn't okay for somebody under 18 is hidden before they see it, and they decide: false alarm, report or block. Whoever keeps at it can't write until an administrator has looked
+
+**A Simple account**, the same one as iSender's. Sign in under Settings or in setup, or skip it. It can keep your look and settings the same on all your PCs, locked with your own key
+
+**Your own themes, without code**
+- **Theme Maker**: start from any look, move sliders, pick colors, and see it change as you go. Six example themes and a guide come along
+- **Your own icons** for apps and for Simple Shell itself, one at a time or a whole folder: HEIC, ICO, PNG, WEBP and more
+- **Your own wallpaper for each look**, and new ones of the places the Mac looks are named after, drawn by us as HEIC, by day and by night
+
+**Nine more Macs**
+- Monterey, Big Sur, Catalina, Mojave, High Sierra, Sierra, El Capitan, Yosemite and Mavericks. Each has its own Dock, menus, windows, Finder, Spotlight, notifications and System Preferences, and its own HEIC wallpaper by day and by night
+
+**Closer to the real thing**
+- Every Mac look was measured against pictures of the real one: Dock, top bar, menus, alerts, Control Center, and Settings down to its switches, sliders and the order of its pages
+- **Liquid Glass is new from the ground up**: how it bends, how its edge is lit, and how frosted it is
+- Icons in default, dark, clear and tinted
+- **Dynamic Island**, or a notch: what's playing, skip, and move through the song. It can go with any look, and so can the top bar
+- **Control Center** takes the buttons you want
+- **Sounds of its own**: starting up, messages, and Windows' warnings in our voice, put back when you quit
+- Fonts that go with each look, and round, shiny emoji if you like
+
+**New tools**
+- **Disk Map** shows what fills a disk, and **Clean Up** clears caches and what old updates left behind
+- **Always On Display**, and Little Helpers: keep the PC awake, a note at 80% charge, breaks for your eyes, windows that stay on top
+- The taskbar can sit at the top or anywhere you like, and hide when a window needs the room
+- **Convert File** in the file managers' right-click menu: pictures, archives, sounds, films, tables and pages. It only offers what fits. Making a RAR needs WinRAR; opening one doesn't
+- **What's New**: a small box after an update, in the look you use. It is also in Settings > Software Update
+- **Backup and restore**, a proper **uninstall**, also from Windows' Installed apps, and a list of what starts by itself
+- Simple Shell Defender finds zip bombs, also in themes and backups
+
+**Fixed**
+- Mac: the Dock now hides by itself when Simple Shell starts, and clicking a window or an app brings it to the front
+- Uninstall is easy to find: Settings > General, or Windows' Installed apps
+- Desktop icons could end up on top of an app you had just opened
+- A right click on an app in the Start menu did nothing in some looks, and pinned it without a word in others. Now there is a menu
+- Setup in the Windows 11 look was hard to read in light mode
+
+## 0.55 beta 2
+
+New since the first test build:
+
+- **Terminal**, our own: tabs, PowerShell, Command Prompt, Linux and Git Bash, full color, and a look that follows your desktop
+- **Maps**, our own: search, zoom, and directions by car, on foot or by bike, drawn in your desktop's colors. The map comes from OpenStreetMap
+- **An archiver in every file manager**: open and extract ZIP, 7z, RAR, TAR and more with a double-click, and compress with a right-click. It uses all processor cores
+- **Opened apps stay out of Windows**: they start without administrator rights. One that wants to change Windows gets the question "Are you SURE you trust this?", and afterwards you're told what it added. Games with anti-cheat and the launchers that start them are left alone
+- **Silent mode** in Settings > Focus: no pop-ups and no notification sounds from any app, while music, games and calls stay on
+- **Windows' settings, in ours**: 46 switches of Windows sit on the page where you'd look for them, every other page of Windows' Settings is linked, and search finds them all
+- **18 more performance switches**, in setup too. Each says what it does, and "Put everything back" still undoes them all
+- **Wobbly windows**, for fun: Settings > Plugins
+- **Themes can color Terminal and Maps**. They still can't see or do anything
+- **Cleaner app icons** on the Mac looks: see-through icons sit on a plain white tile, or a near-black one in dark mode, without the gloss
+- **Wayfarer blocks ads and updates itself**, in both editions
+- The top bar no longer goes missing now and then after a start
+- Everything from 0.5.11, Simple Shell Defender included
+
+From the first test build:
+
+- **Three more looks**: Cinnamon and MATE, each with its own panels, menus, file manager, Settings, icons and lock screen; and **Default**, which leaves Windows' own desktop as it is and adds Simple Shell's settings to it
+- **Performance page** in Settings: Nagle's algorithm, network throttling, Game Mode, background recording, mouse acceleration, Edge in the background, sharing updates with other PCs (off by default) and more. Every switch says what it does, and "Put everything back" restores exactly what you had
+- **While a game is full screen** the shell stops drawing, the game gets a higher priority and the fast power plan, and all of it ends with the game
+- **Wayfarer** comes with the shell and takes Edge's place in the Dock. Pick the Firefox edition (recommended, nothing of Mozilla's services left in it) or the Chromium one. Edge itself stays installed
+- **The taskbar is replaced, not just hidden**: apps hand their tray icons to Simple Shell. Show Windows Taskbar brings the real one back
+- **More of Windows' own panels replaced**: Win+A, N, S, Q, E, I, X, D, M and the arrow keys open Simple Shell's versions, and so do the volume keys
+- **Live wallpapers**: five scenes, drawn by the graphics card. They pause behind windows, in games and on battery
+- **Lite mode** for slower computers: no blur, animation or live wallpapers. It turns itself on where it would help, and Wayfarer follows
+- **Quitting asks first**, and shows "Quitting Simple Shell" in the look you use while your desktop is put back
+
 ## 0.5.11
 
 - **Simple Shell Defender**, a light helper beside Windows' own antivirus, which stays on. It looks at new downloads and at programs before they open, puts harmful ones in quarantine, and tells you when something adds itself to start-up. A program being unsigned is never a reason to bother you

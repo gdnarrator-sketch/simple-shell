@@ -1,0 +1,65 @@
+{
+  "name": "Espresso",
+  "author": "Simple Shell",
+  "about": "Windows 7 glass poured in coffee and copper.",
+  "based_on": "Win7",
+  "wallpaper": "scene:silk",
+  "look": {
+    "accent": [
+      "#b0683a",
+      "#e09a63"
+    ],
+    "text": [
+      "#2c1c12",
+      "#f4e6d8"
+    ],
+    "win": [
+      "#fffaf4",
+      "#231811"
+    ],
+    "win_alt": [
+      "#f8eee2",
+      "#2a1d15"
+    ],
+    "toolbar": [
+      "#f3e5d4",
+      "#312218"
+    ],
+    "pane": [
+      "#fbf3e9",
+      "#261a12"
+    ],
+    "shadow": "#3a200c",
+    "glass_dock": {
+      "color": [
+        "#7a4a2a",
+        "#2a1709"
+      ],
+      "alpha": [
+        0.5,
+        0.62
+      ],
+      "sat": 1.6
+    },
+    "glass_menu": {
+      "color": [
+        "#fff7ee",
+        "#2b1c12"
+      ],
+      "alpha": 0.96
+    },
+    "glass_side": {
+      "color": [
+        "#f6e9d9",
+        "#291a11"
+      ],
+      "alpha": 0.96
+    },
+    "win_r": 9,
+    "panel_h": 44
+  },
+  "choices": {
+    "w7_labels": false,
+    "clock_seconds": false
+  }
+}

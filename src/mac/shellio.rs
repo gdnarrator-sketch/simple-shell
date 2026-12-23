@@ -26,6 +26,9 @@ pub fn known(n: &str) -> Option<String> {
     let p = match n {
         "Home" => h,
         "Videos" => h.join("Movies"),
+        "Applications" => "/Applications".into(),
+        "Utilities" => "/Applications/Utilities".into(),
+        "Recent" => return None,
         _ => h.join(n),
     };
     // not checked further: looking inside would make macOS ask for permission too early
@@ -169,7 +172,13 @@ pub fn pick(ext: &[&str]) -> Option<String> {
         for e in ext {
             let _: () = msg_send![&a, addObject: &*ns(e)];
         }
-        let _: () = msg_send![&p, setAllowedFileTypes: &*a];
+        if ext.is_empty() {
+            // a folder
+            let _: () = msg_send![&p, setCanChooseDirectories: true];
+            let _: () = msg_send![&p, setCanChooseFiles: false];
+        } else {
+            let _: () = msg_send![&p, setAllowedFileTypes: &*a];
+        }
         let _: () = msg_send![&p, setLevel: 1001isize];
         let r: isize = msg_send![&p, runModal];
         if r != 1 {

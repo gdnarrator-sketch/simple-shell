@@ -1,0 +1,112 @@
+{
+  "name": "Blueprint",
+  "author": "Simple Shell",
+  "about": "Drawn on blue paper: thin white lines, no shadows, tinted icons and the Dock on the left.",
+  "based_on": "Ventura",
+  "wallpaper": "scene:shafts",
+  "look": {
+    "accent": [
+      "#1f5fd0",
+      "#7fb4ff"
+    ],
+    "text": [
+      "#0f2f66",
+      "#dfeaff"
+    ],
+    "text2": [
+      "#0f2f66a6",
+      "#bcd3ffb4"
+    ],
+    "win": [
+      "#f2f7ff",
+      "#0b2a5c"
+    ],
+    "win_alt": [
+      "#e6efff",
+      "#0e3069"
+    ],
+    "toolbar": [
+      "#e3edff",
+      "#0d2f68"
+    ],
+    "pane": [
+      "#ebf3ff",
+      "#0a2752"
+    ],
+    "group": [
+      "#ffffff00",
+      "#ffffff0a"
+    ],
+    "pane_line": [
+      "#1f5fd080",
+      "#9cc3ff80"
+    ],
+    "sep": [
+      "#1f5fd060",
+      "#9cc3ff60"
+    ],
+    "ctl": [
+      "#ffffffc0",
+      "#123c80"
+    ],
+    "shadow": "#00000000",
+    "glass_dock": {
+      "color": [
+        "#dce9ff",
+        "#0d3270"
+      ],
+      "alpha": 0.92,
+      "sat": 1
+    },
+    "glass_menu": {
+      "color": [
+        "#eef5ff",
+        "#0c2d66"
+      ],
+      "alpha": 0.97,
+      "sat": 1
+    },
+    "glass_side": {
+      "color": [
+        "#dfeaff",
+        "#092450"
+      ],
+      "alpha": 0.97
+    },
+    "glass_bar": {
+      "color": [
+        "#dce9ff",
+        "#0a2857"
+      ],
+      "alpha": 0.9
+    },
+    "glass_module": {
+      "color": [
+        "#ffffff",
+        "#134089"
+      ],
+      "alpha": 0.8
+    },
+    "win_r": 6,
+    "menu_r": 4,
+    "item_r": 3,
+    "panel_r": 8,
+    "module_r": 6,
+    "ctl_r": 4,
+    "pane_r": 4,
+    "side_sel_r": 3,
+    "shadow_blur": 0,
+    "light_1": "#6d9ff0",
+    "light_2": "#6d9ff0",
+    "light_3": "#6d9ff0",
+    "dock_r": 0.08,
+    "icon_glass": true
+  },
+  "choices": {
+    "mode": "Dark",
+    "dock_pos": "Left",
+    "icon_shade": "Dark",
+    "island_notch": true,
+    "clock_seconds": true
+  }
+}

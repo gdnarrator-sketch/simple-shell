@@ -1,0 +1,17 @@
+{
+  "based_on": "base", "name": "Tahoe", "version": "26", "blurb": "macOS 26", "traits": "Liquid Glass, floating sidebar, capsule buttons", "scene": "lake-tahoe",
+  "liquid": true, "sidebar": "floating", "side_icons_accent": false, "icon_glass": true, "accent": ["#0a72f5", "#1f86ff"],
+  "win_r": 26, "menu_r": 11, "item_r": 6.5, "panel_r": 26, "module_r": 24, "ctl_r": 99,
+  "light_d": 14, "light_gap": 9, "light_x": 19, "side_in": 10, "win_tint": 0.03,
+  "light_1": "#ec6765", "light_2": "#f2ca44", "light_3": "#65c466",
+  "bar_h": 30, "bar_hl_r": 99, "bar_hl_in": 3, "menu_row": 24, "menu_text": 11, "menu_icon": 36,
+  "side_w": 223, "side_row": 32, "side_sel_r": 8, "side_search_r": 14, "pane_r": 10,
+  "dock_r": 0.31, "dock_top": 15.5, "dock_bot": 15.5, "dock_side": 15.5, "dock_gap": 0.08,
+  "toolbar": ["#fbfbfc", "#2b2b2e"], "pane": ["#ffffff", "#1f1f21"], "pane_line": "#00000000",
+  "group": ["#00000009", "#ffffff10"],
+  "glass_side": { "color": ["#fafbfc", "#1a1a1d"], "alpha": [0.94, 0.80], "full": 0.98, "lens": 0, "rim": 0, "sat": 1.35, "frost": 1 },
+  "glass_dock": { "color": ["#ffffff", "#1a1a1d"], "alpha": [0.16, 0.14], "full": 0.78, "lens": 1, "rim": 0.9, "sat": 1.45, "frost": 0.62 },
+  "glass_bar": { "color": ["#ffffff", "#1a1a1d"], "alpha": 0, "full": 0.70, "sat": 1.35, "frost": 1 },
+  "glass_menu": { "color": ["#ffffff", "#1a1a1d"], "alpha": [0.66, 0.56], "full": 0.95, "lens": 0.8, "rim": 0.8, "sat": 1.9, "frost": 1 },
+  "glass_module": { "color": ["#ffffff", "#1a1a1d"], "alpha": [0.18, 0.26], "full": 0.88, "lens": 1, "rim": 1, "sat": 1.5, "frost": 0.55 }
+}

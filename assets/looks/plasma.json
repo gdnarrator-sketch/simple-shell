@@ -1,0 +1,12 @@
+{
+  "based_on": "base", "name": "Plasma", "version": "6", "blurb": "KDE desktop", "traits": "Floating panel, launcher and square controls", "family": "plasma", "scene": "plasma", "accent": "#3daee9",
+  "win_r": 6, "menu_r": 5, "item_r": 4, "panel_r": 7, "module_r": 5, "ctl_r": 4, "bar_h": 0, "panel_h": 54, "menu_pad": 5, "menu_text": 19, "menu_icon": 42,
+  "win": ["#ffffff", "#141618"], "win_alt": ["#f7f8f9", "#1b1e20"], "toolbar": ["#eff0f1", "#292c30"],
+  "text": ["#232629", "#fcfcfc"], "text2": 0.66, "text3": 0.40, "sep": 0.16, "ctl_hi": ["#fcfcfc", "#31363b"],
+  "shadow": "#0000006b", "shadow_blur": 40,
+  "glass_side": { "color": ["#eff0f1", "#202326"], "alpha": 1, "sat": 1.2 },
+  "glass_dock": { "color": ["#eff0f1", "#202326"], "alpha": 0.86, "sat": 1.2 },
+  "glass_bar": { "color": ["#eff0f1", "#202326"], "alpha": 0.86, "sat": 1.2 },
+  "glass_menu": { "color": ["#f5f6f7", "#202326"], "alpha": 0.95, "sat": 1.2 },
+  "glass_module": { "color": ["#fcfcfc", "#292c30"], "alpha": 0.94, "sat": 1.2 }
+}

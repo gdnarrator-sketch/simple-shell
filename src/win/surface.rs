@@ -26,6 +26,8 @@ pub struct Surface {
     pub visible: bool,
     /// Position, size and opacity Windows has now
     shown: Option<(i32, i32, i32, i32, f32)>,
+    /// When the window came up, until its picture has been handed over once more
+    fresh: Option<std::time::Instant>,
 }
 impl Surface {
     pub fn new(class: PCWSTR, title: &str, x: i32, y: i32, w: i32, h: i32, s: f32, ex: WINDOW_EX_STYLE, opaque: bool) -> Result<Surface> {
@@ -50,6 +52,7 @@ impl Surface {
                 dirty: true,
                 visible: false,
                 shown: None,
+                fresh: None,
             };
             o.dib(w, h)?;
             Ok(o)
@@ -179,10 +182,21 @@ impl Surface {
     pub fn push(&mut self) {
         self.show(None)
     }
+    /// Its first picture is due to be handed over once more, even if nothing on it has changed.
+    pub fn again(&self) -> bool {
+        self.visible && self.fresh.is_some_and(|t| t.elapsed().as_millis() > 300)
+    }
     fn show(&mut self, area: Option<[i32; 4]>) {
         let s = self.c.s;
         let at = (self.x + (self.m.shift.0 * s).round() as i32, self.y + (self.m.shift.1 * s).round() as i32);
         let state = (at.0, at.1, self.dw, self.dh, (self.alpha * (1. - self.m.ghost)).clamp(0., 1.));
+        // the first picture can get lost while Windows is still busy with a new window
+        if self.fresh.is_some_and(|t| t.elapsed().as_millis() > 300) {
+            self.fresh = None;
+            if !self.opaque {
+                self.shown = None
+            }
+        }
         if area.is_none() && self.visible && self.shown == Some(state) {
             return; // nothing on screen would change
         }
@@ -226,6 +240,7 @@ impl Surface {
                 let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
                 // some systems drop a picture given to a hidden window
                 self.shown = None;
+                self.fresh = Some(std::time::Instant::now());
                 if !self.opaque {
                     self.show(None)
                 }

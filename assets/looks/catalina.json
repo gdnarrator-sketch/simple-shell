@@ -1,0 +1,20 @@
+{
+  "based_on": "base", "name": "Catalina", "version": "10.15", "blurb": "macOS 10.15", "traits": "A Dock on the edge, gradient title bars, white buttons", "scene": "catalina",
+  "era": 1, "prefs_grid": true, "menu_icons": false, "side_icons_accent": false,
+  "accent": ["#1a7bfa", "#1a7bfa"],
+  "win_r": 5, "menu_r": 5, "item_r": 0, "panel_r": 5, "module_r": 5, "ctl_r": 3.5,
+  "light_d": 12, "light_gap": 8, "light_x": 13, "light_y": 19, "toolbar_h": 38,
+  "light_1": "#ec6a5f", "light_2": "#f4bf4f", "light_3": "#61c654",
+  "bar_h": 22, "bar_hl_r": 0, "menu_pad": 4, "menu_row": 19, "menu_text": 21, "menu_icon": 40,
+  "side_w": 170, "side_row": 26, "side_sel_r": 0, "side_in": 0,
+  "dock_r": 0.06, "dock_top": 14, "dock_bot": 18, "dock_side": 12, "dock_gap": 0.06, "dock_edge": 0, "dock_sep": 0.5,
+  "text": ["#000000d9", "#ffffffd9"], "text2": ["#0000007f", "#ffffff8c"], "text3": ["#00000042", "#ffffff40"],
+  "win": ["#ffffff", "#1e1e1e"], "win_alt": ["#e4e4e4", "#2d2d2d"], "toolbar": ["#dcdcdc", "#393939"],
+  "pane": ["#ececec", "#323232"], "pane_line": ["#00000000", "#ffffff00"], "pane_r": 0,
+  "sep": ["#0000002e", "#00000080"], "ctl": ["#ffffff", "#5e5e5e"], "ctl_hi": ["#ffffff", "#656565"], "group": ["#00000000", "#ffffff00"],
+  "glass_side": { "color": ["#eceaea", "#2b2b2d"], "alpha": [0.94, 0.90], "sat": 1.5 },
+  "glass_dock": { "color": ["#f6f6f6", "#1c1c1e"], "alpha": [0.42, 0.45], "sat": 1.7 },
+  "glass_bar": { "color": ["#f8f8f8", "#1e1e20"], "alpha": [0.72, 0.72], "sat": 1.8 },
+  "glass_menu": { "color": ["#f0f0f0", "#2a2a2c"], "alpha": [0.72, 0.74], "sat": 1.7 },
+  "glass_module": { "color": ["#ffffff", "#3a3a3d"], "alpha": [0.45, 0.50], "sat": 1.6 }
+}

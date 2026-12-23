@@ -1,0 +1,11 @@
+{
+  "based_on": "base", "name": "GNOME", "version": "49", "blurb": "Linux desktop", "traits": "Black top bar, big round pop-ups, dash", "family": "gnome", "scene": "gnome", "accent": "#3584e4",
+  "win_r": 14, "menu_r": 14, "item_r": 8, "panel_r": 28, "module_r": 24, "ctl_r": 9, "bar_h": 32, "menu_text": 19, "menu_icon": 42,
+  "dock_r": 0.34, "dock_top": 14.7, "dock_bot": 14.7, "dock_side": 14.7, "dock_gap": 0.077, "dock_edge": 10,
+  "win": ["#ffffff", "#1d1d20"], "win_alt": ["#fafafb", "#222226"], "toolbar": ["#fafafb", "#222226"],
+  "text": ["#2f2f33", "#ffffff"], "text2": 0.62, "text3": 0.40, "ctl_hi": ["#e9e9eb", "#3b3b3f"], "group": ["#ffffff", "#2e2e32"],
+  "shadow": "#0000005c", "shadow_blur": 40,
+  "glass_side": { "color": ["#ebebed", "#2e2e32"], "alpha": 1, "sat": 1.2 }, "glass_dock": { "color": "#2a2a2e", "alpha": 0.94, "sat": 1.2 },
+  "glass_menu": { "color": ["#ffffff", "#36363a"], "alpha": 1, "sat": 1.2 }, "glass_module": { "color": ["#fafafb", "#36363a"], "alpha": 1, "sat": 1.2 },
+  "glass_bar": { "color": "#000000", "alpha": 1, "sat": 1.2 }
+}

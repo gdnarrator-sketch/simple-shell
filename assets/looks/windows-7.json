@@ -1,0 +1,10 @@
+{
+  "based_on": "base", "name": "Windows 7", "blurb": "Glass and gloss", "traits": "Aero glass, gloss and a round Start button", "family": "win7", "scene": "aurora", "accent": "#2f79c9",
+  "win_r": 7, "menu_r": 2, "item_r": 3, "panel_r": 7, "module_r": 4, "ctl_r": 3, "bar_h": 0, "panel_h": 42, "blur": 22, "menu_text": 19, "menu_icon": 42,
+  "win": ["#ffffff", "#1d1f23"], "win_alt": ["#f0f0f0", "#25282d"], "toolbar": ["#f1f5fb", "#2a2e35"], "ctl_hi": ["#f3f3f3", "#454a52"],
+  "shadow": "#0000007a", "shadow_blur": 34,
+  "glass_dock": { "color": ["#48729c", "#294058"], "alpha": 0.5275, "full": 0.5275, "lens": 0, "rim": 0, "sat": 1.38, "frost": 1 },
+  "glass_bar": { "color": ["#97cafd", "#345371"], "alpha": 0.4275, "full": 0.4275, "lens": 0, "rim": 0, "sat": 1.38, "frost": 1 },
+  "glass_side": { "color": ["#fcfdff", "#22252a"], "alpha": 1, "sat": 1.2 },
+  "glass_menu": { "color": ["#f4f6fa", "#2a2d33"], "alpha": 0.98, "sat": 1.2 }, "glass_module": { "color": ["#fbfcfe", "#2a2e35"], "alpha": 0.96, "sat": 1.2 }
+}

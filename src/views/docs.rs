@@ -316,7 +316,7 @@ impl Docs {
             let mac = th.fam == Fam::Mac;
             let tb = if matches!(th.fam, Fam::Win10) { 36. } else { 48. };
             self.body(ui, r(q.x + sw, q.y + tb, q.w - sw, q.h - tb));
-            ui.c.rect(r(q.x + sw, q.y, q.w - sw, tb), if mac && th.liquid { th.win } else { th.toolbar });
+            if th.flat() { window::bar(ui, r(q.x + sw, q.y, q.w - sw, tb)) } else { ui.c.rect(r(q.x + sw, q.y, q.w - sw, tb), if mac && th.liquid { th.win } else { th.toolbar }) }
             let p = if mac { sidebar(ui, q, sw) } else {
                 let p = r(q.x, q.y, sw, q.h);
                 ui.c.rect(p, th.glass_side.tint.a(1.));

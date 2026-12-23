@@ -13,7 +13,7 @@
 	<key>LSMinimumSystemVersion</key><string>11.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSAppleEventsUsageDescription</key><string>Simple Shell switches light and dark mode, hides the menu bar in the Windows looks, and restarts or shuts down when you ask.</string>
+	<key>NSAppleEventsUsageDescription</key><string>Simple Shell switches light and dark mode, shows what Music or Spotify plays, hides the menu bar in the Windows looks, and restarts or shuts down when you ask.</string>
 	<key>NSDesktopFolderUsageDescription</key><string>Shows the files on your desktop.</string>
 	<key>NSDocumentsFolderUsageDescription</key><string>Shows your documents in the file manager and in search.</string>
 	<key>NSDownloadsFolderUsageDescription</key><string>Shows your downloads in the file manager and in search.</string>

@@ -192,6 +192,16 @@ pub fn screen_h() -> f64 {
         })
     }
 }
+/// Whether the Mac's own Dock takes room at an edge right now, whatever its settings say.
+pub fn dock_shown() -> bool {
+    unsafe {
+        let a: Id = msg_send![class!(NSScreen), screens];
+        each(a).first().is_some_and(|s| {
+            let (f, v): (Rc, Rc) = (msg_send![*s, frame], msg_send![*s, visibleFrame]);
+            v.o.y - f.o.y > 20. || v.o.x - f.o.x > 20. || (f.o.x + f.s.w) - (v.o.x + v.s.w) > 20.
+        })
+    }
+}
 impl Surface {
     pub fn new(title: &str, x: i32, y: i32, w: i32, h: i32, s: f32, lv: Level, spaces: bool) -> Surface {
         let (w, h) = (w.max(1), h.max(1));
@@ -300,7 +310,18 @@ impl Surface {
         unsafe {
             let _: () = msg_send![&self.win, makeKeyAndOrderFront: std::ptr::null_mut::<AnyObject>()];
             let _: Bool = msg_send![&self.win, makeFirstResponder: &*self.view];
+            // before everybody's windows, not only before ours: we are never the app in front.
+            // Last, because the call above puts it behind the windows of the app that is
+            let _: () = msg_send![&self.win, orderFrontRegardless];
         }
+    }
+    /// For when that wasn't enough: becomes the app in front for a moment.
+    pub fn insist(&self) {
+        unsafe {
+            let a: Obj = msg_send![class!(NSApplication), sharedApplication];
+            let _: () = msg_send![&a, activateIgnoringOtherApps: true];
+        }
+        self.focus()
     }
     pub fn is_key(&self) -> bool {
         unsafe { msg_send![&self.win, isKeyWindow] }

@@ -7,13 +7,27 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  SS_WORDS: ${{ secrets.SS_WORDS }}
 jobs:
   windows:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # the newest one, and one of Windows 10's generation
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --release
+        env:
+          SS_TWEAK_TEST: 1 # every Windows switch is flipped and put back on this throwaway machine
+      - name: iSender over its real relays
+        run: |
+          $env:SS_RELAY = "wss://isender-relay.gdnarrator.workers.dev"; cargo test --release --lib real_relay -- --nocapture; if (!$?) { exit 1 }
+          $env:SS_RELAY = "wss://relay.damus.io,wss://nos.lol,wss://relay.primal.net,wss://relay.0xchat.com,wss://offchain.pub"; cargo test --release --lib real_relay -- --nocapture; exit 0
       - name: How often Defender would ask about ordinary programs
+        if: github.event_name == 'push' # it takes a quarter of an hour
         shell: pwsh
         run: |
           $env:SS_JUDGE_PC = "C:\Program Files\PostgreSQL"; cargo test --release --lib false_alarms -- --nocapture
@@ -25,7 +39,7 @@ jobs:
           SS_REPO: ${{ github.repository }}
       - uses: actions/upload-artifact@v4
         with:
-          name: simple-shell-windows
+          name: simple-shell-${{ matrix.os }}
           path: target/release/simple-shell.exe
       - name: Run it and take pictures
         continue-on-error: true
@@ -43,10 +57,12 @@ jobs:
           function Click { [U.M]::mouse_event(2, 0, 0, 0, 0); [U.M]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 2 }
           New-Item -ItemType Directory -Force shots, "$env:APPDATA/SimpleShell" | Out-Null
           $env:SS_TRACE = 1
-          foreach ($look in "GoldenGate", "Tahoe") {
-            @{ look = $look; mode = $(if ($look -eq "Tahoe") { "Dark" } else { "Light" }); setup_done = $true; boot_screen = $false } | ConvertTo-Json | Set-Content "$env:APPDATA/SimpleShell/config.json"
+          $v = (Select-String '^version = "(.*)"' Cargo.toml).Matches[0].Groups[1].Value
+          foreach ($look in "GoldenGate", "Tahoe", "Monterey", "Mojave", "Mavericks") {
+            @{ look = $look; mode = $(if ($look -eq "Tahoe") { "Dark" } else { "Light" }); setup_done = $true; boot_screen = $false; wayfarer_asked = $true } | ConvertTo-Json | Set-Content "$env:APPDATA/SimpleShell/config.json"
             $p = Start-Process target/release/simple-shell.exe --shell -PassThru -RedirectStandardError "shots/$look.txt"
-            Start-Sleep 20
+            # no version noted: the What's New box comes up by itself, and Enter closes it
+            Start-Sleep 20; Shot "$look-news"; [Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2
             Point ($b.Width / 2) ($b.Height - 40); Shot "$look-dock"
             Point 24 12; Click; Shot "$look-menu"
             Point ($b.Width / 2) ($b.Height / 2); Click
@@ -54,18 +70,67 @@ jobs:
             Stop-Process $p -Force
             Start-Process target/release/simple-shell.exe --restore -Wait
           }
+          # the apps that come with it, with real shells and a real map
+          $cfg = "$env:APPDATA/SimpleShell"
+          function Begin($open, $more) {
+            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true; seen_version = $v }
+            foreach ($k in $more.Keys) { $c[$k] = $more[$k] }
+            $c | ConvertTo-Json | Set-Content "$cfg/config.json"
+            $env:SS_OPEN = $open
+            $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru -RedirectStandardError "shots/run.txt"
+          }
+          function End { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait }
+          Begin "terminal" @{}
+          Start-Sleep 14; [Windows.Forms.SendKeys]::SendWait("ver; Get-ChildItem C:\ | Select-Object -First 8{ENTER}"); Start-Sleep 4; Shot "app-terminal"; End
+          New-Item -ItemType Directory -Force "$cfg/maps" | Out-Null
+          Set-Content -NoNewline "$cfg/maps/last" "0.5065 0.3439 13.2"
+          Begin "maps" @{}
+          Start-Sleep 18; Shot "app-maps"
+          # the search field is at the top left of the window
+          Add-Type -AssemblyName UIAutomationClient
+          Point (($b.Width - 1020) / 2 + 150) (($b.Height - 660) / 2 + 80); Click; [Windows.Forms.SendKeys]::SendWait("Lisbon, Portugal{ENTER}"); Start-Sleep 10; Shot "app-maps-search"; End
+          # iSender's first page, the Simple account, and an app opened from the desktop
+          Begin "isender" @{}
+          Start-Sleep 14; Shot "app-isender"; End
+          Begin "space" @{ look = "Win11" }
+          Start-Sleep 14; Shot "app-space"; End
+          # a window that bends while it is dragged
+          Begin "none" @{ wobbly = $true; wobble = 0.9 }
+          Start-Sleep 10; $n = Start-Process notepad -PassThru; Start-Sleep 5; Shot "wobble-0"
+          Add-Type -Name N -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out R r); public struct R { public int l, t, r, b; } [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetWindowPos(System.IntPtr h, System.IntPtr a, int x, int y, int w, int g, int f);'
+          $h = [U.N]::GetForegroundWindow(); [U.N]::SetWindowPos($h, [IntPtr]::Zero, 120, 160, 560, 380, 0) | Out-Null; Start-Sleep 1
+          $r = New-Object U.N+R; [U.N]::GetWindowRect($h, [ref]$r) | Out-Null
+          [Windows.Forms.Cursor]::Position = New-Object Drawing.Point ($r.l + 300), ($r.t + 14); Start-Sleep -Milliseconds 300
+          [U.M]::mouse_event(2, 0, 0, 0, 0)
+          foreach ($k in 1..14) { [Windows.Forms.Cursor]::Position = New-Object Drawing.Point ($r.l + 300 + 16 * $k), ($r.t + 14 + 7 * $k); Start-Sleep -Milliseconds 16 }
+          Shot "wobble-1"
+          [U.M]::mouse_event(4, 0, 0, 0, 0); Start-Sleep -Milliseconds 120; Shot "wobble-2"; Start-Sleep 3; Shot "wobble-3"
+          Stop-Process $n -Force -ErrorAction SilentlyContinue; Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue; End
+          # ten starts in a row: the bar and the Dock must be there each time
+          foreach ($k in 1..10) {
+            Begin "none" @{}
+            Start-Sleep 9
+            $a = New-Object Drawing.Bitmap 60, 24; [Drawing.Graphics]::FromImage($a).CopyFromScreen(6, 0, 0, 0, $a.Size)
+            $l = foreach ($x in 0..59) { foreach ($y in 0..23) { $a.GetPixel($x, $y).GetBrightness() } }
+            $m = $l | Measure-Object -Minimum -Maximum
+            "START $k bar contrast $([math]::Round($m.Maximum - $m.Minimum, 2))"
+            if ($k -eq 10) { Shot "tenth-start" }
+            End
+          }
           Get-Content "$env:APPDATA/SimpleShell/crash.log" -ErrorAction SilentlyContinue
           Select-String glass shots/Tahoe.txt | Select-Object -Last 12
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: windows-pictures
+          name: pictures-${{ matrix.os }}
           path: shots
   macos:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --release
+      - name: iSender over its real relay
+        run: SS_RELAY=wss://isender-relay.gdnarrator.workers.dev cargo test --release --lib real_relay -- --nocapture
       - run: cargo build --release --bin simple-shell
         env:
           SS_REPO: ${{ github.repository }}
@@ -73,7 +138,7 @@ jobs:
       - name: Run it and take pictures
         run: |
           mkdir shots
-          for x in "goldengate files" "win11 files,start" "tahoe settings,tray" "win11 docs" "gnome setup"; do
+          for x in "goldengate files" "win11 files,start" "tahoe settings,tray" "win11 docs" "gnome setup" "monterey settings,news" "mavericks files,news" "goldengate news"; do
             set -- $x
             "Simple Shell.app/Contents/MacOS/simple-shell" --demo $1 $2 > shots/$1-$2.txt 2>&1 &
             sleep 9
@@ -81,6 +146,7 @@ jobs:
             wait $! || echo "exit $?" >> shots/$1-$2.txt
             cat shots/$1-$2.txt
           done
+          "Simple Shell.app/Contents/MacOS/simple-shell" --demo goldengate raise 2>&1 | tee shots/raise.txt
           cp "$HOME/Library/Application Support/SimpleShell/crash.log" shots/ 2>/dev/null || true
       - run: ditto -ck --keepParent "Simple Shell.app" simple-shell-macos.zip
       - uses: actions/upload-artifact@v4

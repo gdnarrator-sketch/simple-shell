@@ -14,7 +14,7 @@ fn get(url: &str, max: u64) -> Res<Vec<u8>> {
     }
     let m = max.to_string();
     let o = std::process::Command::new("/usr/bin/curl")
-        .args(["-sSL", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", &m, "--max-time", "600", "-A", "SimpleShell", "-H", "Accept: application/vnd.github+json, application/octet-stream", "-w", "%{stderr}%{http_code}", url])
+        .args(["-sSL", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", &m, "--max-time", "600", "-A", crate::plat::AGENT, "-H", "Accept: application/vnd.github+json, application/octet-stream", "-w", "%{stderr}%{http_code}", url])
         .output()
         .map_err(|e| e.to_string())?;
     let code = String::from_utf8_lossy(&o.stderr);
@@ -25,12 +25,15 @@ fn get(url: &str, max: u64) -> Res<Vec<u8>> {
         _ => Err("Couldn't reach GitHub. Check your internet connection.".into()),
     }
 }
+pub fn ask(url: &str, max: u64) -> Option<Vec<u8>> {
+    get(url, max).ok()
+}
 /// Only the status and tag, without a body, so the full answer is fetched just when it has changed.
 fn latest(name: &str, test: bool) -> Res<Release> {
     latest_with(name, test, |url, tag| {
         let head = |tag: &str| -> (String, String) {
             let o = std::process::Command::new("/usr/bin/curl")
-                .args(["-sI", "--proto", "=https", "--max-time", "20", "-A", "SimpleShell", "-H", &format!("If-None-Match: {tag}"), url])
+                .args(["-sI", "--proto", "=https", "--max-time", "20", "-A", crate::plat::AGENT, "-H", &format!("If-None-Match: {tag}"), url])
                 .output()
                 .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
                 .unwrap_or_default();

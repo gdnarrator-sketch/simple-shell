@@ -45,6 +45,8 @@ pub fn known(n: &str) -> Option<String> {
         "Pictures" => &FOLDERID_Pictures,
         "Music" => &FOLDERID_Music,
         "Videos" => &FOLDERID_Videos,
+        "Applications" => &FOLDERID_CommonPrograms,
+        "Recent" => &FOLDERID_Recent,
         _ => return None,
     };
     thread_local! { static C: std::cell::RefCell<std::collections::HashMap<String, Option<String>>> = Default::default(); }

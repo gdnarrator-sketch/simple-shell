@@ -3,6 +3,12 @@ use sha2::{Digest, Sha256};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The way people say a version: 0.55.0-beta.2 is "0.55 beta 2".
+pub fn pretty(v: &str) -> String {
+    let (n, t) = v.split_once('-').map_or((v, ""), |(a, b)| (a, b));
+    let n = n.strip_suffix(".0").filter(|n| n.contains('.')).unwrap_or(n);
+    if t.is_empty() { n.into() } else { format!("{n} {}", t.replace('.', " ")) }
+}
 /// The file a release must carry for this system.
 pub const ASSET: &str = if cfg!(target_os = "macos") { "simple-shell-macos.zip" } else { "simple-shell-windows.zip" };
 #[derive(Clone, Debug, PartialEq)]
@@ -23,15 +29,15 @@ pub fn repo(s: &str) -> Option<String> {
     let ok = |x: &str| !x.is_empty() && x.len() <= 100 && !x.starts_with('.') && x.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
     (p.next().is_none() && ok(a) && ok(b)).then(|| format!("{a}/{b}"))
 }
-/// A version as something that can be put in order. The third part reads like decimals: 0.5.11 is a small step
-/// after 0.5.1 and comes before 0.5.5. A test build comes before the finished one it leads to.
-fn order(v: &str) -> (u64, u64, String, u64) {
+/// A version as something that can be put in order. What follows the first dot reads like decimals: 0.5.11 is a
+/// small step after 0.5.1 and comes before 0.5.5, and 0.55 comes before 0.7. After 0.9 comes 1.0.
+/// A test build comes before the finished one it leads to.
+fn order(v: &str) -> (u64, String, String, u64) {
     let v = v.trim_start_matches('v');
     let (v, test) = v.split_once('-').map_or((v, None), |(a, b)| (a, Some(b)));
-    let mut p = v.split('.');
-    let mut num = || p.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-    let (a, b) = (num(), num());
-    let c = v.split('.').nth(2).filter(|c| c.bytes().all(|b| b.is_ascii_digit())).unwrap_or("").trim_end_matches('0').to_string();
+    let a = v.split('.').next().and_then(|x| x.parse().ok()).unwrap_or(0);
+    let part = |n: usize| v.split('.').nth(n).filter(|c| c.bytes().all(|b| b.is_ascii_digit())).unwrap_or("").trim_end_matches('0').to_string();
+    let (b, c) = (part(1), part(2));
     let t = test.map_or(u64::MAX, |t| t.rsplit('.').next().and_then(|n| n.parse().ok()).unwrap_or(0));
     (a, b, c, t)
 }
@@ -79,17 +85,24 @@ pub fn latest_with(name: &str, test: bool, ask: impl FnOnce(&str, &str) -> Resul
 }
 /// The newest of all releases, experimental ones included, that this system can use.
 pub fn parse_newest(json: &str) -> Result<Release, String> {
+    newest_for(json, ASSET)
+}
+pub fn newest_for(json: &str, file: &str) -> Result<Release, String> {
     let v: Vec<serde_json::Value> = serde_json::from_str(json).map_err(|_| "GitHub sent an unexpected answer.".to_string())?;
-    v.iter().filter(|r| r["draft"] != true).filter_map(|r| pick(r).ok()).max_by_key(|r| order(&r.version)).ok_or("This repository has no builds for this system yet.".into())
+    v.iter().filter(|r| r["draft"] != true).filter_map(|r| pick(r, file).ok()).max_by_key(|r| order(&r.version)).ok_or("This repository has no builds for this system yet.".into())
 }
 /// Picks this system's download out of GitHub's "latest release" answer.
 pub fn parse(json: &str) -> Result<Release, String> {
-    pick(&serde_json::from_str(json).map_err(|_| "GitHub sent an unexpected answer.".to_string())?)
+    parse_for(json, ASSET)
 }
-fn pick(v: &serde_json::Value) -> Result<Release, String> {
+/// The same for another file, or for another program's repository.
+pub fn parse_for(json: &str, file: &str) -> Result<Release, String> {
+    pick(&serde_json::from_str(json).map_err(|_| "GitHub sent an unexpected answer.".to_string())?, file)
+}
+fn pick(v: &serde_json::Value, file: &str) -> Result<Release, String> {
     let version = v["tag_name"].as_str().ok_or("This repository has no releases yet.")?.trim_start_matches('v').to_string();
     let assets = v["assets"].as_array().cloned().unwrap_or_default();
-    let a = assets.iter().find(|a| a["name"].as_str() == Some(ASSET)).ok_or(format!("The latest release has no {ASSET}."))?;
+    let a = assets.iter().find(|a| a["name"].as_str() == Some(file)).ok_or(format!("The latest release has no {file}."))?;
     let url = a["browser_download_url"].as_str().unwrap_or("").to_string();
     if !url.starts_with("https://github.com/") {
         return Err("The download isn't hosted on GitHub.".into());
@@ -127,10 +140,14 @@ mod tests {
     use super::*;
     #[test]
     fn versions_and_names() {
-        assert!(newer("0.3.0", "0.2.9") && newer("v1.0", "0.9.9") && newer("0.10.0", "0.9.0"));
+        assert!(newer("0.3.0", "0.2.9") && newer("v1.0", "0.9.9") && newer("1.0.0", "0.9.0"));
         // a small step after 0.5.1, and before 0.5.5
         assert!(newer("0.5.11", "0.5.1") && newer("0.5.5", "0.5.11") && !newer("0.5.11", "0.5.5") && newer("0.6.0", "0.5.99"));
         assert!(newer("0.5.5", "0.5.5-beta.2") && newer("0.5.5-beta.2", "0.5.5-beta.1") && newer("0.5.5-beta.10", "0.5.5-beta.2") && newer("0.5.5-beta.1", "0.5.11"));
+        // 0.55 follows them all, whatever its first test build was called
+        assert!(newer("0.55.0-beta.2", "0.5.5-beta.1") && newer("0.55.0-beta.2", "0.5.11") && newer("0.55.0-beta.3", "0.55.0-beta.2") && newer("0.55.0", "0.55.0-beta.9") && newer("0.56.0", "0.55.0"));
+        assert!(newer("0.7.0-beta.1", "0.55.0-beta.2") && newer("0.7.0", "0.55.0") && newer("0.7.0", "0.7.0-beta.3") && newer("0.7.1", "0.7.0") && newer("0.7.0-beta.1", "0.5.11") && !newer("0.55.0", "0.7.0"));
+        assert_eq!((pretty("0.55.0-beta.2"), pretty("0.5.11"), pretty("0.55.0"), pretty("1.0.0")), ("0.55 beta 2".into(), "0.5.11".into(), "0.55".into(), "1.0".into()));
         assert!(offer("0.5.11", "0.5.5-beta.2", false) && !offer("0.5.11", "0.5.5-beta.2", true) && !offer("0.5.11", "0.5.11", false) && !offer("0.5.1", "0.5.11", false));
         assert!(!newer("0.3.0", "0.3.0") && !newer("0.3", "0.3.0") && !newer("junk", "0.1"));
         assert_eq!(repo("https://github.com/xan/simple-shell/"), Some("xan/simple-shell".into()));

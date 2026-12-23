@@ -17,6 +17,10 @@ pub enum Phase {
     Lock,
     Welcome,
     Update,
+    /// Leaving: Windows' desktop is being put back behind this page
+    Quit,
+    /// The time on a dark screen, while nobody is there
+    Aod,
     Done,
 }
 pub struct Boot {
@@ -25,6 +29,10 @@ pub struct Boot {
     /// Shown from Settings: any key leaves at once
     pub demo: bool,
     seen: f32,
+    /// Where the pointer lay when the dark screen came
+    rest: Option<(f32, f32)>,
+    /// Leaving for good
+    pub gone: bool,
     custom: super::modview::ModLock,
 }
 /// Spinner shared by the Windows 10 screens: dots chasing round a circle.
@@ -81,13 +89,20 @@ pub(super) fn avatar(ui: &mut Ui, x: f32, y: f32, k: f32, square: bool) {
 
 impl Boot {
     pub fn startup() -> Boot {
-        Boot { phase: Phase::Boot, t: 0., demo: false, seen: 0., custom: Default::default() }
+        Boot { phase: Phase::Boot, t: 0., demo: false, seen: 0., rest: None, gone: false, custom: Default::default() }
     }
     pub fn preview() -> Boot {
         Boot { demo: true, ..Self::startup() }
     }
     pub fn update() -> Boot {
         Boot { phase: Phase::Update, ..Self::startup() }
+    }
+    /// `gone` when it is being uninstalled
+    pub fn quit(gone: bool) -> Boot {
+        Boot { phase: Phase::Quit, gone, ..Self::startup() }
+    }
+    pub fn aod() -> Boot {
+        Boot { phase: Phase::Aod, ..Self::startup() }
     }
     /// For still pictures.
     pub fn at(phase: Phase) -> Boot {
@@ -147,6 +162,29 @@ impl Boot {
                     ui.cx.send(Cmd::BootDone)
                 }
             }
+            Phase::Quit => {
+                self.quit_page(ui, f, &th);
+                ui.m.animating = true;
+                // long enough to read, then the way back begins
+                if self.t > 2.2 && self.seen == 0. {
+                    self.seen = 1.;
+                    ui.cx.send(Cmd::QuitNow)
+                }
+            }
+            Phase::Aod => {
+                self.aod_page(ui, f);
+                ui.m.blink = true;
+                ui.m.pace = 1.;
+                ui.m.animating = self.t < 1.4;
+                // a mouse that is bumped wakes it; one that trembles doesn't
+                let m = ui.i.mouse;
+                let at = *self.rest.get_or_insert(m);
+                let moved = (m.0 - at.0).abs() + (m.1 - at.1).abs() > 14.;
+                if (go || moved) && self.t > 0.5 && self.seen == 0. {
+                    self.seen = 1.;
+                    ui.cx.send(Cmd::BootDone)
+                }
+            }
             Phase::Done => {
                 self.welcome(ui, f, &th);
                 if self.seen == 0. {
@@ -156,7 +194,7 @@ impl Boot {
             }
         }
         // each new page fades up from the last colour
-        if self.phase != Phase::Update && self.t < 0.4 && self.phase != Phase::Done {
+        if !matches!(self.phase, Phase::Update | Phase::Aod) && self.t < 0.4 && self.phase != Phase::Done {
             ui.m.animating = true;
             ui.c.rect(f, Col::BLACK.a(1. - ease(self.t / 0.4)))
         }
@@ -192,6 +230,17 @@ impl Boot {
                 ui.c.sym_w("shell", x, y - 50., 100., rgb(0xd8f0ff).a(((g - 0.5) * 2.).max(0.)), 1.9);
                 ui.c.text(R::center(x, y + 96., 500., 30.), "Starting Simple Shell", F(20., REG), w.a(0.92), Al::C);
                 ui.c.text(R::center(x, f.bottom() - 46., 600., 20.), "Not affiliated with Microsoft", F(12., REG), w.a(0.35), Al::C);
+            }
+            Fam::Plasma if th.cin => {
+                ui.c.rect(f, rgb(0x1d1f21));
+                super::mint::mark(ui.c, th, x, y - 40., 5.2, w);
+                super::mint::pulse(ui, x, y + 84., self.t, w);
+            }
+            Fam::Plasma if th.mate => {
+                ui.c.rr_grad(f, 0., rgb(0x3a4a22), rgb(0x1b2410), false);
+                super::mint::mark(ui.c, th, x, y - 50., 5.6, w);
+                bar(ui, R::center(x, y + 70., 220., 7.), p, rgb(0xb6cb85), w.a(0.16), 2.);
+                ui.c.text(R::center(x, y + 98., 400., 22.), "MATE", F(14., SEMI), w.a(0.75), Al::C);
             }
             Fam::Plasma => {
                 ui.c.rr_grad(f, 0., rgb(0x1b2a36), rgb(0x0c1218), false);
@@ -269,8 +318,37 @@ impl Boot {
                 ui.c.text(q, "Click to continue", F(13., REG), w, Al::C);
                 soft(ui, R::center(f.cx(), f.bottom() - 60., 500., 30.), &format!("{tm}  ·  {day}"), F(16., REG), w.a(0.9), Al::C);
             }
+            Fam::Plasma if th.mate => {
+                // a plain dialog in the middle of the picture
+                ui.c.rect(f, Col::BLACK.a(0.28));
+                let q = R::center(f.cx(), f.cy(), 380., 250.);
+                ui.c.shadow(q, 6., 30., 8., Col::BLACK.a(0.5));
+                ui.c.rr(q, 6., th.toolbar);
+                ui.c.stroke(q, 6., 1., th.text.a(0.25));
+                ui.c.text(r(q.x, q.y + 20., q.w, 40.), &tm, F(34., REG), th.text, Al::C);
+                ui.c.text(r(q.x, q.y + 62., q.w, 22.), &day, F(14., REG), th.text2, Al::C);
+                avatar(ui, q.x + 72., q.y + 134., 27., false);
+                ui.c.text(r(q.x + 116., q.y + 114., 220., 22.), &user, F(16., BOLD), th.text, Al::L);
+                ui.c.text(r(q.x + 116., q.y + 136., 220., 20.), "This desktop is locked", F(12.5, REG), th.text2, Al::L);
+                let b = r(q.right() - 116., q.bottom() - 46., 98., 30.);
+                ui.c.rr_grad(b, 4., th.accent.mix(Col::WHITE, 0.12), th.accent, false);
+                ui.c.text(b, "Unlock", F(13., SEMI), Col::WHITE, Al::C);
+            }
+            Fam::Plasma if th.cin => {
+                ui.c.rect(f, Col::BLACK.a(0.34));
+                let z = (f.h * 0.12).clamp(64., 130.);
+                soft(ui, r(f.x + f.w * 0.06, f.h * 0.60, f.w * 0.8, z * 1.2), &tm, F(z, LIGHT), w, Al::L);
+                soft(ui, r(f.x + f.w * 0.06 + 6., f.h * 0.60 + z * 1.15, f.w * 0.8, 34.), &day, F(24., REG), w, Al::L);
+                let q = R::center(f.cx(), f.h * 0.36, 300., 190.);
+                ui.c.rr(q, 14., rgb(0x1f2022).a(0.80));
+                avatar(ui, q.cx(), q.y + 52., 30., false);
+                ui.c.text(r(q.x, q.y + 92., q.w, 24.), &user, F(16.5, SEMI), w, Al::C);
+                let b = R::center(q.cx(), q.bottom() - 34., 180., 34.);
+                ui.c.rr(b, 7., th.accent);
+                ui.c.text(b, "Unlock", F(13.5, SEMI), Col::WHITE, Al::C);
+            }
             Fam::Plasma => {
-                ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.30), lens: 0., rim: 0., sat: 1.1, frost: 1. });
+                ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.30), lens: 0., rim: 0., sat: 1.1, frost: 1., side: 0. });
                 let z = (f.h * 0.095).clamp(56., 110.);
                 soft(ui, r(f.x, f.h * 0.16, f.w, z * 1.2), &tm, F(z, REG), w, Al::C);
                 soft(ui, r(f.x, f.h * 0.16 + z * 1.2, f.w, 34.), &day, F(24., REG), w, Al::C);
@@ -284,7 +362,7 @@ impl Boot {
                 ui.c.text(q, "Unlock", F(13., REG), th.text, Al::C);
             }
             Fam::Gnome => {
-                ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.36), lens: 0., rim: 0., sat: 1.1, frost: 1. });
+                ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.36), lens: 0., rim: 0., sat: 1.1, frost: 1., side: 0. });
                 let z = (f.h * 0.115).clamp(64., 130.);
                 soft(ui, r(f.x, f.h * 0.30, f.w, z * 1.2), &tm, F(z, LIGHT), w, Al::C);
                 soft(ui, r(f.x, f.h * 0.30 + z * 1.15, f.w, 34.), &day, F(23., REG), w, Al::C);
@@ -299,7 +377,7 @@ impl Boot {
         let w = Col::WHITE;
         let user = super::settings::prefs::user(ui.cx);
         if th.fam != Fam::Win7 {
-            ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.28), lens: 0., rim: 0., sat: 1.1, frost: 1. })
+            ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(0.28), lens: 0., rim: 0., sat: 1.1, frost: 1., side: 0. })
         } else {
             ui.c.rect(f, rgb(0x0a3f78).a(0.25))
         }
@@ -320,6 +398,10 @@ impl Boot {
                 ring7(ui, x - 74., y, 15., self.t);
                 ui.c.text(r(x - 44., y - 21., 300., 42.), "Welcome", F(31., REG), w, Al::L);
             }
+            Fam::Plasma if th.cin || th.mate => {
+                super::mint::mark(ui.c, th, x, y - 40., 4.6, w);
+                super::mint::pulse(ui, x, y + 84., self.t, w);
+            }
             Fam::Plasma => {
                 mark(ui.c, Fam::Plasma, x, y - 40., 4.2, w, th.accent);
                 wheel(ui, x, y + 90., 17., self.t, w);
@@ -328,6 +410,117 @@ impl Boot {
                 avatar(ui, x, y - 30., 60., false);
                 ui.c.text(R::center(x, y + 62., 400., 32.), &user, F(22., BOLD), w, Al::C);
                 wheel(ui, x, y + 110., 12., self.t, w);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- leaving
+
+    /// "Quitting Simple Shell", as each system would say goodbye.
+    fn quit_page(&mut self, ui: &mut Ui, f: R, th: &Theme) {
+        let (x, y) = (f.cx(), f.cy());
+        let w = Col::WHITE;
+        let t = if self.gone { "Removing Simple Shell" } else { "Quitting Simple Shell" };
+        let sub = crate::plat::os("Putting your Windows desktop back");
+        let p = ease(self.t / 2.2);
+        match th.fam {
+            Fam::Mac => {
+                ui.c.rect(f, Col::BLACK);
+                ui.c.sym_w("shell", x, y - 70., 104., w, 1.9);
+                bar(ui, R::center(x, y + 50., 210., 5.), p, w.a(0.95), w.a(0.22), 2.5);
+                ui.c.text(R::center(x, y + 88., 600., 28.), t, F(17., SEMI), w, Al::C);
+                ui.c.text(R::center(x, y + 114., 600., 22.), &sub, F(13.5, REG), w.a(0.65), Al::C);
+            }
+            Fam::Win10 if th.eleven => {
+                ui.c.rect(f, Col::BLACK);
+                wheel(ui, x, y - 40., 24., self.t, w);
+                ui.c.text(R::center(x, y + 24., 700., 36.), t, F(24., SEMI), w, Al::C);
+                ui.c.text(R::center(x, y + 58., 700., 24.), &sub, F(15., REG), w.a(0.7), Al::C);
+            }
+            Fam::Win10 => {
+                ui.c.rect(f, th.accent.mix(Col::BLACK, 0.32));
+                dots(ui, x, y - 60., 26., self.t, w);
+                ui.c.text(R::center(x, y + 14., 800., 40.), t, F(28., LIGHT), w, Al::C);
+                ui.c.text(R::center(x, y + 52., 800., 26.), &sub, F(16., REG), w.a(0.8), Al::C);
+            }
+            Fam::Win7 => {
+                let p = pic(ui);
+                ui.c.cover(&p, f, 0.);
+                ui.c.rect(f, rgb(0x0a3f78).a(0.35));
+                let n = measure(t, F(27., REG));
+                ring7(ui, x - n / 2. - 34., y, 15., self.t);
+                ui.c.text(R::center(x, y - 2., n + 20., 42.), t, F(27., REG), w, Al::C);
+                ui.c.text(R::center(x, y + 40., 700., 24.), &sub, F(14., REG), w.a(0.85), Al::C);
+            }
+            Fam::Plasma if th.cin => {
+                ui.c.rect(f, rgb(0x1d1f21));
+                super::mint::mark(ui.c, th, x, y - 60., 4.6, w);
+                super::mint::pulse(ui, x, y + 44., self.t, w);
+                ui.c.text(R::center(x, y + 92., 600., 28.), t, F(18., SEMI), w, Al::C);
+                ui.c.text(R::center(x, y + 118., 600., 22.), &sub, F(13.5, REG), w.a(0.65), Al::C);
+            }
+            Fam::Plasma if th.mate => {
+                ui.c.rr_grad(f, 0., rgb(0x3a4a22), rgb(0x1b2410), false);
+                super::mint::mark(ui.c, th, x, y - 64., 5., w);
+                bar(ui, R::center(x, y + 40., 220., 7.), p, rgb(0xb6cb85), w.a(0.16), 2.);
+                ui.c.text(R::center(x, y + 78., 600., 26.), t, F(17., SEMI), w, Al::C);
+                ui.c.text(R::center(x, y + 102., 600., 22.), &sub, F(13.5, REG), w.a(0.7), Al::C);
+            }
+            Fam::Plasma => {
+                ui.c.rr_grad(f, 0., rgb(0x1b2a36), rgb(0x0c1218), false);
+                mark(ui.c, Fam::Plasma, x, y - 60., 4.2, w, th.accent);
+                wheel(ui, x, y + 40., 17., self.t, w);
+                ui.c.text(R::center(x, y + 92., 600., 28.), t, F(18., REG), w, Al::C);
+                ui.c.text(R::center(x, y + 118., 600., 22.), &sub, F(13.5, REG), w.a(0.65), Al::C);
+            }
+            Fam::Gnome => {
+                ui.c.rect(f, rgb(0x17171a));
+                ui.c.sym_w("shell", x, y - 60., 84., w, 1.9);
+                wheel(ui, x, y + 34., 15., self.t, w);
+                ui.c.text(R::center(x, y + 84., 600., 30.), t, F(20., BOLD), w, Al::C);
+                ui.c.text(R::center(x, y + 112., 600., 22.), &sub, F(14., REG), w.a(0.65), Al::C);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- the dark screen
+
+    fn aod_page(&mut self, ui: &mut Ui, f: R) {
+        ui.c.rect(f, Col::BLACK);
+        let now = Local::now();
+        let c = ui.cx.cfg.clone();
+        let mac = ui.cx.th.fam == Fam::Mac;
+        // it wanders along a slow curve, a little every minute, so no spot of the screen wears out
+        let n = (now.timestamp() / 60) as f32;
+        let (dx, dy) = ((n * 0.61).sin() * f.w * 0.06, (n * 0.37).cos() * f.h * 0.07);
+        let a = ease(((self.t - 0.1) / 1.2).clamp(0., 1.));
+        let ink = rgb(0xd4d7de);
+        let (x, y) = (f.cx() + dx, f.h * 0.40 + dy);
+        let t = now.format(if c.clock_24h { "%H:%M" } else { "%-I:%M" }).to_string();
+        ui.c.text(R::center(x, y - 78., 700., 30.), &now.format("%A, %B %-d").to_string(), F(20., MED), ink.a(0.50 * a), Al::C);
+        ui.c.text(R::center(x, y, 900., 130.), &t, F(112., if mac { SEMI } else { LIGHT }), ink.a(0.62 * a), Al::C);
+        let mut y = y + 92.;
+        if let Some((p, on)) = ui.cx.sys.battery {
+            let s = format!("{p}%");
+            let w = measure(&s, F(14., MED));
+            ui.c.sym_w(if on { "battery-charging" } else { "battery" }, x - w / 2. - 6., y, 19., if on { rgb(0x34c759) } else { ink }.a(0.55 * a), 1.9);
+            ui.c.text(R::center(x + 10., y, w + 10., 20.), &s, F(14., MED), ink.a(0.5 * a), Al::C);
+            y += 34.
+        }
+        if c.aod_media {
+            let n = ui.cx.sys.notes.len();
+            if n > 0 && !c.quiet() {
+                let s = format!("{n} notification{}", if n == 1 { "" } else { "s" });
+                let w = measure(&s, F(14., MED));
+                ui.c.sym_w("bell", x - w / 2. - 8., y, 15., ink.a(0.5 * a), 2.);
+                ui.c.text(R::center(x + 8., y, w + 10., 20.), &s, F(14., MED), ink.a(0.5 * a), Al::C);
+                y += 34.
+            }
+            if let Some(m) = ui.cx.sys.media.clone().filter(|m| m.playing) {
+                let l = fit(&format!("{}  ·  {}", m.title, m.artist), F(14., MED), 420., false);
+                let w = measure(&l, F(14., MED));
+                ui.c.sym_w("music", x - w / 2. - 9., y, 15., ink.a(0.5 * a), 2.);
+                ui.c.text(R::center(x + 8., y, w + 10., 20.), &l, F(14., MED), ink.a(0.5 * a), Al::C);
             }
         }
     }
@@ -368,7 +561,7 @@ impl Boot {
             }
             _ => {
                 let kde = th.fam == Fam::Plasma;
-                if kde { ui.c.rr_grad(f, 0., rgb(0x1b2a36), rgb(0x0c1218), false) } else { ui.c.rect(f, rgb(0x17171a)) }
+                if th.cin { ui.c.rect(f, rgb(0x1d1f21)) } else if th.mate { ui.c.rr_grad(f, 0., rgb(0x3a4a22), rgb(0x1b2410), false) } else if kde { ui.c.rr_grad(f, 0., rgb(0x1b2a36), rgb(0x0c1218), false) } else { ui.c.rect(f, rgb(0x17171a)) }
                 ui.c.sym_w("shell", x, y - 80., 84., w, 1.9);
                 ui.c.text(R::center(x, y + 14., 700., 34.), "Installing Updates…", F(24., if kde { REG } else { BOLD }), w, Al::C);
                 bar(ui, R::center(x, y + 54., 320., if kde { 6. } else { 8. }), pct, th.accent, w.a(0.18), 4.);

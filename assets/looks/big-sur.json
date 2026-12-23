@@ -1,0 +1,4 @@
+{ "based_on": "monterey", "name": "Big Sur", "version": "11", "blurb": "macOS 11", "traits": "The first round corners, a floating Dock and tall toolbars", "scene": "big-sur",
+  "pane": ["#f3eff0", "#242022"], "toolbar": ["#faf5f5", "#302b2d"], "win_alt": ["#ebe6e7", "#2b2628"],
+  "glass_side": { "color": ["#e8e2e2", "#2b2628"], "alpha": [0.90, 0.82] },
+  "glass_dock": { "alpha": [0.34, 0.32], "sat": 1.7 }, "glass_bar": { "alpha": [0.20, 0.28], "sat": 1.8 }, "dock_r": 0.24 }

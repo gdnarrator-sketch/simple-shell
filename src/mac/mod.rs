@@ -28,10 +28,22 @@ use surface::{Ev, Level, Surface, What, EVS};
 
 /// Updates from background threads.
 pub enum Upd {
+    Sender(Option<crate::sender::engine::Note>),
+    /// A typeface has arrived
+    Fonts,
+    /// A picture read for a target, and several icons at once
+    Pic(String, Result<String, String>),
+    Pics(Vec<(String, String)>),
+    Starts(Vec<StartApp>),
+    /// Something to do that a thread has got ready
+    Do(Cmd),
+    Tell(String, String),
+    Restored(Result<Box<Config>, String>),
     Host(Host),
     Audio(Option<(f32, bool)>),
     Outputs(Vec<(String, String, bool)>),
     Battery(Option<(u8, bool)>),
+    Media(Option<Media>),
     Load(f32, f32),
     Trash(u32),
     Drives(Vec<Drive>),
@@ -74,6 +86,10 @@ enum V {
     Toast(notify::Toast),
     Start(start::Start),
     Sysmon(sysmon::Sysmon),
+    Terminal(terminal::Terminal),
+    Maps(maps::Maps),
+    Space(space::Space),
+    Sender(Box<sender::Sender>),
     Menu(menu::Menu),
     Control(control::Control),
     Notify(notify::Notify),
@@ -83,6 +99,9 @@ enum V {
     Finder(finder::Finder),
     Settings(settings::Settings),
     About(window::About),
+    News(news::News),
+    Maker(Box<settings::maker::Maker>),
+    Island(island::Island),
 }
 impl V {
     /// Transient surfaces that close on an outside click.
@@ -90,13 +109,13 @@ impl V {
         matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_))
     }
     fn window(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::Sysmon(_) | V::Docs(_))
+        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
     }
     fn sizes(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_))
+        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
     }
     fn strip(&self) -> bool {
-        matches!(self, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_))
+        matches!(self, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_))
     }
     fn level(&self) -> Level {
         match self {
@@ -112,6 +131,7 @@ impl V {
             V::Bar(_) => r(0., 0., cx.screen.0, cx.th.bar_h),
             V::Dock(_) => dock::Dock::bounds(cx),
             V::ModBar(_) => modview::ModBar::bounds(cx),
+            V::Island(_) => island::Island::bounds(cx),
             V::Menu(m) => m.bounds(),
             V::Control(c) => c.bounds(cx),
             V::Notify(n) => n.bounds(cx),
@@ -131,7 +151,12 @@ impl V {
             V::Finder(_) => ("finder", "Finder"),
             V::Settings(_) => ("settings", "System Settings"),
             V::Sysmon(_) => ("sysmon", "System Monitor"),
+            V::Terminal(_) => ("terminal", "Terminal"),
+            V::Maps(_) => ("maps", "Maps"),
+            V::Space(_) => ("space", "Disk Map"),
+            V::Sender(_) => ("isender", "iSender"),
             V::Docs(_) => ("docs", "Documentation"),
+            V::Maker(_) => ("maker", "Theme Maker"),
             _ => ("about", "Simple Shell"),
         }
     }
@@ -181,6 +206,15 @@ struct Shell {
     asked: Option<(String, Instant)>,
     checked: Option<Instant>,
     born: Instant,
+    /// One of our windows that was asked to come up, until it is seen on top
+    rising: Option<(isize, Instant)>,
+    help: crate::helper::Helpers,
+    /// The tool that keeps the screen on, while it runs
+    /// Since when the Mac's Dock has been there although it shouldn't, and how often we have asked it to go
+    docked: (Option<Instant>, u8),
+    coffee: Option<std::process::Child>,
+    /// Being uninstalled, and whether the settings go too
+    leaving: Option<bool>,
     nudged: HashMap<isize, (i32, i32, i32, i32)>,
     frames: u64,
 }
@@ -226,11 +260,136 @@ fn cursor(s: f32) -> (i32, i32) {
     let p: Pt = unsafe { msg_send![class!(NSEvent), mouseLocation] };
     ((p.x * s as f64) as i32, ((surface::screen_h() - p.y) * s as f64) as i32)
 }
-fn wall_id(c: &Config, dark: bool) -> String {
-    c.mod_wallpaper.clone().or(c.wallpaper.clone()).map(|p| if p.to_lowercase().ends_with(".heic") || p.to_lowercase().ends_with(".heif") { format!("{}{p}", if dark { "heic-dark|" } else { "heic-light|" }) } else { p }).unwrap_or_else(|| format!("{:?}:{}", c.look, if dark { "dark" } else { "light" }))
+use crate::wallpaper::in_use as wall_id;
+/// How long nobody has touched the mouse or keyboard.
+fn idle() -> Duration {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventSourceSecondsSinceLastEventType(source: i32, kind: u32) -> f64;
+    }
+    Duration::from_secs_f64(unsafe { CGEventSourceSecondsSinceLastEventType(1, u32::MAX) }.clamp(0., 1e6))
+}
+/// Whether some app asks for the screen to stay on, as films and calls do.
+fn watched() -> bool {
+    ffi::run("/usr/bin/pmset", &["-g", "assertions"]).is_some_and(|s| s.lines().any(|l| l.contains("PreventUserIdleDisplaySleep") && l.trim_end().ends_with('1')))
 }
 
 impl Shell {
+    /// The wallpaper a second picture is meant for.
+    fn wall_now(&self, target: &str) -> String {
+        if target.starts_with("mk-") {
+            self.panes.iter().find_map(|p| if let V::Maker(m) = &p.v { m.t.wallpaper.clone() } else { None })
+        } else {
+            self.cx.cfg.wall().cloned()
+        }.unwrap_or_default()
+    }
+    /// A picture someone chose has been read.
+    fn pictured(&mut self, t: String, r: Result<String, String>) {
+        if let (Some(to), Ok(p)) = (t.strip_prefix("isender:"), &r) {
+            use crate::sender::engine::Do;
+            let file = std::path::PathBuf::from(p);
+            let e = self.isender();
+            return match to.split_once(':') {
+                Some(("wall", c)) => e.send(Do::WallPic(c.into(), file)),
+                Some(("chat", c)) => e.send(Do::Pic { chat: c.into(), file }),
+                Some(("town", c)) => e.send(Do::Post { chan: c.parse().unwrap_or(2), text: String::new(), reply: None, file: Some(file) }),
+                _ => {}
+            };
+        }
+        match r {
+            Ok(n) => match t.strip_prefix("mk-") {
+                Some(t) => {
+                    for p in &mut self.panes {
+                        if let V::Maker(m) = &mut p.v {
+                            m.picture(t, n.clone());
+                            p.s.dirty = true
+                        }
+                    }
+                }
+                None => crate::pictures::put(&t, n, &mut self.cx.cfg),
+            },
+            Err(e) => self.exec(Cmd::Show(Popup::Alert("This picture can't be used".into(), e, "OK".into(), Box::new(Cmd::Dismiss))), 0),
+        }
+    }
+    /// iSender's engine, started when it is needed.
+    fn isender(&mut self) -> Arc<crate::sender::engine::Engine> {
+        let tx = self.tx.clone();
+        crate::sender::open(move |n| tx.send(Upd::Sender(n)))
+    }
+    fn chat(&mut self, to: &str) {
+        if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Sender(_)) && !p.dying) {
+            if let V::Sender(s) = &mut self.panes[n].v {
+                s.go(to)
+            }
+            self.panes[n].s.dirty = true;
+            let id = self.panes[n].s.id();
+            return self.activate(id);
+        }
+        let e = self.isender();
+        let (w, h) = sender::Sender::SIZE;
+        self.window(V::Sender(Box::new(sender::Sender::new(e, to))), "iSender", w, h)
+    }
+    /// Something changed in iSender, and maybe somebody wrote.
+    fn letter(&mut self, n: Option<crate::sender::engine::Note>) {
+        self.dirty(|v| matches!(v, V::Sender(_) | V::Settings(_) | V::Setup(_)));
+        let u = crate::sender::get().map_or(0, |e| e.view.lock().unwrap().unread());
+        if self.cx.sys.unread != u {
+            self.cx.sys.unread = u;
+            self.dirty(|v| matches!(v, V::Dock(_) | V::Panel(_)))
+        }
+        let Some(n) = n else { return };
+        let quiet = self.cx.cfg.quiet() || self.setup;
+        if self.cx.cfg.sound_chat && !quiet {
+            crate::sound::play("receive")
+        }
+        let seen = self.panes.iter().any(|p| p.s.i.focused && matches!(&p.v, V::Sender(s) if s.watching(&n.chat)));
+        if !seen && !quiet && !self.full {
+            self.panes.retain(|p| !matches!(p.v, V::Toast(_)));
+            let mut t = notify::Toast::new("iSender", &n.title, &n.body).icon("message-circle");
+            t.go = Some(Cmd::App("isender".into(), n.chat));
+            self.panel(V::Toast(t));
+        }
+    }
+    fn pictured_many(&mut self, l: Vec<(String, String)>) {
+        let n = l.len();
+        self.cx.cfg.icons.extend(l);
+        let (t, b) = if n == 0 { ("No pictures matched".to_string(), "Name each picture after its app, such as “Discord.png” or “Finder.ico”.".to_string()) } else { (format!("{n} icon{} changed", if n == 1 { "" } else { "s" }), "Pictures were matched to apps by their names.".to_string()) };
+        self.exec(Cmd::Show(Popup::Alert(t, b, "OK".into(), Box::new(Cmd::Dismiss))), 0)
+    }
+    /// Breaks, a charged battery, and the dark screen.
+    fn helpers(&mut self) {
+        let idle = idle();
+        let covered = self.full || self.setup || self.panes.iter().any(|p| matches!(p.v, V::Boot(_)));
+        let mut h = std::mem::take(&mut self.help);
+        let l = h.tick(&self.cx.cfg, &self.cx.sys, idle, covered);
+        self.help = h;
+        for x in l {
+            let t = match x {
+                crate::helper::Hint::Dark => {
+                    if !watched() {
+                        self.exec(Cmd::Aod, 0)
+                    }
+                    continue;
+                }
+                crate::helper::Hint::Break(n) => notify::Toast::new("Little Helpers", "Time to look up", &format!("{n} minutes at the screen. Look at something far away for a moment.")).icon("eye"),
+                crate::helper::Hint::Charged(p) => notify::Toast::new("Little Helpers", &format!("{p}% charged"), "Unplugging now makes the battery last for more years.").icon("battery-charging"),
+            };
+            if !self.panes.iter().any(|p| matches!(p.v, V::Toast(_))) {
+                self.panel(V::Toast(t));
+            }
+        }
+    }
+    /// Adds a theme file someone shared, and opens it.
+    fn open_theme(&mut self, p: &str) {
+        let t = std::fs::read(p).map_err(|_| "The file couldn't be read.".to_string()).and_then(|s| crate::custom::Custom::open(&s));
+        match t.and_then(|t| crate::custom::save("", &t).map_err(|e| e.to_string())) {
+            Ok(s) => {
+                self.exec(Cmd::ThemeOn(s.clone()), 0);
+                self.exec(Cmd::Maker(s), 0)
+            }
+            Err(e) => self.exec(Cmd::Show(Popup::Alert("This theme can't be opened".into(), e, "OK".into(), Box::new(Cmd::Dismiss))), 0),
+        }
+    }
     fn find(&self, id: isize) -> Option<usize> {
         self.panes.iter().position(|p| p.s.id() == id)
     }
@@ -278,7 +437,7 @@ impl Shell {
             let n = self.panes.len() - 1;
             self.frame(n);
         }
-        if !self.cx.th.fam.panel() {
+        if self.cx.th.bar_h > 0. {
             self.panel(V::Bar(Default::default()));
         }
         self.panel(if self.cx.mods.bar.is_some() {
@@ -288,7 +447,14 @@ impl Shell {
         } else {
             V::Dock(Default::default())
         });
+        if island::Island::on(&self.cx.cfg) {
+            self.panel(V::Island(Default::default()));
+        }
         self.own_bars()
+    }
+    /// Nothing covers the desktop and nobody is leaving.
+    fn quit_at_rest(&self) -> bool {
+        self.leaving.is_none() && !self.panes.iter().any(|p| matches!(p.v, V::Boot(_)))
     }
     /// The Mac's Dock and menu bar, in or out of the way.
     fn own_bars(&self) {
@@ -327,6 +493,19 @@ impl Shell {
         self.frame(self.panes.len() - 1);
         self.focus(id)
     }
+    /// Keeps the screen on while it should be, with the tool macOS has for that.
+    fn hold(&mut self) {
+        let dark = self.panes.iter().any(|p| !p.dying && matches!(&p.v, V::Boot(b) if b.phase == boot::Phase::Aod));
+        let want = self.cx.cfg.awake || dark;
+        if want && self.coffee.is_none() {
+            self.coffee = std::process::Command::new("/usr/bin/caffeinate").args(["-d", "-i", "-w", &std::process::id().to_string()]).spawn().ok()
+        } else if !want {
+            if let Some(mut c) = self.coffee.take() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+        }
+    }
     fn end_boot(&mut self) {
         if self.setup {
             return self.end_setup();
@@ -336,6 +515,7 @@ impl Shell {
                 p.dying = true
             }
         }
+        self.hold()
     }
     fn end_setup(&mut self) {
         let first = !self.cx.cfg.setup_done;
@@ -355,7 +535,7 @@ impl Shell {
     fn add(&mut self, v: V, title: &str, q: (i32, i32, i32, i32)) -> isize {
         let spaces = !v.window();
         let mut s = Surface::new(title, q.0, q.1, q.2, q.3, self.cx.scale, v.level(), spaces);
-        let fade = if v.strip() || matches!(v, V::Menu(_) | V::Desktop(_) | V::Toast(_) | V::Start(_) | V::Boot(_)) || self.cx.cfg.reduce_motion { 1. } else { 0. };
+        let fade = if v.strip() || matches!(v, V::Menu(_) | V::Desktop(_) | V::Toast(_) | V::Start(_) | V::Boot(_)) || self.cx.cfg.calm() { 1. } else { 0. };
         s.alpha = fade;
         let id = s.id();
         self.panes.push(Pane { s, v, dying: false, fade, last: Instant::now(), saved: None, mini: false });
@@ -397,7 +577,7 @@ impl Shell {
     fn popup(&mut self, p: Popup) {
         let p = match p {
             Popup::Spotlight if matches!(self.cx.th.fam, Fam::Win10 | Fam::Win7 | Fam::Gnome) => Popup::Launchpad,
-            Popup::About if self.cx.th.fam != Fam::Mac => return self.exec(Cmd::Settings("General".into()), 0),
+            Popup::About if self.cx.th.fam != Fam::Mac => return self.exec(Cmd::Settings("About".into()), 0),
             Popup::MissionControl => {
                 // the Mac's own is right here and works with every space
                 self.dismiss();
@@ -435,8 +615,16 @@ impl Shell {
             Popup::Launchpad if self.cx.th.fam.panel() => V::Start(Default::default()),
             Popup::Launchpad => V::Launch(Default::default()),
             Popup::About => {
-                let (w, h) = window::About::SIZE;
+                let (w, h) = window::About::size(&self.cx.th);
                 self.window(V::About(window::About), "About This Mac", w, h);
+                return;
+            }
+            Popup::News => {
+                self.cx.cfg.news = false;
+                if !self.panes.iter().any(|p| matches!(p.v, V::News(_)) && !p.dying) {
+                    let (w, h) = news::News::size(&self.cx.th);
+                    self.window(V::News(news::News), "What's New", w, h)
+                }
                 return;
             }
             Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: None }),
@@ -467,6 +655,10 @@ impl Shell {
             return q;
         }
         let d = (dock::Dock::reserve(&self.cx) * s) as i32;
+        if self.cx.th.fam.panel() && self.cx.cfg.panel_pos == crate::config::PanelPos::Top {
+            q.1 += d;
+            return q;
+        }
         match if self.cx.th.fam == Fam::Mac { self.cx.cfg.dock_pos } else { DockPos::Bottom } {
             DockPos::Bottom => q.3 -= d,
             DockPos::Left => q.0 += d,
@@ -557,6 +749,7 @@ impl Shell {
             self.panes[n].s.dirty = true;
             self.frame(n);
             self.focus(id);
+            self.rising = Some((id, Instant::now()));
             return self.merge();
         }
         let Some(s) = sysinfo::spot(id) else { return };
@@ -571,6 +764,10 @@ impl Shell {
                         }
                         w.set("AXMain", true);
                         w.act("AXRaise");
+                        sysinfo::front(&s, &key);
+                        // once more: coming to the front can bring another of its windows up first
+                        w.act("AXRaise");
+                        return;
                     }
                 }
                 if id & sysinfo::LONE != 0 {
@@ -683,10 +880,44 @@ impl Shell {
                     let id = self.panes[n].s.id();
                     self.activate(id)
                 } else {
-                    let (w, h) = settings::Settings::size(self.cx.th.fam);
+                    let (w, h) = settings::Settings::size(&self.cx.th);
                     let t = self.cx.th.app_name("settings");
                     self.window(V::Settings(settings::Settings::new(&p)), t, w, h)
                 }
+            }
+            Cmd::Maker(t) => {
+                if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Maker(_)) && !p.dying) {
+                    if !t.is_empty() {
+                        self.panes[n].v = V::Maker(Box::new(settings::maker::Maker::new(&t, &self.cx.cfg)));
+                        self.panes[n].s.dirty = true
+                    }
+                    let id = self.panes[n].s.id();
+                    return self.activate(id);
+                }
+                let (w, h) = settings::maker::Maker::SIZE;
+                self.window(V::Maker(Box::new(settings::maker::Maker::new(&t, &self.cx.cfg))), "Theme Maker", w, h)
+            }
+            Cmd::ThemeOpen => {
+                if let Some(p) = shellio::pick(&["sstheme"]) {
+                    self.open_theme(&p)
+                }
+            }
+            Cmd::ThemeOn(s) => {
+                if let Some(t) = crate::custom::load(&s) {
+                    std::sync::Arc::new(t).enter(&mut self.cx.cfg, &s)
+                }
+            }
+            Cmd::ThemeDelete(s) => {
+                if self.cx.cfg.custom == s {
+                    crate::custom::leave(&mut self.cx.cfg)
+                }
+                if !s.is_empty() && !s.contains(['/', '\\', '.', ':']) {
+                    let _ = std::fs::remove_file(crate::custom::folder().join(format!("{s}.sstheme")));
+                }
+                for p in self.panes.iter_mut().filter(|p| matches!(p.v, V::Maker(_))) {
+                    p.dying = true
+                }
+                self.dirty(|v| matches!(v, V::Settings(_)))
             }
             Cmd::Docs(p) => {
                 if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Docs(_)) && !p.dying) {
@@ -699,6 +930,80 @@ impl Shell {
                 let (w, h) = docs::Docs::SIZE;
                 self.window(V::Docs(docs::Docs::new(&p)), "Documentation", w, h)
             }
+            Cmd::App(k, a) => {
+                self.dismiss();
+                if k == "terminal" {
+                    let (w, h) = terminal::Terminal::SIZE;
+                    self.window(V::Terminal(terminal::Terminal::new(&a)), "Terminal", w, h)
+                } else if k == "space" {
+                    let (w, h) = space::Space::SIZE;
+                    self.window(V::Space(space::Space::new(&a)), "Disk Map", w, h)
+                } else if k == "isender" {
+                    self.chat(&a)
+                } else if k == "maps" {
+                    let (w, h) = maps::Maps::SIZE;
+                    self.window(V::Maps(maps::Maps::new(&a)), "Maps", w, h)
+                }
+            }
+            Cmd::Account => drop(self.isender()),
+            Cmd::AccountOut => {
+                self.isender().send(crate::sender::engine::Do::SignOut);
+                self.cx.cfg.sync = false;
+                crate::sync::forget()
+            }
+            Cmd::SyncPick(theirs) => {
+                crate::sync::choose(&mut self.cx.cfg, theirs);
+                self.dirty(|_| true)
+            }
+            Cmd::FontGet(id) => {
+                let tx = self.tx.clone();
+                *crate::fonts::BUSY.lock().unwrap() = Some(id.clone());
+                std::thread::spawn(move || {
+                    let r = crate::fonts::get(&id);
+                    *crate::fonts::BUSY.lock().unwrap() = None;
+                    tx.send(Upd::Fonts);
+                    if let Err(e) = r {
+                        tx.send(Upd::Tell("The font wasn't added".into(), e))
+                    }
+                });
+            }
+            Cmd::Launch(k, _) if crate::sys::APPS.iter().any(|a| a.0 == k) => self.exec(Cmd::App(k, String::new()), 0),
+            Cmd::Launch(k, d) if k == "term:" => self.exec(Cmd::App("terminal".into(), d), 0),
+            Cmd::Backup => {
+                let (tx, c) = (self.tx.clone(), self.cx.cfg.clone());
+                std::thread::spawn(move || {
+                    let to = crate::plat::downloads().unwrap_or_else(dir);
+                    match crate::backup::save(&c, &to) {
+                        Ok(_) => tx.send(Upd::Do(Cmd::Finder(to.to_string_lossy().into()))),
+                        Err(e) => tx.send(Upd::Tell("The backup wasn't made".into(), e)),
+                    }
+                });
+            }
+            Cmd::Restore => {
+                if let Some(p) = shellio::pick(&["zip"]) {
+                    let r = std::fs::read(p).map_err(|_| "The file couldn't be read.".to_string()).and_then(|b| crate::backup::load(&b, &dir()));
+                    self.tx.send(Upd::Restored(r.map(Box::new)))
+                }
+            }
+            Cmd::Uninstall(wipe) => {
+                self.leaving = Some(wipe);
+                desk::autostart(false);
+                self.exec(Cmd::QuitNow, 0)
+            }
+            Cmd::Starts | Cmd::OnTop(..) => {}
+            Cmd::StartSet(..) => self.exec(Cmd::Uri("ms-settings:startupapps".into()), 0),
+            Cmd::ResetAll => self.cx.cfg = crate::backup::fresh(&self.cx.cfg),
+            Cmd::Aod => {
+                self.begin_boot(boot::Boot::aod());
+                self.hold()
+            }
+            Cmd::Clean(l) => {
+                if l.contains(&"bin") {
+                    self.exec(Cmd::EmptyTrash, 0)
+                }
+                crate::clean::round().go(l)
+            }
+            Cmd::TermShell(n) => self.cx.cfg.term_shell = n,
             Cmd::TaskManager | Cmd::SysMon => {
                 self.dismiss();
                 if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Sysmon(_)) && !p.dying) {
@@ -714,6 +1019,12 @@ impl Shell {
             Cmd::Zoom(id) => self.zoom(id),
             Cmd::Tile(id, t) => self.tile(id, t),
             Cmd::HideApp(k) => self.each_app(&k, "hide"),
+            Cmd::HideOthers(k) => {
+                let mut v: Vec<String> = self.cx.sys.windows.iter().filter(|w| w.key != k && !w.min).map(|w| w.key.clone()).collect();
+                v.sort();
+                v.dedup();
+                v.into_iter().for_each(|k| self.each_app(&k, "hide"))
+            }
             Cmd::QuitApp(k) => self.each_app(&k, "terminate"),
             Cmd::ShowAll => {
                 for w in self.cx.sys.windows.clone().into_iter().filter(|w| w.min) {
@@ -745,8 +1056,28 @@ impl Shell {
                 }
             }
             Cmd::PickWallpaper => {
-                if let Some(p) = shellio::pick(&["jpg", "jpeg", "png", "bmp", "webp", "heic", "heif"]) {
-                    self.cx.cfg.wallpaper = Some(p)
+                if let Some(p) = shellio::pick(crate::pictures::ENDINGS) {
+                    let v = &mut self.cx.cfg.photos;
+                    v.retain(|x| *x != p);
+                    v.insert(0, p.clone());
+                    v.truncate(12);
+                    self.cx.cfg.set_wall(Some(p))
+                }
+            }
+            Cmd::Picture(t) => {
+                if let Some(p) = shellio::pick(crate::pictures::ENDINGS) {
+                    let (tx, now) = (self.tx.clone(), self.wall_now(&t));
+                    std::thread::spawn(move || {
+                        let r = if t.starts_with("isender:") { Ok(p.clone()) } else { crate::pictures::take(&t, std::path::Path::new(&p), &now) };
+                        tx.send(Upd::Pic(t, r))
+                    });
+                }
+            }
+            Cmd::IconReset(k) => drop(self.cx.cfg.icons.remove(&k)),
+            Cmd::IconFolder => {
+                if let Some(p) = shellio::pick(&[]) {
+                    let (tx, l) = (self.tx.clone(), crate::pictures::names(&self.cx));
+                    std::thread::spawn(move || tx.send(Upd::Pics(crate::pictures::matches(std::path::Path::new(&p), &l))));
                 }
             }
             Cmd::FinderAct(a) => {
@@ -777,7 +1108,11 @@ impl Shell {
                 }
             }
             Cmd::WindowsTaskbar => self.cx.cfg.mac_hide_dock = !self.cx.cfg.mac_hide_dock,
-            Cmd::QuitShell => self.quit = true,
+            Cmd::QuitShell => self.popup(menubar::quit_question()),
+            Cmd::QuitNow => {
+                let leaving = self.panes.iter().any(|p| matches!(&p.v, V::Boot(b) if b.phase == boot::Phase::Quit));
+                if leaving || self.setup { self.quit = true } else { self.begin_boot(boot::Boot::quit(self.leaving.is_some())) }
+            }
             Cmd::SetupDone => self.end_setup(),
             Cmd::SetupAgain => self.begin_setup(),
             Cmd::BootDone => self.end_boot(),
@@ -940,6 +1275,7 @@ impl Shell {
             V::Bar(v) => v.draw(&mut ui, w),
             V::Dock(v) => v.draw(&mut ui),
             V::ModBar(v) => v.draw(&mut ui),
+            V::Island(v) => v.draw(&mut ui),
             V::Menu(v) => v.draw(&mut ui),
             V::Control(v) => v.draw(&mut ui),
             V::Notify(v) => v.draw(&mut ui),
@@ -953,10 +1289,16 @@ impl Shell {
             V::Toast(v) => v.draw(&mut ui),
             V::Start(v) => v.draw(&mut ui),
             V::Docs(v) => act = v.draw(&mut ui, w, h),
+            V::Maker(v) => act = v.draw(&mut ui, w, h),
             V::Sysmon(v) => act = v.draw(&mut ui, w, h),
+            V::Terminal(v) => act = v.draw(&mut ui, w, h),
+            V::Maps(v) => act = v.draw(&mut ui, w, h),
+            V::Space(v) => act = v.draw(&mut ui, w, h),
+            V::Sender(v) => act = v.draw(&mut ui, w, h),
             V::Finder(v) => act = v.draw(&mut ui, w, h),
             V::Settings(v) => act = v.draw(&mut ui, w, h),
             V::About(v) => act = v.draw(&mut ui, w, h),
+            V::News(v) => act = v.draw(&mut ui, w, h),
         }
         ui.finish();
         let i = &p.s.i;
@@ -983,7 +1325,7 @@ impl Shell {
         }
     }
     fn due(&self, p: &Pane) -> bool {
-        !p.mini && (p.s.dirty || p.s.m.animating || (p.s.m.blink && p.last.elapsed() > Duration::from_millis(240)) || p.fade != if p.dying { 0. } else { 1. })
+        !p.mini && (p.s.dirty || p.s.m.animating || (p.s.m.blink && p.last.elapsed().as_secs_f32() > p.s.m.pace) || p.fade != if p.dying { 0. } else { 1. })
     }
 
     // ---------------------------------------------------------------- input
@@ -1167,6 +1509,10 @@ impl Shell {
             Upd::Audio(_) => {}
             Upd::Outputs(o) => set!(outputs, o, V::Settings(_)),
             Upd::Battery(b) => set!(battery, b, V::Bar(_) | V::Panel(_) | V::Settings(_) | V::Notify(_)),
+            Upd::Media(m) => {
+                self.cx.sys.media = m;
+                self.dirty(|v| matches!(v, V::Control(_) | V::Island(_)))
+            }
             Upd::Load(c, m) => {
                 let y = &mut self.cx.sys;
                 y.cpu = c;
@@ -1237,6 +1583,27 @@ impl Shell {
                     self.tell("Simple Shell wasn't updated", e)
                 }
             }
+            Upd::Starts(l) => {
+                self.cx.sys.starts = l;
+                self.dirty(|v| matches!(v, V::Settings(_)))
+            }
+            Upd::Tell(t, b) => self.popup(Popup::Alert(t, b, "OK".into(), Box::new(Cmd::Dismiss))),
+            Upd::Do(c) => self.exec(c, 0),
+            Upd::Restored(r) => match r {
+                Ok(c) => {
+                    self.cx.cfg = *c;
+                    self.reload_mods();
+                    self.exec(Cmd::Show(Popup::Alert("Welcome back".into(), "Your settings, themes, icons and mods are as they were in the backup.".into(), "OK".into(), Box::new(Cmd::Dismiss))), 0)
+                }
+                Err(e) => self.exec(Cmd::Show(Popup::Alert("This backup can't be used".into(), e, "OK".into(), Box::new(Cmd::Dismiss))), 0),
+            },
+            Upd::Sender(n) => self.letter(n),
+            Upd::Fonts => {
+                use_fonts(&self.cx.cfg);
+                self.dirty(|_| true)
+            }
+            Upd::Pic(t, r) => self.pictured(t, r),
+            Upd::Pics(l) => self.pictured_many(l),
             Upd::Restart => {
                 // the guard sees the shell gone with its record in place, and starts the new version
                 self.cfg.save();
@@ -1260,7 +1627,7 @@ impl Shell {
     }
     /// First run: fill the Dock with familiar apps that are actually installed.
     fn seed(&mut self) {
-        for w in ["safari", "google chrome", "firefox", "brave browser", "arc", "mail", "messages", "calendar", "notes", "photos", "music", "spotify", "discord", "steam", "visual studio code", "terminal"] {
+        for w in ["safari", "google chrome", "firefox", "brave browser", "arc", "isender", "mail", "messages", "calendar", "notes", "photos", "music", "spotify", "discord", "steam", "visual studio code", "terminal"] {
             if let Some(a) = self.cx.sys.apps.iter().find(|a| a.name.to_lowercase() == w) {
                 if self.cx.cfg.dock_pins.len() < 10 {
                     self.cx.cfg.dock_pins.push(a.pin())
@@ -1297,11 +1664,11 @@ impl Shell {
         let (w, h) = (self.px.0 as u32, self.px.1 as u32);
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let built = key.split_once(':').and_then(|(l, m)| Look::ALL.iter().copied().find(|x| format!("{x:?}") == l).map(|l| (l, m == "dark")));
+            let built = crate::wallpaper::built_in(&key, false);
             let p = if let Some((l, d)) = built {
-                let f = dir().join(format!("wall-{l:?}-{}-{w}x{h}.png", if d { "dark" } else { "light" }));
+                let f = dir().join(format!("scene-{l}-{}-{w}x{h}.png", if d { "dark" } else { "light" }));
                 std::fs::read(&f).ok().and_then(|b| decode(&b, 20000)).unwrap_or_else(|| {
-                    let p = crate::wallpaper::render(l, d, w, h);
+                    let p = crate::wallpaper::draw(l, d, w, h);
                     let _ = p.save_png(&f);
                     p
                 })
@@ -1324,12 +1691,20 @@ impl Shell {
         }
         let old = std::mem::replace(&mut self.cfg, self.cx.cfg.clone());
         let c = self.cfg.clone();
+        self.cx.icons.wear(&c.icons);
+        if c.font != old.font || c.emoji_font != old.emoji_font || c.look != old.look {
+            use_fonts(&c)
+        }
+        if c.awake != old.awake {
+            self.hold()
+        }
         let (was, blur, fam, look) = (self.cx.th.dark, self.cx.th.blur, self.cx.th.fam, self.cx.th.look);
         self.cx.th = self.theme();
         if self.cx.th.fam != fam || self.cx.th.look != look {
-            self.cx.icons.fam = self.cx.th.fam;
+            self.cx.icons.suit(&self.cx.th);
+        self.cx.icons.wear(&self.cx.cfg.icons);
             self.cx.icons.clear_masters();
-            let (w, h) = settings::Settings::size(self.cx.th.fam);
+            let (w, h) = settings::Settings::size(&self.cx.th);
             let k = self.cx.scale;
             for p in self.panes.iter_mut().filter(|p| matches!(p.v, V::Settings(_))) {
                 let (dw, dh) = (((w + 2. * M) * k) as i32, ((h + 2. * M) * k) as i32);
@@ -1337,7 +1712,7 @@ impl Shell {
                 p.s.place((p.s.x + (ow - dw) / 2).max(-(M * k) as i32), (p.s.y + (oh - dh) / 2).max(-(M * k) as i32), dw, dh)
             }
             self.layout()
-        } else if c.own_desktop != old.own_desktop {
+        } else if c.own_desktop != old.own_desktop || c.finder_bar != old.finder_bar || (c.panel_pos, c.panel_at) != (old.panel_pos, old.panel_at) || island::Island::on(&c) != island::Island::on(&old) {
             self.layout()
         } else if c.mac_hide_dock != old.mac_hide_dock {
             self.own_bars()
@@ -1364,6 +1739,7 @@ impl Shell {
             desk::autostart(c.launch_at_login)
         }
         sysinfo::APP_MENUS.store(c.mac_app_menus, Relaxed);
+        sysinfo::ISLAND.store(island::Island::on(&c), Relaxed);
         if c.mac_app_menus && !old.mac_app_menus && !self.setup {
             ax::trusted(true);
         }
@@ -1400,6 +1776,19 @@ impl Shell {
     /// Once-a-second upkeep.
     fn upkeep(&mut self) {
         self.tick = Instant::now();
+        self.helpers();
+        if self.cx.cfg.mac_hide_dock && !self.setup && self.quit_at_rest() && surface::dock_shown() {
+            let since = *self.docked.0.get_or_insert_with(Instant::now);
+            if since.elapsed() > Duration::from_secs(4) && self.docked.1 < 4 {
+                self.docked = (None, self.docked.1 + 1);
+                std::thread::spawn(desk::dock_again);
+            }
+        } else {
+            self.docked.0 = None
+        }
+        if !self.setup && crate::sync::tick(&mut self.cx.cfg) {
+            self.dirty(|_| true)
+        }
         if self.save_at.map_or(false, |t| t < Instant::now()) {
             self.save_at = None;
             self.cfg.save()
@@ -1424,6 +1813,19 @@ impl Shell {
             if self.cx.cfg.update_auto && !self.cx.cfg.update_repo.trim().is_empty() {
                 update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), self.cx.cfg.update_test, true)
             }
+        }
+        // macOS doesn't always let a window come up at the first try
+        if let Some((id, t)) = self.rising {
+            if t.elapsed() > Duration::from_millis(250) {
+                self.rising = None;
+                if let Some(n) = self.find(id).filter(|_| sysinfo::on_top() != std::process::id() as i32) {
+                    self.panes[n].s.insist()
+                }
+            }
+        }
+        // after an update, once
+        if self.cx.cfg.news && !self.setup && self.born.elapsed() > Duration::from_secs(4) && !self.panes.iter().any(|p| matches!(p.v, V::Boot(_) | V::Setup(_))) {
+            self.popup(Popup::News)
         }
         let u = &self.cx.sys.update;
         let fresh = self.asked.as_ref().map_or(true, |(v, t)| *v != u.version || t.elapsed() > Duration::from_secs(86_400));
@@ -1453,7 +1855,7 @@ impl Shell {
             true
         }
     }
-    fn run(&mut self, rx: mpsc::Receiver<Upd>, until: Option<Duration>) {
+    fn run(&mut self, rx: &mpsc::Receiver<Upd>, until: Option<Duration>) {
         let start = Instant::now();
         let mut spot = (0, 0);
         while !self.quit && until.map_or(true, |u| start.elapsed() < u) {
@@ -1503,6 +1905,13 @@ impl Shell {
                     self.dismiss()
                 }
                 self.poll_mods();
+                for p in &mut self.panes {
+                    match &p.v {
+                        V::Terminal(t) => p.s.dirty |= t.fresh(),
+                        V::Maps(m) => p.s.dirty |= m.fresh(),
+                        _ => {}
+                    }
+                }
                 if self.cx.icons.pump() {
                     self.dirty(|_| true)
                 }
@@ -1541,6 +1950,52 @@ impl Shell {
             })
         }
         self.cfg.save()
+    }
+    /// On a real Mac, by the build: windows that are clicked in the Dock come to the front, and the Mac's Dock goes away.
+    fn check(&mut self, rx: &mpsc::Receiver<Upd>) {
+        let sec = Duration::from_secs;
+        println!("accessibility {}", ax::trusted(false));
+        println!("dock there before: {}", surface::dock_shown());
+        desk::begin();
+        self.exec(Cmd::Finder(String::new()), 0);
+        self.run(rx, Some(sec(2)));
+        let ours = self.panes.iter().find(|p| p.v.window()).map_or(0, |p| p.s.id());
+        for a in ["TextEdit", "Calculator"] {
+            let _ = ffi::run("/usr/bin/open", &["-a", a]);
+            self.run(rx, Some(sec(4)));
+        }
+        let me = std::process::id() as i32;
+        println!("another app on top: {}", sysinfo::on_top() != me);
+        if let Some(n) = self.find(ours) {
+            self.panes[n].s.focus()
+        }
+        self.run(rx, Some(Duration::from_millis(400)));
+        println!("our window comes up at once: {}", sysinfo::on_top() == me);
+        for w in sysinfo::pile() {
+            println!("  {w}")
+        }
+        self.activate(ours);
+        self.run(rx, Some(sec(2)));
+        println!("our window comes up: {}", sysinfo::on_top() == me);
+        for w in sysinfo::pile() {
+            println!("  {w}")
+        }
+        for a in ["TextEdit", "Calculator"] {
+            let Some(w) = self.others.iter().find(|w| w.app == a).cloned() else { println!("{a} has no window"); continue };
+            self.activate(w.id);
+            self.run(rx, Some(sec(2)));
+            let pid = sysinfo::spot(w.id).map_or(0, |s| s.pid);
+            println!("{a} comes up: {} and has the keyboard: {}", sysinfo::on_top() == pid, sysinfo::in_front() == pid)
+        }
+        // an old note that says it is done already
+        let _ = std::fs::write(dir().join("before.json"), "{\"dock_changed\":true}");
+        self.cx.cfg.mac_hide_dock = true;
+        self.run(rx, Some(sec(12)));
+        println!("dock hidden: {}", !surface::dock_shown());
+        desk::restore();
+        self.cx.cfg.mac_hide_dock = false;
+        self.run(rx, Some(sec(4)));
+        println!("dock back: {}", surface::dock_shown())
     }
     /// Whether the pointer is over something of ours.
     fn over(&self, c: (i32, i32)) -> bool {
@@ -1659,6 +2114,7 @@ fn shell(demo: Option<(Look, &str)>) {
     icons.fam = th.fam;
     let sys = Sys { cores: sysinfo::cores(), host: Host { user: std::env::var("USER").unwrap_or_default(), screen: format!("{} × {}", px.0, px.1), ..Default::default() }, drives: shellio::drives(), notes_ok: true, online: true, ..Default::default() };
     sysinfo::APP_MENUS.store(cfg.mac_app_menus, Relaxed);
+    sysinfo::ISLAND.store(island::Island::on(&cfg), Relaxed);
     let mut sh = Shell {
         cx: Cx { cfg: cfg.clone(), th, sys, cmds: vec![], icons, wall, walls: Default::default(), screen: sc, scale: k, picture: None, runner: Some(runner), mods: Default::default() },
         cfg,
@@ -1688,6 +2144,11 @@ fn shell(demo: Option<(Look, &str)>) {
         asked: None,
         checked: None,
         born: Instant::now(),
+        rising: None,
+        help: Default::default(),
+        docked: (None, 0),
+        coffee: None,
+        leaving: None,
         nudged: Default::default(),
         frames: 0,
     };
@@ -1697,7 +2158,10 @@ fn shell(demo: Option<(Look, &str)>) {
         sh.begin_setup()
     } else if demo.is_none() && sh.cx.cfg.boot_screen && std::env::args().any(|a| a == "--startup") {
         sh.setup = true;
-        sh.begin_boot(boot::Boot::startup())
+        sh.begin_boot(boot::Boot::startup());
+        if sh.cx.cfg.sound_boot && !sh.cx.cfg.quiet() {
+            crate::sound::play("boot")
+        }
     } else {
         sh.layout()
     }
@@ -1711,20 +2175,45 @@ fn shell(demo: Option<(Look, &str)>) {
                 "docs" => sh.exec(Cmd::Docs("start".into()), 0),
                 "start" => sh.exec(Cmd::Show(Popup::Launchpad), 0),
                 "tray" => sh.exec(Cmd::Show(Popup::Control), 0),
+                "news" => sh.exec(Cmd::Show(Popup::News), 0),
                 "setup" => sh.begin_setup(),
                 _ => {}
             }
         }
-        sh.run(rx, Some(Duration::from_secs(12)));
+        if what == "raise" {
+            return sh.check(&rx);
+        }
+        sh.run(&rx, Some(Duration::from_secs(12)));
         println!("frames {}  windows seen {}  apps {}  icons ok", sh.frames, sh.others.len(), sh.cx.sys.apps.len());
         return;
     }
     if sh.cx.cfg.setup_done {
-        desk::set_dark(sh.cx.th.dark)
+        desk::set_dark(sh.cx.th.dark);
+        if crate::sender::known() {
+            sh.isender();
+        }
     }
-    sh.run(rx, None);
+    sh.run(&rx, None);
+    crate::sender::close();
+    let leaving = sh.leaving;
     drop(sh);
-    desk::restore()
+    desk::restore();
+    if let Some(wipe) = leaving {
+        if wipe {
+            crate::vault::forget();
+            let _ = std::fs::remove_dir_all(dir());
+        }
+        if let Some(b) = update::bundle() {
+            shellio::trash(vec![b.to_string_lossy().into()])
+        }
+    }
+}
+/// Plays one of our sounds through macOS' own player.
+pub fn play(name: &str, b: &[u8]) {
+    let p = std::env::temp_dir().join(format!("simple-shell-{name}.wav"));
+    if std::fs::write(&p, b).is_ok() {
+        let _ = std::process::Command::new("/usr/bin/afplay").arg(&p).status();
+    }
 }
 /// Starts the shell and brings the Mac's own back if it crashes.
 fn guard() {

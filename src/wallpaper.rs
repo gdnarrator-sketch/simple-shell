@@ -1,4 +1,5 @@
-//! Original procedural wallpapers, one light and one dark scene per theme.
+//! The built-in wallpapers: California landscapes kept as HEIC files with a day and a night picture,
+//! and scenes drawn by code. All of them are our own.
 use crate::config::Look;
 use crate::gfx::Pixmap;
 
@@ -408,22 +409,135 @@ fn silk(x: f32, y: f32, px: f32, dk: bool) -> V {
     c
 }
 
+/// Dewy green ridges fading into morning haze.
+fn dew(x: f32, y: f32, px: f32, dk: bool) -> V {
+    let mut c = if dk { mix(hex(0x071512), hex(0x123a2c), y) } else { mix(hex(0xe9f7e4), hex(0xa9dcb4), (y * 1.2).min(1.)) };
+    let (sx, sy) = (1.28, 0.27);
+    let d = ((x - sx).powi(2) + (y - sy).powi(2)).sqrt();
+    c = mix(c, if dk { hex(0xbfe8c8) } else { [255., 255., 246.] }, ((0.085 - d) / px / 2.).clamp(0., 1.) * if dk { 0.85 } else { 0.95 });
+    c = mix(c, if dk { hex(0x3f8f68) } else { [255., 255., 240.] }, (-d * 3.2).exp() * if dk { 0.30 } else { 0.55 });
+    let (day, night) = ([0x9bd6ab, 0x74c394, 0x4dab7a, 0x2f9165, 0x1d7452, 0x0f5540], [0x1b5240, 0x164636, 0x113a2d, 0x0c2e24, 0x08231b, 0x051912]);
+    for i in 0..6 {
+        let f = i as f32;
+        let top = 0.44 + f * 0.092 + 0.060 * (x * (2.4 + f * 0.35) + f * 2.1).sin() + 0.022 * (x * 6.3 - f * 1.3).sin();
+        let e = y - top;
+        let a = (e / (px * 1.6) + 0.5).clamp(0., 1.);
+        if a > 0. {
+            let b = hex(if dk { night[i] } else { day[i] });
+            let haze = (-e * 9.).exp() * (0.34 - f * 0.035);
+            c = mix(c, mix(b, if dk { hex(0x4fae86) } else { hex(0xe6f8e6) }, haze.max(0.)), a)
+        }
+    }
+    c
+}
+/// Broad ribbons sweeping round a corner, in moss and slate.
+fn ribbons(x: f32, y: f32, px: f32, dk: bool) -> V {
+    let (dx, dy) = (x + 0.25, y - 1.45);
+    let d = (dx * dx * 0.62 + dy * dy).sqrt() + 0.035 * (x * 2.6 + y * 1.4).sin();
+    let mut c = if dk { mix(hex(0x20231f), hex(0x14181a), y) } else { mix(hex(0xdfe5d3), hex(0xb9c7a6), y) };
+    let (day, night) = ([0x5f7d3a, 0x7a9a45, 0x97b45f, 0xb6cb85, 0x49672f, 0x86a552], [0x33431f, 0x43572a, 0x566d38, 0x2a3719, 0x65804a, 0x3a4c25]);
+    for i in 0..6 {
+        let f = i as f32;
+        let (r0, w) = (0.62 + f * 0.165, 0.060 + 0.030 * (f * 2.3).sin().abs());
+        let e = (d - r0).abs() - w;
+        let a = (0.5 - e / (px * 1.8)).clamp(0., 1.);
+        c = mix(c, [0., 0., 0.], (-(e.max(0.)) * 28.).exp() * 0.10 * (1. - a));
+        let t = ((d - r0) / w * 0.5 + 0.5).clamp(0., 1.);
+        c = mix(c, mix(hex(if dk { night[i] } else { day[i] }), if dk { [10., 14., 10.] } else { [250., 252., 236.] }, t * 0.26), a);
+    }
+    c
+}
+
+pub struct Pic {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// Where it is, for the landscapes
+    pub place: &'static str,
+}
+macro_rules! land {
+    ($id:literal, $name:literal, $place:literal) => {
+        (Pic { id: $id, name: $name, place: $place }, include_bytes!(concat!("../assets/wallpapers/", $id, ".heic")), [include_bytes!(concat!("../assets/wallpapers/", $id, "-day.jpg")), include_bytes!(concat!("../assets/wallpapers/", $id, "-night.jpg"))])
+    };
+}
+/// Landscapes: the place a look is named after, the file, and small copies for lists
+pub static LAND: &[(Pic, &[u8], [&[u8]; 2])] = &[
+    land!("golden-gate", "Golden Gate", "San Francisco"),
+    land!("lake-tahoe", "Lake Tahoe", "Sierra Nevada"),
+    land!("sequoia", "Sequoia Grove", "Sequoia National Park"),
+    land!("sonoma", "Sonoma Hills", "Sonoma County"),
+    land!("ventura", "Ventura Pier", "Ventura"),
+    land!("monterey", "Monterey Bay", "Monterey"),
+    land!("big-sur", "Big Sur Coast", "Big Sur"),
+    land!("catalina", "Catalina Island", "Channel Islands"),
+    land!("mojave", "Mojave Dunes", "Mojave Desert"),
+    land!("high-sierra", "High Sierra", "Sierra Nevada"),
+    land!("sierra", "Sierra Peaks", "Eastern Sierra"),
+    land!("el-capitan", "El Capitan", "Yosemite Valley"),
+    land!("yosemite", "Half Dome", "Yosemite Valley"),
+    land!("mavericks", "Mavericks Wave", "Half Moon Bay"),
+];
+type Scene = fn(f32, f32, f32, bool) -> V;
+pub static DRAWN: &[(Pic, Scene)] = &[
+    (Pic { id: "span", name: "Span", place: "" }, golden),
+    (Pic { id: "still-water", name: "Still Water", place: "" }, tahoe),
+    (Pic { id: "shafts", name: "Shafts", place: "" }, sequoia),
+    (Pic { id: "folds", name: "Folds", place: "" }, sonoma),
+    (Pic { id: "swell", name: "Swell", place: "" }, ventura),
+    (Pic { id: "silk", name: "Silk", place: "" }, silk),
+    (Pic { id: "beams", name: "Beams", place: "" }, beams),
+    (Pic { id: "aurora", name: "Aurora", place: "" }, aurora),
+    (Pic { id: "plasma", name: "Paper Planes", place: "" }, plasma),
+    (Pic { id: "gnome", name: "Petals", place: "" }, gnome),
+    (Pic { id: "dew", name: "Dew", place: "" }, dew),
+    (Pic { id: "ribbons", name: "Ribbons", place: "" }, ribbons),
+];
+pub fn find(id: &str) -> Option<&'static Pic> {
+    LAND.iter().map(|l| &l.0).chain(DRAWN.iter().map(|d| &d.0)).find(|p| p.id == id)
+}
+/// What a saved wallpaper means: a built-in picture and whether it is the dark one. None for a file.
+/// "Tahoe:dark" is a look's own picture, "scene:silk" follows light and dark mode, "scene:silk:dark" doesn't.
+pub fn built_in(key: &str, dark: bool) -> Option<(&'static str, bool)> {
+    let (a, b) = key.split_once(':')?;
+    if a == "scene" {
+        let (id, m) = b.split_once(':').map_or((b, None), |(i, m)| (i, Some(m == "dark")));
+        return Some((find(id)?.id, m.unwrap_or(dark)));
+    }
+    Some((find(Look::from_id(a)?.scene())?.id, b == "dark"))
+}
+/// The picture in use, as a file or a built-in one ready for `built_in`.
+pub fn in_use(c: &crate::config::Config, dark: bool) -> String {
+    let heic = |p: &str| [".heic", ".heif"].iter().any(|x| p.to_lowercase().ends_with(x));
+    let m = if dark { "dark" } else { "light" };
+    match c.mod_wallpaper.as_ref().or(c.wall()).map(|p| match crate::pictures::wall(p, dark) {
+        Some(f) => f.to_string_lossy().into_owned(),
+        None => p.clone(),
+    }) {
+        // dynamic HEIC files carry separate day and night pictures
+        Some(p) if heic(&p) => format!("heic-{m}|{p}"),
+        Some(p) => match built_in(&p, dark) {
+            Some((id, d)) => format!("scene:{id}:{}", if d { "dark" } else { "light" }),
+            None => p,
+        },
+        None => format!("scene:{}:{m}", c.look.scene()),
+    }
+}
 pub fn render(look: Look, dark: bool, w: u32, h: u32) -> Pixmap {
+    draw(look.scene(), dark, w, h)
+}
+pub fn draw(id: &str, dark: bool, w: u32, h: u32) -> Pixmap {
+    let Some(l) = LAND.iter().find(|l| l.0.id == id) else { return code(DRAWN.iter().find(|d| d.0.id == id).map_or(silk, |d| d.1), dark, w, h) };
+    // small ones come from the small copy, which reads in a moment
+    let small = w <= 640;
+    let p = if small { crate::gfx::decode(l.2[dark as usize], 640) } else { crate::heic::load(l.1, dark) };
+    let Some(p) = p.or_else(|| crate::gfx::decode(l.2[dark as usize], 640)) else { return Pixmap::new(w.max(1), h.max(1)).unwrap() };
+    let mut c = crate::gfx::Canvas::new(w.max(1), h.max(1), 1.);
+    c.cover(&p, crate::gfx::r(0., 0., w as f32, h as f32), 0.);
+    c.px
+}
+fn code(f: Scene, dark: bool, w: u32, h: u32) -> Pixmap {
     let mut p = Pixmap::new(w.max(1), h.max(1)).unwrap();
     let n = std::thread::available_parallelism().map_or(4, |v| v.get()).min(16);
     let rows = (h as usize).div_ceil(n * 4).max(1);
-    let f = match look {
-        Look::GoldenGate => golden,
-        Look::Tahoe => tahoe,
-        Look::Sequoia => sequoia,
-        Look::Sonoma => sonoma,
-        Look::Ventura => ventura,
-        Look::Plasma => plasma,
-        Look::Gnome => gnome,
-        Look::Win10 => beams,
-        Look::Win7 => aurora,
-        Look::Win11 => silk,
-    };
     // Scenes are composed for 16:9; other shapes crop around the centre.
     let (hf, wf) = (h as f32, w as f32);
     let unit = hf.max(wf * 9. / 16.);
@@ -451,4 +565,28 @@ pub fn render(look: Look, dark: bool, w: u32, h: u32) -> Pixmap {
         }
     });
     p
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn every_look_has_a_picture() {
+        for l in Look::ALL {
+            assert!(find(l.scene()).is_some(), "{l:?}");
+        }
+        assert_eq!(built_in("Tahoe:dark", false), Some(("lake-tahoe", true)));
+        assert_eq!(built_in("scene:silk", true), Some(("silk", true)));
+        assert_eq!(built_in("scene:silk:light", true), Some(("silk", false)));
+        assert_eq!(built_in("C:\\Pictures\\a.png", true), None);
+        assert_eq!(built_in("scene:nothing", true), None);
+    }
+    #[test]
+    fn landscapes_open_by_day_and_by_night() {
+        for l in LAND {
+            let (a, b) = (draw(l.0.id, false, 960, 540), draw(l.0.id, true, 960, 540));
+            let m = |p: &Pixmap| p.data().iter().step_by(97).map(|v| *v as f32).sum::<f32>();
+            assert!(m(&a) > m(&b) * 1.2, "{}: the night picture should be darker", l.0.id);
+        }
+    }
 }

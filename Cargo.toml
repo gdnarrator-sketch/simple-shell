@@ -1,8 +1,8 @@
 [package]
 name = "simple-shell"
-version = "0.5.11"
+version = "0.7.0"
 edition = "2021"
-description = "A desktop shell for Windows and macOS with ten looks, written entirely in Rust"
+description = "A desktop shell for Windows and macOS with the looks of twenty-two systems, written entirely in Rust"
 license = "MIT"
 default-run = "simple-shell"
 
@@ -29,32 +29,52 @@ include_dir = "0.7"
 heic-decoder = "0.1"
 rhai = { version = "1", features = ["sync"] }
 sha2 = "0.10"
+k256 = { version = "0.13", default-features = false, features = ["schnorr", "ecdh", "std"] }
+chacha20 = "0.9"
+hmac = "0.12"
+scrypt = { version = "0.11", default-features = false }
+base64 = "0.22"
+getrandom = "0.2"
+unicode-normalization = "0.1"
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 sha1 = "0.10"
 memmap2 = "0.9"
-flate2 = "1"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+tar = { version = "0.4", default-features = false }
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "xz", "optimization", "encoder"] }
+bzip2 = "0.6"
+ruzstd = "0.9"
+vte = "0.15"
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "deflate", "compress"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp", "ico", "tiff", "tga", "qoi"] }
 
 [target.'cfg(windows)'.dependencies]
+windows-future = "0.3"
 windows = { version = "0.62", features = [
   "Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_Shell_Common",
   "Win32_UI_Shell_PropertiesSystem", "Win32_UI_Accessibility", "Win32_UI_Controls",
   "Win32_Storage_FileSystem", "Win32_Storage_Xps", "Win32_Storage_EnhancedStorage", "Win32_System_Com",
   "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_LibraryLoader", "Win32_System_Threading",
-  "Win32_System_Registry", "Win32_System_Power", "Win32_System_Shutdown", "Win32_System_SystemInformation",
+  "Win32_System_Registry", "Win32_System_Environment", "Win32_System_Power", "Win32_System_Shutdown", "Win32_System_SystemInformation",
   "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_Globalization", "Win32_System_SystemServices",
   "Win32_System_WindowsProgramming", "Win32_System_Ole", "Win32_System_DataExchange", "Win32_System_Memory",
   "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_NetworkManagement_WiFi",
-  "Win32_Devices_Display", "Win32_Devices_FunctionDiscovery", "Win32_Networking_NetworkListManager", "Win32_Security", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_System_Console",
-  "Media_Control", "Devices_Radios", "Foundation", "Foundation_Collections", "Storage_Streams",
-  "Win32_Networking_WinHttp", "Win32_System_UpdateAgent", "System_UserProfile", "Storage", "UI_Notifications", "UI_Notifications_Management", "ApplicationModel",
+  "Win32_Devices_Display", "Win32_Devices_FunctionDiscovery", "Win32_Networking_NetworkListManager", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_System_Console", "Win32_System_Pipes",
+  "Media_Control", "Media_Transcoding", "Media_MediaProperties", "Media_Core", "Devices_Radios", "Foundation", "Foundation_Collections", "Storage_Streams",
+  "Win32_Networking_WinHttp", "Win32_System_UpdateAgent", "System_UserProfile", "Storage", "Storage_Search", "Storage_FileProperties", "UI_Notifications", "UI_Notifications_Management", "ApplicationModel",
 ] }
 windows-core = "0.62"
 
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+native-tls = "0.2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-libc = "0.2"
 
 [profile.release]
 opt-level = 3
@@ -64,3 +84,6 @@ strip = true
 
 [profile.dev]
 opt-level = 2
+
+[build-dependencies]
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }

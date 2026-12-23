@@ -108,7 +108,7 @@ pub fn paint(ui: &mut Ui, f: &Frame, x: f32, y: f32, its: &[DItem], pics: &mut P
                 ui.c.cover(&p, f, 0.);
                 if *blur {
                     let bd = ui.cx.wall.clone();
-                    ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(*dim), lens: 0., rim: 0., sat: 1.1, frost: 1. })
+                    ui.c.glass(f, 0., &bd, Glass { tint: Col::BLACK.a(*dim), lens: 0., rim: 0., sat: 1.1, frost: 1., side: 0. })
                 } else if *dim > 0. {
                     ui.c.rect(f, Col::BLACK.a(*dim))
                 }
@@ -203,7 +203,7 @@ impl ModBar {
         // whatever a mod draws, a right-click always offers the way out
         if ui.i.right && ui.hot(b) {
             let at = (ui.i.mouse.0 * s, ui.i.mouse.1 * s, b.y > ui.cx.screen.1 / 2.);
-            let m = vec![off(ui.cx), crate::sys::Item::new("Mod Settings…", Cmd::Settings("Themes".into())), crate::sys::Item::sep(), crate::sys::Item::new("System Monitor", Cmd::SysMon), crate::sys::Item::new("Quit Simple Shell", Cmd::QuitShell)];
+            let m = vec![off(ui.cx), crate::sys::Item::new("Mod Settings…", Cmd::Settings("Themes".into())), crate::sys::Item::sep(), crate::sys::Item::new("System Monitor", Cmd::SysMon), crate::sys::Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question()))];
             ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, at)))
         }
     }

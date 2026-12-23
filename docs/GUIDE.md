@@ -14,7 +14,7 @@ page. Styles can be changed later in Settings > Themes.
 | Emergency exit, even if the shell is stuck | Ctrl+Alt+Shift+F12 |
 | Undo everything by hand | `simple-shell.exe --restore` |
 | Start with Windows | System Settings > General > Open at login |
-| Reach the Windows tray | menu bar logo > Show Windows Taskbar (again to hide) |
+| Get the Windows taskbar back | Finder menu > Services > Show Windows Taskbar (again to replace it); in other looks, right-click the panel |
 
 While running it hides the taskbar, reserves space for the bar and Dock, sets the wallpaper and
 follows light/dark mode. The original values are saved to `%APPDATA%\SimpleShell\restore.json`
@@ -27,6 +27,23 @@ crashes or hangs, and gives the desktop back after three failures in a minute.
 Ctrl+Shift+Esc: System Monitor (Task Manager is still on Ctrl+Alt+Del). Win: launcher. Win+Space: Spotlight. Win+Tab: Mission Control. Alt+Tab: app switcher.
 In Finder: Space = Quick Look, F2/Enter = rename, Del = Trash, Ctrl+1/2/3 = views, Ctrl+Shift+N = new folder.
 Turn the global keys off under System Settings > Keyboard.
+
+With Settings > Desktop & Dock (or Taskbar) > "Windows key shortcuts" on, Win+A, N, S, Q, E, I, X, D, M and Win+arrows open Simple Shell's panels, and
+the volume keys show its volume display. Win+L, Ctrl+Alt+Del and everything else stay Windows' own.
+
+## Performance
+
+Settings > Performance (in Default: the Simple Shell tray icon > Performance). Each switch changes one Windows setting and
+shows what that setting is now. The first time one is changed, its old value is noted in `%APPDATA%\SimpleShell\tweaks.json`;
+"Put everything back" uses that. Quitting Simple Shell does not undo them, because they are your settings. Switches that say
+"Asks for approval" need an administrator; a few count only after a restart.
+
+Not offered: turning off Windows Defender, memory integrity or security updates.
+
+## Default
+
+The Default look leaves the taskbar, Start menu and wallpaper alone. Simple Shell is then an icon in the tray, with the
+Performance page, Wayfarer, updates and all other looks a click away.
 
 ## Each look is its own system
 
@@ -81,6 +98,58 @@ has and asks it too; it never turns it off, and it doesn't replace it.
 
 It has no driver, so a program that is already running can act before it is noticed. Keep Windows' antivirus on, and keep backups.
 
+### Opened apps
+
+Apps you open from Simple Shell get your everyday rights and nothing more: no administrator rights, and no power to shut the PC down or change its clock. They can still use your files and their own settings, so everyday apps work as always. There is no cost while they run.
+
+When an app asks for administrator rights, Simple Shell asks you first: **Are you SURE you trust this?** It names who signed the app. If you open it, Simple Shell compares Windows before and after, and tells you when a service, a driver or a web address redirection was added.
+
+Left exactly as they were: Windows' own programs, Store apps (Windows keeps those apart itself), command lines, game launchers, and games with an anti-cheat driver. Apps opened from outside Simple Shell, and documents that open in an app, start the way Windows starts them. The switch is in **Settings > Security**.
+
+## iSender
+
+Open it from the Dock, the apps list or **Settings > Simple Account**. Type what you'd like to be called; that's the account. The number behind your name is worked out from your key, so nobody else can have it. Give friends the name with its number, or your code from iSender's settings.
+
+**What stays private.** Messages are locked on your PC with NIP-44 encryption and put into a second envelope that doesn't say who sent it (NIP-59). The relays pass envelopes on and keep them for a while, so people who were away still get them. They can't read them. Like every website, a relay sees the internet address you connect from.
+
+**What it can't do.** There is no forward secrecy: somebody who gets hold of your key can read old messages. Whoever has your backup codes or key has your account, and nobody can reset it. Relays may forget things after a time. What you write in the community is public. There are no calls yet.
+
+**Younger people.** iSender is for people of 13 and older. Your birthday stays on your PC. If you are under 18, you can't be found by name, pictures from strangers are covered, and messages that aren't okay for your age are hidden until you decide. That happens on your PC; nothing is sent anywhere to be judged. The word lists are in English, and no filter catches everything. If somebody makes you uncomfortable, tell an adult you trust. In the US, the [CyberTipline](https://report.cybertip.org) helps too.
+
+**The community** belongs to this project. Its owner is named in `community.json`, appoints administrators and the team, and they can remove messages, mute and ban there. They can't read private messages; a report shows them only what was reported.
+
+## Simple account
+
+The same account as iSender's. **Settings > Simple Account > Same look and settings everywhere** keeps your settings alike on all your PCs. They are locked with your key before they leave. Pictures, icons, themes, mods and everything about safety and Windows stay on each PC.
+
+## Theme Maker
+
+**Settings > Themes > Make a Theme**. Start from any look and change what you like; the picture beside it follows. **Share** writes a `.sstheme` file with your icons and wallpapers in it. A theme can't run anything or see anything. The whole list of what can be changed is in [`assets/docs/theme-maker.md`](../assets/docs/theme-maker.md).
+
+## Disk Map and cleaning up
+
+Disk Map reads file names and sizes, nothing else. **Clean Up** removes caches and leftovers that apps make again by themselves, never your files, passwords or history. What needs Windows' permission carries a shield.
+
+## Leaving
+
+**Settings > General > Transfer or Reset**, or Windows' own list of installed apps. Your taskbar, sounds, wallpaper and every switch go back to how they were.
+
+## Terminal
+
+Open it from the apps list, or with **Open Terminal Here** on the desktop and in the file manager. **Ctrl+Shift+T** opens a tab, **Ctrl+Shift+C** and **Ctrl+Shift+V** copy and paste. The arrow beside the tabs chooses between PowerShell, Command Prompt, Linux (WSL) and Git Bash, whichever you have.
+
+## Maps
+
+Type a place and press Enter. **Directions** finds a way by car, on foot or by bike. Maps asks these services, and only for what you look at: OpenFreeMap for the map, OpenStreetMap's Nominatim for search, and FOSSGIS for directions. No account, and nothing about you is sent. Parts of the map you have seen are kept for a month, so they open without internet.
+
+## Archives
+
+Double-click a ZIP, 7z, RAR, TAR, GZ, XZ, BZ2, ZST, CAB or ISO file to extract it beside itself. Right-click files to compress them to a ZIP.
+
+## Silent mode
+
+**Settings > Focus > Silent mode** switches on Windows' Do Not Disturb, mutes the sound of notifications, and sends away pop-ups that background apps put in a corner by themselves. Music, games and calls stay audible. Notifications still collect in the background. A ping that an app plays itself, such as a chat app's, is part of that app's own sound and stays.
+
 ## Experimental builds
 
 Settings > Software Update > Get experimental builds. They are published as pre-releases on GitHub and offered only to those who
@@ -130,6 +199,8 @@ folders. `cargo run --release --bin preview -- out 2` renders every theme to PNG
 - `src/plugins.rs` script host; `src/heic.rs` HEIC decoding
 - `src/mods.rs` mod scripts; `src/tweak.rs` every adjustable number and color; `src/docs.rs` the built-in documentation
 - `src/win/` Win32 layer: surfaces, window tracking, system state, effects, restore
+- `src/sender/` iSender: encryption, relays, conversations, the community, safety; `relay/` our relay
+- `src/custom.rs` themes; `src/sound.rs` sounds, made from math; `src/emoji.rs` emoji in the system's colors
 - `src/mac/` macOS layer: windows, Accessibility, system state, restore
 
 ## On a Mac
@@ -161,6 +232,7 @@ networks, and a replacement for the login screen. Mission Control and Command+Ta
   apps draw their own and are left alone, as are apps running as administrator.
 - Classic Win32 menus appear in the menu bar. Other apps get a generic set that sends shortcuts.
 - Wi-Fi network joining, Bluetooth pairing and similar open the matching Windows Settings page.
+- iSender's windows and filters are in English. Its Mac version is new; please test.
 - Reading notifications needs access granted in Windows privacy settings, and may be refused to
   an unpackaged app on some builds.
 

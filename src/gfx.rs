@@ -128,29 +128,67 @@ struct Glyph {
 type Run = Rc<(Vec<(u8, u16, f32, f32)>, f32)>; // (face, glyph, x, y-offset) and advance, in em-relative px
 pub struct Fonts {
     main: &'static [u8],
-    /// Segoe UI by weight, for the Windows styles
-    segoe: bool,
+    /// One of the system's own families: 1 Segoe UI for the Windows styles, 2 Helvetica, 3 Lucida for the older Macs
+    kin: u8,
     faces: Vec<Option<Face>>, // 0..8 main weights, 8.. fallbacks
     fallback_paths: Vec<String>,
     keys: HashMap<(u16, bool), u8>,
     runs: HashMap<(String, u32, u16), Run>,
     glyphs: HashMap<(u8, u16, u32, u8), Option<Rc<Glyph>>>,
+    /// The colored one, once an emoji came by
+    emoji: Option<Option<rustybuzz::Face<'static>>>,
+    pics: HashMap<(u16, u32), Option<Rc<(Pixmap, i32, i32)>>>,
+    emoji_file: Option<String>,
+    want: (Option<std::path::PathBuf>, Option<std::path::PathBuf>, bool),
 }
+/// Stands for the emoji font among the faces.
+const EMOJI: u8 = 255;
 static INTER: &[u8] = include_bytes!("../assets/InterVariable.ttf");
 static SCRIPT: &[u8] = include_bytes!("../assets/Script.ttf");
+static MONOFACE: &[u8] = include_bytes!("../assets/Mono.ttf");
 /// Handwritten face used by the setup greeting
 pub const HAND: u16 = 1;
+/// Every letter equally wide: 0.6 of the size
+pub const MONO: u16 = 2;
 static EPOCH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// Changes whenever the same string would come out looking different.
 pub(crate) fn text_epoch() -> u32 {
     EPOCH.load(std::sync::atomic::Ordering::Relaxed)
 }
-/// Switches interface text to Segoe UI (when present) for the Windows styles.
-pub fn use_segoe(on: bool) {
+/// Dresses all text for the settings: which typeface, and which emoji.
+pub fn use_fonts(c: &crate::config::Config) {
+    let (main, emoji) = (crate::fonts::wanted(c), crate::fonts::emoji(c));
+    use crate::config::{Fam, Look};
+    use_kin(match c.look {
+        _ if !c.font.is_empty() => 0,
+        Look::Yosemite => 2,
+        Look::Mavericks => 3,
+        l if matches!(l.fam(), Fam::Win10 | Fam::Win7) => 1,
+        _ => 0,
+    });
     FONTS.with(|f| {
         let mut f = f.borrow_mut();
-        if f.segoe != on {
-            f.segoe = on;
+        let plain = c.font == "inter";
+        if f.want == (main.clone(), emoji.clone(), plain) {
+            return;
+        }
+        f.main = main.as_ref().and_then(|p| map_font(&p.to_string_lossy())).filter(|d| rustybuzz::Face::from_slice(d, 0).is_some()).unwrap_or_else(|| if plain { INTER } else { own_main() });
+        f.emoji_file = emoji.as_ref().map(|p| p.to_string_lossy().into_owned());
+        f.want = (main, emoji, plain);
+        EPOCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        (f.emoji, f.pics) = (None, HashMap::new());
+        f.keys.clear();
+        f.runs.clear();
+        f.glyphs.clear();
+        f.faces.clear()
+    })
+}
+/// Switches interface text to one of the system's own families, when it is there.
+fn use_kin(on: u8) {
+    FONTS.with(|f| {
+        let mut f = f.borrow_mut();
+        if f.kin != on {
+            f.kin = on;
             EPOCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             f.keys.clear();
             f.runs.clear();
@@ -195,18 +233,33 @@ fn segoe(w: u16, big: bool) -> Option<Face> {
     })?;
     Face::load(d, 0, None)
 }
+/// Helvetica and Lucida, as far as the system has them. They come as one file per weight, or as a collection.
+fn elder(kin: u8, w: u16) -> Option<Face> {
+    thread_local! { static D: RefCell<HashMap<String, Option<&'static [u8]>>> = RefCell::new(HashMap::new()); }
+    let bold = w >= 600;
+    let win = |f: &str| format!("{}\\Fonts\\{f}", std::env::var("WINDIR").unwrap_or_default());
+    let p = match (cfg!(windows), kin, bold) {
+        (true, 2, false) => win("arial.ttf"),
+        (true, 2, true) => win("arialbd.ttf"),
+        (true, _, false) => win("l_10646.ttf"),
+        (true, _, true) => win("segoeuib.ttf"),
+        (_, 2, _) => "/System/Library/Fonts/HelveticaNeue.ttc".into(),
+        _ => "/System/Library/Fonts/LucidaGrande.ttc".into(),
+    };
+    let d = D.with(|d| *d.borrow_mut().entry(p.clone()).or_insert_with(|| map_font(&p)))?;
+    use rustybuzz::ttf_parser as t;
+    let n = t::fonts_in_collection(d).unwrap_or(1);
+    let i = (0..n).filter_map(|i| Some((i, t::Face::parse(d, i).ok()?))).filter(|(_, f)| !f.is_italic() && f.width() == t::Width::Normal).min_by_key(|(_, f)| f.weight().to_number().abs_diff(w))?.0;
+    Face::load(d, i, None)
+}
+/// A system-installed SF Pro is used when somebody has one; otherwise the bundled Inter.
+fn own_main() -> &'static [u8] {
+    static M: std::sync::OnceLock<&'static [u8]> = std::sync::OnceLock::new();
+    M.get_or_init(|| sf_candidates().iter().find_map(|p| map_font(p).filter(|d| rustybuzz::Face::from_slice(d, 0).is_some())).unwrap_or(INTER))
+}
 impl Fonts {
     fn new() -> Self {
-        // A system-installed SF Pro is used when the user has one; otherwise the bundled Inter.
-        let mut main = INTER;
-        for p in sf_candidates() {
-            if let Some(d) = map_font(&p) {
-                if rustybuzz::Face::from_slice(d, 0).is_some() {
-                    main = d;
-                    break;
-                }
-            }
-        }
+        let main = own_main();
         let win = std::env::var("WINDIR").unwrap_or_default() + "\\Fonts\\";
         let mut fp: Vec<String> =
             ["segoeui.ttf", "seguisym.ttf", "msyh.ttc", "YuGothM.ttc", "malgun.ttf", "Nirmala.ttc", "seguiemj.ttf"]
@@ -216,7 +269,7 @@ impl Fonts {
         if cfg!(not(windows)) {
             fp = vec!["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf".into()];
         }
-        Fonts { main, segoe: false, faces: vec![], fallback_paths: fp, keys: HashMap::new(), runs: HashMap::new(), glyphs: HashMap::new() }
+        Fonts { main, kin: 0, faces: vec![], fallback_paths: fp, keys: HashMap::new(), runs: HashMap::new(), glyphs: HashMap::new(), emoji: None, pics: HashMap::new(), emoji_file: None, want: Default::default() }
     }
     fn face(&mut self, size: f32, w: u16) -> u8 {
         let big = size >= 20.;
@@ -225,8 +278,10 @@ impl Fonts {
         }
         let f = if w == HAND {
             Face::load(SCRIPT, 0, None)
+        } else if w == MONO {
+            Face::load(MONOFACE, 0, None)
         } else {
-            let seg = if self.segoe { segoe(w, big) } else { None };
+            let seg = match self.kin { 0 => None, 1 => segoe(w, big), k => elder(k, w) };
             seg.or_else(|| Face::load(self.main, 0, Some((w as f32, if big { 32. } else { 14. }))))
         };
         self.faces.push(f);
@@ -255,6 +310,22 @@ impl Fonts {
         }
         None
     }
+    fn emoji(&mut self) -> Option<&rustybuzz::Face<'static>> {
+        let own = &self.emoji_file;
+        self.emoji.get_or_insert_with(|| own.iter().chain(&crate::emoji::files()).find_map(|p| rustybuzz::Face::from_slice(map_font(p)?, 0))).as_ref()
+    }
+    fn emoji_pic(&mut self, g: u16, px: f32) -> Option<Rc<(Pixmap, i32, i32)>> {
+        let key = (g, (px * 4.) as u32);
+        if let Some(p) = self.pics.get(&key) {
+            return p.clone();
+        }
+        if self.pics.len() > 600 {
+            self.pics.clear()
+        }
+        let p = self.emoji().and_then(|f| crate::emoji::draw(f, g, px)).map(Rc::new);
+        self.pics.insert(key, p.clone());
+        p
+    }
     fn shape(&mut self, s: &str, f: F) -> Run {
         let key = (s.to_string(), (f.0 * 64.) as u32, f.1);
         if let Some(run) = self.runs.get(&key) {
@@ -266,8 +337,23 @@ impl Fonts {
         let main = self.face(f.0, f.1);
         // split into spans by face coverage
         let mut spans: Vec<(u8, String)> = vec![];
-        for ch in s.chars() {
-            if ch.is_control() || ch == '\u{fe0f}' || ch == '\u{200e}' || ch == '\u{200f}' {
+        let mut it = s.chars().peekable();
+        let mut last = '\0';
+        while let Some(ch) = it.next() {
+            // a plain look first: most text has none
+            if ch as u32 > 0xa8 {
+                let more = spans.last().is_some_and(|x| x.0 == EMOJI) && crate::emoji::goes_on(last, ch);
+                if more || crate::emoji::begins(ch, it.peek().copied()) && self.emoji().is_some_and(|f| f.glyph_index(ch).is_some()) {
+                    last = ch;
+                    match spans.last_mut() {
+                        Some((EMOJI, t)) => t.push(ch),
+                        _ => spans.push((EMOJI, ch.to_string())),
+                    }
+                    continue;
+                }
+            }
+            last = ch;
+            if ch.is_control() || ch == '\u{200d}' || ch == '\u{fe0f}' || ch == '\u{200e}' || ch == '\u{200f}' {
                 continue;
             }
             let ok = self.faces[main as usize].as_ref().map_or(false, |x| x.ab.glyph_id(ch).0 != 0);
@@ -280,6 +366,21 @@ impl Fonts {
         let mut out = vec![];
         let mut x = 0.;
         for (k, t) in spans {
+            if k == EMOJI {
+                let Some(face) = self.emoji() else { continue };
+                let mut b = rustybuzz::UnicodeBuffer::new();
+                b.push_str(&t);
+                b.guess_segment_properties();
+                let g = rustybuzz::shape(face, &[], b);
+                let sc = f.0 / face.units_per_em() as f32;
+                for (i, p) in g.glyph_infos().iter().zip(g.glyph_positions()) {
+                    if i.glyph_id != 0 && p.x_advance > 0 {
+                        out.push((k, i.glyph_id as u16, x, 0.));
+                        x += p.x_advance as f32 * sc
+                    }
+                }
+                continue;
+            }
             let Some(face) = &self.faces[k as usize] else { continue };
             let mut b = rustybuzz::UnicodeBuffer::new();
             b.push_str(&t);
@@ -287,7 +388,7 @@ impl Fonts {
             let g = rustybuzz::shape(&face.hb, &[], b);
             let sc = f.0 / face.hb.units_per_em() as f32;
             // SF-like tracking: slightly tighter at text sizes
-            let track = if k == main { f.0 * if f.0 >= 20. { -0.012 } else { -0.006 } } else { 0. };
+            let track = if k == main && f.1 != MONO { f.0 * if f.0 >= 20. { -0.012 } else { -0.006 } } else { 0. };
             for (i, p) in g.glyph_infos().iter().zip(g.glyph_positions()) {
                 out.push((k, i.glyph_id as u16, x + p.x_offset as f32 * sc, -p.y_offset as f32 * sc));
                 x += p.x_advance as f32 * sc + track;
@@ -392,7 +493,25 @@ pub fn wrap(s: &str, f: F, w: f32, max: usize) -> Vec<String> {
 
 // ---------------------------------------------------------------- symbols
 
+thread_local! { static MARK: RefCell<Option<Rc<Pixmap>>> = const { RefCell::new(None) }; static MARKS: RefCell<HashMap<u32, Rc<Pixmap>>> = RefCell::new(HashMap::new()); }
+/// Another picture in place of the Simple Shell mark, everywhere it appears.
+pub fn own_mark(p: Option<Rc<Pixmap>>) {
+    MARK.with(|m| *m.borrow_mut() = p);
+    MARKS.with(|m| m.borrow_mut().clear())
+}
+/// The mark at the size it's drawn, so it stays crisp when small.
+fn small(p: &Rc<Pixmap>, px: u32) -> Rc<Pixmap> {
+    if px == 0 || px >= p.width() {
+        return p.clone();
+    }
+    MARKS.with(|m| m.borrow_mut().entry(px).or_insert_with(|| Rc::new(shrink((**p).clone(), px))).clone())
+}
 static ICONS: include_dir::Dir = include_dir::include_dir!("$CARGO_MANIFEST_DIR/assets/icons");
+/// Whether there is a symbol by that name
+#[cfg(test)]
+pub fn has_sym(n: &str) -> bool {
+    ICONS.get_file(format!("{n}.svg")).is_some()
+}
 thread_local! { static SYMS: RefCell<HashMap<(String, u32, u32), Option<Rc<Pixmap>>>> = RefCell::new(HashMap::new()); }
 
 /// Rasterised monochrome symbol. A leading `*` fills the shape.
@@ -436,6 +555,8 @@ pub struct Backdrop {
     pub w: usize,
     pub h: usize,
     pub px: Vec<[f32; 3]>,
+    /// As `px`, blurred only a little: what the body of clear glass looks like
+    pub mid: Vec<[f32; 3]>,
     /// The picture and its scale, shared with whoever made it; what clear glass shows and bends
     pub full: Option<(Arc<Pixmap>, f32)>,
     pub id: u64,
@@ -486,14 +607,22 @@ impl Backdrop {
             }
         });
         let rad = (blur / ds as f32).round() as usize;
+        // on the way to the full blur lies the slight one
+        let near = ((blur * MID / ds as f32).round() as usize).min(rad);
+        let mut mid = vec![];
         if rad > 0 {
             let mut tmp = px.clone();
+            for _ in 0..2 {
+                boxblur(&px, &mut tmp, w, h, near, true);
+                boxblur(&tmp, &mut px, w, h, near, false);
+            }
+            mid = px.clone();
             for _ in 0..3 {
                 boxblur(&px, &mut tmp, w, h, rad, true);
                 boxblur(&tmp, &mut px, w, h, rad, false);
             }
         }
-        Arc::new(Backdrop { x, y, ds: ds as f32 * k, w, h, px, full: Some((src.clone(), k)), id: ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) })
+        Arc::new(Backdrop { x, y, ds: ds as f32 * k, w, h, px, mid, full: Some((src.clone(), k)), id: ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) })
     }
     /// The unblurred picture.
     #[inline]
@@ -521,6 +650,15 @@ impl Backdrop {
     }
     #[inline]
     pub fn sample(&self, sx: f32, sy: f32) -> [f32; 3] {
+        self.of(&self.px, sx, sy)
+    }
+    /// The slightly blurred copy.
+    #[inline]
+    pub fn near(&self, sx: f32, sy: f32) -> [f32; 3] {
+        self.of(if self.mid.is_empty() { &self.px } else { &self.mid }, sx, sy)
+    }
+    #[inline]
+    fn of(&self, px: &[[f32; 3]], sx: f32, sy: f32) -> [f32; 3] {
         let fx = ((sx - self.x) / self.ds - 0.5).clamp(0., self.w as f32 - 1.001);
         let fy = ((sy - self.y) / self.ds - 0.5).clamp(0., self.h as f32 - 1.001);
         let (x, y) = (fx as usize, fy as usize);
@@ -528,7 +666,7 @@ impl Backdrop {
         let x1 = (x + 1).min(self.w - 1);
         let y1 = (y + 1).min(self.h - 1);
         let (a, b, c, d) =
-            (self.px[y * self.w + x], self.px[y * self.w + x1], self.px[y1 * self.w + x], self.px[y1 * self.w + x1]);
+            (px[y * self.w + x], px[y * self.w + x1], px[y1 * self.w + x], px[y1 * self.w + x1]);
         let mut o = [0f32; 3];
         for i in 0..3 {
             let t = a[i] + (b[i] - a[i]) * u;
@@ -582,16 +720,22 @@ pub struct Glass {
     pub lens: f32,
     pub rim: f32,
     pub sat: f32,
-    /// 0 = clear, 1 = the middle shows only the blurred copy
+    /// 0 = clear, a half = slightly blurred, 1 = the middle shows only the blurred copy
     pub frost: f32,
+    /// How the sides of the rim look: 0 = as bright as the top, 1 = a thin dark line
+    pub side: f32,
 }
+/// How much weaker the slight blur is.
+const MID: f32 = 0.20;
 
 /// One piece of glass, measured in device pixels.
 ///
 /// Liquid Glass is a slab with a convex, squircle-profile bevel. Inside the bevel the surface
 /// tilts outwards, and Snell's law decides how far a view ray lands from where it entered: the
 /// edge gathers in whatever lies around it, split slightly into colors, while the flat middle
-/// is nearly clear. Light catches the rim facing it and, weaker, the one opposite.
+/// is nearly clear. Light falls from above: it catches the top edge and, after crossing the
+/// slab, the bottom one, in the colors of what is around. The sides stay thin and, on newer
+/// glass, dark.
 #[derive(Clone, Copy, Debug)]
 pub struct Lens {
     pub cx: f32,
@@ -609,6 +753,7 @@ pub struct Lens {
     pub rim: f32,
     pub sat: f32,
     pub frost: f32,
+    pub side: f32,
 }
 impl Lens {
     fn new(bd: &Backdrop, o: R, rad: f32, k: f32, g: Glass, off: (f32, f32)) -> Lens {
@@ -634,14 +779,15 @@ impl Lens {
             hh,
             rad: rad.min(small),
             k,
-            bevel: (small * 0.70).min(24. * k).max(1.),
-            depth: (small * 1.25).min(58. * k) * g.lens,
+            bevel: (small * 0.55).min(15. * k).max(1.),
+            depth: (small * 1.05).min(36. * k) * g.lens,
             off,
             tint: [g.tint.0 as f32, g.tint.1 as f32, g.tint.2 as f32, { let a = g.tint.3 as f32 / 255.; a + (1. - a) * 0.40 * busy }],
             lens: g.lens,
             rim: g.rim,
             sat: g.sat,
             frost: g.frost + (1. - g.frost) * busy,
+            side: g.side,
         }
     }
     /// The surface at distance `d` inside the edge, where it leans towards `n`.
@@ -662,21 +808,21 @@ impl Lens {
         let st = si / 1.5;
         let ct = (1. - st * st).sqrt();
         let q = (h * 0.7 + 0.3) * self.depth * ((si * ct - ci * st) / (ci * ct + si * st)).min(1.6);
-        let dl = -(n.0 * 0.5 + n.1 * 0.866);
-        let line = (1. - (d - 0.1).max(0.) / (1.3 * k)).clamp(0., 1.);
-        let bloom = u * u * u;
-        let face = dl.max(0.).powf(1.8);
-        let back = (-dl).max(0.).powf(2.6);
+        let line = (1. - (d - 0.55 * k).max(0.) / (0.7 * k)).clamp(0., 1.);
+        // how far this bit of rim looks up or down
+        let lit = n.1.abs();
+        let lit = lit * lit * (3. - 2. * lit);
+        let glint = if n.1 < 0. { 0.70 } else { 0.58 };
         // and a faint occlusion just inside, which gives the slab its thickness
-        let s = (d - 2.8 * k) / (2.4 * k);
+        let s = (d - 3.2 * k) / (3.6 * k);
         Bend {
             n,
             q,
             // the bevel is clearer than the body
-            w: self.frost * (0.12 + 0.88 * t * t),
+            w: self.frost * (0.55 + 0.45 * t),
             tk: ta * (0.55 + 0.45 * t),
-            add: self.rim * (line * (0.20 + 0.76 * face + 0.56 * back) + bloom * (0.20 * face + 0.13 * back)),
-            shade: self.rim * self.lens * (-s * s).exp() * (0.05 + 0.08 * (1. - face - back).max(0.)),
+            add: self.rim * line * (glint * lit + 0.46 * (1. - lit) * (1. - self.side)),
+            shade: self.rim * (self.lens * (-s * s).exp() * 0.058 + line * 0.60 * (1. - lit) * self.side),
         }
     }
     /// How far from the middle the top and bottom edges are straight, so whole rows bend alike.
@@ -704,18 +850,18 @@ impl Lens {
         let (sx, sy) = (x + self.off.0, y + self.off.1);
         let (nx, ny) = b.n;
         let q = b.q;
-        let mut c = if b.w >= 1. {
-            bd.sample(sx - nx * q, sy - ny * q)
+        let mut c = if b.w >= 0.5 {
+            bd.near(sx - nx * q, sy - ny * q)
         } else if q > 0.4 {
             // red bends least, blue most
             [bd.clear(sx - nx * q * 0.93, sy - ny * q * 0.93)[0], bd.clear(sx - nx * q, sy - ny * q)[1], bd.clear(sx - nx * q * 1.08, sy - ny * q * 1.08)[2]]
         } else {
             bd.clear(sx - nx * q, sy - ny * q)
         };
-        if b.w > 0.002 && b.w < 1. {
-            let f = bd.sample(sx - nx * q, sy - ny * q);
+        if b.w > 0.002 {
+            let (f, t) = if b.w < 0.5 { (bd.near(sx - nx * q, sy - ny * q), b.w * 2.) } else { (bd.sample(sx - nx * q, sy - ny * q), b.w * 2. - 1.) };
             for i in 0..3 {
-                c[i] += (f[i] - c[i]) * b.w
+                c[i] += (f[i] - c[i]) * t.min(1.)
             }
         }
         let l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
@@ -727,7 +873,7 @@ impl Lens {
             tk = (tk + (1. - tk) * 0.42 * (clash - 0.45).max(0.)).min(1.);
         }
         // the rim picks up the color of what is beside it
-        let glow = if b.add > 0.003 { bd.sample(sx + nx * 22. * self.k, sy + ny * 22. * self.k).map(|v| 255. + (v - 255.) * 0.28) } else { [255.; 3] };
+        let glow = if b.add > 0.003 { bd.near(sx + nx * 9. * self.k, sy + ny * 9. * self.k).map(|v| 255. + (v - 255.) * 0.46) } else { [255.; 3] };
         for i in 0..3 {
             let v = l + (c[i] - l) * self.sat;
             let v = v + (self.tint[i] - v) * tk;
@@ -1094,6 +1240,14 @@ impl Canvas {
         self.sym_w(name, cx, cy, size, col, 2.)
     }
     pub fn sym_w(&mut self, name: &str, cx: f32, cy: f32, size: f32, col: Col, sw: f32) {
+        if name == "shell" {
+            // Simple Shell's own mark, unless they brought another
+            let own = MARK.with(|m| m.borrow().clone());
+            if let Some(p) = own {
+                let z = size * 1.2;
+                return self.image(&small(&p, (z * self.s).ceil() as u32), R::center(cx, cy, z, z), col.3 as f32 / 255.);
+            }
+        }
         if self.rec.is_some() {
             return self.log(Op::Sym(name.into(), cx, cy, size, col, sw));
         }
@@ -1137,6 +1291,12 @@ impl Canvas {
             for &(face, g, gx, gy) in &run.0 {
                 let px = bx + gx * k;
                 let base = px.floor();
+                if face == EMOJI {
+                    if let Some(p) = fo.emoji_pic(g, f.0 * k) {
+                        blend_pic(&mut self.px, base as i32 + p.1, by as i32 + p.2, &p.0, col.3)
+                    }
+                    continue;
+                }
                 let sub = ((px - base) * 4.) as u8;
                 if let Some(gl) = fo.glyph(face, g, f.0 * k, sub.min(3)) {
                     let cov = &gl.cov;
@@ -1401,6 +1561,21 @@ fn blend_mask(px: &mut Pixmap, x: i32, y: i32, w: usize, h: usize, col: Col, m: 
         }
     }
 }
+fn blend_pic(px: &mut Pixmap, x: i32, y: i32, p: &Pixmap, a: u8) {
+    let (pw, ph, w, h) = (px.width() as i32, px.height() as i32, p.width() as i32, p.height() as i32);
+    let (d, s, a) = (px.data_mut(), p.data(), a as u32);
+    for j in (-y).max(0)..h.min(ph - y) {
+        for i in (-x).max(0)..w.min(pw - x) {
+            let (n, o) = (((j * w + i) * 4) as usize, (((y + j) * pw + x + i) * 4) as usize);
+            let sa = s[n + 3] as u32 * a / 255;
+            if sa > 0 {
+                for c in 0..4 {
+                    d[o + c] = ((s[n + c] as u32 * a + d[o + c] as u32 * (255 - sa) + 127) / 255).min(255) as u8
+                }
+            }
+        }
+    }
+}
 pub fn halve(p: &Pixmap) -> Pixmap {
     let (w, h) = ((p.width() / 2).max(1), (p.height() / 2).max(1));
     let mut o = Pixmap::new(w, h).unwrap();
@@ -1435,7 +1610,22 @@ pub fn decode(bytes: &[u8], max: u32) -> Option<Pixmap> {
         let p = crate::heic::load(bytes, false)?;
         return Some(shrink(p, max));
     }
+    if bytes.starts_with(b"icns") {
+        return decode(crate::pictures::icns(bytes)?, max);
+    }
+    let head = &bytes[..bytes.len().min(600)];
+    if !head.contains(&0) && head.windows(4).any(|w| w == b"<svg") {
+        return crate::pictures::svg(bytes, max.min(2048));
+    }
     let mut rd = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+    if rd.format().is_none() {
+        // TGA files don't start with anything that says so; their type and depth have to make sense
+        let tga = bytes.len() > 18 && bytes[1] < 2 && matches!(bytes[2], 1 | 2 | 3 | 9 | 10 | 11) && matches!(bytes[16], 8 | 16 | 24 | 32);
+        if !tga {
+            return None;
+        }
+        rd.set_format(image::ImageFormat::Tga)
+    }
     let mut lim = image::Limits::default();
     lim.max_alloc = Some(512 << 20);
     rd.limits(lim);

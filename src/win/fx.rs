@@ -128,7 +128,7 @@ impl Mission {
         let th = ui.cx.th.clone();
         let (sw, sh) = ui.cx.screen;
         let s = ui.c.s;
-        let rate = if ui.cx.cfg.reduce_motion { 100. } else { 1. / 0.26 };
+        let rate = if ui.cx.cfg.calm() { 100. } else { 1. / 0.26 };
         self.t = (self.t + ui.dt * rate * if self.closing { -1. } else { 1. }).clamp(0., 1.);
         if self.t > 0. && self.t < 1. {
             ui.m.animating = true
@@ -138,7 +138,7 @@ impl Mission {
         }
         let e = ease_out(self.t);
         let bd = ui.cx.wall.clone();
-        ui.c.glass(r(0., 0., sw, sh), 0., &bd, Glass { tint: Col::BLACK.a(0.22 * e), lens: 0., rim: 0., sat: 1.1, frost: 1. });
+        ui.c.glass(r(0., 0., sw, sh), 0., &bd, Glass { tint: Col::BLACK.a(0.22 * e), lens: 0., rim: 0., sat: 1.1, frost: 1., side: 0. });
         let mut hit = None;
         for (i, (w, from, to, thumb)) in self.items.iter().enumerate() {
             let q = from.lerp(*to, e);

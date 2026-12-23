@@ -26,7 +26,7 @@ const PERS: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Person
 fn taskbar_state(set: Option<bool>) -> bool {
     unsafe {
         let mut d = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, ..Default::default() };
-        d.hWnd = FindWindowW(w!("Shell_TrayWnd"), None).unwrap_or_default();
+        d.hWnd = super::tray::real().unwrap_or_default();
         let st = SHAppBarMessage(ABM_GETSTATE, &mut d) as u32;
         if let Some(h) = set {
             d.lParam = LPARAM(if h { ABS_AUTOHIDE } else { ABS_ALWAYSONTOP } as isize);
@@ -37,7 +37,7 @@ fn taskbar_state(set: Option<bool>) -> bool {
 }
 fn bars(f: impl Fn(HWND)) {
     unsafe {
-        if let Ok(h) = FindWindowW(w!("Shell_TrayWnd"), None) {
+        if let Some(h) = super::tray::real() {
             f(h)
         }
         let mut p = HWND::default();
@@ -170,6 +170,39 @@ pub fn show_taskbar(autohide: bool) {
     bars(reveal);
     taskbar_state(Some(autohide));
 }
+fn closed_mark() -> std::path::PathBuf {
+    config::dir().join("explorer-closed")
+}
+/// Asks Explorer's desktop to shut down the way Windows itself offers, so it isn't restarted.
+pub fn close_explorer() {
+    if closed_mark().exists() && super::tray::real().is_none() {
+        return;
+    }
+    if let Some(t) = super::tray::real() {
+        if std::fs::write(closed_mark(), "").is_ok() {
+            unsafe {
+                let _ = PostMessageW(Some(t), WM_USER + 436, WPARAM(0), LPARAM(0));
+            }
+        }
+    }
+}
+/// Starts Explorer's desktop again, if we closed it.
+pub fn open_explorer() {
+    if !closed_mark().exists() {
+        return;
+    }
+    if super::tray::real().is_none() {
+        let e = std::path::PathBuf::from(std::env::var("WINDIR").unwrap_or("C:\\Windows".into())).join("explorer.exe");
+        let _ = std::process::Command::new(e).spawn();
+        for _ in 0..80 {
+            if super::tray::real().is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100))
+        }
+    }
+    let _ = std::fs::remove_file(closed_mark());
+}
 pub fn desktop_icons(show: bool) {
     unsafe extern "system" fn cb(h: HWND, l: LPARAM) -> BOOL {
         unsafe {
@@ -187,6 +220,10 @@ pub fn desktop_icons(show: bool) {
 }
 /// Puts the Windows desktop back exactly as it was. Safe to call more than once.
 pub fn restore() {
+    super::sounds::back();
+    super::tray::stop();
+    super::perf::stop();
+    open_explorer();
     let b: Option<Before> = std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok());
     desktop_icons(true);
     let Some(b) = b else {

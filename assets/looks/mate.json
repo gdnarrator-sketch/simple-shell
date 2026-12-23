@@ -1,0 +1,9 @@
+{
+  "based_on": "plasma", "name": "MATE", "version": "1.28", "blurb": "Classic Linux desktop", "traits": "Two panels, classic menus, green accents", "scene": "ribbons", "accent": ["#7a9a45", "#87a752"],
+  "win_r": 7, "menu_r": 3, "item_r": 2, "panel_r": 4, "module_r": 4, "ctl_r": 3, "bar_h": 26, "panel_h": 28, "shadow_blur": 28,
+  "win": ["#ffffff", "#2b2b29"], "win_alt": ["#f5f4f2", "#333331"], "toolbar": ["#e8e7e4", "#3b3b38"],
+  "text": ["#2e2e2b", "#efefeb"], "text3": 0.42, "sep": 0.13, "ctl_hi": ["#f7f6f4", "#4a4a46"],
+  "glass_side": { "color": ["#f0efec", "#333331"] },
+  "glass_dock": { "color": ["#e6e5e2", "#363634"], "alpha": 0.98 }, "glass_bar": { "color": ["#e6e5e2", "#363634"], "alpha": 0.98 },
+  "glass_menu": { "color": ["#faf9f7", "#3a3a37"], "alpha": 1 }, "glass_module": { "color": ["#ffffff", "#42423f"], "alpha": 1 }
+}

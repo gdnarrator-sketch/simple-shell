@@ -27,6 +27,28 @@ pub fn end(ui: &mut Ui, q: R) {
         ui.c.stroke(q.inset(0.5), th.win_r - 0.5, 0.6, Col::WHITE.a(0.20));
     }
 }
+/// A title bar or toolbar's backdrop. Older ones are lit from above and end in a line.
+pub fn bar(ui: &mut Ui, q: R) {
+    let th = ui.cx.th.clone();
+    if !th.flat() {
+        return ui.c.rect(q, th.toolbar);
+    }
+    let own = ui.cx.cfg.tweak.colors.contains_key("toolbar") || ui.cx.cfg.mod_tweak.colors.contains_key("toolbar") || ui.cx.cfg.over.as_ref().is_some_and(|o| o.look.contains_key("toolbar"));
+    let t = th.toolbar;
+    let (a, b) = match (own, ui.i.focused, th.dark) {
+        (true, ..) => (t.mix(Col::WHITE, 0.10), t.mix(Col::BLACK, 0.05)),
+        (_, false, false) => (rgb(0xf6f6f6), rgb(0xf6f6f6)),
+        (_, false, true) => (rgb(0x2c2c2c), rgb(0x2c2c2c)),
+        (_, _, true) => (rgb(0x3f3f3f), rgb(0x363636)),
+        _ if th.aqua() => (rgb(0xeaeaea), rgb(0xb3b3b3)),
+        // Mojave and Catalina turned the bar gray
+        _ if matches!(th.look, crate::looks::Look::Mojave | crate::looks::Look::Catalina) => (rgb(0xe5e5e5), rgb(0xd2d2d2)),
+        _ => (rgb(0xe9e7ea), rgb(0xd7d5d8)),
+    };
+    ui.c.rr_grad(q, 0., a, b, false);
+    ui.c.rect(r(q.x, q.y, q.w, 0.7), Col::WHITE.a(if th.dark { 0.16 } else { 0.75 }));
+    ui.c.rect(r(q.x, q.bottom() - 0.8, q.w, 0.8), if th.dark { Col::BLACK.a(0.75) } else { rgb(if th.aqua() { 0x686868 } else { 0xb1b0b2 }) });
+}
 /// Sidebar backdrop. Returns the rect for its content.
 pub fn sidebar(ui: &mut Ui, q: R, w: f32) -> R {
     let th = ui.cx.th.clone();
@@ -37,6 +59,7 @@ pub fn sidebar(ui: &mut Ui, q: R, w: f32) -> R {
             ui.c.shadow(p, th.win_r - 8., 14., 3., Col::BLACK.a(0.16));
             ui.c.glass(p, th.win_r - 8., &bd, th.glass_side);
             ui.c.stroke(p, th.win_r - 8., 0.5, Col::BLACK.a(if th.dark { 0.4 } else { 0.08 }));
+            ui.c.stroke(p.inset(0.6), th.win_r - 8.6, 0.8, Col::WHITE.a(if th.dark { 0.14 } else { 0.9 }));
             p
         }
         Sidebar::Edge | Sidebar::Classic => {
@@ -49,11 +72,7 @@ pub fn sidebar(ui: &mut Ui, q: R, w: f32) -> R {
 }
 /// Top-left of the traffic lights for this theme.
 pub fn lights_at(th: &Theme) -> (f32, f32) {
-    match th.sidebar {
-        Sidebar::Floating => (20., 27.),
-        Sidebar::Edge => (18., 26.),
-        Sidebar::Classic => (20., 26.),
-    }
+    (th.light_x, th.light_y)
 }
 /// Glass capsule behind toolbar groups on the Liquid Glass themes.
 pub fn capsule(ui: &mut Ui, q: R) {
@@ -174,8 +193,13 @@ impl Alert {
         if cx.th.fam != Fam::Mac {
             return self.wide(cx).inset(-60.);
         }
-        let h = 154. + 17. * wrap(&self.title, F(13., BOLD), 220., 3).len() as f32 + 16. * wrap(&self.body, F(11.5, REG), 212., 6).len() as f32 + if cx.th.liquid { 8. } else { 0. } + if self.also.is_some() { 38. } else { 0. };
-        R::center(cx.screen.0 / 2., cx.screen.1 * 0.36, 260., h).inset(-60.)
+        if cx.th.flat() {
+            let h = 74. + 17. * wrap(&self.title, F(13., BOLD), 306., 3).len() as f32 + 14. * wrap(&self.body, F(11., REG), 306., 6).len() as f32;
+            return R::center(cx.screen.0 / 2., cx.screen.1 * 0.34, 420., h.max(124.)).inset(-60.);
+        }
+        let (w, a, b) = if cx.th.liquid { (258., 214., 13.) } else { (234., 194., 11.) };
+        let h = if cx.th.liquid { 152. } else { 154. } + 15. * wrap(&self.title, F(13., BOLD), a, 4).len() as f32 + (b + 3.) * wrap(&self.body, F(b, REG), a, 7).len() as f32 + if self.also.is_some() { 34. } else { 0. };
+        R::center(cx.screen.0 / 2., cx.screen.1 * 0.36, w, h).inset(-60.)
     }
     pub fn draw(&mut self, ui: &mut Ui) {
         if ui.cx.th.fam != Fam::Mac {
@@ -183,25 +207,62 @@ impl Alert {
         }
         let q = self.bounds(ui.cx).inset(60.);
         let th = ui.cx.th.clone();
-        ui.panel(q, if th.liquid { 26. } else { th.panel_r.min(14.) }, Glass { tint: th.glass_menu.tint.a(1.12), ..th.glass_menu });
+        if th.flat() {
+            // a picture on the left, words beside it, buttons at the end
+            ui.c.shadow(q, 5., 44., 14., Col::BLACK.a(0.45));
+            ui.c.shadow(q, 5., 2.5, 0., Col::BLACK.a(0.35));
+            ui.c.rr(q, 5., th.pane);
+            if !th.dark {
+                ui.c.push(r(q.x, q.y, q.w, 22.), 1.);
+                ui.c.rr_grad(q, 5., if th.aqua() { rgb(0xe6e6e6) } else { rgb(0xececec) }, th.pane, false);
+                ui.c.pop()
+            }
+            ui.c.stroke(q, 5., 0.6, Col::BLACK.a(0.25));
+            let (st, dk) = (ui.cx.cfg.icon_style, th.dark);
+            ui.cx.icons.app(ui.c, "about", "", "", r(q.x + 22., q.y + 16., 68., 68.), 1., st, dk);
+            let t = ui.c.para(r(q.x + 104., q.y + 18., q.w - 124., 17.), &self.title, F(13., BOLD), th.text, 17., 3, Al::L);
+            ui.c.para(r(q.x + 104., q.y + 25. + t, q.w - 124., 14.), &self.body, F(11., REG), th.text, 14., 6, Al::L);
+            let y = q.bottom() - 40.;
+            let wide = |t: &str| (measure(t, F(13., REG)) + 30.).max(82.);
+            let (a, b) = (wide(&self.ok), wide("Cancel"));
+            if ui.button(hid("al-ok", 0), r(q.right() - 20. - a, y, a, 22.), &self.ok, true) || ui.key(Key::Enter) {
+                ui.cx.send(Cmd::Dismiss);
+                return ui.cx.send(self.cmd.clone());
+            }
+            if ui.button(hid("al-no", 0), r(q.right() - 32. - a - b, y, b, 22.), "Cancel", false) || ui.key(Key::Esc) {
+                return ui.cx.send(Cmd::Dismiss);
+            }
+            if let Some((t, c)) = self.also.clone() {
+                let w = wide(&t);
+                if ui.button(hid("al-also", 0), r(if q.x + 112. + w < q.right() - 32. - a - b { q.x + 104. } else { q.x + 20. }, y, w, 22.), &t, false) {
+                    ui.cx.send(Cmd::Dismiss);
+                    ui.cx.send(c)
+                }
+            }
+            return;
+        }
+        ui.panel(q, if th.liquid { 26. } else { th.panel_r.min(11.) }, Glass { tint: th.glass_menu.tint.a(1.12), ..th.glass_menu });
         let (st, dk) = (ui.cx.cfg.icon_style, th.dark);
-        ui.cx.icons.app(ui.c, "about", "", "", R::center(q.cx(), q.y + 48., 68., 68.), 1., st, dk);
-        let th_ = ui.c.para(r(q.x + 20., q.y + 90., q.w - 40., 18.), &self.title, F(13., BOLD), th.text, 17., 3, Al::C);
-        ui.c.para(r(q.x + 24., q.y + 98. + th_, q.w - 48., 16.), &self.body, F(11.5, REG), th.text, 16., 6, Al::C);
-        let bw = (q.w - 40.) / 2.;
-        let bh = if th.liquid { 32. } else { 28. };
-        let mut y = q.bottom() - bh - 16.;
+        // centered until Tahoe moved everything to the left
+        let (at, x0, bf) = if th.liquid { (Al::L, 22., 13.) } else { (Al::C, 20., 11.) };
+        ui.cx.icons.app(ui.c, "about", "", "", if th.liquid { r(q.x + 15., q.y + 13., 64., 64.) } else { R::center(q.cx(), q.y + 48., 66., 66.) }, 1., st, dk);
+        let th_ = ui.c.para(r(q.x + x0, q.y + if th.liquid { 86. } else { 94. }, q.w - 2. * x0, 15.), &self.title, F(13., BOLD), th.text, 15., 4, at);
+        ui.c.para(r(q.x + x0, q.y + if th.liquid { 94. } else { 102. } + th_, q.w - 2. * x0, bf + 3.), &self.body, F(bf, REG), th.text, bf + 3., 7, at);
+        let m = if th.liquid { 15. } else { 14. };
+        let bw = (q.w - 2. * m - 8.) / 2.;
+        let bh = if th.liquid { 28. } else { 25. };
+        let mut y = q.bottom() - bh - m;
         if let Some((t, c)) = self.also.clone() {
-            if ui.button(hid("al-also", 0), r(q.x + 16., y, q.w - 32., bh), &t, false) {
+            if ui.button(hid("al-also", 0), r(q.x + m, y, q.w - 2. * m, bh), &t, false) {
                 ui.cx.send(Cmd::Dismiss);
                 ui.cx.send(c)
             }
             y -= bh + 8.
         }
-        if ui.button(hid("al-no", 0), r(q.x + 16., y, bw, bh), "Cancel", false) || ui.key(Key::Esc) {
+        if ui.button(hid("al-no", 0), r(q.x + m, y, bw, bh), "Cancel", false) || ui.key(Key::Esc) {
             ui.cx.send(Cmd::Dismiss)
         }
-        if ui.button(hid("al-ok", 0), r(q.x + 24. + bw, y, bw, bh), &self.ok, true) || ui.key(Key::Enter) {
+        if ui.button(hid("al-ok", 0), r(q.x + m + 8. + bw, y, bw, bh), &self.ok, true) || ui.key(Key::Enter) {
             ui.cx.send(Cmd::Dismiss);
             ui.cx.send(self.cmd.clone())
         }
@@ -217,16 +278,129 @@ pub fn pc_name(cx: &Cx) -> String {
 #[derive(Default)]
 pub struct About;
 impl About {
-    pub const SIZE: (f32, f32) = (290., 420.);
+    /// Yosemite to Monterey: tabs on top, the version's picture in a disc.
+    fn tabbed(&mut self, ui: &mut Ui, w: f32, h: f32) -> u8 {
+        let th = ui.cx.th.clone();
+        let q = begin(ui, w, h, ui.i.focused, if th.dark { th.pane } else { rgb(if th.flat() { 0xf7f7f7 } else { 0xf6f3f6 }) });
+        let bh = 38.;
+        let b = r(q.x, q.y, q.w, bh);
+        bar(ui, b);
+        if !th.flat() {
+            ui.c.rect(r(b.x, b.bottom() - 0.6, b.w, 0.6), th.sep)
+        }
+        let act = ui.lights(q.x + 13., q.y + 19., ui.i.focused);
+        let tabs = [("Overview", ""), ("Displays", "Displays"), ("Storage", "Storage"), ("Support", "docs"), ("Service", "Software Update")];
+        let f = F(13., REG);
+        let ws: Vec<f32> = tabs.iter().map(|t| measure(t.0, f) + 20.).collect();
+        let g = R::center(q.cx() + 0.5, q.y + 19., ws.iter().sum(), 19.);
+        if th.flat() {
+            ui.old_face(g, th.ctl_r, false, false, false)
+        }
+        let mut x = g.x;
+        for (i, (n, to)) in tabs.iter().enumerate() {
+            let t = r(x, g.y, ws[i], g.h);
+            x += ws[i];
+            if i == 0 {
+                if th.flat() {
+                    ui.c.push(t, 1.);
+                    ui.c.rr(g, th.ctl_r, rgb(if th.dark { 0xcdcdcd } else { 0x6c6c6c }));
+                    ui.c.pop()
+                } else {
+                    ui.c.rr(t.inset(-1.), 5., th.text.a(0.09))
+                }
+            } else if th.flat() {
+                ui.c.rect(r(t.x, t.y, 0.6, t.h), Col::BLACK.a(0.12))
+            }
+            let ink = if i == 0 && th.flat() { if th.dark { rgb(0x2b2b2b) } else { Col::WHITE } } else { th.text };
+            ui.c.text(t, n, f, ink, Al::C);
+            if ui.click(hid("abt", i), t).clicked && i > 0 {
+                ui.cx.send(if *to == "docs" { Cmd::Uri("https://github.com/gdnarrator-sketch/simple-shell".into()) } else { Cmd::Settings((*to).into()) })
+            }
+        }
+        // the disc
+        let c = R::center(q.x + 128., q.y + 184., 150., 150.);
+        ui.c.shadow(c, 75., 5., 1.5, Col::BLACK.a(0.35));
+        ui.c.circle(c.cx(), c.cy(), 75., rgb(if th.dark { 0xc9c9cd } else { 0xf4f4f6 }));
+        ui.c.ring(c.cx(), c.cy(), 74.6, 0.8, Col::BLACK.a(0.14));
+        let p = super::settings::wall_thumb(ui.cx, th.look, th.dark);
+        let i = c.inset(6.);
+        ui.c.push(i, 1.);
+        ui.c.image(&*p, R::center(i.cx(), i.cy(), i.h * 1.6, i.h), 1.);
+        ui.c.clip_window(i, i.w / 2.);
+        ui.c.pop();
+        // the words
+        let x = q.x + 254.;
+        let big = F(27., REG);
+        let first = if th.look.blurb().starts_with("OS X") { "OS X " } else { "macOS " };
+        let fw = ui.c.text(r(x, q.y + 77., 300., 34.), first, F(27., SEMI), th.text, Al::L);
+        ui.c.text(r(x + fw + 1., q.y + 77., 320., 34.), &format!("{} look", th.look.name()), big, th.text, Al::L);
+        ui.c.text(r(x, q.y + 108., 300., 16.), &format!("Simple Shell {}", crate::update::pretty(crate::update::VERSION)), F(11.5, REG), th.text, Al::L);
+        let host = ui.cx.sys.host.clone();
+        ui.c.text(r(x, q.y + 139., 320., 18.), &pc_name(ui.cx), F(12., SEMI), th.text, Al::L);
+        let rows = [("Processor", host.cpu), ("Memory", host.ram), ("Display", host.screen), (if crate::plat::mac() { "macOS" } else { "Windows" }, host.os)];
+        for (i, (a, b)) in rows.iter().enumerate() {
+            let y = q.y + 158. + i as f32 * 19.;
+            let aw = ui.c.text(r(x, y, 120., 18.), a, F(12., SEMI), th.text, Al::L);
+            ui.c.text(r(x + aw + 9., y, q.right() - x - aw - 20., 18.), &fit(b, F(12., REG), q.right() - x - aw - 22., false), F(12., REG), th.text, Al::L);
+        }
+        if ui.button(hid("more", 0), r(x, q.y + 268., 114., 22.), "System Report…", false) {
+            ui.cx.send(Cmd::Settings("About".into()))
+        }
+        if ui.button(hid("supd", 0), r(x + 124., q.y + 268., 130., 22.), "Software Update…", false) {
+            ui.cx.send(Cmd::Settings("Software Update".into()))
+        }
+        ui.c.text(r(q.x, q.bottom() - 24., q.w, 14.), "Not affiliated with Apple or Microsoft.", F(10., REG), th.text3, Al::C);
+        end(ui, q);
+        act
+    }
+    /// Mavericks: a small gray box.
+    fn small(&mut self, ui: &mut Ui, w: f32, h: f32) -> u8 {
+        let th = ui.cx.th.clone();
+        let q = begin(ui, w, h, ui.i.focused, th.pane);
+        let b = r(q.x, q.y, q.w, 22.);
+        bar(ui, b);
+        let act = ui.lights(q.x + 8., q.y + 11., ui.i.focused);
+        super::settings::grid::title(ui, b, &crate::plat::os("About This PC"), "", th.text.a(0.85));
+        // our own mark, in brushed metal
+        for (o, c) in [(1.4, Col::WHITE.a(0.9)), (0., rgb(if th.dark { 0xb9bbc0 } else { 0x8b8e95 }))] {
+            ui.c.sym_w("shell", q.cx(), q.y + 86. + o, 84., c, 2.6)
+        }
+        ui.c.text(r(q.x, q.y + 130., q.w, 32.), "Simple Shell", F(25., BOLD), th.text, Al::C);
+        ui.c.text(r(q.x, q.y + 163., q.w, 18.), &format!("Version {}", crate::update::pretty(crate::update::VERSION)), F(12., REG), th.text2, Al::C);
+        if ui.button(hid("supd", 0), R::center(q.cx(), q.y + 197., 124., 20.), "Software Update…", false) {
+            ui.cx.send(Cmd::Settings("Software Update".into()))
+        }
+        let host = ui.cx.sys.host.clone();
+        for (i, (a, b)) in [("Processor", host.cpu), ("Memory", host.ram), ("Display", host.screen), ("System", host.os)].iter().enumerate() {
+            let y = q.y + 223. + i as f32 * 27.;
+            ui.c.text(r(q.x + 20., y, 102., 18.), a, F(12., BOLD), th.text, Al::Rt);
+            ui.c.text(r(q.x + 131., y, q.w - 142., 18.), &fit(b, F(12., REG), q.w - 144., false), F(12., REG), th.text, Al::L);
+        }
+        if ui.button(hid("more", 0), R::center(q.cx(), q.y + 344., 100., 20.), "More Info…", false) {
+            ui.cx.send(Cmd::Settings("About".into()))
+        }
+        ui.c.text(r(q.x, q.bottom() - 34., q.w, 14.), "Not affiliated with Apple or Microsoft.", F(10., REG), th.text2, Al::C);
+        end(ui, q);
+        act
+    }
+    pub fn size(th: &Theme) -> (f32, f32) {
+        if th.aqua() { (307., 400.) } else if th.prefs_grid { (586., 354.) } else { (290., 420.) }
+    }
     pub fn draw(&mut self, ui: &mut Ui, w: f32, h: f32) -> u8 {
         let th = ui.cx.th.clone();
+        if th.aqua() {
+            return self.small(ui, w, h);
+        }
+        if th.prefs_grid {
+            return self.tabbed(ui, w, h);
+        }
         let q = begin(ui, w, h, ui.i.focused, th.toolbar);
         let act = if th.fam == Fam::Mac { ui.lights(q.x + 14., q.y + lights_at(&th).1 - 8., ui.i.focused) } else { ui.buttons(q, q.y + 16., ui.i.focused, false) };
         let (st, dk) = (ui.cx.cfg.icon_style, th.dark);
         ui.cx.icons.app(ui.c, "about", "", "", R::center(q.cx(), q.y + 100., 128., 128.), 1., st, dk);
         let host = ui.cx.sys.host.clone();
         ui.c.text(r(q.x + 10., q.y + 170., q.w - 20., 28.), &pc_name(ui.cx), F(22., BOLD), th.text, Al::C);
-        ui.c.text(r(q.x, q.y + 197., q.w, 16.), &crate::plat::os(concat!("Simple Shell ", env!("CARGO_PKG_VERSION"), " on Windows")), F(11., REG), th.text2, Al::C);
+        ui.c.text(r(q.x, q.y + 197., q.w, 16.), &crate::plat::os(&format!("Simple Shell {} on Windows", crate::update::pretty(crate::update::VERSION))), F(11., REG), th.text2, Al::C);
         let rows = [("Chip", &host.cpu), ("Memory", &host.ram), ("Display", &host.screen), (if crate::plat::mac() { "macOS" } else { "Windows" }, &host.os)];
         for (i, (a, b)) in rows.iter().enumerate() {
             let y = q.y + 226. + i as f32 * 19.;
@@ -241,7 +415,7 @@ impl About {
             ui.c.text(r(q.x + 99., q.y + 321., q.w - 112., 18.), &fit(&n, F(11.5, REG), q.w - 112., false), F(11.5, REG), th.text2, Al::L);
         }
         if ui.button(hid("more", 0), R::center(q.cx(), q.y + 356., 98., 24.), "More Info…", false) {
-            ui.cx.send(Cmd::Settings("General".into()))
+            ui.cx.send(Cmd::Settings("About".into()))
         }
         ui.c.text(r(q.x, q.bottom() - 34., q.w, 14.), "Not affiliated with Apple or Microsoft.", F(10., REG), th.text3, Al::C);
         end(ui, q);

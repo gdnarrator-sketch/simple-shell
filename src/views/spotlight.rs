@@ -168,6 +168,10 @@ impl Spotlight {
         h
     }
     pub fn bounds(&self, cx: &Cx) -> R {
+        if cx.th.aqua() {
+            // a menu under the bar's magnifier
+            return r(cx.screen.0 - 560., cx.th.bar_h, 560., (cx.screen.1 - cx.th.bar_h - 10.).min(700.));
+        }
         // fixed height so typing never resizes the surface
         r(cx.screen.0 / 2. - 340. - 50., cx.screen.1 * 0.20 - 50., 780., (cx.screen.1 * 0.8 + 40.).min(640.))
     }
@@ -206,6 +210,15 @@ impl Spotlight {
         for (n, i, _) in super::settings::PANES.iter().filter(|p| score(p.0, &q) < 3).take(2) {
             self.hits.push(Hit { group: "System Settings", title: n.to_string(), sub: String::new(), icon: Default::default(), file: None, sym: i, cmd: Cmd::Settings(n.to_string()) })
         }
+        if q.len() > 2 && !crate::plat::mac() {
+            let (a, b) = crate::perf::find(&q);
+            for t in a.into_iter().take(2) {
+                self.hits.push(Hit { group: "System Settings", title: t.name.into(), sub: t.page.into(), icon: Default::default(), file: None, sym: "sliders-horizontal", cmd: Cmd::Settings(t.page.into()) })
+            }
+            for l in b.into_iter().take(2) {
+                self.hits.push(Hit { group: "System Settings", title: l.1.into(), sub: "Windows".into(), icon: Default::default(), file: None, sym: "external-link", cmd: Cmd::Uri(l.3.into()) })
+            }
+        }
         if q.len() > 1 {
             let ix = self.index.lock().unwrap();
             let mut f: Vec<(i32, &(String, String, bool))> = ix.iter().map(|x| (score(&x.0, &q), x)).filter(|x| x.0 < 4).collect();
@@ -217,6 +230,176 @@ impl Spotlight {
             self.hits.sort_by_key(|h| match h.group { "Calculator" | "Plugins" => 0, "Applications" => 1, "System Settings" => 2, "Folders" => 3, _ => 4 });
         }
         self.hits.push(Hit { group: "Web", title: format!("Search the web for “{}”", self.q.trim()), sub: String::new(), icon: Default::default(), file: None, sym: "globe", cmd: Cmd::Uri(format!("https://www.google.com/search?q={}", enc(self.q.trim()))) });
+    }
+    /// Spotlight until Monterey: a list with a preview beside it (`one` for the single list of the last two),
+    /// or, on Mavericks, a menu that hangs from the bar.
+    fn older(&mut self, ui: &mut Ui, one: bool) {
+        let th = ui.cx.th.clone();
+        let aqua = th.aqua();
+        let b = self.bounds(ui.cx);
+        ui.m.focus = hid("spot", 0);
+        let n = self.hits.len();
+        if ui.key(Key::Down) && n > 0 {
+            self.sel = (self.sel + 1).min(n - 1)
+        }
+        if ui.key(Key::Up) {
+            self.sel = self.sel.saturating_sub(1)
+        }
+        if ui.key(Key::Esc) {
+            ui.cx.send(Cmd::Dismiss)
+        }
+        let mut go = (ui.key(Key::Enter) && n > 0).then_some(self.sel);
+        let (rh, hh) = if aqua { (21., 0.) } else if one { (27., 24.) } else { (26., 17.) };
+        let groups = { let mut g = ""; self.hits.iter().filter(|h| std::mem::replace(&mut g, h.group) != h.group).count() as f32 };
+        let list_h = n as f32 * rh + groups * if aqua { 8. } else { hh } + if one { 10. } else { 0. };
+        let blue = |ui: &mut Ui, q: R, k: f32| {
+            if aqua { ui.c.rr_grad(q, 0., rgb(0x6c8bf0), rgb(0x264fe9), false) } else { ui.c.rr(q, k, ui.cx.th.accent.mix(rgb(0x3b7ce8), 0.4)) }
+        };
+        let row = |ui: &mut Ui, me: &Hit, q: R, x: f32, on: bool, small: f32| {
+            let ink = if on { Col::WHITE } else { ui.cx.th.text };
+            let ic = R::center(x + small / 2., q.cy(), small, small);
+            let (st, dk, ac) = (ui.cx.cfg.icon_style, ui.cx.th.dark, ui.cx.th.accent);
+            if let Some(d) = me.file {
+                ui.cx.icons.file(ui.c, &me.icon.0, &me.icon.1, d, ic, ac)
+            } else if !me.sym.is_empty() {
+                ui.c.sym_w(me.sym, ic.cx(), ic.cy(), small * 0.8, ink.a(0.8), 2.)
+            } else {
+                ui.cx.icons.app(ui.c, &me.icon.0, &me.icon.1, &me.icon.2, ic, 1., st, dk)
+            }
+            let tx = x + small + 10.;
+            let w = ui.c.text(r(tx, q.y, q.right() - tx - 8., q.h), &me.title, F(13., REG), ink, Al::L);
+            (tx + w, ink)
+        };
+        if aqua {
+            // under the magnifier, against the right side
+            let q = r(b.right() - 36. - 430., b.y, 430., 31. + if n > 0 { list_h + 12. } else { 0. });
+            ui.c.push(r(q.x - 60., q.y, q.w + 120., q.h + 60.), 1.);
+            ui.panel(r(q.x, q.y - 10., q.w, q.h + 10.), 5., th.glass_menu);
+            ui.c.pop();
+            let head = r(q.x, q.y, q.w, 31.);
+            blue(ui, head, 0.);
+            ui.c.text(r(head.x, head.y, 114., 31.), "Spotlight", F(13., BOLD), Col::WHITE, Al::Rt);
+            let f = r(q.x + 130., q.y + 5., 293., 21.);
+            ui.c.rr(f, 10.5, Col::WHITE);
+            ui.c.stroke(f, 10.5, 0.8, Col::BLACK.a(0.4));
+            let keep = ui.cx.th.text;
+            ui.cx.th.text = Col::BLACK.a(0.9);
+            ui.field(hid("spot", 0), r(f.x + 4., f.y, f.w - 14., f.h), &mut self.q, "", F(13., REG), true);
+            ui.cx.th.text = keep;
+            ui.c.rect(r(q.x + 120.5, head.bottom(), 0.7, q.h - 31.), th.text.a(0.10));
+            let (mut y, mut g) = (head.bottom() + 6., "");
+            for (i, h) in self.hits.iter().enumerate() {
+                let first = h.group != g;
+                if first {
+                    y += if i > 0 { 8. } else { 0. };
+                    g = h.group
+                }
+                let w = r(q.x, y, q.w, rh);
+                y += rh;
+                let resp = ui.click(hid("sp", i), w);
+                if resp.hover && ui.i.mouse != ui.m.press_at {
+                    self.sel = i
+                }
+                let on = i == self.sel;
+                if on {
+                    blue(ui, w, 0.)
+                }
+                if first {
+                    ui.c.text(r(w.x, w.y, 112., rh), g, F(12., REG), if on { Col::WHITE } else { th.text2 }, Al::Rt);
+                }
+                row(ui, h, w, q.x + 129., on, 16.);
+                if resp.clicked {
+                    go = Some(i)
+                }
+            }
+        } else {
+            let full = if one { list_h.min(b.h - 160.) } else { 386. };
+            let vis = ui.anim(hid("spoth", 0), if n > 0 { full } else { 0. }, 22.);
+            let q = r(b.x + 50., b.y + 50., 680., 56. + vis);
+            ui.panel(q, if one { 11. } else { 9. }, Glass { tint: th.glass_menu.tint.a(if one { 1. } else { 1.15 }), ..th.glass_menu });
+            ui.c.sym_w("search", q.x + 28., q.y + 28., 22., th.text.a(0.66), 2.1);
+            ui.field(hid("spot", 0), r(q.x + 44., q.y + 8., q.w - 110., 40.), &mut self.q, "Spotlight Search", F(24., REG), true);
+            if let (Some(h), false) = (self.hits.get(self.sel), self.q.is_empty()) {
+                let x = q.x + 51. + measure(&self.q, F(24., REG));
+                if h.title.to_lowercase() != self.q.to_lowercase() && x < q.right() - 240. {
+                    ui.c.text(r(x + 6., q.y + 9., q.right() - x - 60., 40.), &format!("— {}", h.title), F(14., REG), th.text2, Al::L);
+                }
+            }
+            if n > 0 {
+                ui.c.rect(r(q.x, q.y + 55.5, q.w, 0.7), th.text.a(0.14));
+                let lw = if one { q.w } else { 289. };
+                let v = r(q.x, q.y + 56., lw, vis);
+                let id = hid("spots", 0);
+                let off = ui.scroll_begin(id, v, list_h);
+                let mut y = v.y - off + if one { 5. } else { 0. };
+                let mut g = "";
+                for (i, h) in self.hits.iter().enumerate() {
+                    if h.group != g {
+                        g = h.group;
+                        if one {
+                            if i > 0 {
+                                ui.c.rect(r(q.x + 10., y + 1., q.w - 20., 0.7), th.text.a(0.10))
+                            }
+                            ui.c.text(r(q.x + 15., y + 4., 300., 19.), g, F(11., SEMI), th.text2, Al::L);
+                        } else {
+                            let k = r(v.x, y, v.w, hh);
+                            ui.c.rect(k, th.text.a(0.055));
+                            ui.c.text(r(k.x + 20., k.y, 260., hh), &g.to_uppercase(), F(10.5, REG), th.text.a(0.7), Al::L);
+                        }
+                        y += hh
+                    }
+                    let w = if one { r(q.x + 10., y, q.w - 20., rh) } else { r(v.x, y, v.w, rh) };
+                    y += rh;
+                    let resp = ui.click(hid("sp", i), w);
+                    if resp.down || resp.hover && ui.i.wheel != 0. {
+                        self.sel = i
+                    }
+                    let on = i == self.sel;
+                    if on {
+                        blue(ui, w, if one { 5. } else { 0. })
+                    }
+                    let (end, ink) = row(ui, h, w, if one { w.x + 7. } else { w.x + 19. }, on, 16.);
+                    if one && !h.sub.is_empty() {
+                        ui.c.text(r(end + 5., w.y, (w.right() - end - 12.).max(0.), rh), &format!("— {}", h.sub), F(13., REG), if on { ink.a(0.75) } else { th.text2 }, Al::L);
+                    }
+                    if resp.dbl || resp.clicked && one {
+                        go = Some(i)
+                    }
+                }
+                ui.scroll_end(id, v, list_h);
+                if let (false, Some(h)) = (one, self.hits.get(self.sel)) {
+                    // what is chosen, large
+                    let p = r(q.x + lw, q.y + 56., q.w - lw, vis);
+                    ui.c.rect(r(p.x, p.y, 0.7, p.h), th.text.a(0.14));
+                    ui.c.push(p, (vis / full).min(1.));
+                    let ic = R::center(p.cx(), p.y + 128., 128., 128.);
+                    let (st, dk, ac) = (ui.cx.cfg.icon_style, th.dark, th.accent);
+                    if let Some(d) = h.file {
+                        ui.cx.icons.file(ui.c, &h.icon.0, &h.icon.1, d, ic, ac)
+                    } else if !h.sym.is_empty() {
+                        ui.c.sym_w(h.sym, ic.cx(), ic.cy(), 90., th.text.a(0.55), 1.4)
+                    } else {
+                        ui.cx.icons.app(ui.c, &h.icon.0, &h.icon.1, &h.icon.2, ic, 1., st, dk)
+                    }
+                    ui.c.para(r(p.x + 24., p.y + 212., p.w - 48., 24.), &h.title, F(18., REG), th.text, 24., 2, Al::C);
+                    ui.c.rect(r(p.x + 40., p.y + 274., p.w - 80., 0.7), th.text.a(0.12));
+                    ui.c.text(r(p.x, p.y + 284., p.cx() - p.x - 6., 18.), "Kind", F(11.5, REG), th.text2, Al::Rt);
+                    ui.c.text(r(p.cx() + 6., p.y + 284., 160., 18.), if h.sub.is_empty() { h.group.trim_end_matches('s') } else { &h.sub }, F(11.5, REG), th.text, Al::L);
+                    if ui.button(hid("spgo", 0), R::center(p.cx(), p.y + 332., 84., 22.), "Open", false) {
+                        go = Some(self.sel)
+                    }
+                    ui.c.pop()
+                }
+            }
+        }
+        if self.q != self.last {
+            ui.m.animating = true
+        }
+        if let Some(i) = go {
+            let c = self.hits[i].cmd.clone();
+            ui.cx.send(Cmd::Dismiss);
+            ui.cx.send(c)
+        }
     }
     pub fn draw(&mut self, ui: &mut Ui) {
         let th = ui.cx.th.clone();
@@ -233,6 +416,10 @@ impl Spotlight {
             let keep = self.sel;
             self.search(ui.cx);
             self.sel = keep.min(self.hits.len().saturating_sub(1))
+        }
+        let one = th.prefs_grid && !th.flat();
+        if th.flat() || one {
+            return self.older(ui, one);
         }
         let max = b.h - 100. - 58.;
         let full = self.height();

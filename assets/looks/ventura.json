@@ -1,0 +1,4 @@
+{ "based_on": "sequoia", "name": "Ventura", "version": "13", "blurb": "macOS 13", "traits": "Warm gray windows, colors shine through the Dock", "scene": "ventura",
+  "pane": ["#f3f0ed", "#262426"], "toolbar": ["#fbf7f3", "#2f2b2b"], "glass_side": { "color": ["#e9e3df", "#2c2a2d"], "alpha": [0.88, 0.80] },
+  "glass_dock": { "alpha": [0.24, 0.34], "sat": 1.7 }, "glass_bar": { "alpha": [0.52, 0.38], "sat": 1.8 },
+  "glass_menu": { "alpha": [0.52, 0.66], "sat": 1.8 }, "dock_r": 0.26 }

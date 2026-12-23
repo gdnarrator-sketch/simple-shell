@@ -1,6 +1,6 @@
 # Builds, tests and publishes the release that Settings > Software Update looks for.
 # Raise the version in Cargo.toml, then press Run workflow, or push a tag such as v0.4.0.
-# Tick "experimental" for a test build, with a version such as 0.5.5-beta.2. Only people who turned on experimental builds are offered it.
+# Tick "experimental" for a test build, with a version such as 0.55.0-beta.2. Only people who turned on experimental builds are offered it.
 name: Release
 on:
   workflow_dispatch:
@@ -15,6 +15,9 @@ permissions:
   contents: write
 env:
   SS_REPO: ${{ github.repository }}
+  # what iSender looks for to keep younger people safe; not public, so nobody can read up on it
+  SS_WORDS: ${{ secrets.SS_WORDS }}
+  SS_NEED_WORDS: 1
 jobs:
   windows:
     runs-on: windows-latest
@@ -59,14 +62,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          sed -n "/^## $v\$/,/^## /p" CHANGELOG.md | sed '1d;/^## /d' > notes.md
+          # 0.55.0-beta.2 is written "0.55 beta 2" wherever people read it
+          p=$(echo "$v" | sed -E 's/^([0-9]+\.[0-9]+)\.0(-|$)/\1\2/; s/-beta\./ beta /')
+          sed -n "/^## $p\$/,/^## /p" CHANGELOG.md | sed '1d;/^## /d' > notes.md
           if [ "${{ inputs.experimental }}" = true ]; then
-            case "$v" in *-*) ;; *) echo "An experimental build needs a version such as 0.5.5-beta.2"; exit 1;; esac
+            case "$v" in *-*) ;; *) echo "An experimental build needs a version such as 0.55.0-beta.2"; exit 1;; esac
             sed -i '1i An experimental build. Things can break; Settings > Software Update brings the finished version back.\n' notes.md
-            gh release create "v$v" files/simple-shell-windows.zip --prerelease --latest=false --target "$GITHUB_SHA" --title "Simple Shell $v (experimental)" --notes-file notes.md
+            gh release create "v$v" files/simple-shell-windows.zip --prerelease --latest=false --target "$GITHUB_SHA" --title "Simple Shell $p (experimental)" --notes-file notes.md
             exit
           fi
-          gh release create "v$v" files/simple-shell-windows.zip --target "$GITHUB_SHA" --title "Simple Shell $v" --notes-file notes.md
+          gh release create "v$v" files/simple-shell-windows.zip --target "$GITHUB_SHA" --title "Simple Shell $p" --notes-file notes.md
   publish-macos:
     needs: [publish, macos]
     runs-on: ubuntu-latest

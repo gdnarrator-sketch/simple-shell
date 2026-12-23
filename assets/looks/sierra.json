@@ -1,0 +1,1 @@
+{ "based_on": "high-sierra", "name": "Sierra", "version": "10.12", "blurb": "macOS 10.12", "traits": "A light Notification Center, dusk on the peaks", "scene": "sierra", "glass_bar": { "alpha": [0.76, 0.72] } }

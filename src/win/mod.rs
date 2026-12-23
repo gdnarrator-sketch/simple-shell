@@ -1,15 +1,24 @@
 //! The Windows front end: owns every surface, routes input, and carries out commands.
+mod apart;
+mod silent;
+mod wobble;
 pub mod apps;
 pub mod desk;
 pub mod fx;
 pub mod gpu;
+pub mod live;
+pub mod perf;
 pub mod shellio;
 pub mod skin;
+pub mod sounds;
+mod startup;
 pub mod surface;
 pub mod shield;
 pub mod sysinfo;
+pub mod tray;
 pub mod update;
 pub mod watch;
+pub mod wayfarer;
 
 use crate::config::*;
 use crate::gfx::*;
@@ -25,7 +34,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use surface::Surface;
-use watch::{Deco, Hot};
+use watch::{Combo, Deco, Hot};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -39,6 +48,14 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Updates from background threads.
 pub enum Upd {
+    /// A picture read for a target, and several icons at once
+    Pic(String, std::result::Result<String, String>),
+    Pics(Vec<(String, String)>),
+    Starts(Vec<StartApp>),
+    Restored(std::result::Result<Box<Config>, String>),
+    Sender(Option<crate::sender::engine::Note>),
+    /// A typeface has arrived
+    Fonts,
     Host(Host),
     Audio(Option<(f32, bool)>),
     Outputs(Vec<(String, String, bool)>),
@@ -55,9 +72,12 @@ pub enum Upd {
     Apps(Arc<Vec<App>>),
     Wins { windows: Vec<Win>, active: isize, app: String, menu: Vec<Item>, full: bool, decos: Vec<Deco> },
     Deco(isize, Option<(i32, i32, i32, i32)>),
+    /// A window of another app is being dragged or resized
+    Grabbed(isize),
     Hot(Hot),
     Wall(String, Pixmap),
     Picked(String),
+    Theme(String),
     Procs(Vec<Proc>),
     MenuUp(isize),
     Plug(Vec<crate::plugins::Info>, Vec<crate::plugins::Out>),
@@ -72,6 +92,11 @@ pub enum Upd {
     Restart,
     /// title, details
     Tell(String, String),
+    Perf(Box<dyn FnOnce(&mut Perf) + Send>),
+    Tray(Vec<TrayIcon>),
+    Wayfarer(Box<dyn FnOnce(&mut Wayfarer) + Send>),
+    /// Installed: true when it worked
+    WayfarerDone(bool),
     /// Changes what Simple Shell Defender shows
     Shield(Box<dyn FnOnce(&mut Shield) + Send>),
     /// A notice that may ask something; they come one after another
@@ -83,7 +108,7 @@ impl Upd {
     fn name(&self) -> &'static str {
         match self {
             Upd::Wins { .. } => "windows",
-            Upd::Deco(..) => "title bar",
+            Upd::Deco(..) | Upd::Grabbed(_) => "title bar",
             Upd::Hot(_) => "hotkey",
             Upd::Wall(..) => "wallpaper",
             Upd::MenuUp(_) => "menu",
@@ -154,6 +179,8 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
                 return LRESULT(0);
             }
             WM_KEYDOWN | WM_SYSKEYDOWN | WM_ACTIVATE | WM_DISPLAYCHANGE | WM_SETTINGCHANGE | WM_SIZE => push(),
+            m if m == WM_APP + 40 || m == WM_APP + 41 => push(),
+            WM_WINDOWPOSCHANGED if h.0 as isize == DESKTOP.load(Relaxed) => live::sink(),
             WM_SYSCHAR => return LRESULT(0), // no beep for Alt combinations
             WM_ERASEBKGND => return LRESULT(1),
             WM_WINDOWPOSCHANGING if h.0 as isize == DESKTOP.load(Relaxed) => {
@@ -187,8 +214,13 @@ enum V {
     Boot(boot::Boot),
     Skin(skin::Skin),
     Toast(notify::Toast),
+    Hud(hud::Hud),
     Start(start::Start),
     Sysmon(sysmon::Sysmon),
+    Terminal(terminal::Terminal),
+    Maps(maps::Maps),
+    Space(space::Space),
+    Sender(Box<sender::Sender>),
     Menu(menu::Menu),
     Control(control::Control),
     Notify(notify::Notify),
@@ -201,6 +233,9 @@ enum V {
     Finder(finder::Finder),
     Settings(settings::Settings),
     About(window::About),
+    News(news::News),
+    Maker(Box<settings::maker::Maker>),
+    Island(island::Island),
 }
 impl V {
     /// Transient surfaces that close on an outside click.
@@ -208,17 +243,18 @@ impl V {
         matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_))
     }
     fn window(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::Sysmon(_) | V::Docs(_))
+        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
     }
     /// Can be resized and zoomed
     fn sizes(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_))
+        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
     }
     fn bounds(&self, cx: &Cx) -> Option<R> {
         Some(match self {
             V::Bar(_) => r(0., 0., cx.screen.0, cx.th.bar_h),
             V::Dock(_) => dock::Dock::bounds(cx),
             V::ModBar(_) => modview::ModBar::bounds(cx),
+            V::Island(_) => island::Island::bounds(cx),
             V::Menu(m) => m.bounds(),
             V::Control(c) => c.bounds(cx),
             V::Notify(n) => n.bounds(cx),
@@ -230,6 +266,7 @@ impl V {
             V::Panel(_) => panel::Panel::bounds(cx),
             V::Start(s) => s.bounds(cx),
             V::Toast(t) => t.bounds(cx),
+            V::Hud(h) => h.bounds(cx),
             V::Skin(s) => s.q.inset(-skin::PAD),
             _ => return None,
         })
@@ -328,6 +365,9 @@ struct Shell {
     queue: std::collections::VecDeque<notify::Toast>,
     checked: Option<Instant>,
     born: Instant,
+    help: crate::helper::Helpers,
+    /// Being uninstalled, and whether the settings go too
+    leaving: Option<bool>,
 }
 fn hw(n: isize) -> HWND {
     HWND(n as *mut _)
@@ -339,13 +379,124 @@ fn cursor() -> (i32, i32) {
     }
     (p.x, p.y)
 }
-fn wall_id(c: &Config, dark: bool) -> String {
-    let heic = |p: &String| [".heic", ".heif"].iter().any(|x| p.to_lowercase().ends_with(x));
-    // dynamic HEIC files carry separate day and night pictures
-    c.mod_wallpaper.clone().or(c.wallpaper.clone()).map(|p| if heic(&p) { format!("{}{p}", if dark { "heic-dark|" } else { "heic-light|" }) } else { p }).unwrap_or_else(|| format!("{:?}:{}", c.look, if dark { "dark" } else { "light" }))
-}
+use crate::wallpaper::in_use as wall_id;
 
 impl Shell {
+    /// The wallpaper a second picture is meant for.
+    fn wall_now(&self, target: &str) -> String {
+        if target.starts_with("mk-") {
+            self.panes.iter().find_map(|p| if let V::Maker(m) = &p.v { m.t.wallpaper.clone() } else { None })
+        } else {
+            self.cx.cfg.wall().cloned()
+        }.unwrap_or_default()
+    }
+    /// A picture someone chose has been read.
+    fn pictured(&mut self, t: String, r: std::result::Result<String, String>) {
+        if let (Some(to), Ok(p)) = (t.strip_prefix("isender:"), &r) {
+            use crate::sender::engine::Do;
+            let file = std::path::PathBuf::from(p);
+            let e = self.isender();
+            return match to.split_once(':') {
+                Some(("wall", c)) => e.send(Do::WallPic(c.into(), file)),
+                Some(("chat", c)) => e.send(Do::Pic { chat: c.into(), file }),
+                Some(("town", c)) => e.send(Do::Post { chan: c.parse().unwrap_or(2), text: String::new(), reply: None, file: Some(file) }),
+                _ => {}
+            };
+        }
+        match r {
+            Ok(n) => match t.strip_prefix("mk-") {
+                Some(t) => {
+                    for p in &mut self.panes {
+                        if let V::Maker(m) = &mut p.v {
+                            m.picture(t, n.clone());
+                            p.s.dirty = true
+                        }
+                    }
+                }
+                None => crate::pictures::put(&t, n, &mut self.cx.cfg),
+            },
+            Err(e) => self.exec(Cmd::Show(Popup::Alert("This picture can't be used".into(), e, "OK".into(), Box::new(Cmd::Dismiss))), 0),
+        }
+    }
+    /// iSender's engine, started when it is needed.
+    fn isender(&mut self) -> Arc<crate::sender::engine::Engine> {
+        let tx = self.tx.clone();
+        crate::sender::open(move |n| tx.send(Upd::Sender(n)))
+    }
+    fn chat(&mut self, to: &str) {
+        if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Sender(_)) && !p.dying) {
+            if let V::Sender(s) = &mut self.panes[n].v {
+                s.go(to)
+            }
+            self.panes[n].s.dirty = true;
+            let id = self.panes[n].s.hwnd.0 as isize;
+            return self.activate(id);
+        }
+        let e = self.isender();
+        let (w, h) = sender::Sender::SIZE;
+        self.window(V::Sender(Box::new(sender::Sender::new(e, to))), w!("SimpleShell.isender"), "iSender", w, h)
+    }
+    /// Something changed in iSender, and maybe somebody wrote.
+    fn letter(&mut self, n: Option<crate::sender::engine::Note>) {
+        self.dirty(|v| matches!(v, V::Sender(_) | V::Settings(_) | V::Setup(_)));
+        let u = crate::sender::get().map_or(0, |e| e.view.lock().unwrap().unread());
+        if self.cx.sys.unread != u {
+            self.cx.sys.unread = u;
+            self.dirty(|v| matches!(v, V::Dock(_) | V::Panel(_)))
+        }
+        let Some(n) = n else { return };
+        let quiet = self.cx.cfg.quiet() || self.setup;
+        if self.cx.cfg.sound_chat && !quiet {
+            crate::sound::play("receive")
+        }
+        let seen = self.panes.iter().any(|p| p.s.i.focused && matches!(&p.v, V::Sender(s) if s.watching(&n.chat)));
+        if !seen && !quiet && !self.full {
+            self.panes.retain(|p| !matches!(p.v, V::Toast(_)));
+            let mut t = notify::Toast::new("iSender", &n.title, &n.body).icon("message-circle");
+            t.go = Some(Cmd::App("isender".into(), n.chat));
+            self.panel(V::Toast(t));
+        }
+    }
+    fn pictured_many(&mut self, l: Vec<(String, String)>) {
+        let n = l.len();
+        self.cx.cfg.icons.extend(l);
+        let (t, b) = if n == 0 { ("No pictures matched".to_string(), "Name each picture after its app, such as “Discord.png” or “Finder.ico”.".to_string()) } else { (format!("{n} icon{} changed", if n == 1 { "" } else { "s" }), "Pictures were matched to apps by their names.".to_string()) };
+        self.exec(Cmd::Show(Popup::Alert(t, b, "OK".into(), Box::new(Cmd::Dismiss))), 0)
+    }
+    /// Breaks, a charged battery, and the dark screen.
+    fn helpers(&mut self) {
+        let idle = idle();
+        let covered = self.full || self.setup || self.panes.iter().any(|p| matches!(p.v, V::Boot(_)));
+        let mut h = std::mem::take(&mut self.help);
+        let l = h.tick(&self.cx.cfg, &self.cx.sys, idle, covered);
+        self.help = h;
+        for x in l {
+            let t = match x {
+                crate::helper::Hint::Dark => {
+                    if !watched() {
+                        self.exec(Cmd::Aod, 0)
+                    }
+                    continue;
+                }
+                crate::helper::Hint::Break(n) => notify::Toast::new("Little Helpers", "Time to look up", &format!("{n} minutes at the screen. Look at something far away for a moment.")).icon("eye"),
+                crate::helper::Hint::Charged(p) => notify::Toast::new("Little Helpers", &format!("{p}% charged"), "Unplugging now makes the battery last for more years.").icon("battery-charging"),
+            };
+            if !self.panes.iter().any(|p| matches!(p.v, V::Toast(_))) {
+                self.panel(V::Toast(t));
+            }
+        }
+    }
+    /// Adds a theme file someone shared, and opens it.
+    fn open_theme(&mut self, p: &str) {
+        let t = std::fs::read(p).map_err(|_| "The file couldn't be read.".to_string()).and_then(|s| crate::custom::Custom::open(&s));
+        match t.and_then(|t| crate::custom::save("", &t).map_err(|e| e.to_string())) {
+            Ok(s) => {
+                self.exec(Cmd::ThemeOn(s.clone()), 0);
+                self.exec(Cmd::Maker(s), 0)
+            }
+            Err(e) => self.exec(Cmd::Show(Popup::Alert("This theme can't be opened".into(), e, "OK".into(), Box::new(Cmd::Dismiss))), 0),
+        }
+    }
     fn find(&self, h: isize) -> Option<usize> {
         self.panes.iter().position(|p| p.s.hwnd.0 as isize == h)
     }
@@ -372,9 +523,13 @@ impl Shell {
     }
     /// Builds the bars, Dock and desktop the current style calls for.
     fn layout(&mut self) {
-        self.panes.retain(|p| !matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Desktop(_)));
+        self.panes.retain(|p| !matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_) | V::Desktop(_)));
         DESKTOP.store(0, Relaxed);
         if self.setup {
+            return;
+        }
+        if self.cx.th.stock {
+            desk::desktop_icons(!self.cx.cfg.hide_desktop_icons);
             return;
         }
         let own = self.cx.cfg.own_desktop;
@@ -388,7 +543,7 @@ impl Shell {
                 }
             }
         }
-        if !self.cx.th.fam.panel() {
+        if self.cx.th.bar_h > 0. {
             self.panel(V::Bar(Default::default()));
         }
         self.panel(if self.cx.mods.bar.is_some() {
@@ -398,6 +553,9 @@ impl Shell {
         } else {
             V::Dock(Default::default())
         });
+        if island::Island::on(&self.cx.cfg) {
+            self.panel(V::Island(Default::default()));
+        }
     }
     /// Covers every screen and starts the welcome screens.
     fn begin_setup(&mut self) {
@@ -416,6 +574,19 @@ impl Shell {
         let st = setup::Setup::new(&mut self.cx, &sysinfo::geo());
         let (w, h) = self.px;
         if let Some(id) = self.add(V::Setup(st), w!("SimpleShell.panel"), "Set Up Simple Shell", (0, 0, w, h), ex, false) {
+            let n = self.panes.len() - 1;
+            self.frame(n);
+            self.focus(id)
+        }
+    }
+    /// "Would you like to install Wayfarer?", for people who have just updated.
+    fn ask_wayfarer(&mut self) {
+        self.dismiss();
+        // nothing else on screen while it asks; the bars come back with the answer
+        self.panes.retain(|p| !matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_)));
+        let st = setup::Setup::browser(&mut self.cx);
+        let (w, h) = self.px;
+        if let Some(id) = self.add(V::Setup(st), w!("SimpleShell.panel"), "Wayfarer", (0, 0, w, h), WS_EX_TOPMOST | WS_EX_TOOLWINDOW, false) {
             let n = self.panes.len() - 1;
             self.frame(n);
             self.focus(id)
@@ -445,6 +616,14 @@ impl Shell {
             self.focus(id)
         }
     }
+    /// Keeps the screen on while it should be: for the dark screen, or because someone asked.
+    fn hold(&self) {
+        use windows::Win32::System::Power::*;
+        let dark = self.panes.iter().any(|p| !p.dying && matches!(&p.v, V::Boot(b) if b.phase == boot::Phase::Aod));
+        unsafe {
+            SetThreadExecutionState(ES_CONTINUOUS | if self.cx.cfg.awake { ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else if dark { ES_DISPLAY_REQUIRED } else { EXECUTION_STATE(0) });
+        }
+    }
     fn end_boot(&mut self) {
         if self.setup {
             return self.end_setup();
@@ -455,6 +634,7 @@ impl Shell {
                 p.dying = true
             }
         }
+        self.hold()
     }
     fn lock_image(&mut self, on: bool) {
         self.cx.cfg.lock_image = on;
@@ -478,6 +658,7 @@ impl Shell {
         self.setup = false;
         self.cx.cfg.setup_done = true;
         watch::SETUP.store(false, Relaxed);
+        self.noises();
         self.covers.clear();
         self.layout();
         self.reserve();
@@ -491,7 +672,7 @@ impl Shell {
     }
     fn add(&mut self, v: V, class: PCWSTR, title: &str, q: (i32, i32, i32, i32), ex: WINDOW_EX_STYLE, opaque: bool) -> Option<isize> {
         let mut s = Surface::new(class, title, q.0, q.1, q.2, q.3, self.cx.scale, ex, opaque).ok()?;
-        let fade = if matches!(v, V::Menu(_) | V::Bar(_) | V::Dock(_) | V::ModBar(_) | V::Genie(_) | V::Mission(_) | V::Switch(_) | V::Panel(_) | V::Desktop(_) | V::Skin(_) | V::Toast(_) | V::Start(_) | V::Boot(_)) || self.cx.cfg.reduce_motion { 1. } else { 0. };
+        let fade = if matches!(v, V::Menu(_) | V::Bar(_) | V::Dock(_) | V::ModBar(_) | V::Island(_) | V::Genie(_) | V::Mission(_) | V::Switch(_) | V::Panel(_) | V::Desktop(_) | V::Skin(_) | V::Toast(_) | V::Hud(_) | V::Start(_) | V::Boot(_)) || self.cx.cfg.calm() { 1. } else { 0. };
         if matches!(v, V::Genie(_)) {
             s.c = Canvas::new(q.2.max(1) as u32, q.3.max(1) as u32, self.cx.scale)
         }
@@ -505,7 +686,7 @@ impl Shell {
         let b = v.bounds(&self.cx)?;
         let focus = matches!(v, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_));
         let opaque = matches!(v, V::Mission(_));
-        let ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | if focus { WINDOW_EX_STYLE(0) } else { WS_EX_NOACTIVATE } | if matches!(v, V::Skin(_)) { WS_EX_TRANSPARENT } else { WINDOW_EX_STYLE(0) };
+        let ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | if focus { WINDOW_EX_STYLE(0) } else { WS_EX_NOACTIVATE } | if matches!(v, V::Skin(_) | V::Hud(_)) { WS_EX_TRANSPARENT } else { WINDOW_EX_STYLE(0) };
         let q = ((b.x * s) as i32, (b.y * s) as i32, (b.w * s).ceil() as i32, (b.h * s).ceil() as i32);
         let id = self.add(v, w!("SimpleShell.panel"), "Simple Shell", q, ex, opaque)?;
         if focus {
@@ -583,7 +764,7 @@ impl Shell {
         // only the Mac and KDE have a separate search panel; the others search from the launcher
         let p = match p {
             Popup::Spotlight if matches!(self.cx.th.fam, Fam::Win10 | Fam::Win7 | Fam::Gnome) => Popup::Launchpad,
-            Popup::About if self.cx.th.fam != Fam::Mac => return self.exec(Cmd::Settings("General".into()), 0),
+            Popup::About if self.cx.th.fam != Fam::Mac => return self.exec(Cmd::Settings("About".into()), 0),
             p => p,
         };
         let same = |v: &V| {
@@ -647,8 +828,16 @@ impl Shell {
                 return self.raise();
             }
             Popup::About => {
-                let (w, h) = window::About::SIZE;
+                let (w, h) = window::About::size(&self.cx.th);
                 self.window(V::About(window::About), w!("SimpleShell.about"), "About This PC", w, h);
+                return;
+            }
+            Popup::News => {
+                self.cx.cfg.news = false;
+                if !self.panes.iter().any(|p| matches!(p.v, V::News(_)) && !p.dying) {
+                    let (w, h) = news::News::size(&self.cx.th);
+                    self.window(V::News(news::News), w!("SimpleShell.news"), "What's New", w, h)
+                }
                 return;
             }
             Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: None }),
@@ -669,7 +858,7 @@ impl Shell {
     /// Bar and Dock stay above the click catcher.
     fn raise(&self) {
         for p in &self.panes {
-            if matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_)) {
+            if matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_)) {
                 p.s.top()
             }
         }
@@ -708,7 +897,7 @@ impl Shell {
         if own.map_or(false, |n| !self.panes[n].v.window()) {
             return;
         }
-        if fx && !self.cx.cfg.reduce_motion {
+        if fx && !self.cx.cfg.calm() {
             let shot = match own {
                 Some(n) => {
                     let s = &mut self.panes[n].s;
@@ -761,7 +950,7 @@ impl Shell {
             return;
         }
         if unsafe { IsIconic(hw(id)).as_bool() } {
-            match self.minis.remove(&id).filter(|_| !self.cx.cfg.reduce_motion) {
+            match self.minis.remove(&id).filter(|_| !self.cx.cfg.calm()) {
                 Some((img, q)) => return self.genie(id, img, q, true), // restored when the effect lands
                 None => unsafe {
                     let _ = ShowWindowAsync(hw(id), SW_RESTORE);
@@ -859,6 +1048,7 @@ impl Shell {
                 self.window(V::Finder(f), w!("SimpleShell.finder"), &t, 920., 560.)
             }
             Cmd::Settings(p) => {
+                perf::survey(self.tx.clone());
                 if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Settings(_)) && !p.dying) {
                     if let V::Settings(s) = &mut self.panes[n].v {
                         s.show(&p)
@@ -867,7 +1057,7 @@ impl Shell {
                     let id = self.panes[n].s.hwnd.0 as isize;
                     self.activate(id)
                 } else {
-                    let (w, h) = settings::Settings::size(self.cx.th.fam);
+                    let (w, h) = settings::Settings::size(&self.cx.th);
                     self.window(V::Settings(settings::Settings::new(&p)), w!("SimpleShell.settings"), self.cx.th.app_name("settings"), w, h)
                 }
             }
@@ -876,6 +1066,10 @@ impl Shell {
             Cmd::CloseWin(id) => self.close(if id == 0 { from } else { id }),
             Cmd::Zoom(id) => self.zoom(id),
             Cmd::Tile(id, t) => self.tile(id, t),
+            Cmd::HideOthers(k) => {
+                let v: Vec<isize> = self.cx.sys.windows.iter().filter(|w| w.key != k && !w.min).map(|w| w.id).collect();
+                v.into_iter().for_each(|i| self.minimize(i, false))
+            }
             Cmd::HideApp(k) => {
                 let v: Vec<isize> = self.cx.sys.windows.iter().filter(|w| w.key == k && !w.min).map(|w| w.id).collect();
                 v.into_iter().for_each(|i| self.minimize(i, false))
@@ -929,8 +1123,26 @@ impl Shell {
             Cmd::PickWallpaper => {
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
-                    if let Some(p) = pick("Pictures", "*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.heic;*.heif") {
+                    if let Some(p) = pick("Pictures", &endings()) {
                         tx.send(Upd::Picked(p))
+                    }
+                });
+            }
+            Cmd::Picture(t) => {
+                let (tx, now) = (self.tx.clone(), self.wall_now(&t));
+                std::thread::spawn(move || {
+                    if let Some(p) = pick("Pictures", &endings()) {
+                        let r = if t.starts_with("isender:") { Ok(p.clone()) } else { crate::pictures::take(&t, std::path::Path::new(&p), &now) };
+                        tx.send(Upd::Pic(t, r))
+                    }
+                });
+            }
+            Cmd::IconReset(k) => drop(self.cx.cfg.icons.remove(&k)),
+            Cmd::IconFolder => {
+                let (tx, l) = (self.tx.clone(), crate::pictures::names(&self.cx));
+                std::thread::spawn(move || {
+                    if let Some(p) = pick_folder() {
+                        tx.send(Upd::Pics(crate::pictures::matches(std::path::Path::new(&p), &l)))
                     }
                 });
             }
@@ -960,18 +1172,48 @@ impl Shell {
                     let s = &self.panes[n].s;
                     let c = cursor();
                     self.grip = Some(Grip::Move(from, (c.0 - s.x, c.1 - s.y)));
+                    wobble::begin(from, vec![], self.cx.scale, (M * self.cx.scale) as i32, self.cx.th.win_r * self.cx.scale);
                 }
             }
             Cmd::WindowsTaskbar => {
                 self.peek = !self.peek;
                 if self.peek {
+                    // Windows gets its own taskbar back, whole: icons, app bars and all
                     desk::keep(None);
-                    std::thread::spawn(|| desk::show_taskbar(true));
+                    std::thread::spawn(|| {
+                        tray::stop();
+                        desk::open_explorer();
+                        desk::show_taskbar(true)
+                    });
                 } else {
-                    self.reserve()
+                    self.reserve();
+                    self.takeover()
                 }
             }
-            Cmd::QuitShell => self.quit = true,
+            Cmd::QuitShell => self.popup(menubar::quit_question()),
+            Cmd::QuitNow => {
+                let leaving = self.panes.iter().any(|p| matches!(&p.v, V::Boot(b) if b.phase == boot::Phase::Quit));
+                if leaving || self.setup {
+                    self.quit = true
+                } else {
+                    self.begin_boot(boot::Boot::quit(self.leaving.is_some()));
+                    self.panes.retain(|p| !matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_) | V::Toast(_)));
+                    self.decos.clear()
+                }
+            }
+            Cmd::Tray(id, a, at) => {
+                self.dismiss();
+                tray::act(id, a, at)
+            }
+            Cmd::PerfRead => perf::survey(self.tx.clone()),
+            Cmd::PerfSet(l) => perf::set(self.tx.clone(), l),
+            Cmd::CloseExplorer => self.cx.cfg.close_explorer = true,
+            Cmd::WayfarerGet(e) => wayfarer::install(self.tx.clone(), e),
+            Cmd::WayfarerOpen => {
+                if let Some(p) = self.cx.sys.wayfarer.path.clone() {
+                    let _ = self.work.send(Cmd::Open(p));
+                }
+            }
             Cmd::TaskManager | Cmd::SysMon => {
                 self.dismiss();
                 if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Sysmon(_)) && !p.dying) {
@@ -981,6 +1223,111 @@ impl Shell {
                 let (w, h) = sysmon::Sysmon::SIZE;
                 self.window(V::Sysmon(Default::default()), w!("SimpleShell.sysmon"), "System Monitor", w, h)
             }
+            Cmd::App(k, a) => {
+                self.dismiss();
+                match k.as_str() {
+                    "terminal" => {
+                        let (w, h) = terminal::Terminal::SIZE;
+                        self.window(V::Terminal(terminal::Terminal::new(&a)), w!("SimpleShell.terminal"), "Terminal", w, h)
+                    }
+                    "isender" => self.chat(&a),
+                    "space" => {
+                        let (w, h) = space::Space::SIZE;
+                        self.window(V::Space(space::Space::new(&a)), w!("SimpleShell.space"), "Disk Map", w, h)
+                    }
+                    "maps" => {
+                        let (w, h) = maps::Maps::SIZE;
+                        self.window(V::Maps(maps::Maps::new(&a)), w!("SimpleShell.maps"), "Maps", w, h)
+                    }
+                    _ => {}
+                }
+            }
+            Cmd::Account => drop(self.isender()),
+            Cmd::AccountOut => {
+                self.isender().send(crate::sender::engine::Do::SignOut);
+                self.cx.cfg.sync = false;
+                crate::sync::forget()
+            }
+            Cmd::SyncPick(theirs) => {
+                crate::sync::choose(&mut self.cx.cfg, theirs);
+                self.dirty(|_| true)
+            }
+            Cmd::FontGet(id) => {
+                let tx = self.tx.clone();
+                *crate::fonts::BUSY.lock().unwrap() = Some(id.clone());
+                std::thread::spawn(move || {
+                    let r = crate::fonts::get(&id);
+                    *crate::fonts::BUSY.lock().unwrap() = None;
+                    tx.send(Upd::Fonts);
+                    if let Err(e) = r {
+                        tx.send(Upd::Tell("The font wasn't added".into(), e))
+                    }
+                });
+            }
+            Cmd::Launch(k, _) if crate::sys::APPS.iter().any(|a| a.0 == k) => self.exec(Cmd::App(k, String::new()), 0),
+            Cmd::Launch(k, d) if k == "term:" => self.exec(Cmd::App("terminal".into(), d), 0),
+            Cmd::Backup => {
+                let (tx, c) = (self.tx.clone(), self.cx.cfg.clone());
+                std::thread::spawn(move || {
+                    let to = crate::plat::downloads().unwrap_or_else(dir);
+                    match crate::backup::save(&c, &to) {
+                        Ok(_) => tx.send(Upd::Do(Cmd::Finder(to.to_string_lossy().into()))),
+                        Err(e) => tx.send(Upd::Tell("The backup wasn't made".into(), e)),
+                    }
+                });
+            }
+            Cmd::Restore => {
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    if let Some(p) = pick("Simple Shell backup", "*.zip") {
+                        let r = std::fs::read(p).map_err(|_| "The file couldn't be read.".to_string()).and_then(|b| crate::backup::load(&b, &dir()));
+                        tx.send(Upd::Restored(r.map(Box::new)))
+                    }
+                });
+            }
+            Cmd::ResetAll => self.cx.cfg = crate::backup::fresh(&self.cx.cfg),
+            Cmd::Aod => {
+                self.begin_boot(boot::Boot::aod());
+                self.hold()
+            }
+            Cmd::Starts => {
+                let tx = self.tx.clone();
+                std::thread::spawn(move || tx.send(Upd::Starts(startup::list())));
+            }
+            Cmd::StartSet(id, on) => {
+                if id.starts_with("pc|") {
+                    self.exec(Cmd::Uri("ms-settings:startupapps".into()), 0)
+                } else if startup::set(&id, on) {
+                    if let Some(s) = self.cx.sys.starts.iter_mut().find(|s| s.id == id) {
+                        s.on = on
+                    }
+                }
+            }
+            Cmd::Uninstall(wipe) => {
+                self.leaving = Some(wipe);
+                let tx = self.tx.clone();
+                std::thread::spawn(move || match startup::undo() {
+                    Ok(()) => tx.send(Upd::Do(Cmd::QuitNow)),
+                    Err(e) => tx.send(Upd::Tell("Simple Shell is still here".into(), e)),
+                });
+            }
+            Cmd::OnTop(id, on) => {
+                unsafe {
+                    let _ = SetWindowPos(hw(id), Some(if on { HWND_TOPMOST } else { HWND_NOTOPMOST }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
+                let v = &mut self.cx.sys.on_top;
+                v.retain(|w| *w != id);
+                if on {
+                    v.push(id)
+                }
+            }
+            Cmd::Clean(l) => {
+                if l.contains(&"bin") {
+                    self.exec(Cmd::EmptyTrash, 0)
+                }
+                crate::clean::round().go(l)
+            }
+            Cmd::TermShell(n) => self.cx.cfg.term_shell = n,
             Cmd::SetupDone => self.end_setup(),
             Cmd::BootDone => self.end_boot(),
             Cmd::BootPreview => self.begin_boot(boot::Boot::preview()),
@@ -1053,6 +1400,43 @@ impl Shell {
                 });
             }
             Cmd::CopyText(t) => shellio::set_clip_text(&t),
+            Cmd::Maker(t) => {
+                if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Maker(_)) && !p.dying) {
+                    if !t.is_empty() {
+                        self.panes[n].v = V::Maker(Box::new(settings::maker::Maker::new(&t, &self.cx.cfg)));
+                        self.panes[n].s.dirty = true
+                    }
+                    let id = self.panes[n].s.hwnd.0 as isize;
+                    return self.activate(id);
+                }
+                let (w, h) = settings::maker::Maker::SIZE;
+                self.window(V::Maker(Box::new(settings::maker::Maker::new(&t, &self.cx.cfg))), w!("SimpleShell.maker"), "Theme Maker", w, h)
+            }
+            Cmd::ThemeOpen => {
+                let tx = self.tx.clone();
+                std::thread::spawn(move || {
+                    if let Some(p) = pick("Themes", "*.sstheme") {
+                        tx.send(Upd::Theme(p))
+                    }
+                });
+            }
+            Cmd::ThemeOn(s) => {
+                if let Some(t) = crate::custom::load(&s) {
+                    std::sync::Arc::new(t).enter(&mut self.cx.cfg, &s)
+                }
+            }
+            Cmd::ThemeDelete(s) => {
+                if self.cx.cfg.custom == s {
+                    crate::custom::leave(&mut self.cx.cfg)
+                }
+                if !s.is_empty() && !s.contains(['/', '\\', '.', ':']) {
+                    let _ = std::fs::remove_file(crate::custom::folder().join(format!("{s}.sstheme")));
+                }
+                for p in self.panes.iter_mut().filter(|p| matches!(p.v, V::Maker(_))) {
+                    p.dying = true
+                }
+                self.dirty(|v| matches!(v, V::Settings(_)))
+            }
             Cmd::Docs(p) => {
                 if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Docs(_)) && !p.dying) {
                     if let V::Docs(d) = &mut self.panes[n].v {
@@ -1165,7 +1549,9 @@ impl Shell {
             V::Bar(v) => v.draw(&mut ui, w),
             V::Dock(v) => v.draw(&mut ui),
             V::ModBar(v) => v.draw(&mut ui),
+            V::Island(v) => v.draw(&mut ui),
             V::Docs(v) => act = v.draw(&mut ui, w, h),
+            V::Maker(v) => act = v.draw(&mut ui, w, h),
             V::Menu(v) => v.draw(&mut ui),
             V::Control(v) => v.draw(&mut ui),
             V::Notify(v) => v.draw(&mut ui),
@@ -1180,11 +1566,17 @@ impl Shell {
             V::Boot(v) => v.draw(&mut ui),
             V::Skin(v) => v.draw(&mut ui),
             V::Toast(v) => v.draw(&mut ui),
+            V::Hud(v) => v.draw(&mut ui),
             V::Start(v) => v.draw(&mut ui),
             V::Sysmon(v) => act = v.draw(&mut ui, w, h),
+            V::Terminal(v) => act = v.draw(&mut ui, w, h),
+            V::Maps(v) => act = v.draw(&mut ui, w, h),
+            V::Space(v) => act = v.draw(&mut ui, w, h),
+            V::Sender(v) => act = v.draw(&mut ui, w, h),
             V::Finder(v) => act = v.draw(&mut ui, w, h),
             V::Settings(v) => act = v.draw(&mut ui, w, h),
             V::About(v) => act = v.draw(&mut ui, w, h),
+            V::News(v) => act = v.draw(&mut ui, w, h),
             V::Genie(_) => {}
         }
         ui.finish();
@@ -1198,7 +1590,7 @@ impl Shell {
         }
         p.s.present();
         let id = p.s.hwnd.0 as isize;
-        if matches!(&p.v, V::Skin(s) if s.gone) || matches!(&p.v, V::Toast(t) if t.done) {
+        if matches!(&p.v, V::Skin(s) if s.gone) || matches!(&p.v, V::Toast(t) if t.done) || matches!(&p.v, V::Hud(t) if t.done) {
             p.dying = true;
             p.fade = 0.
         }
@@ -1322,7 +1714,7 @@ impl Shell {
         }
     }
     fn set_decos(&mut self, v: Vec<Deco>) {
-        let on = self.cx.cfg.mac_titlebars && !self.full && !self.setup;
+        let on = self.cx.cfg.mac_titlebars && !self.full && !self.setup && !self.cx.th.stock;
         let ex = &self.cx.cfg.titlebar_exclude;
         let wins = &self.cx.sys.windows;
         let v: Vec<Deco> = v.into_iter().filter(|d| on && !wins.iter().any(|w| w.id == d.id && ex.iter().any(|e| w.exe.to_lowercase().contains(&e.to_lowercase())))).collect();
@@ -1367,6 +1759,26 @@ impl Shell {
             eprintln!("  event {} {:#x} {:#x} {},{}", apps::class(hw(e.h)), e.msg, e.w, mx, my)
         }
         if e.h == self.catcher.0 as isize {
+            if e.msg == WM_APP + 41 {
+                self.exec(Cmd::Settings("Transfer or Reset".into()), 0);
+                return;
+            }
+            if e.msg == WM_APP + 40 {
+                let c = cursor();
+                match e.l as u32 & 0xffff {
+                    WM_LBUTTONUP => self.exec(Cmd::Settings("Themes".into()), 0),
+                    WM_RBUTTONUP => {
+                        let mut m = vec![Item::new("Settings", Cmd::Settings("".into())).i("settings"), Item::new("Performance", Cmd::Settings("Performance".into())).i("gauge"), Item::new("Themes", Cmd::Settings("Themes".into())).i("palette")];
+                        if self.cx.sys.wayfarer.path.is_some() {
+                            m.push(Item::new("Wayfarer", Cmd::WayfarerOpen).i("compass"))
+                        }
+                        m.extend([Item::sep(), Item::new("Quit Simple Shell", Cmd::Show(menubar::quit_question()))]);
+                        self.popup(Popup::Menu("tray".into(), m, (c.0 as f32, c.1 as f32, true)))
+                    }
+                    _ => {}
+                }
+                return;
+            }
             if matches!(e.msg, WM_LBUTTONDOWN | WM_RBUTTONUP) {
                 self.dismiss()
             }
@@ -1554,6 +1966,8 @@ impl Shell {
                     VK_DELETE => Key::Del,
                     VK_HOME => Key::Home,
                     VK_END => Key::End,
+                    VK_PRIOR => Key::PgUp,
+                    VK_NEXT => Key::PgDn,
                     v if (0x70..=0x7b).contains(&v.0) => Key::F((v.0 - 0x6f) as u8),
                     v if i.ctrl && !i.alt && ((b'0' as u16..=b'9' as u16).contains(&v.0) || (b'A' as u16..=b'Z' as u16).contains(&v.0)) => Key::Cmd((v.0 as u8 as char).to_ascii_lowercase()),
                     _ => return,
@@ -1565,7 +1979,8 @@ impl Shell {
                 i.focused = e.w & 0xffff != 0;
                 // clicking another app closes Spotlight and friends
                 // (activation can bounce once while the panel is first shown)
-                if !i.focused && p.v.popup() && !p.dying && p.s.m.age > 0.3 {
+                // a question waits for its answer whatever happens around it
+                if !i.focused && p.v.popup() && !matches!(p.v, V::Alert(_)) && !p.dying && p.s.m.age > 0.3 {
                     return self.dismiss();
                 }
             }
@@ -1638,7 +2053,12 @@ impl Shell {
                 let k = |m: &Option<Media>| m.as_ref().map(|m| (m.title.clone(), m.artist.clone(), m.playing, m.art.is_some()));
                 if k(&m) != k(&self.cx.sys.media) {
                     self.cx.sys.media = m;
-                    self.dirty(|v| matches!(v, V::Control(_)))
+                    self.dirty(|v| matches!(v, V::Control(_) | V::Island(_)))
+                } else if let (Some(a), Some(b)) = (&mut self.cx.sys.media, m) {
+                    // players report their place roughly; small steps back and forth would make it stutter
+                    if (a.at() - b.pos).abs() > 1.6 || a.len != b.len || a.seek != b.seek {
+                        *a = b
+                    }
                 }
             }
             Upd::Procs(p) => {
@@ -1646,7 +2066,7 @@ impl Shell {
                 self.dirty(|v| matches!(v, V::Sysmon(_)))
             }
             Upd::MenuUp(h) => {
-                if self.setup || !self.cx.cfg.skin_menus {
+                if self.setup || !self.cx.cfg.skin_menus || self.cx.th.stock {
                     return;
                 }
                 self.panes.retain(|p| !matches!(&p.v, V::Skin(s) if s.gone));
@@ -1675,7 +2095,7 @@ impl Shell {
                     let id = 0xF000_0000 + self.local.len() as u32;
                     self.local.insert(0, Note { id, app: app.clone(), title: title.clone(), body: body.clone(), time: chrono::Local::now().format("%-I:%M %p").to_string() });
                     self.local.truncate(20);
-                    if !self.cx.cfg.focus && !self.full && !self.setup {
+                    if !self.cx.cfg.quiet() && !(self.full && self.cx.cfg.game_quiet) && !self.setup {
                         self.panes.retain(|p| !matches!(p.v, V::Toast(_)));
                         self.panel(V::Toast(notify::Toast::new(&app, &title, &body)));
                     }
@@ -1729,6 +2149,37 @@ impl Shell {
             Upd::Pop(p) => self.popup(p),
             Upd::Do(c) => self.exec(c, 0),
             Upd::Tell(t, b) => self.popup(Popup::Alert(t, b, "OK".into(), Box::new(Cmd::Dismiss))),
+            Upd::Tray(t) => set!(tray, t, V::Bar(_) | V::Panel(_)),
+            Upd::Perf(f) => {
+                f(&mut self.cx.sys.perf);
+                if self.cx.cfg.lite_auto && self.cx.sys.perf.read {
+                    self.cx.cfg.lite = self.cx.sys.perf.low.is_some()
+                }
+                self.dirty(|v| matches!(v, V::Settings(_) | V::Setup(_)))
+            }
+            Upd::Wayfarer(f) => {
+                f(&mut self.cx.sys.wayfarer);
+                self.dirty(|v| matches!(v, V::Settings(_) | V::Setup(_)))
+            }
+            Upd::WayfarerDone(ok) => {
+                let w = self.cx.sys.wayfarer.clone();
+                if let (true, Some(p)) = (ok, w.path) {
+                    // takes Edge's place in the Dock; Edge itself stays installed
+                    let pins = &mut self.cx.cfg.dock_pins;
+                    pins.retain(|x| x.name != "Wayfarer");
+                    let at = pins.iter().position(|x| x.name.eq_ignore_ascii_case("microsoft edge"));
+                    pins.retain(|x| !x.name.eq_ignore_ascii_case("microsoft edge"));
+                    let pin = Pin { key: p.to_lowercase(), name: "Wayfarer".into(), path: p };
+                    let at = at.unwrap_or(0).min(pins.len());
+                    pins.insert(at, pin);
+                    self.panes.retain(|p| !matches!(p.v, V::Toast(_)));
+                    let mut t = notify::Toast::new("Wayfarer", "Wayfarer is ready", "It's in your Dock, taskbar or menu.");
+                    t.icon = "compass".into();
+                    self.panel(V::Toast(t));
+                } else if !ok {
+                    self.popup(Popup::Alert("Wayfarer wasn't installed".into(), w.error, "OK".into(), Box::new(Cmd::Dismiss)))
+                }
+            }
             Upd::PlugDone(r) => {
                 let _ = self.plug.send(PMsg::Enable(self.cx.cfg.plugins.clone(), true));
                 let (t, b) = match r {
@@ -1739,6 +2190,7 @@ impl Shell {
             }
             Upd::Notes(n) => {
                 set!(notes_ok, n.is_some(), V::Notify(_) | V::Settings(_));
+                // in silent mode they still collect, without a word
                 if !self.cx.cfg.focus {
                     let mut v = self.local.clone();
                     v.extend(n.unwrap_or_default());
@@ -1750,9 +2202,16 @@ impl Shell {
                 if !self.cx.cfg.pins_seeded {
                     self.seed()
                 }
+                // a freshly installed program is pinned by its file until Windows lists it properly
+                for p in self.cx.cfg.dock_pins.iter_mut().filter(|p| p.key.ends_with(".exe")) {
+                    if let Some(a) = self.cx.sys.apps.iter().find(|a| !a.exe.is_empty() && a.exe == p.key) {
+                        *p = Pin { name: p.name.clone(), ..a.pin() }
+                    }
+                }
                 self.dirty(|_| true)
             }
             Upd::Wins { windows, active, app, menu, full, decos } => {
+                sink();
                 self.cx.sys.windows = windows;
                 self.cx.sys.active = active;
                 self.cx.sys.active_app = app;
@@ -1762,12 +2221,24 @@ impl Shell {
                 let full = full && self.cx.cfg.pause_in_games;
                 if full != self.full {
                     self.full = full;
+                    let c = &self.cx.cfg;
+                    let game = full && !unsafe {
+                        let mut pid = 0;
+                        GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
+                        perf::watching(&apps::exe_of(pid).unwrap_or_default())
+                    };
+                    self.cx.sys.perf.gaming = game;
+                    if game && c.game_mode {
+                        perf::start(unsafe { GetForegroundWindow() }.0 as isize, c.game_priority, c.game_power)
+                    } else {
+                        std::thread::spawn(perf::stop);
+                    }
                     watch::GAME.store(full, Relaxed);
                     shield::CALM.store(full, Relaxed);
                     if full {
                         self.dismiss();
                         for p in &mut self.panes {
-                            if matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_)) {
+                            if matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_)) {
                                 p.s.hide()
                             }
                         }
@@ -1775,7 +2246,15 @@ impl Shell {
                 }
                 self.below_bar(&decos);
                 self.set_decos(decos);
-                self.dirty(|v| matches!(v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_)))
+                self.dirty(|v| matches!(v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_)))
+            }
+            Upd::Grabbed(id) => {
+                let l = self.decos.get(&id).map(|d| d.s.hwnd.0 as isize).into_iter().collect();
+                let k = self.cx.scale;
+                let round = if self.decos.contains_key(&id) { self.cx.th.win_r } else if self.cx.th.fam == Fam::Win7 || self.cx.th.fam == Fam::Win10 { 0. } else { 8. };
+                if !self.full {
+                    wobble::begin(id, l, k, 0, round * k)
+                }
             }
             Upd::Deco(id, q) => match q {
                 Some(q) => {
@@ -1805,7 +2284,34 @@ impl Shell {
                     self.dirty(|_| true)
                 }
             }
-            Upd::Picked(p) => self.cx.cfg.wallpaper = Some(p),
+            Upd::Theme(p) => self.open_theme(&p),
+            Upd::Starts(l) => {
+                self.cx.sys.starts = l;
+                self.dirty(|v| matches!(v, V::Settings(_)))
+            }
+            Upd::Restored(r) => match r {
+                Ok(c) => {
+                    self.cx.cfg = *c;
+                    self.reload_mods();
+                    self.exec(Cmd::Show(Popup::Alert("Welcome back".into(), "Your settings, themes, icons and mods are as they were in the backup.".into(), "OK".into(), Box::new(Cmd::Dismiss))), 0)
+                }
+                Err(e) => self.exec(Cmd::Show(Popup::Alert("This backup can't be used".into(), e, "OK".into(), Box::new(Cmd::Dismiss))), 0),
+            },
+            Upd::Sender(n) => self.letter(n),
+            Upd::Fonts => {
+                use_fonts(&self.cx.cfg);
+                self.dirty(|_| true)
+            }
+            Upd::Pic(t, r) => self.pictured(t, r),
+            Upd::Pics(l) => self.pictured_many(l),
+            Upd::Picked(p) => {
+                let v = &mut self.cx.cfg.photos;
+                v.retain(|x| *x != p);
+                v.insert(0, p.clone());
+                v.truncate(12);
+                self.cx.cfg.set_wall(Some(p));
+                self.cx.cfg.live = None
+            }
         }
     }
     fn hot(&mut self, h: Hot) {
@@ -1814,6 +2320,57 @@ impl Shell {
             Hot::Spotlight => self.popup(Popup::Spotlight),
             Hot::Mission => self.popup(Popup::MissionControl),
             Hot::SysMon => self.exec(Cmd::SysMon, 0),
+            Hot::Combo(c) => {
+                let act = self.cx.sys.active;
+                match c {
+                    Combo::Control => self.popup(Popup::Control),
+                    Combo::Notes => self.popup(Popup::Notifications),
+                    Combo::Search => self.popup(Popup::Spotlight),
+                    Combo::Files => self.exec(Cmd::Finder("".into()), 0),
+                    Combo::Settings => self.exec(Cmd::Settings("".into()), 0),
+                    Combo::Desktop => {
+                        // the same keys bring everything back
+                        if self.cx.sys.windows.iter().any(|w| !w.min) { self.exec(Cmd::MinimizeAll, 0) } else { self.exec(Cmd::ShowAll, 0) }
+                    }
+                    Combo::Power => {
+                        let th = &self.cx.th;
+                        let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new(th.app_name("settings"), Cmd::Settings("".into())), Item::new(th.app_name("finder"), Cmd::Finder("".into())), Item::new("Performance", Cmd::Settings("Performance".into())), Item::sep(), Item::sub("Power", menubar::power_items()), Item::sep(), Item::new("Quit Simple Shell", Cmd::Show(menubar::quit_question()))];
+                        let up = th.panel_h > 0. && !self.cx.panel_top();
+                        let y = if up { self.cx.panel_y() - 2. } else if th.panel_h > 0. { self.cx.panel_y() + th.panel_h } else { th.bar_h };
+                        self.popup(Popup::Menu("panel".into(), m, (8. * self.cx.scale, y * self.cx.scale, up)))
+                    }
+                    Combo::Snap(_) if act == 0 => {}
+                    Combo::Snap(0) => self.tile(act, Tile::Left),
+                    Combo::Snap(2) => self.tile(act, Tile::Right),
+                    Combo::Snap(1) => self.tile(act, Tile::Fill),
+                    Combo::Snap(_) => self.minimize(act, true),
+                }
+            }
+            Hot::Volume(d) => {
+                let s = &mut self.cx.sys;
+                if d == 0 {
+                    s.muted = !s.muted;
+                    let m = s.muted;
+                    let _ = self.work.send(Cmd::Mute(m));
+                } else {
+                    s.volume = (s.volume + d as f32 * 0.02).clamp(0., 1.);
+                    if s.muted && d > 0 {
+                        s.muted = false;
+                        let _ = self.work.send(Cmd::Mute(false));
+                    }
+                    let _ = self.work.send(Cmd::Volume(self.cx.sys.volume));
+                }
+                match self.panes.iter_mut().find(|p| matches!(p.v, V::Hud(_)) && !p.dying) {
+                    Some(p) => {
+                        if let V::Hud(h) = &mut p.v {
+                            h.t = 0.
+                        }
+                        p.s.dirty = true
+                    }
+                    None => drop(self.panel(V::Hud(Default::default()))),
+                }
+                self.dirty(|v| matches!(v, V::Bar(_) | V::Panel(_)))
+            }
             Hot::Switch(back) => {
                 if let Some(p) = self.panes.iter_mut().find(|p| matches!(p.v, V::Switch(_)) && !p.dying) {
                     if let V::Switch(s) = &mut p.v {
@@ -1850,7 +2407,7 @@ impl Shell {
     }
     /// First run: fill the Dock with familiar apps that are actually installed.
     fn seed(&mut self) {
-        let want = ["microsoft edge", "google chrome", "firefox", "brave", "outlook (new)", "outlook", "mail", "calendar", "photos", "spotify", "discord", "steam", "visual studio code", "terminal", "notepad", "microsoft store"];
+        let want = ["microsoft edge", "google chrome", "firefox", "brave", "isender", "outlook (new)", "outlook", "mail", "calendar", "photos", "spotify", "discord", "steam", "visual studio code", "terminal", "notepad", "microsoft store"];
         for w in want {
             if let Some(a) = self.cx.sys.apps.iter().find(|a| a.name.to_lowercase() == w) {
                 if self.cx.cfg.dock_pins.len() < 10 {
@@ -1883,6 +2440,9 @@ impl Shell {
         if self.peek || self.setup {
             return;
         }
+        if self.cx.th.stock {
+            return desk::keep(None);
+        }
         let (w, h) = self.px;
         let s = self.cx.scale;
         let d = (dock::Dock::reserve(&self.cx) * s) as i32;
@@ -1898,6 +2458,10 @@ impl Shell {
             }
             return desk::keep(Some(q));
         }
+        if self.cx.th.fam.panel() && self.cx.cfg.panel_pos == crate::config::PanelPos::Top {
+            q.top += d;
+            return desk::keep(Some(q));
+        }
         match if self.cx.th.fam == Fam::Mac { self.cx.cfg.dock_pos } else { DockPos::Bottom } {
             DockPos::Bottom => q.bottom -= d,
             DockPos::Left => q.left += d,
@@ -1907,22 +2471,43 @@ impl Shell {
         desk::keep(Some(q))
     }
     fn wallpaper(&mut self) {
-        let key = wall_id(&self.cx.cfg, self.cx.th.dark);
+        let live = self.cx.cfg.live.as_deref().and_then(crate::live::index).filter(|_| !self.cx.cfg.lite && self.cx.cfg.mod_wallpaper.is_none());
+        let key = if self.cx.th.stock { "stock".to_string() } else if let Some(n) = live { format!("live|{n}") } else { wall_id(&self.cx.cfg, self.cx.th.dark) };
         if key == self.wall_key {
             return;
         }
         self.wall_key = key.clone();
         let (w, h) = (self.px.0 as u32, self.px.1 as u32);
         let tx = self.tx.clone();
-        let lock = self.cx.cfg.lock_image;
+        let lock = self.cx.cfg.lock_image && !self.cx.th.stock;
         std::thread::spawn(move || {
-            let built = key.split_once(':').and_then(|(l, m)| Look::ALL.iter().copied().find(|x| format!("{x:?}") == l).map(|l| (l, m == "dark")));
+            if let Some(n) = key.strip_prefix("live|").and_then(|n| n.parse().ok()) {
+                // the still the moving picture starts from: behind it, and in the glass above it
+                let f = dir().join(format!("live-{n}-{w}x{h}.png"));
+                let p = std::fs::read(&f).ok().and_then(|b| decode(&b, 20000)).unwrap_or_else(|| {
+                    let p = crate::live::still(n, 21., w, h);
+                    let _ = p.save_png(&f);
+                    p
+                });
+                desk::set_wallpaper(&f.to_string_lossy());
+                return tx.send(Upd::Wall(key, p));
+            }
+            if key == "stock" {
+                // Windows' own picture, for the glass in our windows
+                if let Some(img) = std::fs::read(desk::wallpaper_path()).ok().and_then(|b| decode(&b, 4096)) {
+                    let mut c = Canvas::new(w, h, 1.);
+                    c.cover(&img, r(0., 0., w as f32, h as f32), 0.);
+                    tx.send(Upd::Wall(key, c.px));
+                }
+                return;
+            }
+            let built = crate::wallpaper::built_in(&key, false);
             if let Some((l, d)) = built {
-                let f = dir().join(format!("wall-{l:?}-{}-{w}x{h}.png", if d { "dark" } else { "light" }));
+                let f = dir().join(format!("scene-{l}-{}-{w}x{h}.png", if d { "dark" } else { "light" }));
                 let p = match std::fs::read(&f).ok().and_then(|b| decode(&b, 20000)) {
                     Some(p) => p,
                     None => {
-                        let p = crate::wallpaper::render(l, d, w, h);
+                        let p = crate::wallpaper::draw(l, d, w, h);
                         let _ = p.save_png(&f);
                         p
                     }
@@ -1958,12 +2543,22 @@ impl Shell {
         }
         let old = std::mem::replace(&mut self.cfg, self.cx.cfg.clone());
         let c = self.cfg.clone();
+        self.cx.icons.wear(&c.icons);
+        if c.font != old.font || c.emoji_font != old.emoji_font || c.look != old.look {
+            use_fonts(&c)
+        }
+        if c.awake != old.awake {
+            self.hold()
+        }
+        if c.sound_system != old.sound_system {
+            self.noises()
+        }
         let (was, blur, fam) = (self.cx.th.dark, self.cx.th.blur, self.cx.th.fam);
         self.cx.th = Theme::new(&c);
         if self.cx.th.fam != fam {
             self.dress();
             // Settings is a different shape in each system
-            let (w, h) = settings::Settings::size(self.cx.th.fam);
+            let (w, h) = settings::Settings::size(&self.cx.th);
             let k = self.cx.scale;
             for p in self.panes.iter_mut().filter(|p| matches!(p.v, V::Settings(_))) {
                 let (dw, dh) = (((w + 2. * M) * k) as i32, ((h + 2. * M) * k) as i32);
@@ -1971,7 +2566,7 @@ impl Shell {
                 p.s.place((p.s.x + (ow - dw) / 2).max(-(M * k) as i32), (p.s.y + (oh - dh) / 2).max(-(M * k) as i32), dw, dh)
             }
             self.layout()
-        } else if c.own_desktop != old.own_desktop {
+        } else if c.own_desktop != old.own_desktop || c.finder_bar != old.finder_bar || (c.panel_pos, c.panel_at) != (old.panel_pos, old.panel_at) || island::Island::on(&c) != island::Island::on(&old) {
             self.layout()
         }
         if self.setup && self.cx.th.dark != was {
@@ -1983,8 +2578,18 @@ impl Shell {
         if c.plugins != old.plugins {
             let _ = self.plug.send(PMsg::Enable(c.plugins.clone(), false));
         }
-        watch::SYSMON.store(c.sysmon_hotkey, Relaxed);
-        watch::SKIN.store(c.skin_menus, Relaxed);
+        if c.live.is_some() && old.live != c.live {
+            self.cx.cfg.own_desktop = true
+        }
+        if self.cx.th.look != old.look && (self.cx.th.cin || self.cx.th.mate || matches!(old.look, Look::Cinnamon | Look::Mate | Look::Plasma) || self.cx.th.stock || old.look == Look::Default) && self.cx.th.fam == fam {
+            // same bones, different shape
+            self.dress();
+            self.layout()
+        }
+        if self.cx.th.stock != (old.look == Look::Default) {
+            self.swap_stock()
+        }
+        self.takeover();
         self.guard_settings();
         if self.cx.th.dark != was || c.icon_style != old.icon_style {
             self.cx.icons.clear_masters()
@@ -2005,15 +2610,48 @@ impl Shell {
         if c.launch_at_login != old.launch_at_login {
             desk::autostart(c.launch_at_login)
         }
-        if !c.mac_titlebars {
+        if !c.mac_titlebars || self.cx.th.stock {
             self.decos.clear()
         }
         for d in self.decos.values_mut() {
             d.s.dirty = true
         }
-        watch::KEYS_ON.store(c.mac_shortcuts, Relaxed);
         self.save_at = Some(Instant::now() + Duration::from_millis(600));
         self.dirty(|_| true)
+    }
+    /// Brings everything that stands in for a part of Windows in line with the settings.
+    fn takeover(&self) {
+        let c = &self.cx.cfg;
+        let on = !self.cx.th.stock && !self.peek;
+        if on && c.own_tray {
+            tray::start(self.tx.clone())
+        } else if !on || !c.own_tray {
+            std::thread::spawn(tray::stop);
+        }
+        if on && c.close_explorer && !self.setup {
+            // nothing should flash up while it goes
+            std::thread::spawn(desk::close_explorer);
+        } else {
+            std::thread::spawn(desk::open_explorer);
+        }
+        watch::COMBOS.store(c.win_keys && on, Relaxed);
+        watch::OSD.store(c.own_osd && on, Relaxed);
+        watch::KEYS_ON.store(c.mac_shortcuts && on, Relaxed);
+        watch::SKIN.store(c.skin_menus && on, Relaxed);
+        watch::SYSMON.store(c.sysmon_hotkey && on, Relaxed);
+        self.show_live()
+    }
+    /// The moving wallpaper runs only where someone can see it.
+    fn show_live(&self) {
+        let c = &self.cx.cfg;
+        let scene = c.live.as_deref().and_then(crate::live::index).filter(|_| !c.lite && !self.cx.th.stock && !self.setup && c.own_desktop && c.mod_wallpaper.is_none());
+        let on_battery = self.cx.sys.battery.map_or(false, |b| !b.1);
+        let covered = {
+            let a = desk::work_area();
+            self.cx.sys.windows.iter().any(|w| !w.min && w.rect.0 <= a.left + 8 && w.rect.1 <= a.top + 40 && w.rect.2 >= a.right - 8 && w.rect.3 >= a.bottom - 8)
+        };
+        let still = covered || (on_battery && !c.live_battery) || self.panes.iter().any(|p| matches!(p.v, V::Boot(_)));
+        live::want(live::Want { scene: scene.filter(|_| !self.full), fps: c.live_fps, still })
     }
     fn reload_mods(&self) {
         if let Some(r) = &self.cx.runner {
@@ -2044,18 +2682,64 @@ impl Shell {
             }
         }
     }
+    /// Windows' sounds in our voice, or as they were.
+    fn noises(&self) {
+        let on = self.cx.cfg.sound_system && !self.cx.th.stock && self.cx.cfg.setup_done;
+        std::thread::spawn(move || if on { sounds::ours() } else { sounds::back() });
+    }
+    /// To or from the Default look, where Windows' desktop is back as it was.
+    fn swap_stock(&mut self) {
+        self.noises();
+        if self.cx.th.stock {
+            desk::keep(None);
+            std::thread::spawn(|| {
+                desk::restore();
+                // Simple Shell is still here, so a crash must still be noticed
+                desk::save_before()
+            });
+            self.wall_key.clear()
+        } else {
+            desk::save_before();
+            self.wall_key.clear()
+        }
+        self.own_icon(self.cx.th.stock)
+    }
+    /// Our own icon in the Windows taskbar: the only door to Simple Shell in the Default look.
+    fn own_icon(&self, on: bool) {
+        use windows::Win32::UI::Shell::*;
+        unsafe {
+            let mut n = NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: self.catcher, uID: 1, uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP, uCallbackMessage: WM_APP + 40, ..Default::default() };
+            n.hIcon = LoadIconW(GetModuleHandleW(None).ok().map(|m| m.into()), PCWSTR(1 as *const u16)).or_else(|_| LoadIconW(None, IDI_APPLICATION)).unwrap_or_default();
+            for (o, c) in n.szTip.iter_mut().zip("Simple Shell".encode_utf16()) {
+                *o = c
+            }
+            let _ = Shell_NotifyIconW(if on { NIM_ADD } else { NIM_DELETE }, &n);
+        }
+    }
     /// Fonts and icon shapes that go with the style.
     fn dress(&mut self) {
-        use_segoe(matches!(self.cx.th.fam, Fam::Win10 | Fam::Win7));
-        self.cx.icons.fam = self.cx.th.fam;
+        use_fonts(&self.cx.cfg);
+        self.cx.icons.suit(&self.cx.th);
+        self.cx.icons.wear(&self.cx.cfg.icons);
         self.cx.icons.clear_masters();
     }
     /// Once-a-second upkeep.
     fn upkeep(&mut self) {
         self.tick = Instant::now();
+        sink();
+        self.helpers();
+        if !self.setup && crate::sync::tick(&mut self.cx.cfg) {
+            self.dirty(|_| true)
+        }
+        for s in self.panes.iter_mut().map(|p| &mut p.s).chain(self.decos.values_mut().map(|d| &mut d.s)) {
+            s.dirty |= s.again()
+        }
         if !self.queue.is_empty() && !self.full && !self.setup && !self.panes.iter().any(|p| matches!(p.v, V::Toast(_) | V::Boot(_))) {
             let t = self.queue.pop_front().unwrap();
-            self.panel(V::Toast(t));
+            // only Defender may speak up in silent mode
+            if !self.cx.cfg.silent || t.icon.starts_with("shield") {
+                self.panel(V::Toast(t));
+            }
         }
         if self.save_at.map_or(false, |t| t < Instant::now()) {
             self.save_at = None;
@@ -2073,6 +2757,20 @@ impl Shell {
         if self.checked.is_none() && self.born.elapsed() > Duration::from_secs(30) {
             update::tidy()
         }
+        self.show_live();
+        let calm = !self.setup && !self.full && !self.popup_open() && self.born.elapsed() > Duration::from_secs(4) && !self.panes.iter().any(|p| matches!(p.v, V::Boot(_) | V::Setup(_)));
+        // after an update, once
+        if calm && self.cx.cfg.news {
+            self.popup(Popup::News)
+        }
+        // people who had Simple Shell before Wayfarer get asked once
+        if !self.panes.iter().any(|p| matches!(p.v, V::News(_))) && !self.setup && self.cx.cfg.setup_done && !self.cx.cfg.wayfarer_asked && self.born.elapsed() > Duration::from_secs(4) && !self.full && !self.popup_open() && !self.panes.iter().any(|p| matches!(p.v, V::Boot(_) | V::Setup(_))) {
+            if self.cx.sys.wayfarer.path.is_some() || self.cx.th.stock {
+                self.cx.cfg.wayfarer_asked = true
+            } else {
+                self.ask_wayfarer()
+            }
+        }
         let due = self.checked.map_or(self.born.elapsed() > Duration::from_secs(30), |t| t.elapsed() > Duration::from_secs(300));
         if due {
             self.checked = Some(Instant::now());
@@ -2082,7 +2780,7 @@ impl Shell {
         }
         let u = &self.cx.sys.update;
         let fresh = self.asked.as_ref().map_or(true, |(v, t)| *v != u.version || t.elapsed() > Duration::from_secs(86_400));
-        if u.state == UpState::Available && self.cx.cfg.update_auto && fresh && !self.setup && !self.panes.iter().any(|p| matches!(p.v, V::Boot(_))) {
+        if u.state == UpState::Available && self.cx.cfg.update_auto && fresh && !self.cx.cfg.silent && !self.setup && !self.full && !self.panes.iter().any(|p| matches!(p.v, V::Boot(_))) {
             let v = u.version.clone();
             self.asked = Some((v.clone(), Instant::now()));
             self.panes.retain(|p| !matches!(p.v, V::Toast(_)));
@@ -2100,6 +2798,10 @@ impl Shell {
     fn guard_settings(&self) {
         let c = &self.cx.cfg;
         shield::ON.store(c.guard_on, Relaxed);
+        apart::ON.store(c.guard_apps, Relaxed);
+        wobble::ON.store(c.wobbly && !c.lite, Relaxed);
+        wobble::SOFT.store((c.wobble * 100.) as u32, Relaxed);
+        silent::set(c.silent);
         shield::STARTUP.store(c.guard_on && c.guard_startup, Relaxed);
         shield::ONLINE.store(c.guard_on && c.guard_online, Relaxed)
     }
@@ -2139,8 +2841,8 @@ impl Shell {
     }
     /// Whether a pane needs another frame now.
     fn due(&self, p: &Pane) -> bool {
-        let hidden = self.full && matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_));
-        !hidden && (p.s.dirty || p.s.m.animating || (p.s.m.blink && p.last.elapsed() > Duration::from_millis(240)) || p.fade != if p.dying { 0. } else { 1. })
+        let hidden = self.full && matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_));
+        !hidden && (p.s.dirty || p.s.m.animating || (p.s.m.blink && p.last.elapsed().as_secs_f32() > p.s.m.pace) || p.fade != if p.dying { 0. } else { 1. })
     }
     fn run(&mut self, rx: mpsc::Receiver<Upd>) {
         let mut msg = MSG::default();
@@ -2181,6 +2883,13 @@ impl Shell {
                 stalls.mark(k);
             }
             self.poll_mods();
+            for p in &mut self.panes {
+                match &p.v {
+                    V::Terminal(t) => p.s.dirty |= t.fresh(),
+                    V::Maps(m) => p.s.dirty |= m.fresh(),
+                    _ => {}
+                }
+            }
             if self.cx.icons.pump() {
                 self.dirty(|_| true)
             }
@@ -2259,6 +2968,61 @@ impl Shell {
         self.cfg.save();
     }
 }
+/// Our desktop with its icons belongs under every window. Windows files a new window right behind the one in use when
+/// it isn't allowed to come to the front, and if that one is the desktop, the icons end up on top of the app.
+fn sink() {
+    let d = DESKTOP.load(Relaxed);
+    if d == 0 {
+        return;
+    }
+    unsafe {
+        if !IsWindow(Some(hw(d))).as_bool() {
+            return;
+        }
+        let mut h = hw(d);
+        for _ in 0..400 {
+            let Ok(n) = GetWindow(h, GW_HWNDNEXT) else { return };
+            h = n;
+            if !IsIconic(h).as_bool() && apps::listed(h) && !matches!(apps::class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
+                let _ = SetWindowPos(hw(d), Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                return;
+            }
+        }
+    }
+}
+/// How long nobody has touched the mouse or keyboard.
+fn idle() -> Duration {
+    let mut l = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    unsafe {
+        if !GetLastInputInfo(&mut l).as_bool() {
+            return Duration::ZERO;
+        }
+        Duration::from_millis(windows::Win32::System::SystemInformation::GetTickCount().wrapping_sub(l.dwTime) as u64)
+    }
+}
+/// Whether some app asks for the screen to stay on, as films and calls do.
+fn watched() -> bool {
+    use windows::Win32::System::Power::*;
+    let mut s = 0u32;
+    unsafe { CallNtPowerInformation(SystemExecutionState, None, 0, Some(&mut s as *mut _ as *mut _), 4) }.is_ok() && s & ES_DISPLAY_REQUIRED.0 != 0
+}
+fn endings() -> String {
+    crate::pictures::ENDINGS.iter().map(|e| format!("*.{e}")).collect::<Vec<_>>().join(";")
+}
+fn pick_folder() -> Option<String> {
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::Shell::*;
+    shellio::com();
+    unsafe {
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
+        d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS).ok()?;
+        d.Show(None).ok()?;
+        let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const _));
+        s
+    }
+}
 fn pick(name: &str, spec: &str) -> Option<String> {
     use windows::Win32::System::Com::*;
     use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
@@ -2327,7 +3091,7 @@ fn plugin_thread(tx: Tx, rx: mpsc::Receiver<PMsg>) {
 fn classes() {
     unsafe {
         let inst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
-        for n in [w!("SimpleShell.panel"), w!("SimpleShell.finder"), w!("SimpleShell.settings"), w!("SimpleShell.about"), w!("SimpleShell.catch"), w!("SimpleShell.sysmon"), w!("SimpleShell.desktop"), w!("SimpleShell.docs")] {
+        for n in [w!("SimpleShell.panel"), w!("SimpleShell.finder"), w!("SimpleShell.settings"), w!("SimpleShell.about"), w!("SimpleShell.news"), w!("SimpleShell.catch"), w!("SimpleShell.sysmon"), w!("SimpleShell.desktop"), w!("SimpleShell.docs"), w!("SimpleShell.terminal"), w!("SimpleShell.maps"), w!("SimpleShell.maker"), w!("SimpleShell.space"), w!("SimpleShell.isender")] {
             RegisterClassExW(&WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 style: CS_DBLCLKS,
@@ -2425,8 +3189,13 @@ fn shell() {
         rested: false,
         checked: None,
         born: Instant::now(),
+        help: Default::default(),
+        leaving: None,
     };
     sh.dress();
+    if sh.cx.th.stock {
+        desk::keep(None)
+    }
     desk::keeper_start();
     if !sh.cx.cfg.setup_done {
         // begin in whatever mode Windows is already in
@@ -2438,14 +3207,39 @@ fn shell() {
     } else if sh.cx.cfg.boot_screen && std::env::args().any(|a| a == "--startup") {
         sh.setup = true;
         watch::SETUP.store(true, Relaxed);
-        sh.begin_boot(boot::Boot::startup())
+        sh.begin_boot(boot::Boot::startup());
+        if sh.cx.cfg.sound_boot && !sh.cx.cfg.quiet() {
+            crate::sound::play("boot")
+        }
+    }
+    sh.cx.sys.wayfarer = wayfarer::find();
+    perf::stop();
+    wobble::mend();
+    perf::survey(tx.clone());
+    if sh.cx.th.stock {
+        // look like Windows does right now
+        sh.cx.cfg.mode = if sysinfo::reg_dword("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme") == Some(0) { Mode::Dark } else { Mode::Light };
+        sh.cx.th = Theme::new(&sh.cx.cfg);
+        desk::keep(None);
+        sh.own_icon(true)
     }
     sh.wallpaper();
-    desk::set_dark(sh.cx.th.dark);
+    if !sh.cx.th.stock {
+        desk::set_dark(sh.cx.th.dark)
+    }
     if !sh.setup {
         sh.layout()
     }
     sh.reserve();
+    sh.takeover();
+    sh.hold();
+    if sh.cx.cfg.setup_done {
+        std::thread::spawn(startup::register);
+        sh.noises();
+        if crate::sender::known() {
+            sh.isender();
+        }
+    }
     spotlight::build_index(sh.index.clone());
     let list: Arc<Mutex<Arc<Vec<App>>>> = Default::default();
     let (l2, t2) = (list.clone(), tx.clone());
@@ -2461,12 +3255,32 @@ fn shell() {
     sysinfo::spawn(tx.clone());
     sh.guard_settings();
     shield::start(tx.clone());
+    let t = tx.clone();
+    let _ = terminal::WAKE.set(Box::new(move || t.wake()));
     watch::spawn(tx, list, (M * s) as i32);
     watch::keyboard();
+    // SS_OPEN=maps opens one of our apps right away, for tests and pictures
+    if let Ok(a) = std::env::var("SS_OPEN") {
+        for a in a.split(',') {
+            sh.exec(Cmd::Launch(a.into(), String::new()), 0)
+        }
+    }
     sh.run(rx);
-    drop(sh);
+    crate::sender::close();
+    // Windows' desktop comes back behind the goodbye page
+    live::want(Default::default());
+    if silent::ON.load(Relaxed) {
+        silent::switch(false)
+    }
+    sh.own_icon(false);
     desk::keeper_stop();
     desk::restore();
+    std::thread::sleep(Duration::from_millis(250));
+    let leaving = sh.leaving;
+    drop(sh);
+    if let Some(wipe) = leaving {
+        startup::leave(wipe)
+    }
 }
 /// Starts the shell and brings Windows back if it crashes or hangs.
 fn guard() {
@@ -2546,7 +3360,10 @@ pub fn main() {
             desk::restore()
         }
         // these two run as administrator, after Windows has asked
+        Some("--tweak") => std::process::exit(perf::helper(&a[2..])),
         Some("--repair-app") => std::process::exit(std::env::args().nth(2).map_or(1, |p| shield::helper(&p))),
+        Some("--uninstall") => startup::asked(),
+        Some("--clean") => std::process::exit(crate::clean::helper(&a[2..])),
         Some("--install-windows-updates") => std::process::exit(update::helper()),
         Some("--sign-in-task") => std::process::exit(update::early_helper(a.get(2).map_or(false, |x| x == "on"), a.get(3).map_or("", |x| x))),
         Some("--shell") => {

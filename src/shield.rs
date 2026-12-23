@@ -357,7 +357,7 @@ fn behaviour(p: &Pe, f: &mut Finding) {
 const RUNS: &[&str] = &["exe", "scr", "com", "pif", "cpl", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "msi", "lnk", "jar", "reg", "dll", "sys"];
 const SCRIPTS: &[&str] = &["bat", "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "reg", "lnk", "url"];
 const CALM: &[&str] = &["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "jpg", "jpeg", "png", "gif", "webp", "heic", "mp3", "mp4", "mov", "mkv", "avi", "wav", "csv", "html"];
-const PACKS: &[&str] = &["zip", "7z", "rar", "iso", "img", "cab", "tar", "gz", "xz", "zst"];
+const PACKS: &[&str] = &["zip", "7z", "rar", "iso", "img", "cab", "tar", "gz", "xz", "zst", "bz2", "tgz", "txz", "tbz2", "tzst"];
 /// Names of Windows' own programs that only ever live in the Windows folder.
 fn windows_own(stem: u64) -> bool {
     words!("svchost.exe" "lsass.exe" "csrss.exe" "winlogon.exe" "services.exe" "smss.exe" "wininit.exe" "spoolsv.exe" "taskhostw.exe" "runtimebroker.exe" "sihost.exe" "fontdrvhost.exe" "dllhost.exe" "ctfmon.exe").contains(&stem)
@@ -467,6 +467,12 @@ fn look(facts: &Facts, d: &[u8], deep: u8) -> Finding {
         let g = inside(d, deep);
         if g.score > f.score || g.sure {
             f = Finding { changed: false, score: f.score.max(g.score), sure: f.sure || g.sure, why: g.why.into_iter().chain(f.why).collect() }
+        }
+    }
+    if deep == 0 && (PACKS.contains(&e.as_str()) || e == "jar" || CALM.contains(&e.as_str())) {
+        if let Some(w) = crate::bomb::found(d) {
+            f.add(BAD, &w);
+            f.sure = true
         }
     }
     // somebody has put their name to it, so only certainty counts

@@ -22,6 +22,10 @@ fn take(p: PWSTR) -> Option<String> {
     }
 }
 /// Everything in the Start menu, Store apps included.
+/// The apps that come with Simple Shell.
+pub fn own() -> Vec<App> {
+    crate::sys::APPS.iter().map(|(k, n)| App { key: (*k).into(), name: (*n).into(), ..Default::default() }).collect()
+}
 pub fn installed() -> Vec<App> {
     com();
     let mut v: Vec<App> = vec![];
@@ -49,6 +53,13 @@ pub fn installed() -> Vec<App> {
         n == "task manager" || n.starts_with("uninstall") || n.ends_with(" readme") || n.contains("release notes") || [".url", ".chm", ".html", ".htm", ".txt", ".pdf"].iter().any(|x| a.exe.ends_with(x)) || a.key.starts_with("http")
     };
     v.retain(|a| !junk(a));
+    for a in &mut v {
+        // Simple Shell has a Terminal and Maps of its own
+        if matches!(a.name.as_str(), "Terminal" | "Maps") {
+            a.name = format!("Windows {}", a.name)
+        }
+    }
+    v.extend(own());
     v.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     v.dedup_by(|a, b| a.name == b.name && a.exe == b.exe);
     v
@@ -165,7 +176,7 @@ impl Ident {
         v
     }
 }
-fn listed(h: HWND) -> bool {
+pub fn listed(h: HWND) -> bool {
     unsafe {
         if !IsWindowVisible(h).as_bool() {
             return false;
@@ -219,8 +230,10 @@ pub fn windows(id: &mut Ident, apps: &[App], margin: i32) -> Vec<Win> {
             if matches!(k, "panel" | "desktop" | "catch") {
                 continue;
             }
+            // the small box after an update counts as the About window: neither has a place in the Dock
+            let k = if k == "news" { "about" } else { k };
             r = RECT { left: r.left + margin, top: r.top + margin, right: r.right - margin, bottom: r.bottom - margin };
-            (k.to_string(), String::new(), match k { "finder" => "Finder", "settings" => "System Settings", "sysmon" => "System Monitor", "docs" => "Documentation", _ => "About This PC" }.to_string())
+            (k.to_string(), String::new(), match k { "finder" => "Finder", "settings" => "System Settings", "sysmon" => "System Monitor", "docs" => "Documentation", "maker" => "Theme Maker", k => crate::sys::APPS.iter().find(|a| a.0 == k).map_or("Simple Shell", |a| a.1) }.to_string())
         } else {
             let mut pid = 0;
             unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
