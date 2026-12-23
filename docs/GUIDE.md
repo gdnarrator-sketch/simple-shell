@@ -63,6 +63,29 @@ Settings > Software Update.
 To publish an update: raise `version` in `Cargo.toml`, add a section to `CHANGELOG.md`, then press
 Actions > Release > Run workflow on GitHub.
 
+## Simple Shell Defender
+
+Settings > Security (in the Windows looks: Update & Security > Simple Shell Defender). It works beside the antivirus Windows
+has and asks it too; it never turns it off, and it doesn't replace it.
+
+- New files in Downloads, on the desktop, in the temporary folder and in start-up are looked at once they are complete.
+  Programs are looked at before Simple Shell opens them, and once when they start by other means.
+- What raises a question: a name that hides what the file is, commands that delete backups or switch protection off, programs
+  that collect passwords and have a place to send them, code that goes into other programs. Unsigned, new or rare never do.
+- Only what is certain goes to quarantine by itself: your antivirus knows it, or ten or more engines on VirusTotal do.
+  Everything else is your choice. Quarantine is `%APPDATA%\SimpleShell\quarantine`, scrambled so that nothing there can run.
+- **Check Apps** goes through installed programs. A signed program carries its maker's fingerprint of it, so later changes show.
+  Repair removes a part that was added and counts only if that fingerprint fits again; otherwise the one changed file is put away
+  and you repair the app from Settings > Apps. Its settings and saved data aren't touched either way.
+- Modded games and patched programs were changed on purpose. Choose Keep, and they aren't asked about again.
+
+It has no driver, so a program that is already running can act before it is noticed. Keep Windows' antivirus on, and keep backups.
+
+## Experimental builds
+
+Settings > Software Update > Get experimental builds. They are published as pre-releases on GitHub and offered only to those who
+turned this on. Turning it off offers the finished version, and settings it doesn't know are left out.
+
 ## Menus
 
 Classic Windows menus are redrawn in the current style while Windows keeps handling the clicks and
