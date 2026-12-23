@@ -45,7 +45,7 @@ jobs:
             Start-Sleep 14
           }
           function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait; Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue }
-          function Big { Start-Process notepad; Start-Sleep 4; [U.M]::ShowWindow([U.M]::GetForegroundWindow(), 3) | Out-Null; Start-Sleep 2 }
+          function Big { $n = Start-Process notepad -PassThru; Start-Sleep 5; (New-Object -ComObject WScript.Shell).AppActivate($n.Id) | Out-Null; Start-Sleep 1; [U.M]::ShowWindow([U.M]::GetForegroundWindow(), 3) | Out-Null; Start-Sleep 2 }
           & {
             "screen $($b.Width)x$($b.Height)  free before: $(Area)"
             Begin @{}
@@ -53,8 +53,6 @@ jobs:
             Big; "maximized: $(Rect)"; Shot "a1-maximized"
             foreach ($k in 1..6) { Steal; Start-Sleep -Milliseconds 700; "stolen $k -> $(Area)  window $(Rect)"; Shot "a2-stolen$k" }
             Start-Sleep 25; "later: $(Area) window $(Rect)"; Shot "a3-later"
-            # Windows' own Start: a pressed key that our hook lets through
-            [U.M]::keybd_event(0x5B, 0, 0, 0); [U.M]::keybd_event(0x5B, 0, 2, 0); Start-Sleep 3; Shot "a4-start"
             Quit; Start-Sleep 2; "free after: $(Area)"
             Begin @{ look = "Win11"; panel_hide = "Filled" }
             Big; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 500, 300; Start-Sleep 2; "hides: $(Area) window $(Rect)"; Shot "b1-hidden"
@@ -64,6 +62,9 @@ jobs:
             Begin @{ dock_autohide = $true; menubar_autohide = $true }
             Big; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point ($b.Width / 2), ($b.Height - 1); Start-Sleep 2; Shot "c1-dock"
             [Windows.Forms.Cursor]::Position = New-Object Drawing.Point ($b.Width / 2), 0; Start-Sleep 2; Shot "c2-bar"
+            "bar: $(Rect)"
+            # Windows' own Start: a pressed key that our hook lets through
+            [U.M]::keybd_event(0x5B, 0, 0, 0); [U.M]::keybd_event(0x5B, 0, 2, 0); Start-Sleep 3; Shot "a4-start"
             Quit; Start-Sleep 2; "free after: $(Area)"; Shot "d-after"
             Get-Content "$env:APPDATA/SimpleShell/crash.log" -ErrorAction SilentlyContinue
           } *>&1 | Tee-Object shots/log.txt
