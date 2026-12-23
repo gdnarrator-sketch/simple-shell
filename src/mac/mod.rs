@@ -74,6 +74,8 @@ enum V {
     Toast(notify::Toast),
     Start(start::Start),
     Sysmon(sysmon::Sysmon),
+    Terminal(terminal::Terminal),
+    Maps(maps::Maps),
     Menu(menu::Menu),
     Control(control::Control),
     Notify(notify::Notify),
@@ -90,10 +92,10 @@ impl V {
         matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_))
     }
     fn window(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::Sysmon(_) | V::Docs(_))
+        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_))
     }
     fn sizes(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_))
+        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_))
     }
     fn strip(&self) -> bool {
         matches!(self, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_))
@@ -131,6 +133,8 @@ impl V {
             V::Finder(_) => ("finder", "Finder"),
             V::Settings(_) => ("settings", "System Settings"),
             V::Sysmon(_) => ("sysmon", "System Monitor"),
+            V::Terminal(_) => ("terminal", "Terminal"),
+            V::Maps(_) => ("maps", "Maps"),
             V::Docs(_) => ("docs", "Documentation"),
             _ => ("about", "Simple Shell"),
         }
@@ -278,7 +282,7 @@ impl Shell {
             let n = self.panes.len() - 1;
             self.frame(n);
         }
-        if !self.cx.th.fam.panel() {
+        if self.cx.th.bar_h > 0. {
             self.panel(V::Bar(Default::default()));
         }
         self.panel(if self.cx.mods.bar.is_some() {
@@ -355,7 +359,7 @@ impl Shell {
     fn add(&mut self, v: V, title: &str, q: (i32, i32, i32, i32)) -> isize {
         let spaces = !v.window();
         let mut s = Surface::new(title, q.0, q.1, q.2, q.3, self.cx.scale, v.level(), spaces);
-        let fade = if v.strip() || matches!(v, V::Menu(_) | V::Desktop(_) | V::Toast(_) | V::Start(_) | V::Boot(_)) || self.cx.cfg.reduce_motion { 1. } else { 0. };
+        let fade = if v.strip() || matches!(v, V::Menu(_) | V::Desktop(_) | V::Toast(_) | V::Start(_) | V::Boot(_)) || self.cx.cfg.calm() { 1. } else { 0. };
         s.alpha = fade;
         let id = s.id();
         self.panes.push(Pane { s, v, dying: false, fade, last: Instant::now(), saved: None, mini: false });
@@ -699,6 +703,19 @@ impl Shell {
                 let (w, h) = docs::Docs::SIZE;
                 self.window(V::Docs(docs::Docs::new(&p)), "Documentation", w, h)
             }
+            Cmd::App(k, a) => {
+                self.dismiss();
+                if k == "terminal" {
+                    let (w, h) = terminal::Terminal::SIZE;
+                    self.window(V::Terminal(terminal::Terminal::new(&a)), "Terminal", w, h)
+                } else if k == "maps" {
+                    let (w, h) = maps::Maps::SIZE;
+                    self.window(V::Maps(maps::Maps::new(&a)), "Maps", w, h)
+                }
+            }
+            Cmd::Launch(k, _) if matches!(k.as_str(), "terminal" | "maps") => self.exec(Cmd::App(k, String::new()), 0),
+            Cmd::Launch(k, d) if k == "term:" => self.exec(Cmd::App("terminal".into(), d), 0),
+            Cmd::TermShell(n) => self.cx.cfg.term_shell = n,
             Cmd::TaskManager | Cmd::SysMon => {
                 self.dismiss();
                 if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Sysmon(_)) && !p.dying) {
@@ -777,7 +794,11 @@ impl Shell {
                 }
             }
             Cmd::WindowsTaskbar => self.cx.cfg.mac_hide_dock = !self.cx.cfg.mac_hide_dock,
-            Cmd::QuitShell => self.quit = true,
+            Cmd::QuitShell => self.popup(menubar::quit_question()),
+            Cmd::QuitNow => {
+                let leaving = self.panes.iter().any(|p| matches!(&p.v, V::Boot(b) if b.phase == boot::Phase::Quit));
+                if leaving || self.setup { self.quit = true } else { self.begin_boot(boot::Boot::quit()) }
+            }
             Cmd::SetupDone => self.end_setup(),
             Cmd::SetupAgain => self.begin_setup(),
             Cmd::BootDone => self.end_boot(),
@@ -954,6 +975,8 @@ impl Shell {
             V::Start(v) => v.draw(&mut ui),
             V::Docs(v) => act = v.draw(&mut ui, w, h),
             V::Sysmon(v) => act = v.draw(&mut ui, w, h),
+            V::Terminal(v) => act = v.draw(&mut ui, w, h),
+            V::Maps(v) => act = v.draw(&mut ui, w, h),
             V::Finder(v) => act = v.draw(&mut ui, w, h),
             V::Settings(v) => act = v.draw(&mut ui, w, h),
             V::About(v) => act = v.draw(&mut ui, w, h),
@@ -1327,7 +1350,7 @@ impl Shell {
         let (was, blur, fam, look) = (self.cx.th.dark, self.cx.th.blur, self.cx.th.fam, self.cx.th.look);
         self.cx.th = self.theme();
         if self.cx.th.fam != fam || self.cx.th.look != look {
-            self.cx.icons.fam = self.cx.th.fam;
+            self.cx.icons.suit(&self.cx.th);
             self.cx.icons.clear_masters();
             let (w, h) = settings::Settings::size(self.cx.th.fam);
             let k = self.cx.scale;
@@ -1503,6 +1526,13 @@ impl Shell {
                     self.dismiss()
                 }
                 self.poll_mods();
+                for p in &mut self.panes {
+                    match &p.v {
+                        V::Terminal(t) => p.s.dirty |= t.fresh(),
+                        V::Maps(m) => p.s.dirty |= m.fresh(),
+                        _ => {}
+                    }
+                }
                 if self.cx.icons.pump() {
                     self.dirty(|_| true)
                 }

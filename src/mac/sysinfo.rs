@@ -234,6 +234,13 @@ pub fn installed() -> Vec<App> {
             }
         }
     }
+    for a in &mut v {
+        // Simple Shell has a Terminal and Maps of its own
+        if matches!(a.name.as_str(), "Terminal" | "Maps") {
+            a.name = format!("macOS {}", a.name)
+        }
+    }
+    v.extend([("terminal", "Terminal"), ("maps", "Maps")].map(|(k, n)| App { key: k.into(), name: n.into(), ..Default::default() }));
     v.sort_by_key(|a| a.name.to_lowercase());
     v
 }
