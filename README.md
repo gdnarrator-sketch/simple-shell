@@ -59,6 +59,14 @@ Golden Gate, Tahoe, Sequoia, Sonoma, Ventura, KDE Plasma, GNOME, Windows 10, Win
 
 Quitting puts back your taskbar or Dock, wallpaper and other settings.
 
+## Simple Shell Defender
+
+A light helper that works beside Windows' own antivirus and never turns it off.
+
+- Looks at downloads, and at programs before they open. **Being unsigned is never a reason to bother you**: over 115,000 programs and files on a real Windows machine raised 22 questions, and the three habits behind them are gone.
+- **Repairs apps instead of removing them.** When something was added to a signed app, it is taken out, and the repair counts only if the maker's own fingerprint fits again.
+- Asks when something adds itself to start-up, and keeps a quarantine you can bring things back from.
+
 ## Make it yours
 
 ![A taskbar mod and the Mods page](docs/images/tahoe-dark-mods.jpg)
