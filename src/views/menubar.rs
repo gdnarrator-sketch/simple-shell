@@ -19,6 +19,10 @@ fn alert(t: &str, b: &str, ok: &str, c: Cmd) -> Cmd {
 pub fn quit_question() -> Popup {
     Popup::Alert("Are you sure you want to quit?".into(), "Simple Shell includes a lot of optimizations beneficial for your hardware.".into(), "Quit".into(), Box::new(Cmd::QuitNow))
 }
+/// Asked by Ctrl+Q when nothing is left to quit.
+pub fn leave_question() -> Popup {
+    Popup::Alert("Are you sure you want to sign out?".into(), "Everything is closed. Apps in the background will be ended too.".into(), "Sign Out".into(), Box::new(Cmd::LogOut))
+}
 pub fn power_items() -> Vec<Item> {
     vec![
         Item::new("Sleep", Cmd::Sleep),
@@ -57,6 +61,7 @@ pub fn logo_menu(cx: &Cx) -> Vec<Item> {
         ic(Item::sub("Recent Items", recent(cx)), "clock-3"),
         Item::sep(),
         ic(Item::new("Force Quit…", Cmd::SysMon).k("⌥⌘⎋"), "circle-x"),
+        ic(Item::new("Run Diagnostics…", Cmd::Diagnose), "stethoscope"),
         Item::sep(),
         ic(n(), "moon"),
         ic(n(), "rotate-cw"),

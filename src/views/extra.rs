@@ -167,12 +167,13 @@ impl Settings {
             return;
         }
         f.head(ui, "In place of Windows");
-        let g = f.group(ui, &[46., 46., 46., 46.]);
+        let g = f.group(ui, &[46., 46., 46., 46., 46.]);
         c.own_tray = sw(ui, g[0], "Take the taskbar's place", "Apps put their tray icons here instead of in the Windows taskbar", c.own_tray);
         c.win_keys = sw(ui, g[1], "Windows key shortcuts", "Win+A, E, I, N, S, X, D and the arrows open Simple Shell's versions", c.win_keys);
-        c.own_osd = sw(ui, g[2], "Volume display", "Drawn in your style when you press the volume keys", c.own_osd);
+        c.ctrl_q = sw(ui, g[2], "Quit apps with Ctrl+Q", "The app in front, then the next one. When none is left, you can sign out", c.ctrl_q);
+        c.own_osd = sw(ui, g[3], "Volume display", "Drawn in your style when you press the volume keys", c.own_osd);
         let was = c.close_explorer;
-        let on = sw(ui, g[3], "Close Windows' desktop completely", "Frees more memory, but Store apps and their notifications stop", was);
+        let on = sw(ui, g[4], "Close Windows' desktop completely", "Frees more memory, but Store apps and their notifications stop", was);
         if on != was {
             if on {
                 ui.cx.send(Cmd::Show(Popup::Alert("Close Windows' desktop?".into(), "File Explorer's taskbar and desktop shut down while Simple Shell runs. Apps from the Microsoft Store, Windows Settings and Windows notifications won't work until you turn this off or quit.".into(), "Close It".into(), Box::new(Cmd::CloseExplorer))))

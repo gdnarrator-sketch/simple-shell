@@ -1318,7 +1318,7 @@ impl Settings {
                 let g = f.group(ui, &[46.])[0];
                 c.sysmon_hotkey = sw(ui, g, "System Monitor on Ctrl+Shift+Esc", "Opens in place of Task Manager", c.sysmon_hotkey);
                 }
-                let mut k = vec![(if th.fam == Fam::Mac { "Spotlight" } else { "Search" }, "⊞ Space"), (th.app_name("apps"), "⊞"), ("Switch apps", "Alt Tab"), ("Window overview", "⊞ Tab"), ("Quit Simple Shell", "Ctrl Alt Shift F12")];
+                let mut k = vec![(if th.fam == Fam::Mac { "Spotlight" } else { "Search" }, "⊞ Space"), (th.app_name("apps"), "⊞"), ("Switch apps", "Alt Tab"), ("Window overview", "⊞ Tab"), ("Quit the app in front", "Ctrl Q"), ("Quit Simple Shell", "Ctrl Alt Shift F12")];
                 if crate::plat::mac() {
                     k = vec![(if th.fam == Fam::Mac { "Spotlight" } else { "Search" }, "⌥ Space"), (th.app_name("apps"), "⌃⌥ Space"), ("Quit Simple Shell", "⌃⌥⇧ F12")]
                 }

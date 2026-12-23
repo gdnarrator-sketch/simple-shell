@@ -199,7 +199,7 @@ impl Panel {
             tip = Some(("Start".into(), b.cx()))
         }
         if resp.right {
-            let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new("Settings", Cmd::Settings("".into())), Item::new("File Explorer", Cmd::Finder("".into())), Item::new("Search", Cmd::Show(Popup::Spotlight)), Item::sep(), Item::sub("Shut down or sign out", menubar::power_items()), Item::sep(), Item::new("Desktop", Cmd::MinimizeAll), Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question()))];
+            let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new("Settings", Cmd::Settings("".into())), Item::new("File Explorer", Cmd::Finder("".into())), Item::new("Search", Cmd::Show(Popup::Spotlight)), Item::sep(), Item::sub("Shut down or sign out", menubar::power_items()), Item::sep(), Item::new("Desktop", Cmd::MinimizeAll), Item::new("Run Diagnostics…", Cmd::Diagnose), Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question()))];
             ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, near(ui.cx, b.cx(), q, 8.))))
         }
         x += 44.;
@@ -369,6 +369,7 @@ impl Panel {
                 Item::sub("Power", menubar::power_items()),
                 Item::sep(),
                 Item::new(if crate::plat::mac() { "Show the Mac's Dock" } else { "Show Windows Taskbar" }, Cmd::WindowsTaskbar),
+                Item::new("Run Diagnostics…", Cmd::Diagnose),
                 Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question())),
             ];
             ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, near(ui.cx, 110., q, 2.))));

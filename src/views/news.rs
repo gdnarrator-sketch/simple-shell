@@ -19,7 +19,9 @@ const REST: [(&str, &str); 7] = [
     ("wrench", "Bug Fixes"),
 ];
 /// For people who already have 0.7.
-const SMALL: [(&str, &str); 4] = [
+const SMALL: [(&str, &str); 6] = [
+    ("stethoscope", "Run Diagnostics, in Our Menu"),
+    ("keyboard", "Ctrl+Q Quits the App in Front"),
     ("shield-check", "No More Spam in iSender"),
     ("message-circle", "Write as iSender, for the Team"),
     ("app-window", "Our Apps and Wayfarer in the Dock"),

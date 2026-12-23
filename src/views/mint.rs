@@ -187,7 +187,7 @@ impl Panel {
                 tip = Some(("Menu".into(), b.cx() + 14.))
             }
             if resp.right {
-                let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new("System Settings", Cmd::Settings("".into())), Item::new("Files", Cmd::Finder("".into())), Item::sep(), Item::sub("Power", power_items()), Item::sep(), Item::new(if crate::plat::mac() { "Show the Mac's Dock" } else { "Show Windows Taskbar" }, Cmd::WindowsTaskbar), Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question()))];
+                let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new("System Settings", Cmd::Settings("".into())), Item::new("Files", Cmd::Finder("".into())), Item::sep(), Item::sub("Power", power_items()), Item::sep(), Item::new(if crate::plat::mac() { "Show the Mac's Dock" } else { "Show Windows Taskbar" }, Cmd::WindowsTaskbar), Item::new("Run Diagnostics…", Cmd::Diagnose), Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question()))];
                 ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, near(ui.cx, 90., q, 2.))))
             }
             x = b.right() + 4.;
@@ -339,7 +339,7 @@ impl MenuBar {
         ];
         let mut system = vec![
             Item::new("Control Center", Cmd::Settings("".into())).i("settings"), Item::new("Appearance", Cmd::Settings("Themes".into())).i("palette"), Item::new("System Monitor", Cmd::SysMon).i("activity"), Item::sep(),
-            Item::new("About Simple Shell", Cmd::Settings("About".into())).i("info"), Item::new(if crate::plat::mac() { "Show the Mac's Dock" } else { "Show Windows Taskbar" }, Cmd::WindowsTaskbar), Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question())), Item::sep(),
+            Item::new("About Simple Shell", Cmd::Settings("About".into())).i("info"), Item::new(if crate::plat::mac() { "Show the Mac's Dock" } else { "Show Windows Taskbar" }, Cmd::WindowsTaskbar), Item::new("Run Diagnostics…", Cmd::Diagnose), Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question())), Item::sep(),
         ];
         system.extend(power_items());
         for (i, (t, m)) in [("Applications", cats), ("Places", places), ("System", system)].into_iter().enumerate() {

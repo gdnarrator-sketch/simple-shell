@@ -1,6 +1,7 @@
 pub mod account;
 pub mod boot;
 pub mod control;
+pub mod diag;
 pub mod dock;
 pub mod finder;
 pub mod hud;
