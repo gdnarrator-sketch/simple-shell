@@ -14,7 +14,7 @@ fn get(url: &str, max: u64) -> Res<Vec<u8>> {
     }
     let m = max.to_string();
     let o = std::process::Command::new("/usr/bin/curl")
-        .args(["-sSL", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", &m, "--max-time", "600", "-A", "SimpleShell", "-H", "Accept: application/vnd.github+json, application/octet-stream", "-w", "%{stderr}%{http_code}", url])
+        .args(["-sSL", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", &m, "--max-time", "600", "-A", crate::plat::AGENT, "-H", "Accept: application/vnd.github+json, application/octet-stream", "-w", "%{stderr}%{http_code}", url])
         .output()
         .map_err(|e| e.to_string())?;
     let code = String::from_utf8_lossy(&o.stderr);
@@ -25,12 +25,15 @@ fn get(url: &str, max: u64) -> Res<Vec<u8>> {
         _ => Err("Couldn't reach GitHub. Check your internet connection.".into()),
     }
 }
+pub fn ask(url: &str, max: u64) -> Option<Vec<u8>> {
+    get(url, max).ok()
+}
 /// Only the status and tag, without a body, so the full answer is fetched just when it has changed.
-fn latest(name: &str) -> Res<Release> {
-    latest_with(name, |url, tag| {
+fn latest(name: &str, test: bool) -> Res<Release> {
+    latest_with(name, test, |url, tag| {
         let head = |tag: &str| -> (String, String) {
             let o = std::process::Command::new("/usr/bin/curl")
-                .args(["-sI", "--proto", "=https", "--max-time", "20", "-A", "SimpleShell", "-H", &format!("If-None-Match: {tag}"), url])
+                .args(["-sI", "--proto", "=https", "--max-time", "20", "-A", crate::plat::AGENT, "-H", &format!("If-None-Match: {tag}"), url])
                 .output()
                 .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
                 .unwrap_or_default();
@@ -54,16 +57,16 @@ fn job(tx: Tx, f: impl FnOnce(&Tx) + Send + 'static) {
         });
     }
 }
-pub fn check(tx: Tx, name: String, quiet: bool) {
+pub fn check(tx: Tx, name: String, test: bool, quiet: bool) {
     job(tx, move |tx| {
-        let r = latest(&name);
+        let r = latest(&name, test);
         if quiet && r.is_err() {
             return; // offline, most likely; the next round tries again
         }
         tx.send(Upd::Up(Box::new(move |u| {
             u.checked = chrono::Local::now().format("%B %-d, %-I:%M %p").to_string();
             match r {
-                Ok(r) if newer(&r.version, VERSION) => {
+                Ok(r) if offer(&r.version, VERSION, test) => {
                     u.state = UpState::Available;
                     u.version = r.version;
                     u.notes = r.notes;
@@ -84,7 +87,7 @@ pub fn old() -> Option<PathBuf> {
     bundle().map(|b| b.with_file_name("Simple Shell (previous).app"))
 }
 /// Downloads, verifies and swaps in the new app. The guard process then starts it.
-pub fn install(tx: Tx, name: String) {
+pub fn install(tx: Tx, name: String, test: bool) {
     job(tx, move |tx| {
         let say = |p: f32, m: &str| {
             let m = m.to_string();
@@ -96,8 +99,8 @@ pub fn install(tx: Tx, name: String) {
         let r = (|| -> Res<()> {
             let app = bundle().ok_or("Move Simple Shell to the Applications folder first.")?;
             say(0.05, "Looking for the latest version");
-            let r = latest(&name)?;
-            if !newer(&r.version, VERSION) {
+            let r = latest(&name, test)?;
+            if !offer(&r.version, VERSION, test) {
                 return Err("You already have the latest version.".into());
             }
             say(0.15, "Downloading");

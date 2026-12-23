@@ -64,7 +64,24 @@ pub fn dock(hide: bool) {
         b.dock_changed = false;
         save(&b);
     }
+    restart()
+}
+/// The Dock reads its settings when it starts; they need a moment to be written.
+fn restart() {
+    std::thread::sleep(std::time::Duration::from_millis(350));
     let _ = run("/usr/bin/killall", &["Dock"]);
+}
+/// The Dock is there although it should be out of the way: our note about it was old, or it overwrote what we set.
+pub fn dock_again() {
+    let _g = DOING.lock().unwrap();
+    let mut b = load();
+    if !b.dock_changed {
+        (b.hide, b.delay, b.dock_changed) = (read("autohide"), read("autohide-delay").filter(|d| d != "1000"), true);
+        save(&b)
+    }
+    write("autohide", "-bool", "true");
+    write("autohide-delay", "-float", "1000");
+    restart()
 }
 fn menubar_hidden() -> Option<bool> {
     script("tell application \"System Events\" to get autohide menu bar of dock preferences").map(|s| s.trim() == "true")

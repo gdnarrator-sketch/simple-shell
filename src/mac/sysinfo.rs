@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 pub static WANT_PROCS: AtomicBool = AtomicBool::new(false);
 pub static APP_MENUS: AtomicBool = AtomicBool::new(true);
+/// Whether something on screen shows what is playing, so Music and Spotify are only asked then.
+pub static ISLAND: AtomicBool = AtomicBool::new(false);
 pub static PAUSED: AtomicBool = AtomicBool::new(false);
 
 // ---------------------------------------------------------------- sound
@@ -234,6 +236,13 @@ pub fn installed() -> Vec<App> {
             }
         }
     }
+    for a in &mut v {
+        // Simple Shell has a Terminal and Maps of its own
+        if matches!(a.name.as_str(), "Terminal" | "Maps") {
+            a.name = format!("macOS {}", a.name)
+        }
+    }
+    v.extend(crate::sys::APPS.iter().map(|(k, n)| App { key: (*k).into(), name: (*n).into(), ..Default::default() }));
     v.sort_by_key(|a| a.name.to_lowercase());
     v
 }
@@ -389,6 +398,19 @@ pub fn spawn(tx: Tx, scale: f32) {
             std::thread::sleep(Duration::from_millis(350))
         }
     });
+    let t = tx.clone();
+    std::thread::spawn(move || {
+        let mut had = false;
+        let mut art: (String, Option<Arc<crate::gfx::Pixmap>>) = Default::default();
+        loop {
+            let m = if ISLAND.load(Relaxed) && !PAUSED.load(Relaxed) { autoreleasepool(|_| song(&mut art)) } else { None };
+            if m.is_some() || had {
+                had = m.is_some();
+                t.send(Upd::Media(m))
+            }
+            std::thread::sleep(Duration::from_millis(if had { 1500 } else { 4000 }))
+        }
+    });
     std::thread::spawn(move || {
         let mut old = vec![];
         loop {
@@ -401,10 +423,33 @@ pub fn spawn(tx: Tx, scale: f32) {
         }
     });
 }
+/// Whose ordinary window is on top of all others.
+pub fn on_top() -> i32 {
+    let list = unsafe { CGWindowListCopyWindowInfo(1 | 16, 0) };
+    let p = each(list).into_iter().find(|d| number(get(*d, "kCGWindowLayer")) == 0. && number(get(*d, "kCGWindowAlpha")) > 0.05).map_or(0, |d| number(get(d, "kCGWindowOwnerPID")) as i32);
+    if !list.is_null() {
+        unsafe { CFRelease(list as Ref) }
+    }
+    p
+}
+/// The app that has the keyboard, by process.
+pub fn in_front() -> i32 {
+    unsafe {
+        let w: Obj = msg_send![class!(NSWorkspace), sharedWorkspace];
+        let a: Id = msg_send![&w, frontmostApplication];
+        if a.is_null() { 0 } else { msg_send![a, processIdentifier] }
+    }
+}
 /// Brings an app to the front.
 pub fn front(s: &Spot, key: &str) {
     if ax::trusted(false) && ax::El::app(s.pid).set("AXFrontmost", true) {
-        return;
+        // macOS says yes to this and sometimes does nothing, so look whether it happened
+        for _ in 0..6 {
+            if in_front() == s.pid {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(60))
+        }
     }
     if !key.is_empty() {
         let _ = run("/usr/bin/open", &["-a", key]);
@@ -463,6 +508,11 @@ pub fn worker(rx: Receiver<Cmd>) {
                 }
                 Cmd::Brightness(v) => drop(light(Some(v))),
                 Cmd::Wifi(on) => set_wifi(on),
+                Cmd::Seek(s) => {
+                    if let Some(p) = player() {
+                        script(&format!("tell application \"{p}\" to set player position to {s:.1}"));
+                    }
+                }
                 Cmd::PlayPause => media(16),
                 Cmd::Next => media(17),
                 Cmd::Prev => media(18),
@@ -504,6 +554,37 @@ pub fn worker(rx: Receiver<Cmd>) {
             })
         }
     });
+}
+/// The music player that is open. Nothing is asked of one that isn't, since that would start it.
+fn player() -> Option<&'static str> {
+    [("com.spotify.client", "Spotify"), ("com.apple.Music", "Music")].into_iter().find(|(id, _)| unsafe {
+        let id = ns(id);
+        let a: Obj = msg_send![class!(NSRunningApplication), runningApplicationsWithBundleIdentifier: &*id];
+        let n: usize = msg_send![&a, count];
+        n > 0
+    }).map(|p| p.1)
+}
+/// What it plays. macOS asks the person once whether Simple Shell may control the player.
+fn song(art: &mut (String, Option<Arc<crate::gfx::Pixmap>>)) -> Option<Media> {
+    let p = player()?;
+    let cover = if p == "Spotify" { "artwork url of current track" } else { "\"\"" };
+    let o = script(&format!("tell application \"{p}\"\nset d to duration of current track\nset s to player position\nreturn (player state as string) & linefeed & (name of current track) & linefeed & (artist of current track) & linefeed & (d as string) & linefeed & (s as string) & linefeed & {cover}\nend tell"))?;
+    let v: Vec<&str> = o.lines().collect();
+    let num = |i: usize| v.get(i).and_then(|s| s.trim().replace(',', ".").parse::<f32>().ok()).unwrap_or(0.);
+    // Spotify counts in thousandths
+    let len = if p == "Spotify" { num(3) / 1000. } else { num(3) };
+    let id = format!("{}\n{}", v.get(1)?, v.get(2)?);
+    if art.0 != id {
+        // Music hands its cover over as a picture; written to a file of ours and read back
+        let pic = (p == "Music").then(|| {
+            let f = std::env::temp_dir().join("simple-shell-cover");
+            let _ = std::fs::remove_file(&f);
+            script(&format!("tell application \"Music\" to set d to data of artwork 1 of current track\nset f to open for access POSIX file \"{}\" with write permission\nwrite d to f\nclose access f", f.display()));
+            std::fs::read(&f).ok().and_then(|b| crate::gfx::decode(&b, 160))
+        }).flatten();
+        *art = (id, pic.map(Arc::new))
+    }
+    Some(Media { title: v[1].into(), artist: v[2].into(), app: p.into(), playing: v[0].trim() == "playing", art: art.1.clone(), pos: num(4), read: Some(Instant::now()), len, seek: len > 0. })
 }
 /// Presses a media key, which whatever is playing answers to.
 fn media(k: isize) {
