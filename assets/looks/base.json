@@ -1,0 +1,29 @@
+{
+  "about": "Every look starts from these settings. A look's own file only lists what differs.",
+  "name": "Base", "version": "", "blurb": "", "family": "mac", "scene": "silk",
+  "era": 0, "prefs_grid": false, "win_tint": 0,
+  "liquid": false, "sidebar": "classic", "side_icons_accent": true, "glass_slider": false, "menu_icons": true, "icon_glass": false,
+  "accent": ["#007aff", "#0a84ff"],
+
+  "win_r": 10, "menu_r": 6, "item_r": 4, "panel_r": 12, "module_r": 9, "ctl_r": 5.5,
+  "light_d": 12, "light_gap": 8, "light_x": 20, "light_y": 26,
+  "light_1": "#ed6a5e", "light_2": "#f4bf4f", "light_3": "#62c554",
+  "bar_h": 24, "bar_hl_r": 4.5, "bar_hl_in": 0, "panel_h": 0,
+  "menu_pad": 5, "menu_row": 22, "menu_text": 9, "menu_icon": 37,
+  "side_w": 215, "side_row": 28, "side_gap": 13, "side_sel_r": 5, "side_in": 9.5, "side_icon": 20, "side_search_r": 6,
+  "pane_r": 6.5, "toolbar_h": 52,
+  "dock_r": 0.25, "dock_top": 10.5, "dock_bot": 15.5, "dock_side": 10.75, "dock_gap": 0.07, "dock_edge": 4, "dock_sep": 0.48,
+  "blur": 34, "shadow_blur": 48,
+
+  "text": ["#000000de", "#ffffffeb"], "text2": ["#00000085", "#ffffff94"], "text3": ["#0000004d", "#ffffff57"],
+  "win": ["#ffffff", "#1e1e20"], "win_alt": ["#f4f5f5", "#28282a"], "toolbar": ["#f5f4f3", "#2d2d30"],
+  "pane": ["#ededec", "#232325"], "pane_line": ["#0000000d", "#ffffff12"],
+  "sep": ["#0000001a", "#ffffff1f"], "ctl": ["#00000012", "#ffffff21"], "ctl_hi": ["#ffffff", "#636366"],
+  "group": ["#00000006", "#ffffff0e"], "hover": ["#0000000f", "#ffffff17"], "sel_dim": ["#0000001a", "#ffffff29"],
+  "shadow": ["#00000061", "#0000008c"],
+  "glass_side": { "color": ["#e2e1e0", "#2b2b2e"], "alpha": [0.90, 0.86], "sat": 1.5 },
+  "glass_dock": { "color": ["#f6f6f8", "#26262a"], "alpha": [0.36, 0.42], "sat": 1.6 },
+  "glass_bar": { "color": ["#f6f6f8", "#26262a"], "alpha": [0.45, 0.35], "sat": 1.6 },
+  "glass_menu": { "color": ["#eeeeed", "#28282b"], "alpha": [0.80, 0.80], "sat": 1.6 },
+  "glass_module": { "color": ["#f6f6f8", "#26262a"], "alpha": [0.62, 0.55], "sat": 1.6 }
+}

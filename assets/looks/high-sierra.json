@@ -1,0 +1,2 @@
+{ "based_on": "mojave", "name": "High Sierra", "version": "10.13", "blurb": "macOS 10.13", "traits": "Cool light title bars, a clear Dock", "scene": "high-sierra",
+  "win_alt": ["#e3e3e3", "#2d2d2d"], "toolbar": ["#e0dee1", "#393939"], "glass_side": { "color": ["#f6f6f6", "#2b2b2d"], "alpha": [0.95, 0.90] }, "glass_dock": { "alpha": [0.36, 0.45] }, "glass_bar": { "alpha": [0.80, 0.72] } }

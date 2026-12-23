@@ -1,0 +1,9 @@
+{
+  "based_on": "plasma", "name": "Cinnamon", "version": "6", "blurb": "Linux Mint's desktop", "traits": "Dark panel, green accents, Mint menu", "scene": "dew", "accent": ["#35a854", "#3fb56a"],
+  "win_r": 10, "menu_r": 10, "item_r": 7, "panel_r": 12, "module_r": 10, "ctl_r": 7, "panel_h": 40,
+  "win": ["#ffffff", "#26262a"], "win_alt": ["#f6f6f7", "#222226"], "toolbar": ["#ebebed", "#2e2e33"],
+  "text": ["#303036", "#f0f0f2"], "text3": 0.42, "sep": 0.13, "ctl_hi": ["#fafafa", "#3c3c42"],
+  "glass_side": { "color": ["#f2f2f3", "#222226"] },
+  "glass_dock": { "color": "#2f2f34", "alpha": 0.98 }, "glass_bar": { "color": "#2f2f34", "alpha": 0.98 },
+  "glass_menu": { "color": ["#fafafa", "#2f2f34"], "alpha": 0.99 }, "glass_module": { "color": ["#ffffff", "#38383e"], "alpha": 1 }
+}

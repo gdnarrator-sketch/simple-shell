@@ -1,0 +1,9 @@
+{
+  "based_on": "windows-10", "name": "Windows 11", "blurb": "Centered and rounded", "traits": "Centered taskbar, soft round corners", "scene": "silk",
+  "win_r": 8, "menu_r": 8, "item_r": 4, "panel_r": 8, "module_r": 8, "ctl_r": 4, "panel_h": 48,
+  "win": ["#fbfbfb", "#272727"], "win_alt": ["#f3f3f3", "#202020"], "toolbar": ["#f3f3f3", "#202020"],
+  "group": ["#ffffff", "#2d2d2d"], "ctl_hi": ["#fdfdfd", "#3a3a3a"], "ctl": 0.09, "shadow": "#00000057", "shadow_blur": 44,
+  "glass_side": { "color": ["#f3f3f3", "#202020"] },
+  "glass_dock": { "color": ["#f3f3f3", "#202020"], "alpha": 0.82, "sat": 1.7 }, "glass_bar": { "color": ["#f3f3f3", "#202020"], "alpha": 0.82, "sat": 1.7 },
+  "glass_menu": { "color": ["#f9f9f9", "#2c2c2c"], "alpha": 0.94, "sat": 1.6 }, "glass_module": { "color": ["#f9f9f9", "#2c2c2c"], "alpha": 0.94, "sat": 1.6 }
+}

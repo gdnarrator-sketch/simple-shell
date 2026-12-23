@@ -1,0 +1,1 @@
+{ "based_on": "el-capitan", "name": "Yosemite", "version": "10.10", "blurb": "OS X 10.10", "traits": "Where flat began: Helvetica, thin lines, frosted sidebars", "scene": "yosemite", "glass_dock": { "alpha": [0.44, 0.45] } }

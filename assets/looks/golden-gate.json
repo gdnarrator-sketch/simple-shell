@@ -1,0 +1,5 @@
+{ "based_on": "tahoe", "name": "Golden Gate", "version": "27", "blurb": "macOS 27", "traits": "Clear glass you can tint, sidebar edge to edge", "scene": "golden-gate",
+  "glass_slider": true, "sidebar": "edge", "side_icons_accent": true, "side_w": 232, "side_row": 32, "side_sel_r": 8, "side_in": 10, "light_x": 19, "light_y": 26, "toolbar_h": 60, "light_gap": 9, "pane_r": 10,
+  "win_r": 18, "glass_side": { "color": ["#eeeeec", "#1c1c1f"], "alpha": [0.95, 0.86], "sat": 1.2 }, "shadow": "#00000080", "shadow_blur": 58, "dock_r": 0.33,
+  "glass_dock": { "alpha": [0.06, 0.10], "frost": 0.50, "side": 1, "sat": 1.2, "rim": 0.9 }, "glass_menu": { "alpha": [0.72, 0.58], "frost": 1, "side": 0.6, "sat": 1.7, "rim": 0.7 },
+  "glass_module": { "frost": 0.46, "side": 1, "sat": 1.2 } }

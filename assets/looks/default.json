@@ -1,0 +1,1 @@
+{ "based_on": "windows-11", "name": "Default", "blurb": "Windows' own desktop", "traits": "Windows as it is, with our apps and tools", "bar_h": 0, "panel_h": 0 }

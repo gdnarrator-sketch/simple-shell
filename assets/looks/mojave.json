@@ -1,0 +1,2 @@
+{ "based_on": "catalina", "name": "Mojave", "version": "10.14", "blurb": "macOS 10.14", "traits": "The first dark mode, over sand dunes", "scene": "mojave",
+  "glass_side": { "color": ["#f0efed", "#2b2b2d"] }, "glass_bar": { "alpha": [0.66, 0.70] } }
