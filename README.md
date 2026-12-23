@@ -4,12 +4,15 @@
 <a href="../../releases/latest/download/simple-shell-windows.zip"><img src="docs/images/get-windows.svg" width="270" alt="Download for Windows"></a>
 &nbsp;
 <a href="../../releases/latest/download/simple-shell-macos.zip"><img src="docs/images/get-macos.svg" width="270" alt="Download for Mac"></a>
+&nbsp;
+<a href="https://discord.gg/QBcNkQenZs"><img src="docs/images/discord.svg" width="270" alt="Join the Discord"></a>
 </p>
 
 <p align="center">
 <a href="docs/GUIDE.md">Guide</a> &nbsp;·&nbsp;
 <a href="assets/docs/start.md">Make a mod</a> &nbsp;·&nbsp;
 <a href="CHANGELOG.md">What's new</a> &nbsp;·&nbsp;
+<a href="https://discord.gg/QBcNkQenZs">Discord</a> &nbsp;·&nbsp;
 <a href="../../issues/new/choose">Report a problem</a>
 </p>
 
@@ -20,10 +23,10 @@ https://github.com/user-attachments/assets/d0e2125a-74fd-486f-b6f4-aebdb19da4b4
 
 
 A desktop shell that makes Windows or macOS look and work like the system you'd rather have.
-Written entirely in Rust. No web views, no code injected into other programs, no administrator rights.
+Written entirely in Rust. No web views, no code injected into other programs. It runs without administrator rights; the few performance switches that need them ask each time.
 
 <p align="center">
-<img src="docs/images/card-looks.svg" width="49%" alt="Ten complete looks. Each brings its own file manager, Settings, launcher, menus, icons and lock screen.">
+<img src="docs/images/card-looks.svg" width="49%" alt="Twenty-two looks. Each brings its own file manager, Settings, launcher, menus, icons and lock screen.">
 <img src="docs/images/card-custom.svg" width="49%" alt="Customize anything. Corners, glass, blur, shadows, sizes and colors, on any look.">
 <img src="docs/images/card-mods.svg" width="49%" alt="Mods and plugins. Redraw the taskbar, Dock and lock screen. Add menu bar items and widgets.">
 <img src="docs/images/card-safe.svg" width="49%" alt="Mods are safe to try. They can only draw. They never see your files, apps or name, or use the internet.">
@@ -31,11 +34,14 @@ Written entirely in Rust. No web views, no code injected into other programs, no
 
 ## The looks
 
-Golden Gate, Tahoe, Sequoia, Sonoma, Ventura, KDE Plasma, GNOME, Windows 10, Windows 7, and Windows 11 on a Mac.
+**Mac**: Golden Gate, Tahoe, Sequoia, Sonoma, Ventura, Monterey, Big Sur, Catalina, Mojave, High Sierra, Sierra, El Capitan, Yosemite and Mavericks.
+**Linux**: KDE Plasma, GNOME, Cinnamon and MATE.
+**Windows**: 11, 10 and 7. Or **Default**: Windows' own desktop, with Simple Shell's settings added.
 
 | | |
 |:---:|:---:|
-| ![Golden Gate with Control Center and notifications](docs/images/goldengate-light-panels.jpg)<br>**Golden Gate** | ![Windows 7 with Aero glass](docs/images/win7-light-finder.jpg)<br>**Windows 7** |
+| ![Golden Gate with System Settings](docs/images/goldengate-light-panels.jpg)<br>**Golden Gate** | ![Windows 7 with Aero glass](docs/images/win7-light-finder.jpg)<br>**Windows 7** |
+| ![Monterey with System Preferences](docs/images/monterey-light-settings.jpg)<br>**Monterey** | ![Mavericks with its glass Dock](docs/images/mavericks-light-finder.jpg)<br>**Mavericks** |
 | ![KDE Plasma, dark](docs/images/plasma-dark-finder.jpg)<br>**KDE Plasma** | ![Windows 10 action center](docs/images/win10-light-panels.jpg)<br>**Windows 10** |
 | ![Windows 11 style file manager](docs/images/win11-light-finder.jpg)<br>**Windows 11, on a Mac** | ![GNOME with the built-in documentation](docs/images/gnome-dark-docs.jpg)<br>**GNOME** |
 
@@ -56,10 +62,34 @@ Golden Gate, Tahoe, Sequoia, Sonoma, Ventura, KDE Plasma, GNOME, Windows 10, Win
 
 Quitting puts back your taskbar or Dock, wallpaper and other settings.
 
+## Faster games, on your terms
+
+**Settings > Performance** gathers the Windows switches that players look for: Nagle's algorithm, network throttling, Game Mode, background recording, sharing updates with strangers' PCs, and more. Each says what it does, none is hidden, and one button puts everything back. How much they help depends on your PC and your game, so there are no made-up numbers here.
+
+**Lite mode** and **live wallpapers** are there too: the first for older computers, the second for the others.
+
+## iSender, private messages
+
+![iSender with a conversation](docs/images/isender.jpg)
+
+Messages, groups and pictures that only the people you write to can open. No email, no phone number, no ads. They travel as closed envelopes over several relays, and [our own](relay) is open for everybody to read. There is a community in it for news, help and showing your desktop.
+
+iSender asks for your age, keeps it on your PC, and hides what isn't okay for people under 18. [How it works, and what it can't do](docs/GUIDE.md#isender).
+
+## Apps of its own
+
+**Disk Map** shows what fills your disk and cleans up what nobody needs. **Terminal** and **Maps** come with the shell and wear its look, and every file manager opens and makes archives. **Convert File** in the right-click menu turns pictures, archives, sounds and documents into other kinds. **Simple Shell Defender** works beside Windows' own antivirus, and apps you open can't change Windows without your yes.
+
+## Wayfarer, the browser
+
+[Wayfarer](https://github.com/gdnarrator-sketch/wayfarer) comes with the shell and follows its look. Bookmarks and history come over from Chrome, Firefox and others.
+
 ## Make it yours
 
-![A taskbar mod and the Mods page](docs/images/tahoe-dark-mods.jpg)
+![The Theme Maker](docs/images/theme-maker.jpg)
 
+- **Theme Maker** builds a whole theme without a line of code, starting from any look.
+- **Your own icons and wallpapers**, for each look: HEIC, ICO, PNG, WEBP and more.
 - **Customize** changes corners, glass, blur, shadows, sizes and colors on any look.
 - **Mods** redraw the taskbar or Dock, the lock screen, and the whole theme.
 - **Plugins** add menu bar items, widgets and search answers.
@@ -82,7 +112,7 @@ cargo test --release
 
 ## Credits
 
-Inter and Dancing Script (SIL OFL), Lucide icons (ISC); licenses are in `assets/`. Wallpapers and app icons are original.
+Inter and Dancing Script (SIL OFL), Lucide icons (ISC); licenses are in `assets/`. Wallpapers, app icons and sounds are original.
 Not affiliated with Apple, Microsoft, KDE or GNOME. None of their artwork, logos, fonts or sounds are included.
 
 Released under the [MIT License](LICENSE).

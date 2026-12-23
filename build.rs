@@ -1,6 +1,44 @@
 //! Puts the icon and version into the Windows program. Skipped where no resource compiler is found.
 use std::process::Command;
+/// The words iSender looks for to keep younger people safe. The full list isn't in the repository, so it can't be
+/// read up on; whoever builds without it gets a short one. Stirred, so it doesn't lie open in the program either.
+fn words() {
+    println!("cargo:rerun-if-env-changed=SS_WORDS");
+    println!("cargo:rerun-if-changed=assets/private/words.txt");
+    println!("cargo:rerun-if-changed=src/sender/words.txt");
+    let own = std::env::var("SS_WORDS").ok().map(|s| unpack(&s).unwrap_or(s)).filter(|s| s.lines().count() > 20);
+    let full = own.or_else(|| std::fs::read_to_string("assets/private/words.txt").ok());
+    // a release without the real list would be a mistake
+    println!("cargo:rerun-if-env-changed=SS_NEED_WORDS");
+    assert!(full.is_some() || std::env::var("SS_NEED_WORDS").is_err(), "the full word list is missing");
+    println!("cargo:rustc-check-cfg=cfg(full_words)");
+    if full.is_some() {
+        println!("cargo:rustc-cfg=full_words")
+    }
+    let t = full.unwrap_or_else(|| std::fs::read_to_string("src/sender/words.txt").unwrap());
+    let mut x = 0x5au8;
+    let b: Vec<u8> = t.bytes().map(|b| { x = x.wrapping_mul(29).wrapping_add(71); b ^ x }).collect();
+    std::fs::write(format!("{}/words.bin", std::env::var("OUT_DIR").unwrap()), b).unwrap()
+}
+/// A list that was packed to fit into a build secret: "z:" and base64 of its deflated bytes.
+fn unpack(s: &str) -> Option<String> {
+    use std::io::Read;
+    let mut b = vec![];
+    let (mut n, mut k) = (0u32, 0);
+    for c in s.trim().strip_prefix("z:")?.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=') {
+        n = n << 6 | b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".iter().position(|x| *x == c)? as u32;
+        k += 6;
+        if k >= 8 {
+            k -= 8;
+            b.push((n >> k) as u8)
+        }
+    }
+    let mut t = String::new();
+    flate2::read::ZlibDecoder::new(&b[..]).read_to_string(&mut t).ok()?;
+    Some(t)
+}
 fn main() {
+    words();
     println!("cargo:rerun-if-changed=assets/app/app.ico");
     println!("cargo:rerun-if-env-changed=SS_REPO");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
