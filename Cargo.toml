@@ -1,6 +1,6 @@
 [package]
 name = "simple-shell"
-version = "0.5.5-beta.2"
+version = "0.55.0-beta.2"
 edition = "2021"
 description = "A desktop shell for Windows and macOS with thirteen looks, written entirely in Rust"
 license = "MIT"

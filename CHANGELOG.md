@@ -1,6 +1,6 @@
 # What's new
 
-## 0.5.5-beta.2
+## 0.55 beta 2
 
 New since the first test build:
 
