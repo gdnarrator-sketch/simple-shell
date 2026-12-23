@@ -13,6 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --release
+        env:
+          SS_TWEAK_TEST: 1 # every Windows switch is flipped and put back on this throwaway machine
       - name: How often Defender would ask about ordinary programs
         shell: pwsh
         run: |
@@ -53,6 +55,46 @@ jobs:
             Point ($b.Width - 175) 12; Click; Shot "$look-control"
             Stop-Process $p -Force
             Start-Process target/release/simple-shell.exe --restore -Wait
+          }
+          # the apps that come with it, with real shells and a real map
+          $cfg = "$env:APPDATA/SimpleShell"
+          function Begin($open, $more) {
+            (@{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true } + $more) | ConvertTo-Json | Set-Content "$cfg/config.json"
+            $env:SS_OPEN = $open
+            $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru -RedirectStandardError "shots/run.txt"
+          }
+          function End { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait }
+          Begin "terminal" @{}
+          Start-Sleep 14; [Windows.Forms.SendKeys]::SendWait("ver; Get-ChildItem C:\ | Select-Object -First 8{ENTER}"); Start-Sleep 4; Shot "app-terminal"; End
+          New-Item -ItemType Directory -Force "$cfg/maps" | Out-Null
+          Set-Content -NoNewline "$cfg/maps/last" "0.5065 0.3439 13.2"
+          Begin "maps" @{}
+          Start-Sleep 18; Shot "app-maps"
+          # the search field is at the top left of the window
+          Add-Type -AssemblyName UIAutomationClient
+          Point (($b.Width - 1020) / 2 + 150) (($b.Height - 660) / 2 + 80); Click; [Windows.Forms.SendKeys]::SendWait("Lisbon, Portugal{ENTER}"); Start-Sleep 10; Shot "app-maps-search"; End
+          # a window that bends while it is dragged
+          Begin "none" @{ wobbly = $true; wobble = 0.9 }
+          Start-Sleep 10; $n = Start-Process notepad -PassThru; Start-Sleep 5; Shot "wobble-0"
+          Add-Type -Name N -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out R r); public struct R { public int l, t, r, b; } [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetWindowPos(System.IntPtr h, System.IntPtr a, int x, int y, int w, int g, int f);'
+          $h = [U.N]::GetForegroundWindow(); [U.N]::SetWindowPos($h, [IntPtr]::Zero, 120, 160, 560, 380, 0) | Out-Null; Start-Sleep 1
+          $r = New-Object U.N+R; [U.N]::GetWindowRect($h, [ref]$r) | Out-Null
+          [Windows.Forms.Cursor]::Position = New-Object Drawing.Point ($r.l + 300), ($r.t + 14); Start-Sleep -Milliseconds 300
+          [U.M]::mouse_event(2, 0, 0, 0, 0)
+          foreach ($k in 1..14) { [Windows.Forms.Cursor]::Position = New-Object Drawing.Point ($r.l + 300 + 16 * $k), ($r.t + 14 + 7 * $k); Start-Sleep -Milliseconds 16 }
+          Shot "wobble-1"
+          [U.M]::mouse_event(4, 0, 0, 0, 0); Start-Sleep -Milliseconds 120; Shot "wobble-2"; Start-Sleep 3; Shot "wobble-3"
+          Stop-Process $n -Force -ErrorAction SilentlyContinue; Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue; End
+          # ten starts in a row: the bar and the Dock must be there each time
+          foreach ($k in 1..10) {
+            Begin "none" @{}
+            Start-Sleep 9
+            $a = New-Object Drawing.Bitmap 60, 24; [Drawing.Graphics]::FromImage($a).CopyFromScreen(6, 0, 0, 0, $a.Size)
+            $l = foreach ($x in 0..59) { foreach ($y in 0..23) { $a.GetPixel($x, $y).GetBrightness() } }
+            $m = $l | Measure-Object -Minimum -Maximum
+            "START $k bar contrast $([math]::Round($m.Maximum - $m.Minimum, 2))"
+            if ($k -eq 10) { Shot "tenth-start" }
+            End
           }
           Get-Content "$env:APPDATA/SimpleShell/crash.log" -ErrorAction SilentlyContinue
           Select-String glass shots/Tahoe.txt | Select-Object -Last 12
