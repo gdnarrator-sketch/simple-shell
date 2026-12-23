@@ -102,7 +102,73 @@ pub struct Sys {
     pub plugins: Vec<crate::plugins::Info>,
     pub plug: Vec<crate::plugins::Out>,
     pub update: Update,
+    pub shield: Shield,
     pub plug_hits: (String, Vec<crate::plugins::Hit>),
+}
+/// Something in quarantine.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Boxed {
+    pub id: String,
+    pub name: String,
+    pub from: String,
+    pub why: Vec<String>,
+    pub at: i64,
+    pub when: String,
+    pub size: u64,
+    pub sha: String,
+}
+/// A file that needs a decision.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Doubt {
+    pub path: String,
+    pub name: String,
+    pub why: String,
+    pub sha: String,
+    /// Can be repaired rather than taken away
+    pub changed: bool,
+}
+/// Where Simple Shell Defender stands.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shield {
+    pub boxed: Vec<Boxed>,
+    /// Waiting for a decision
+    pub open: Vec<Doubt>,
+    pub log: Vec<(String, String)>,
+    /// Files looked at so far
+    pub checked: u64,
+    /// While checking folders: how many files, and which one now
+    pub scan: Option<(u32, String)>,
+    /// How the last such check ended
+    pub last: String,
+    /// Windows' own antivirus and firewall, where known
+    pub antivirus: Option<bool>,
+    pub firewall: Option<bool>,
+    /// A VirusTotal key is stored
+    pub key: bool,
+    pub key_note: String,
+}
+/// What can be asked of Simple Shell Defender.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Guard {
+    Refresh,
+    /// These files and folders, or the usual places when empty
+    Scan(Vec<String>),
+    StopScan,
+    /// Goes through installed apps for anything added to them
+    ScanApps,
+    /// Takes out what was added to an app
+    Cure(String),
+    Box(String),
+    /// fingerprint, name
+    Keep(String, String),
+    OpenAnyway(String, String),
+    Restore(String),
+    Delete(String),
+    Key(String),
+    DropStart(String),
+    Starts,
+    Seen,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum UpState {
@@ -165,6 +231,8 @@ pub enum Popup {
     About,
     /// title, body, confirm label, action
     Alert(String, String, String, Box<Cmd>),
+    /// The same with a third way: title, body, confirm label, action, other label, other action
+    Choice(String, String, String, Box<Cmd>, String, Box<Cmd>),
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cmd {
@@ -253,6 +321,9 @@ pub enum Cmd {
     /// Posted back to the Finder window that opened a context menu
     FinderAct(String),
     DragWindow,
+    Guard(Guard),
+    /// Experimental builds on or off
+    Channel(bool),
 }
 
 /// A menu entry.

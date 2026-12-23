@@ -75,6 +75,17 @@ mod other {
 #[cfg(not(any(windows, target_os = "macos")))]
 pub use other::*;
 
+/// 12345 as "12,345".
+pub fn count(n: u64) -> String {
+    let s = n.to_string();
+    s.bytes().enumerate().fold(String::new(), |mut o, (i, b)| {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            o.push(',')
+        }
+        o.push(b as char);
+        o
+    })
+}
 pub fn size_str(n: u64) -> String {
     let n = n as f64;
     if n < 1000. {

@@ -416,7 +416,7 @@ fn main() {
     let (w, h) = (1440., 900.);
     for look in Look::ALL.iter().copied() {
         for mode in [Mode::Light, Mode::Dark] {
-            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "docs", "custom", "mods", "neon", "orbit", "ask"] {
+            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "docs", "custom", "mods", "neon", "orbit", "ask", "guard", "guard2", "warn"] {
                 if (scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
                     continue;
                 }
@@ -538,6 +538,32 @@ fn main() {
                     put(d, &p, (b.x * cx.scale).round(), (b.y * cx.scale).round())
                 };
                 match scene {
+                    "guard" | "guard2" => {
+                        cx.sys.shield = Shield {
+                            checked: 1284,
+                            antivirus: Some(true),
+                            firewall: Some(true),
+                            last: "Checked 1,284 files. Nothing harmful found".into(),
+                            boxed: vec![Boxed { id: "a".into(), name: "invoice.pdf.exe".into(), why: vec!["Pretends to be a .pdf file, but opening it runs a program".into()], when: "Dec 22, 6:41 PM".into(), size: 482_000, ..Default::default() }],
+                            open: vec![Doubt { path: "C:\\Program Files\\Paint Studio\\studio.exe".into(), name: "studio.exe".into(), why: "Was changed after its maker finished and signed it.".into(), changed: true, ..Default::default() }],
+                            log: vec![("6:41 PM".into(), "Quarantined “invoice.pdf.exe”".into())],
+                            ..Default::default()
+                        };
+                        let mut st = settings::Settings::new(if scene == "guard" { "Security" } else { "Software Update" });
+                        let (w, h) = settings::Settings::size(cx.th.fam);
+                        let (w, h) = (w + 128., h + 128. + 200.);
+                        win(&mut cx, &mut d, 20., -40., w, h, &mut |u| {
+                            st.draw(u, w, h);
+                        });
+                        let mut t = notify::Toast::shield("Something was added to “studio.exe”", "Was changed after its maker finished and signed it. Starts in a part that was added at the end.", Some((("Repair".into(), Cmd::Dismiss), ("Keep".into(), Cmd::Dismiss))));
+                        let b = t.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| t.draw(u));
+                    }
+                    "warn" => {
+                        let mut a = window::Alert { title: "“invoice.pdf.exe” looks unsafe".into(), body: "Pretends to be a .pdf file, but opening it runs a program. If you don't know where it came from, put it in quarantine. You can bring it back at any time.".into(), ok: "Quarantine".into(), cmd: Cmd::Dismiss, also: Some(("Open Anyway".into(), Cmd::Dismiss)) };
+                        let b = a.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| a.draw(u));
+                    }
                     "ask" => {
                         let mut t = notify::Toast::update("0.5.2");
                         let b = t.bounds(&cx);
@@ -560,7 +586,7 @@ fn main() {
                         let mut i = Input { inside: true, mouse: (190., 100.), ..Default::default() };
                         pop(&mut cx, &mut d, b, &mut i, &mut |u| m.draw(u));
                         }
-                        let mut al = window::Alert { title: "Are you sure you want to restart your computer now?".into(), body: "Windows will ask open apps to close first.".into(), ok: "Restart".into(), cmd: Cmd::Dismiss };
+                        let mut al = window::Alert { title: "Are you sure you want to restart your computer now?".into(), body: "Windows will ask open apps to close first.".into(), ok: "Restart".into(), cmd: Cmd::Dismiss, also: None };
                         let b = al.bounds(&cx);
                         pop(&mut cx, &mut d, b, &mut idle, &mut |u| al.draw(u));
                     }

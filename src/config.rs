@@ -192,6 +192,14 @@ pub struct Config {
     pub lock_image: bool,
     pub update_repo: String,
     pub update_auto: bool,
+    pub seen_version: String,
+    /// Offer experimental builds instead of finished ones
+    pub update_test: bool,
+    // ---- Simple Shell Defender
+    pub guard_on: bool,
+    pub guard_startup: bool,
+    /// Ask VirusTotal about new programs, with the person's own key
+    pub guard_online: bool,
     // ---- on a Mac
     pub mac_hide_dock: bool,
     pub mac_app_menus: bool,
@@ -279,6 +287,11 @@ impl Default for Config {
             lock_image: false,
             update_repo: option_env!("SS_REPO").unwrap_or("").into(),
             update_auto: true,
+            seen_version: String::new(),
+            update_test: false,
+            guard_on: true,
+            guard_startup: true,
+            guard_online: false,
             mac_hide_dock: true,
             mac_app_menus: true,
             mac_keep_clear: true,
@@ -304,7 +317,28 @@ pub fn dir() -> PathBuf {
 }
 impl Config {
     pub fn load() -> Config {
-        std::fs::read_to_string(dir().join("config.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        let mut c = std::fs::read_to_string(dir().join("config.json")).map_or_else(|_| Config::default(), |s| Config::read(&s));
+        if c.seen_version != crate::update::VERSION {
+            // whoever starts a test build wants the next one too
+            c.update_test |= crate::update::testing();
+            c.seen_version = crate::update::VERSION.into()
+        }
+        c
+    }
+    /// Reads settings, leaving out any this version doesn't know. Going back to an older version keeps the rest.
+    pub fn read(s: &str) -> Config {
+        if let Ok(c) = serde_json::from_str(s) {
+            return c;
+        }
+        let Ok(serde_json::Value::Object(m)) = serde_json::from_str(s) else { return Config::default() };
+        let mut good = serde_json::Map::new();
+        for (k, v) in m {
+            let one = serde_json::Value::Object([(k.clone(), v.clone())].into_iter().collect());
+            if serde_json::from_value::<Config>(one).is_ok() {
+                good.insert(k, v);
+            }
+        }
+        serde_json::from_value(serde_json::Value::Object(good)).unwrap_or_default()
     }
     pub fn save(&self) {
         if let Ok(s) = serde_json::to_string_pretty(self) {
@@ -324,5 +358,16 @@ impl Config {
                 !(7..19).contains(&h)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn settings_from_a_newer_version_are_kept_where_possible() {
+        let c = Config::read(r#"{"look":"Hologram","user_name":"Xan","setup_done":true,"dock_size":"huge","something_new":[1]}"#);
+        assert_eq!((c.user_name.as_str(), c.setup_done, c.look, c.dock_size), ("Xan", true, Config::default().look, Config::default().dock_size));
+        assert_eq!(Config::read("{broken"), Config::default());
     }
 }

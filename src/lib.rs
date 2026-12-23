@@ -1,6 +1,7 @@
 //! Simple Shell: a desktop shell for Windows and macOS that can look like either, or like Linux.
 //! Everything except `win` and `mac` is platform independent and can be rendered off-screen.
 pub mod config;
+pub mod cure;
 pub mod docs;
 pub mod mods;
 pub mod tweak;
@@ -10,6 +11,7 @@ pub mod heic;
 pub mod icons;
 pub mod plat;
 pub mod plugins;
+pub mod shield;
 pub mod sys;
 pub mod theme;
 pub mod ui;
