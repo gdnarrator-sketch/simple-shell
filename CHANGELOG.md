@@ -17,7 +17,7 @@ The largest update so far. Everything from 0.55 beta 2 is in it as well.
 **Your own themes, without code**
 - **Theme Maker**: start from any look, move sliders, pick colors, and see it change as you go. Six example themes and a guide come along
 - **Your own icons** for apps and for Simple Shell itself, one at a time or a whole folder: HEIC, ICO, PNG, WEBP and more
-- **Your own wallpaper for each look**, and new ones of the places the Mac looks are named after, drawn by us as 4K HEIC
+- **Your own wallpaper for each look**, and new ones of the places the Mac looks are named after, drawn by us as HEIC, by day and by night
 
 **Nine more Macs**
 - Monterey, Big Sur, Catalina, Mojave, High Sierra, Sierra, El Capitan, Yosemite and Mavericks. Each has its own Dock, menus, windows, Finder, Spotlight, notifications and System Preferences, and its own HEIC wallpaper by day and by night
