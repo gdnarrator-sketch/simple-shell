@@ -1,122 +1,74 @@
-# Builds the Mac app of 0.7.0 on whichever Mac GitHub has free, and adds it to the release. Asks again when none was.
+# Tries the bars with maximized windows on real Windows, with somebody who keeps taking the room of the bars away.
 name: Look
 on:
   push:
     paths: [".github/workflows/look.yml"]
 permissions:
   contents: write
-env:
-  SS_REPO: ${{ github.repository }}
-  SS_WORDS: ${{ secrets.SS_WORDS }}
-  SS_NEED_WORDS: 1
-  GH_TOKEN: ${{ github.token }}
-  GH_REPO: ${{ github.repository }}
 jobs:
-  mac1:
+  try:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-latest, macos-26, macos-15-intel, macos-26-intel] }
+      matrix: { os: [windows-latest, windows-2022] }
     runs-on: ${{ matrix.os }}
-    steps: &steps
+    env:
+      SS_WORDS: ${{ secrets.SS_WORDS }}
+      SS_REPO: ${{ github.repository }}
+    steps:
       - uses: actions/checkout@v4
         with: { ref: main }
-      - run: grep -q '^version = "0.7.0"' Cargo.toml
-      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
-      - run: cargo test --release --lib
-      - run: cargo build --release --bin simple-shell --target aarch64-apple-darwin
-      - run: cargo build --release --bin simple-shell --target x86_64-apple-darwin
-      - run: |
-          lipo -create target/aarch64-apple-darwin/release/simple-shell target/x86_64-apple-darwin/release/simple-shell -output simple-shell
-          sh assets/app/bundle.sh simple-shell .
-          "Simple Shell.app/Contents/MacOS/simple-shell" --demo goldengate raise
-          ditto -ck --keepParent "Simple Shell.app" simple-shell-macos.zip
-          for k in $(seq 60); do gh release view v0.7.0 > /dev/null 2>&1 && break; sleep 20; done
-          gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos || gh release upload v0.7.0 simple-shell-macos.zip
-  check1:
-    needs: mac1
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    outputs: { have: "${{ steps.a.outputs.have }}" }
-    steps:
-      - id: a
-        run: if gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos; then echo have=yes >> $GITHUB_OUTPUT; fi
-  mac2:
-    needs: check1
-    if: ${{ !cancelled() && needs.check1.outputs.have != 'yes' }}
-    strategy:
-      fail-fast: false
-      matrix: { os: [macos-latest, macos-26, macos-15-intel, macos-26-intel] }
-    runs-on: ${{ matrix.os }}
-    steps: *steps
-  check2:
-    needs: mac2
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    outputs: { have: "${{ steps.a.outputs.have }}" }
-    steps:
-      - id: a
-        run: if gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos; then echo have=yes >> $GITHUB_OUTPUT; fi
-  mac3:
-    needs: check2
-    if: ${{ !cancelled() && needs.check2.outputs.have != 'yes' }}
-    strategy:
-      fail-fast: false
-      matrix: { os: [macos-latest, macos-26, macos-15-intel, macos-26-intel] }
-    runs-on: ${{ matrix.os }}
-    steps: *steps
-  check3:
-    needs: mac3
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    outputs: { have: "${{ steps.a.outputs.have }}" }
-    steps:
-      - id: a
-        run: if gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos; then echo have=yes >> $GITHUB_OUTPUT; fi
-  mac4:
-    needs: check3
-    if: ${{ !cancelled() && needs.check3.outputs.have != 'yes' }}
-    strategy:
-      fail-fast: false
-      matrix: { os: [macos-latest, macos-26, macos-15-intel, macos-26-intel] }
-    runs-on: ${{ matrix.os }}
-    steps: *steps
-  check4:
-    needs: mac4
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    outputs: { have: "${{ steps.a.outputs.have }}" }
-    steps:
-      - id: a
-        run: if gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos; then echo have=yes >> $GITHUB_OUTPUT; fi
-  mac5:
-    needs: check4
-    if: ${{ !cancelled() && needs.check4.outputs.have != 'yes' }}
-    strategy:
-      fail-fast: false
-      matrix: { os: [macos-latest, macos-26, macos-15-intel, macos-26-intel] }
-    runs-on: ${{ matrix.os }}
-    steps: *steps
-  check5:
-    needs: mac5
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    outputs: { have: "${{ steps.a.outputs.have }}" }
-    steps:
-      - id: a
-        run: if gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos; then echo have=yes >> $GITHUB_OUTPUT; fi
-  mac6:
-    needs: check5
-    if: ${{ !cancelled() && needs.check5.outputs.have != 'yes' }}
-    strategy:
-      fail-fast: false
-      matrix: { os: [macos-latest, macos-26, macos-15-intel, macos-26-intel] }
-    runs-on: ${{ matrix.os }}
-    steps: *steps
-  check6:
-    needs: mac6
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    outputs: { have: "${{ steps.a.outputs.have }}" }
-    steps:
-      - id: a
-        run: if gh release view v0.7.0 --json assets -q '.assets[].name' | grep -q macos; then echo have=yes >> $GITHUB_OUTPUT; fi
+      - run: cargo build --release --bin simple-shell
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force shots, "$env:APPDATA/SimpleShell" | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Name M -Namespace U -MemberDefinition '
+            public struct R { public int l, t, r, b; public override string ToString() { return l + "," + t + "," + r + "," + b; } }
+            [DllImport("user32.dll")] public static extern bool SystemParametersInfo(int a, int b, ref R r, int f);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out R r);
+            [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);
+            [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+            [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, int f, int e);'
+          [U.M]::SetProcessDPIAware() | Out-Null
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          function Shot($n) { $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD/shots/$n.png") }
+          function Area { $r = New-Object U.M+R; [U.M]::SystemParametersInfo(48, 0, [ref]$r, 0) | Out-Null; "$r" }
+          function Steal { $r = New-Object U.M+R; $r.r = $b.Width; $r.b = $b.Height; [U.M]::SystemParametersInfo(47, 0, [ref]$r, 2) | Out-Null }
+          function Rect { $r = New-Object U.M+R; [U.M]::GetWindowRect([U.M]::GetForegroundWindow(), [ref]$r) | Out-Null; "$r" }
+          $v = (Select-String '^version = "(.*)"' Cargo.toml).Matches[0].Groups[1].Value
+          function Begin($more) {
+            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true; seen_version = $v }
+            foreach ($k in $more.Keys) { $c[$k] = $more[$k] }
+            $c | ConvertTo-Json | Set-Content "$env:APPDATA/SimpleShell/config.json"
+            $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru -RedirectStandardError "shots/run.txt"
+            Start-Sleep 14
+          }
+          function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait; Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue }
+          function Big { Start-Process notepad; Start-Sleep 4; [U.M]::ShowWindow([U.M]::GetForegroundWindow(), 3) | Out-Null; Start-Sleep 2 }
+          & {
+            "screen $($b.Width)x$($b.Height)  free before: $(Area)"
+            Begin @{}
+            "free with the shell: $(Area)"
+            Big; "maximized: $(Rect)"; Shot "a1-maximized"
+            foreach ($k in 1..6) { Steal; Start-Sleep -Milliseconds 700; "stolen $k -> $(Area)  window $(Rect)"; Shot "a2-stolen$k" }
+            Start-Sleep 25; "later: $(Area) window $(Rect)"; Shot "a3-later"
+            # Windows' own Start: a pressed key that our hook lets through
+            [U.M]::keybd_event(0x5B, 0, 0, 0); [U.M]::keybd_event(0x5B, 0, 2, 0); Start-Sleep 3; Shot "a4-start"
+            Quit; Start-Sleep 2; "free after: $(Area)"
+            Begin @{ look = "Win11"; panel_hide = "Filled" }
+            Big; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 500, 300; Start-Sleep 2; "hides: $(Area) window $(Rect)"; Shot "b1-hidden"
+            [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 500, ($b.Height - 1); Start-Sleep 2; Shot "b2-back"
+            [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 500, 300; Start-Sleep 2; Shot "b3-away"
+            Quit
+            Begin @{ dock_autohide = $true; menubar_autohide = $true }
+            Big; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point ($b.Width / 2), ($b.Height - 1); Start-Sleep 2; Shot "c1-dock"
+            [Windows.Forms.Cursor]::Position = New-Object Drawing.Point ($b.Width / 2), 0; Start-Sleep 2; Shot "c2-bar"
+            Quit; Start-Sleep 2; "free after: $(Area)"; Shot "d-after"
+            Get-Content "$env:APPDATA/SimpleShell/crash.log" -ErrorAction SilentlyContinue
+          } *>&1 | Tee-Object shots/log.txt
+          cd shots
+          Get-ChildItem *.png | ForEach-Object { $i = [Drawing.Image]::FromFile($_.FullName); $i.Save(($_.FullName -replace 'png$', 'jpg'), [Drawing.Imaging.ImageFormat]::Jpeg); $i.Dispose() }
+          Remove-Item *.png
+          git init -q -b try-${{ matrix.os }}; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try-${{ matrix.os }}
