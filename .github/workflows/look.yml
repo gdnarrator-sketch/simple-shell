@@ -1,4 +1,4 @@
-# Notes on "next" that everything of "main" is in it already, so the two can be joined with a click.
+# Runs the Mac app on whichever Mac GitHub has free, and puts what it saw on the "pictures" branch.
 name: Look
 on:
   push:
@@ -6,14 +6,30 @@ on:
 permissions:
   contents: write
 jobs:
-  join:
-    runs-on: ubuntu-latest
+  mac:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, macos-14, macos-26, macos-15-intel] }
+    runs-on: ${{ matrix.os }}
+    env:
+      SS_WORDS: ${{ secrets.SS_WORDS }}
+      SS_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
-        with: { ref: next, fetch-depth: 0 }
+        with: { ref: main }
+      - run: cargo build --release --bin simple-shell
+      - run: sh assets/app/bundle.sh target/release/simple-shell .
       - run: |
-          git config user.name "Simple Shell"; git config user.email pictures@users.noreply.github.com
-          t=$(git rev-parse HEAD^{tree})
-          git merge -s ours --no-ff -m "main is part of 0.7 [skip ci]" origin/main
-          test "$t" = "$(git rev-parse HEAD^{tree})"
-          git push origin HEAD:next
+          mkdir out; sw_vers | tee out/${{ matrix.os }}--about.txt
+          for x in "goldengate files" "win11 files,start" "monterey settings,news" "mavericks files,news"; do
+            set -- $x
+            "Simple Shell.app/Contents/MacOS/simple-shell" --demo $1 $2 > "out/${{ matrix.os }}--$1.txt" 2>&1 &
+            sleep 9
+            screencapture -x "out/${{ matrix.os }}--$1.png" || true
+            wait $! || echo "exit $?" >> "out/${{ matrix.os }}--$1.txt"
+          done
+          "Simple Shell.app/Contents/MacOS/simple-shell" --demo goldengate raise 2>&1 | tee out/${{ matrix.os }}--raise.txt
+          cp "$HOME/Library/Application Support/SimpleShell/crash.log" out/${{ matrix.os }}--crash.txt 2>/dev/null || true
+          cd out; for f in *.png; do sips -s format jpeg -s formatOptions 80 -Z 1400 "$f" --out "${f%.png}.jpg"; rm "$f"; done
+          git init -q -b mac-${{ matrix.os }}; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" mac-${{ matrix.os }}
