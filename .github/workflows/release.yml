@@ -1,6 +1,6 @@
 # Builds, tests and publishes the release that Settings > Software Update looks for.
 # Raise the version in Cargo.toml, then press Run workflow, or push a tag such as v0.4.0.
-# Tick "experimental" for a build only testers see: the app never offers it as an update.
+# Tick "experimental" for a test build, with a version such as 0.5.5-beta.2. Only people who turned on experimental builds are offered it.
 name: Release
 on:
   workflow_dispatch:
@@ -61,8 +61,9 @@ jobs:
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           sed -n "/^## $v\$/,/^## /p" CHANGELOG.md | sed '1d;/^## /d' > notes.md
           if [ "${{ inputs.experimental }}" = true ]; then
-            echo "A test build of ${GITHUB_SHA::7}. It can break: keep your last normal version." > notes.md
-            gh release create "experimental-$GITHUB_RUN_NUMBER" files/simple-shell-windows.zip --prerelease --latest=false --target "$GITHUB_SHA" --title "Experimental $GITHUB_RUN_NUMBER" --notes-file notes.md
+            case "$v" in *-*) ;; *) echo "An experimental build needs a version such as 0.5.5-beta.2"; exit 1;; esac
+            sed -i '1i An experimental build. Things can break; Settings > Software Update brings the finished version back.\n' notes.md
+            gh release create "v$v" files/simple-shell-windows.zip --prerelease --latest=false --target "$GITHUB_SHA" --title "Simple Shell $v (experimental)" --notes-file notes.md
             exit
           fi
           gh release create "v$v" files/simple-shell-windows.zip --target "$GITHUB_SHA" --title "Simple Shell $v" --notes-file notes.md
@@ -77,5 +78,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          [ "${{ inputs.experimental }}" = true ] && t="experimental-$GITHUB_RUN_NUMBER" || t="v$v"
-          gh release upload "$t" files/simple-shell-macos.zip --clobber
+          gh release upload "v$v" files/simple-shell-macos.zip --clobber
