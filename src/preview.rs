@@ -232,15 +232,18 @@ fn art(out: &str) {
         c.px.save_png(format!("{out}/{name}.png")).unwrap();
     }
 }
-/// Moving pictures of the real interface, 1920x1080 at 30 frames a second: `preview film <dir> [name]`. Needs ffmpeg.
+fn th_rows(v: &[Item], row: f32) -> f32 {
+    v.iter().map(|i| if i.sep { if row < 21. { 12. } else { 11. } } else { row }).sum()
+}
+/// Moving pictures of the real interface, 1920x1200 at 30 frames a second: `preview film <dir> [name]`. Needs ffmpeg.
 fn film(out: &str, only: &str) {
     use std::io::Write;
     std::fs::create_dir_all(out).unwrap();
-    let (w, h, s) = (1536., 864., 1.25);
+    let (w, h, s) = (1440., 900., 4. / 3.);
     let clip = |name: &str| {
         let f = format!("{out}/{name}.mp4");
         std::process::Command::new("ffmpeg")
-            .args(["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "1920x1080", "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "8", "-pix_fmt", "yuv444p", &f])
+            .args(["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "1920x1200", "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "8", "-pix_fmt", "yuv444p", &f])
             .stdin(std::process::Stdio::piped())
             .spawn()
             .unwrap()
@@ -280,14 +283,14 @@ fn film(out: &str, only: &str) {
         let (mut cx, _) = sample(Config { look: Look::GoldenGate, mode: Mode::Light, ..Default::default() }, w, h, s);
         let mut st = setup::Setup::at(0, &mut cx);
         st.film(0);
-        let mut c = Canvas::recording(1920, 1080, s);
+        let mut c = Canvas::recording(1920, 1200, s);
         c.origin(0., 0.);
         let mut m = Mem::default();
         let mut p = clip("setup");
         for n in 0..165 {
             if n == 72 { st.film(2) }
             let t = n as f32 - 72.;
-            let at = glide((1180., 800.), (672., 375.), (t - 8.) / 26.);
+            let at = glide((1130., 836.), (620., 395.), (t - 8.) / 26.);
             let mut i = Input { inside: n >= 72, focused: true, mouse: at, ..Default::default() };
             i.pressed = n == 114;
             i.down = n == 114 || n == 115;
@@ -297,7 +300,7 @@ fn film(out: &str, only: &str) {
             if cx.cfg.look != was {
                 cx.th = Theme::new(&cx.cfg);
                 { let t = cx.th.clone(); cx.icons.suit(&t) }
-                cx.wall = Backdrop::new(&Arc::new(wallpaper::render(cx.cfg.look, cx.th.dark, 1920, 1080)), 0., 0., cx.th.blur * s);
+                cx.wall = Backdrop::new(&Arc::new(wallpaper::render(cx.cfg.look, cx.th.dark, 1920, 1200)), 0., 0., cx.th.blur * s);
             }
             p.stdin.as_mut().unwrap().write_all(c.px.data()).unwrap();
         }
@@ -331,12 +334,12 @@ fn film(out: &str, only: &str) {
         for n in -40i32..105 {
             let t = n as f32;
             let at = match name {
-                "dock" => glide((330., 700.), (1210., 826.), t / 88.),
-                "neon" => glide((60., 700.), (900., 838.), t / 88.),
+                "dock" => glide((280., 736.), (1160., 862.), t / 88.),
+                "neon" => glide((60., 736.), (900., 874.), t / 88.),
                 _ => glide((1000., 600.), (700., 420.), t / 50.),
             };
-            let at = if matches!(name, "dock" | "neon") { (at.0, if t < 14. { 700. + 126. * (t / 14.).clamp(0., 1.) } else { 830. }) } else { at };
-            let i = Input { inside: n >= 0 && at.1 > 760., focused: true, mouse: at, ..Default::default() };
+            let at = if matches!(name, "dock" | "neon") { (at.0, if t < 14. { 736. + 126. * (t / 14.).clamp(0., 1.) } else { 866. }) } else { at };
+            let i = Input { inside: n >= 0 && at.1 > 796., focused: true, mouse: at, ..Default::default() };
             step(&mut cx, &mut c, &mut m, &i, |u| match name { "dock" | "control" => dk.draw(u), "neon" => mb.draw(u), _ => pn.draw(u) });
             if name == "neon" { std::thread::sleep(std::time::Duration::from_millis(20)) }
             let mut f = d.clone();
@@ -368,7 +371,7 @@ fn film(out: &str, only: &str) {
         cx.mods = run.state();
         cx.runner = Some(run);
         let mut b = boot::Boot::at(boot::Phase::Lock);
-        let mut c = Canvas::recording(1920, 1080, s);
+        let mut c = Canvas::recording(1920, 1200, s);
         c.origin(0., 0.);
         let mut m = Mem::default();
         let mut p = clip("orbit");
@@ -420,8 +423,8 @@ fn main() {
     let (w, h) = (1440., 900.);
     for look in Look::ALL.iter().copied() {
         for mode in [Mode::Light, Mode::Dark] {
-            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "maker", "island", "notch", "space", "clean", "big", "msg"] {
-                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
+            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "convert", "maker", "island", "notch", "space", "clean", "big", "msg"] {
+                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
                     continue;
                 }
                 let name = format!("{:?}-{:?}-{scene}", look, mode).to_lowercase();
@@ -548,6 +551,22 @@ fn main() {
                         win(&mut cx, &mut d, 180., 90., 1060., 640., &mut |u| {
                             f.draw(u, 1060., 640.);
                         });
+                    }
+                    "convert" => {
+                        let mut f = finder::Finder::new("");
+                        win(&mut cx, &mut d, 180., 90., 1060., 640., &mut |u| { f.draw(u, 1060., 640.); });
+                        let it = f.film("Coast.jpg", &cx);
+                        win(&mut cx, &mut d, 180., 90., 1060., 640., &mut |u| { f.draw(u, 1060., 640.); });
+                        let n = it.iter().position(|i| i.label.starts_with("Convert")).unwrap_or(0);
+                        let mut m = menu::Menu::new("ctx", it.clone(), (640. * s, 330. * s, false), &cx);
+                        let q = m.bounds();
+                        // rest on the entry so that its choices open
+                        let y = q.y + 24. + th_rows(&it[..n], cx.th.menu_row) + cx.th.menu_row / 2.;
+                        let mut i = Input { inside: true, mouse: (q.x + 60., y), ..Default::default() };
+                        frames(&mut cx, q, None, &mut i, |u| m.draw(u));
+                        let b = m.bounds();
+                        let p = frames(&mut cx, b, None, &mut i, |u| m.draw(u));
+                        put(&mut d, &p, (b.x * s).round(), (b.y * s).round());
                     }
                     "monitor" => {
                         let mut f = sysmon::Sysmon::default();
