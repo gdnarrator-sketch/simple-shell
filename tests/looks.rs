@@ -65,7 +65,7 @@ fn settings_survive_anything() {
             let mut s = settings::Settings::new(p.0);
             let (w, h) = settings::Settings::size(look.fam());
             let b = r(0., 0., w + 128., h + 128.);
-            let v = poke(&mut x, b, true, 77 + i as u32, |u| {
+            let v = poke(&mut x, b, true, std::env::var("SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(77) + i as u32, |u| {
                 s.draw(u, b.w, b.h);
             });
             harmless(look, p.0, &v);
