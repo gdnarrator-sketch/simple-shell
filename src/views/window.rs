@@ -226,7 +226,7 @@ impl About {
         ui.cx.icons.app(ui.c, "about", "", "", R::center(q.cx(), q.y + 100., 128., 128.), 1., st, dk);
         let host = ui.cx.sys.host.clone();
         ui.c.text(r(q.x + 10., q.y + 170., q.w - 20., 28.), &pc_name(ui.cx), F(22., BOLD), th.text, Al::C);
-        ui.c.text(r(q.x, q.y + 197., q.w, 16.), &crate::plat::os(concat!("Simple Shell ", env!("CARGO_PKG_VERSION"), " on Windows")), F(11., REG), th.text2, Al::C);
+        ui.c.text(r(q.x, q.y + 197., q.w, 16.), &crate::plat::os(&format!("Simple Shell {} on Windows", crate::update::pretty(crate::update::VERSION))), F(11., REG), th.text2, Al::C);
         let rows = [("Chip", &host.cpu), ("Memory", &host.ram), ("Display", &host.screen), (if crate::plat::mac() { "macOS" } else { "Windows" }, &host.os)];
         for (i, (a, b)) in rows.iter().enumerate() {
             let y = q.y + 226. + i as f32 * 19.;

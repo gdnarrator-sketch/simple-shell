@@ -223,7 +223,7 @@ impl Toast {
     }
     /// Offers a new version and stays until it is answered.
     pub fn update(version: &str) -> Toast {
-        Toast { icon: "download".into(), ask: Some(Cmd::UpdateInstall), ..Toast::new("Software Update", "Do you wish to update?", &format!("Simple Shell {version} is ready to install.")) }
+        Toast { icon: "download".into(), ask: Some(Cmd::UpdateInstall), ..Toast::new("Software Update", "Do you wish to update?", &format!("Simple Shell {} is ready to install.", crate::update::pretty(version))) }
     }
     /// A word from Simple Shell Defender, with a question if there is one: the label and action of each button.
     pub fn shield(title: &str, body: &str, ask: Option<((String, Cmd), (String, Cmd))>) -> Toast {

@@ -976,7 +976,7 @@ impl Settings {
                 let h = ui.cx.sys.host.clone();
                 f.head(ui, "About");
                 let g = f.group(ui, &[34.; 6]);
-                for (q, (a, b)) in g.iter().zip([("Name", &super::window::pc_name(ui.cx)), ("Processor", &h.cpu), ("Memory", &h.ram), ("Display", &h.screen), (if crate::plat::mac() { "macOS" } else { "Windows" }, &h.os), ("Shell", &concat!("Simple Shell ", env!("CARGO_PKG_VERSION")).to_string())]) {
+                for (q, (a, b)) in g.iter().zip([("Name", &super::window::pc_name(ui.cx)), ("Processor", &h.cpu), ("Memory", &h.ram), ("Display", &h.screen), (if crate::plat::mac() { "macOS" } else { "Windows" }, &h.os), ("Shell", &format!("Simple Shell {}", crate::update::pretty(crate::update::VERSION)))]) {
                     lab(ui, *q, a, "");
                     val(ui, *q, b)
                 }
@@ -1235,12 +1235,12 @@ impl Settings {
                 let u = ui.cx.sys.update.clone();
                 f.head(ui, "Simple Shell");
                 let g = f.group(ui, &[58., 46., 46.]);
-                let v = crate::update::VERSION;
+                let v = crate::update::pretty(crate::update::VERSION);
                 let (t, b) = match &u.state {
                     UpState::Idle => (format!("Version {v}"), if c.update_repo.trim().is_empty() { "Enter a repository below to get updates".into() } else { "Not checked yet".to_string() }),
                     UpState::Checking => (format!("Version {v}"), "Checking for updates…".into()),
                     UpState::Current => (format!("Version {v} is up to date"), format!("Checked {}", u.checked)),
-                    UpState::Available => (format!("Version {} is available", u.version), format!("You have {v}. Download size {}", crate::plat::size_str(u.size))),
+                    UpState::Available => (format!("Version {} is available", crate::update::pretty(&u.version)), format!("You have {v}. Download size {}", crate::plat::size_str(u.size))),
                     UpState::Working => ("Installing…".into(), u.msg.clone()),
                     UpState::Failed(e) => (format!("Version {v}"), e.clone()),
                 };
