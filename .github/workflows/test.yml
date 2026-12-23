@@ -1,0 +1,86 @@
+# Tries the unfinished 0.75 on real Windows and Mac.
+name: Test 0.75
+on:
+  push:
+    branches: [test-0.75]
+    paths: [".github/workflows/test.yml", "test.patch"]
+permissions:
+  contents: write
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-latest, windows-2022] }
+    runs-on: ${{ matrix.os }}
+    env:
+      SS_WORDS: ${{ secrets.SS_WORDS }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - run: git apply test.patch
+      - run: cargo build --release --bin simple-shell
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force shots, "$env:APPDATA/SimpleShell" | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Name M -Namespace U -MemberDefinition '
+            [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
+          [U.M]::SetProcessDPIAware() | Out-Null
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          function Shot($n) { $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD/shots/$n.jpg", [Drawing.Imaging.ImageFormat]::Jpeg); $i.Dispose() }
+          $d = "$env:APPDATA/SimpleShell"
+          function Begin($open, $look) {
+            @{ look = $look; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true; seen_version = "0.75.0-alpha.1" } | ConvertTo-Json | Set-Content "$d/config.json"
+            $env:SS_OPEN = $open
+            $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru -RedirectStandardError "shots/run-$look.txt"
+            Start-Sleep 14
+          }
+          function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait }
+          & {
+            "screen $($b.Width)x$($b.Height)"
+            Begin "calc" "GoldenGate"
+            [Windows.Forms.SendKeys]::SendWait("84*3.5="); Start-Sleep 2; Shot "1-calculator"
+            Get-ChildItem "$d/cache/apps", "$d/appdata" -Recurse -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $($_.Length)" }
+            $m = Get-Process -Id $script:p.Id; "memory $([int]($m.PrivateMemorySize64 / 1MB)) MB, processor time $($m.CPU)"
+            Quit
+            Begin "calc" "Win11"; [Windows.Forms.SendKeys]::SendWait("7/8="); Start-Sleep 2; Shot "2-calculator"; Quit
+            Begin "$PWD\ann.sse" "GoldenGate"; Shot "3-question"
+            [Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 5; Shot "4-added"
+            Get-ChildItem "$d/apps" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
+            Quit
+            Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
+          } *>&1 | Tee-Object shots/log.txt
+      - shell: pwsh
+        run: cargo test --lib 2>&1 | Select-String "^test result|FAILED|panicked" | Tee-Object shots/tests.txt
+        continue-on-error: true
+      - shell: bash
+        run: |
+          cd shots; git init -q -b try-${{ matrix.os }}; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try-${{ matrix.os }}
+  mac:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, macos-15-intel] }
+    runs-on: ${{ matrix.os }}
+    env:
+      SS_WORDS: ${{ secrets.SS_WORDS }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: git apply test.patch && cargo build --release --bin simple-shell && sh assets/app/bundle.sh target/release/simple-shell .
+      - run: |
+          mkdir -p /tmp/shots; C="$HOME/Library/Application Support/SimpleShell"; mkdir -p "$C"
+          for x in "GoldenGate calc" "BigSur calc" "GoldenGate $PWD/ann.sse"; do
+            set -- $x; n=$1-$(basename $2)
+            echo "{\"setup_done\":true,\"look\":\"$1\",\"mode\":\"Light\",\"boot_screen\":false,\"wayfarer_asked\":true,\"seen_version\":\"0.75.0-alpha.1\"}" > "$C/config.json"
+            SS_OPEN="$2" "Simple Shell.app/Contents/MacOS/simple-shell" > /tmp/shots/$n.txt 2>&1 &
+            sleep 16; screencapture -x /tmp/shots/$n.png || true
+            pkill -9 -f simple-shell || true; sleep 2; "Simple Shell.app/Contents/MacOS/simple-shell" --restore || true
+          done
+          ls -laR "$C/cache/apps" "$C/apps" > /tmp/shots/files.txt 2>&1 || true
+          cp "$C/crash.log" /tmp/shots/ || true
+          cargo test --lib 2>&1 | grep -E "^test result|FAILED|panicked" > /tmp/shots/tests.txt || true
+          cd /tmp/shots; sips -Z 1600 *.png || true
+          git init -q -b try-${{ matrix.os }} .; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try-${{ matrix.os }}
