@@ -324,6 +324,17 @@ fn tile(c: &mut Canvas, a: Col, b: Col, st: IconStyle, dark: bool, k: f32) {
     c.shadow(TR, k, 6., 2.4, Col::BLACK.a(0.36));
     c.px.draw_pixmap(0, 0, m.px.as_ref(), &Default::default(), Default::default(), None);
 }
+/// The plain tile behind an icon that is see-through: white by day, near black by night, no gloss.
+fn plate(c: &mut Canvas, k: f32, dark: bool) {
+    c.shadow(TR, k, 5., 1.8, Col::BLACK.a(if dark { 0.42 } else { 0.24 }));
+    if dark {
+        c.rr_grad(TR, k, rgb(0x252526), rgb(0x131314), false);
+        c.stroke(TR.inset(0.3), k - 0.3, 0.6, Col::WHITE.a(0.13));
+    } else {
+        c.rr_grad(TR, k, rgb(0xffffff), rgb(0xfafafb), false);
+        c.stroke(TR, k, 0.5, Col::BLACK.a(0.07));
+    }
+}
 /// Specular edge: bright where it faces the light, a fainter return at the lower right.
 fn rim(c: &mut Canvas, k: f32) {
     for i in 0..12 {
@@ -713,35 +724,37 @@ fn draw_app(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, st: Ico
                 match (&f.kind, st) {
                     (Shape::Tile(top, bottom), IconStyle::Default) => {
                         // the maker already drew a tile: grow it to ours, its own colors filling the corners
-                        tile(c, *top, *bottom, st, dark, k);
+                        c.shadow(TR, k, 5., 1.8, Col::BLACK.a(if dark { 0.42 } else { 0.24 }));
+                        c.rr_grad(TR, k, *top, *bottom, false);
                         let mut l = Canvas::new(c.px.width(), c.px.height(), c.s);
                         l.image(p, f.place(TR.inset(-0.8)), 1.);
                         l.clip_window(TR.inset(-0.05), k);
                         c.px.draw_pixmap(0, 0, l.px.as_ref(), &Default::default(), Default::default(), None);
                     }
                     _ => {
-                        let (a, b) = if dark && st == IconStyle::Default { (rgb(0x4b4c54), rgb(0x1f1f24)) } else { (rgb(0xffffff), rgb(0xe3e7ee)) };
-                        tile(c, a, b, st, dark, k);
+                        match st {
+                            IconStyle::Default => plate(c, k, dark),
+                            IconStyle::Dark => plate(c, k, true),
+                            _ => tile(c, Col::WHITE, Col::WHITE, st, dark, k),
+                        }
                         let round = matches!(f.kind, Shape::Round);
-                        let q = f.place(TR.inset(if round { 9.5 } else { 13. }));
+                        let q = f.place(TR.inset(if round { 8. } else { 10. }));
                         match st {
                             IconStyle::Clear | IconStyle::Tinted => c.image(&mono(p, sym_col(st, Col::WHITE, dark)), q, 0.92),
-                            _ => {
-                                // a soft copy underneath lifts the art off the tile
-                                let sh = mono(p, Col::BLACK);
-                                for (dy, o) in [(1., 0.10), (2., 0.08), (3.2, 0.05)] {
-                                    c.image(&sh, q.off(0., dy), o)
-                                }
-                                c.image(p, q, 1.)
-                            }
+                            _ => c.image(p, q, 1.),
+                        }
+                        if matches!(st, IconStyle::Clear | IconStyle::Tinted) {
+                            rim(c, k)
                         }
                     }
                 }
+                return;
             }
             None => {
-                t(c, 0xeef0f4, 0xbcc3ce);
+                plate(c, k, dark || st == IconStyle::Dark);
                 let ch = name.chars().next().unwrap_or('•').to_uppercase().to_string();
-                c.text(TR, &ch, F(40., SEMI), s(0x6a7280), Al::C);
+                c.text(TR, &ch, F(40., SEMI), if dark || st == IconStyle::Dark { rgb(0xb8bcc4) } else { rgb(0x6a7280) }, Al::C);
+                return;
             }
         },
     }
