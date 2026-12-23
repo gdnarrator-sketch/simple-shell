@@ -439,7 +439,8 @@ impl Shell {
                 self.window(V::About(window::About), "About This Mac", w, h);
                 return;
             }
-            Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd }),
+            Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: None }),
+            Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: Some((t, *c)) }),
             Popup::MissionControl => return,
         };
         self.panel(v);
@@ -781,15 +782,19 @@ impl Shell {
             Cmd::SetupAgain => self.begin_setup(),
             Cmd::BootDone => self.end_boot(),
             Cmd::BootPreview => self.begin_boot(boot::Boot::preview()),
+            Cmd::Channel(on) => {
+                self.cx.cfg.update_test = on;
+                self.exec(Cmd::UpdateCheck, 0)
+            }
             Cmd::UpdateCheck => {
                 self.cx.sys.update.state = UpState::Checking;
-                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), false)
+                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), self.cx.cfg.update_test, false)
             }
             Cmd::UpdateInstall => {
                 let u = &mut self.cx.sys.update;
                 (u.state, u.pct, u.msg, u.windows_busy) = (UpState::Working, 0., String::new(), false);
                 self.begin_boot(boot::Boot::update());
-                update::install(self.tx.clone(), self.cx.cfg.update_repo.clone())
+                update::install(self.tx.clone(), self.cx.cfg.update_repo.clone(), self.cx.cfg.update_test)
             }
             Cmd::MakeFolder(d) => drop(std::fs::create_dir(finder::unique(std::path::Path::new(&d), "untitled folder", ""))),
             Cmd::TrashFiles(v) => shellio::trash(v),
@@ -1417,7 +1422,7 @@ impl Shell {
         if self.checked.map_or(old_enough, |t| t.elapsed() > Duration::from_secs(300)) {
             self.checked = Some(Instant::now());
             if self.cx.cfg.update_auto && !self.cx.cfg.update_repo.trim().is_empty() {
-                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), true)
+                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), self.cx.cfg.update_test, true)
             }
         }
         let u = &self.cx.sys.update;
