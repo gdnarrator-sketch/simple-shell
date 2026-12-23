@@ -60,6 +60,8 @@ pub enum Upd {
     PlugDo(crate::plugins::Effect),
     Up(Box<dyn FnOnce(&mut Update) + Send>),
     Restart,
+    /// Time to see whether solving things has helped
+    Mended,
 }
 enum PMsg {
     Enable(Vec<String>, bool),
@@ -100,6 +102,7 @@ enum V {
     Settings(settings::Settings),
     About(window::About),
     News(news::News),
+    Diag(diag::Diag),
     Maker(Box<settings::maker::Maker>),
     Island(island::Island),
 }
@@ -109,7 +112,7 @@ impl V {
         matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_))
     }
     fn window(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
+        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
     }
     fn sizes(&self) -> bool {
         matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
@@ -1026,6 +1029,15 @@ impl Shell {
                 v.dedup();
                 v.into_iter().for_each(|k| self.each_app(&k, "hide"))
             }
+            Cmd::QuitFront => {
+                let l: Vec<&Win> = self.cx.sys.windows.iter().filter(|w| !w.min).collect();
+                match l.iter().find(|w| w.id == self.cx.sys.active).or(l.first()).map(|w| w.key.clone()) {
+                    Some(k) => self.each_app(&k, "terminate"),
+                    None => self.popup(menubar::leave_question()),
+                }
+            }
+            Cmd::Diagnose => self.diagnose(crate::diag::Stage::Looking),
+            Cmd::Mend => self.mend(),
             Cmd::QuitApp(k) => self.each_app(&k, "terminate"),
             Cmd::ShowAll => {
                 for w in self.cx.sys.windows.clone().into_iter().filter(|w| w.min) {
@@ -1300,6 +1312,7 @@ impl Shell {
             V::Settings(v) => act = v.draw(&mut ui, w, h),
             V::About(v) => act = v.draw(&mut ui, w, h),
             V::News(v) => act = v.draw(&mut ui, w, h),
+            V::Diag(v) => act = v.draw(&mut ui, w, h),
         }
         ui.finish();
         let i = &p.s.i;
@@ -1599,6 +1612,7 @@ impl Shell {
                 Err(e) => self.exec(Cmd::Show(Popup::Alert("This backup can't be used".into(), e, "OK".into(), Box::new(Cmd::Dismiss))), 0),
             },
             Upd::Sender(n) => self.letter(n),
+            Upd::Mended => self.diagnose(crate::diag::Stage::Tried),
             Upd::Fonts => {
                 use_fonts(&self.cx.cfg);
                 self.dirty(|_| true)
@@ -1775,6 +1789,76 @@ impl Shell {
         }
     }
     /// Once-a-second upkeep.
+    /// Looks at everything we need to work. What may take a while is looked at beside us.
+    fn diagnose(&mut self, stage: crate::diag::Stage) {
+        use crate::diag::*;
+        let c = self.cx.cfg.clone();
+        begin(&["bars", "game", "dock", "access", "wall", "save", "crash", "net", "isender", "update"], stage);
+        if !self.panes.iter().any(|p| matches!(p.v, V::Diag(_)) && !p.dying) {
+            let (w, h) = diag::Diag::size(&self.cx.th, self.cx.screen.1);
+            self.window(V::Diag(Default::default()), "Diagnostics", w, h)
+        }
+        if self.cx.th.stock {
+            off("bars", "The Default look uses the Mac's own")
+        } else {
+            let there = |f: fn(&V) -> bool| self.panes.iter().any(|p| f(&p.v) && !p.dying && p.s.visible);
+            let bar = self.cx.th.bar_h <= 0. || there(|v| matches!(v, V::Bar(_)));
+            let dock = there(|v| matches!(v, V::Dock(_) | V::Panel(_) | V::ModBar(_)));
+            if self.full {
+                ok("bars", "Hidden, because an app is in full screen")
+            } else {
+                test("bars", bar && dock, "They are on the screen", if bar { "The Dock or taskbar isn't on the screen" } else { "The menu bar isn't on the screen" }, true)
+            }
+        }
+        ok("game", if self.full { "An app is in full screen" } else { "No app is in full screen" });
+        if !c.mac_hide_dock || self.cx.th.stock {
+            off("dock", "It stays, as chosen in Settings")
+        } else {
+            test("dock", !surface::dock_shown(), "Hidden", "The Mac's own Dock is showing as well", true)
+        }
+        test("access", ax::trusted(false), "Allowed", "Without it, windows can't be moved, closed or brought to the front. Turn Simple Shell on in the list that opens", true);
+        test("wall", self.cx.picture.is_some() || self.wall.is_some() || self.cx.th.stock, "Loaded", "The picture couldn't be loaded", true);
+        match &self.cx.sys.update.state {
+            UpState::Available => bad("update", &format!("{} is out", crate::update::pretty(&self.cx.sys.update.version)), true),
+            UpState::Failed(e) => bad("update", e, true),
+            _ => ok("update", &format!("Simple Shell {}", crate::update::pretty(crate::update::VERSION))),
+        }
+        std::thread::spawn(common);
+        self.dirty(|v| matches!(v, V::Diag(_)))
+    }
+    /// Tries what we know against what was found, and looks again.
+    fn mend(&mut self) {
+        let l = crate::diag::sick();
+        crate::diag::mending();
+        for i in l {
+            match i {
+                "bars" => self.layout(),
+                "dock" => {
+                    // the usual way to hide it begins anew
+                    self.docked = (None, 0);
+                    self.layout()
+                }
+                "access" => drop(ax::trusted(true)),
+                "wall" => {
+                    self.wall_key.clear();
+                    self.wallpaper()
+                }
+                "isender" => {
+                    if let Some(e) = crate::sender::get() {
+                        e.send(crate::sender::engine::Do::Reconnect)
+                    }
+                }
+                "update" => self.exec(Cmd::Settings("Software Update".into()), 0),
+                _ => {}
+            }
+        }
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(4));
+            tx.send(Upd::Mended)
+        });
+        self.dirty(|v| matches!(v, V::Diag(_)))
+    }
     fn upkeep(&mut self) {
         self.tick = Instant::now();
         self.helpers();
