@@ -1,5 +1,15 @@
 # What's new
 
+## 0.7.1
+
+A quick one, because of spam.
+
+- **No more spam in iSender.** Bots of the network its relays belong to could write to new accounts. Now only people with an iSender account can, and what bots have sent so far disappears by itself
+- New accounts no longer show up in other apps of that network. If you joined with 0.7, the profile it left there is emptied
+- **Our apps are in the Dock from the start**: iSender, Maps, Terminal, Disk Map and System Monitor, and Wayfarer if you have it. Take out the ones you don't want, and they stay out
+- **The taskbar and Dock come back over maximized windows** when they are set to hide. A maximized window was mistaken for a game in full screen, and the bar stayed away
+- **The team can write as iSender** in the community. A switch above the text field chooses between your own name and iSender's. Nobody outside the team can use it
+
 ## 0.7
 
 The largest update so far. Everything from 0.55 beta 2 is in it as well.
