@@ -2,13 +2,16 @@
 
 ## 0.7.1
 
-A quick one, because of spam.
+A quick one, because of spam, with a few things on top.
 
 - **No more spam in iSender.** Bots of the network its relays belong to could write to new accounts. Now only people with an iSender account can, and what bots have sent so far disappears by itself
 - New accounts no longer show up in other apps of that network. If you joined with 0.7, the profile it left there is emptied
 - **Our apps are in the Dock from the start**: iSender, Maps, Terminal, Disk Map and System Monitor, and Wayfarer if you have it. Take out the ones you don't want, and they stay out
-- **The taskbar and Dock come back over maximized windows** when they are set to hide. A maximized window was mistaken for a game in full screen, and the bar stayed away
+- **The menu bar, Dock and taskbar stay with maximized windows.** On some PCs a maximized window was mistaken for a game in full screen: the bars went away or flickered, and the Windows key opened Windows' own Start
 - **The team can write as iSender** in the community. A switch above the text field chooses between your own name and iSender's. Nobody outside the team can use it
+- **Run Diagnostics**, in the Simple Shell menu. It checks everything Simple Shell needs: the bars, the room for them, the Windows key, updates, iSender and more. Green means OK. If something isn't, it offers to solve it, and there is a report to copy for whoever helps you. The report has no names or folders in it
+- **Ctrl+Q quits the app in front**, like Command-Q on a Mac. Press it again for the next one. When nothing is left, it asks whether you want to sign out. You can turn it off in Settings
+- Windows' own Start menu no longer comes up instead of ours when an app run as administrator is in front
 
 ## 0.7
 
