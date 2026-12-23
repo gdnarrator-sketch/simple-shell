@@ -66,4 +66,22 @@ A theme is a `mod.json` with a `theme` part. There is no script.
 | `menu` | Menus and pop-ups |
 | `control` | Buttons |
 
+## Terminal and Maps
+
+A theme can also color the apps that come with Simple Shell. Without these, both follow the look by themselves.
+
+| Setting | What it changes |
+|---|---|
+| `terminal_background` | Behind the text in Terminal |
+| `terminal_text` | Ordinary text in Terminal |
+| `terminal_cursor` | Terminal's cursor |
+| `map_land` | Land in Maps. Towns and road edges follow it |
+| `map_water` | Water |
+| `map_park` | Parks and forests |
+| `map_road` | Roads |
+| `map_building` | Buildings |
+| `map_text` | Names on the map |
+
+A theme only hands over these colors. It never learns what you type in Terminal or where you look in Maps.
+
 What someone sets in **Settings > Customize** always wins over a theme, so people can fine-tune yours.
