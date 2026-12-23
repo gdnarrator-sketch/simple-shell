@@ -231,7 +231,7 @@ pub fn windows(id: &mut Ident, apps: &[App], margin: i32) -> Vec<Win> {
                 continue;
             }
             // the small box after an update counts as the About window: neither has a place in the Dock
-            let k = if k == "news" { "about" } else { k };
+            let k = if matches!(k, "news" | "diag") { "about" } else { k };
             r = RECT { left: r.left + margin, top: r.top + margin, right: r.right - margin, bottom: r.bottom - margin };
             (k.to_string(), String::new(), match k { "finder" => "Finder", "settings" => "System Settings", "sysmon" => "System Monitor", "docs" => "Documentation", "maker" => "Theme Maker", k => crate::sys::APPS.iter().find(|a| a.0 == k).map_or("Simple Shell", |a| a.1) }.to_string())
         } else {

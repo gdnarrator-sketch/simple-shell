@@ -103,6 +103,8 @@ pub enum Upd {
     Toast(notify::Toast),
     Pop(Popup),
     Do(Cmd),
+    /// Time to see whether solving things has helped
+    Mended,
 }
 impl Upd {
     fn name(&self) -> &'static str {
@@ -234,6 +236,7 @@ enum V {
     Settings(settings::Settings),
     About(window::About),
     News(news::News),
+    Diag(diag::Diag),
     Maker(Box<settings::maker::Maker>),
     Island(island::Island),
 }
@@ -243,7 +246,7 @@ impl V {
         matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_))
     }
     fn window(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
+        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
     }
     /// Can be resized and zoomed
     fn sizes(&self) -> bool {
@@ -1074,6 +1077,16 @@ impl Shell {
                 let v: Vec<isize> = self.cx.sys.windows.iter().filter(|w| w.key == k && !w.min).map(|w| w.id).collect();
                 v.into_iter().for_each(|i| self.minimize(i, false))
             }
+            Cmd::QuitFront => {
+                let l: Vec<&Win> = self.cx.sys.windows.iter().filter(|w| !w.min).collect();
+                match l.iter().find(|w| w.id == self.cx.sys.active).or(l.first()).map(|w| w.key.clone()) {
+                    Some(k) => self.exec(Cmd::QuitApp(k), 0),
+                    None if self.panes.iter().any(|p| matches!(p.v, V::Alert(_)) && !p.dying) => {}
+                    None => self.popup(menubar::leave_question()),
+                }
+            }
+            Cmd::Diagnose => self.diagnose(crate::diag::Stage::Looking),
+            Cmd::Mend => self.mend(),
             Cmd::QuitApp(k) => {
                 let v: Vec<isize> = self.cx.sys.windows.iter().filter(|w| w.key == k).map(|w| w.id).collect();
                 v.into_iter().for_each(|i| self.close(i))
@@ -1578,6 +1591,7 @@ impl Shell {
             V::Settings(v) => act = v.draw(&mut ui, w, h),
             V::About(v) => act = v.draw(&mut ui, w, h),
             V::News(v) => act = v.draw(&mut ui, w, h),
+            V::Diag(v) => act = v.draw(&mut ui, w, h),
             V::Genie(_) => {}
         }
         ui.finish();
@@ -1773,7 +1787,7 @@ impl Shell {
                         if self.cx.sys.wayfarer.path.is_some() {
                             m.push(Item::new("Wayfarer", Cmd::WayfarerOpen).i("compass"))
                         }
-                        m.extend([Item::sep(), Item::new("Quit Simple Shell", Cmd::Show(menubar::quit_question()))]);
+                        m.extend([Item::sep(), Item::new("Run Diagnostics…", Cmd::Diagnose), Item::new("Quit Simple Shell", Cmd::Show(menubar::quit_question()))]);
                         self.popup(Popup::Menu("tray".into(), m, (c.0 as f32, c.1 as f32, true)))
                     }
                     _ => {}
@@ -2299,6 +2313,7 @@ impl Shell {
                 Err(e) => self.exec(Cmd::Show(Popup::Alert("This backup can't be used".into(), e, "OK".into(), Box::new(Cmd::Dismiss))), 0),
             },
             Upd::Sender(n) => self.letter(n),
+            Upd::Mended => self.diagnose(crate::diag::Stage::Tried),
             Upd::Fonts => {
                 use_fonts(&self.cx.cfg);
                 self.dirty(|_| true)
@@ -2317,6 +2332,7 @@ impl Shell {
     }
     fn hot(&mut self, h: Hot) {
         match h {
+            Hot::Quit => self.exec(Cmd::QuitFront, 0),
             Hot::Launcher => self.popup(Popup::Launchpad),
             Hot::Start => {
                 if !self.panes.iter().any(|p| matches!(p.v, V::Launch(_)) && !p.dying) {
@@ -2340,7 +2356,7 @@ impl Shell {
                     }
                     Combo::Power => {
                         let th = &self.cx.th;
-                        let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new(th.app_name("settings"), Cmd::Settings("".into())), Item::new(th.app_name("finder"), Cmd::Finder("".into())), Item::new("Performance", Cmd::Settings("Performance".into())), Item::sep(), Item::sub("Power", menubar::power_items()), Item::sep(), Item::new("Quit Simple Shell", Cmd::Show(menubar::quit_question()))];
+                        let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new(th.app_name("settings"), Cmd::Settings("".into())), Item::new(th.app_name("finder"), Cmd::Finder("".into())), Item::new("Performance", Cmd::Settings("Performance".into())), Item::sep(), Item::sub("Power", menubar::power_items()), Item::sep(), Item::new("Run Diagnostics…", Cmd::Diagnose), Item::new("Quit Simple Shell", Cmd::Show(menubar::quit_question()))];
                         let up = th.panel_h > 0. && !self.cx.panel_top();
                         let y = if up { self.cx.panel_y() - 2. } else if th.panel_h > 0. { self.cx.panel_y() + th.panel_h } else { th.bar_h };
                         self.popup(Popup::Menu("panel".into(), m, (8. * self.cx.scale, y * self.cx.scale, up)))
@@ -2640,6 +2656,7 @@ impl Shell {
         } else {
             std::thread::spawn(desk::open_explorer);
         }
+        watch::CTRLQ.store(c.ctrl_q && on, Relaxed);
         watch::COMBOS.store(c.win_keys && on, Relaxed);
         watch::OSD.store(c.own_osd && on, Relaxed);
         watch::KEYS_ON.store(c.mac_shortcuts && on, Relaxed);
@@ -2730,6 +2747,109 @@ impl Shell {
         self.cx.icons.clear_masters();
     }
     /// Once-a-second upkeep.
+    /// Looks at everything we need to work. What may take a while is looked at beside us.
+    fn diagnose(&mut self, stage: crate::diag::Stage) {
+        use crate::diag::*;
+        let (stock, c) = (self.cx.th.stock, self.cx.cfg.clone());
+        begin(&["bars", "room", "game", "taskbar", "keys", "explorer", "tray", "wall", "glass", "save", "crash", "net", "isender", "update"], stage);
+        if !self.panes.iter().any(|p| matches!(p.v, V::Diag(_)) && !p.dying) {
+            let (w, h) = diag::Diag::size(&self.cx.th, self.cx.screen.1);
+            self.window(V::Diag(Default::default()), w!("SimpleShell.diag"), "Diagnostics", w, h)
+        }
+        if stock {
+            for i in ["bars", "room", "taskbar"] {
+                off(i, "The Default look uses Windows' own")
+            }
+        } else {
+            let there = |f: fn(&V) -> bool| self.panes.iter().any(|p| f(&p.v) && !p.dying && unsafe { IsWindowVisible(p.s.hwnd).as_bool() });
+            let bar = self.cx.th.bar_h <= 0. || there(|v| matches!(v, V::Bar(_)));
+            let dock = there(|v| matches!(v, V::Dock(_) | V::Panel(_) | V::ModBar(_)));
+            if self.full && watch::full_now() {
+                ok("bars", "Hidden, because an app is in full screen")
+            } else {
+                test("bars", bar && dock, "They are on the screen", if bar { "The Dock or taskbar isn't on the screen" } else { "The menu bar isn't on the screen" }, true)
+            }
+            test("room", desk::room() != Some(false), "Maximized windows leave it free", "Windows gives their room to other windows, so maximized ones can cover them", true)
+        }
+        test("game", !self.full || watch::full_now(), if self.full { "An app is in full screen" } else { "No app is mistaken for a game" }, "An ordinary window is taken for a full-screen game, which hides the bars", true);
+        let closed = c.close_explorer;
+        if closed {
+            off("explorer", "Closed, as chosen in Settings")
+        } else {
+            test("explorer", tray::real().is_some(), "Running", "Windows' own desktop isn't running, so Store apps and notifications don't work", true)
+        }
+        if stock || !c.own_tray {
+            off("tray", "Windows shows them")
+        } else {
+            test("tray", tray::there(), "Apps can put them there", "Nobody takes the icons of other apps", true)
+        }
+        test("wall", self.cx.picture.is_some() || self.wall.is_some() || stock, "Loaded", "The picture couldn't be loaded", true);
+        match gpu::name() {
+            Some(n) => ok("glass", &n),
+            None => off("glass", "Glass is drawn by the processor"),
+        }
+        match &self.cx.sys.update.state {
+            UpState::Available => bad("update", &format!("{} is out", crate::update::pretty(&self.cx.sys.update.version)), true),
+            UpState::Failed(e) => bad("update", e, true),
+            _ => ok("update", &format!("Simple Shell {}", crate::update::pretty(crate::update::VERSION))),
+        }
+        std::thread::spawn(move || {
+            if !stock {
+                test("taskbar", desk::taskbar_hidden(), "Hidden", "Windows' taskbar is showing as well", true)
+            }
+            if stock || !c.mac_shortcuts {
+                off("keys", "Left to Windows")
+            } else {
+                test("keys", watch::hears(), "The keyboard is heard", "Windows has stopped telling us about keys, so the Windows key opens its own Start", true)
+            }
+            common()
+        });
+        self.dirty(|v| matches!(v, V::Diag(_)))
+    }
+    /// Tries what we know against what was found, and looks again.
+    fn mend(&mut self) {
+        let l = crate::diag::sick();
+        crate::diag::mending();
+        for i in l {
+            match i {
+                "bars" | "game" => {
+                    self.full = false;
+                    watch::GAME.store(false, Relaxed);
+                    shield::CALM.store(false, Relaxed);
+                    self.layout();
+                    self.raise()
+                }
+                "room" => drop(std::thread::spawn(desk::room_again)),
+                "taskbar" => drop(std::thread::spawn(desk::hide_taskbar)),
+                "keys" => watch::listen_again(),
+                "explorer" => drop(std::thread::spawn(desk::explorer_back)),
+                "tray" => {
+                    let tx = self.tx.clone();
+                    std::thread::spawn(move || {
+                        tray::stop();
+                        tray::start(tx)
+                    });
+                }
+                "wall" => {
+                    self.wall_key.clear();
+                    self.wallpaper()
+                }
+                "isender" => {
+                    if let Some(e) = crate::sender::get() {
+                        e.send(crate::sender::engine::Do::Reconnect)
+                    }
+                }
+                "update" => self.exec(Cmd::Settings("Software Update".into()), 0),
+                _ => {}
+            }
+        }
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(4));
+            tx.send(Upd::Mended)
+        });
+        self.dirty(|v| matches!(v, V::Diag(_)))
+    }
     fn upkeep(&mut self) {
         self.tick = Instant::now();
         sink();
@@ -3097,7 +3217,7 @@ fn plugin_thread(tx: Tx, rx: mpsc::Receiver<PMsg>) {
 fn classes() {
     unsafe {
         let inst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
-        for n in [w!("SimpleShell.panel"), w!("SimpleShell.finder"), w!("SimpleShell.settings"), w!("SimpleShell.about"), w!("SimpleShell.news"), w!("SimpleShell.catch"), w!("SimpleShell.sysmon"), w!("SimpleShell.desktop"), w!("SimpleShell.docs"), w!("SimpleShell.terminal"), w!("SimpleShell.maps"), w!("SimpleShell.maker"), w!("SimpleShell.space"), w!("SimpleShell.isender")] {
+        for n in [w!("SimpleShell.panel"), w!("SimpleShell.finder"), w!("SimpleShell.settings"), w!("SimpleShell.about"), w!("SimpleShell.news"), w!("SimpleShell.diag"), w!("SimpleShell.catch"), w!("SimpleShell.sysmon"), w!("SimpleShell.desktop"), w!("SimpleShell.docs"), w!("SimpleShell.terminal"), w!("SimpleShell.maps"), w!("SimpleShell.maker"), w!("SimpleShell.space"), w!("SimpleShell.isender")] {
             RegisterClassExW(&WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 style: CS_DBLCLKS,
@@ -3270,7 +3390,7 @@ fn shell() {
     // SS_OPEN=maps opens one of our apps right away, for tests and pictures
     if let Ok(a) = std::env::var("SS_OPEN") {
         for a in a.split(',') {
-            sh.exec(Cmd::Launch(a.into(), String::new()), 0)
+            sh.exec(if a == "diagnostics" { Cmd::Diagnose } else { Cmd::Launch(a.into(), String::new()) }, 0)
         }
     }
     sh.run(rx);

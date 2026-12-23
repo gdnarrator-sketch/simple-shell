@@ -265,6 +265,10 @@ fn again() {
         let _ = SendNotifyMessageW(HWND_BROADCAST, m, WPARAM(0), LPARAM(0));
     }
 }
+/// Whether ours is there to take icons.
+pub fn there() -> bool {
+    OURS.load(Relaxed) != 0
+}
 /// Steps aside for the real taskbar.
 pub fn stop() {
     if OURS.load(Relaxed) == 0 {

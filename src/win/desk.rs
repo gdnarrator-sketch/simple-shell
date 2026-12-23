@@ -289,6 +289,29 @@ pub fn keep(area: Option<RECT>) {
     k.hide = area.is_some();
     k.area = area;
 }
+/// Whether windows really leave the room we ask for. None when we don't ask for any.
+pub fn room() -> Option<bool> {
+    let a = KEEP.lock().unwrap().area?;
+    Some(work_area() == a)
+}
+/// Asks for it from the beginning.
+pub fn room_again() {
+    EDGES.lock().unwrap().set(None);
+    let a = KEEP.lock().unwrap().area;
+    if let Some(a) = a {
+        EDGES.lock().unwrap().set(Some(a));
+        if work_area() != a {
+            set_work_area(a)
+        }
+    }
+}
+/// Starts Explorer if it isn't there although nobody asked for that.
+pub fn explorer_back() {
+    if super::tray::real().is_none() {
+        let e = std::path::PathBuf::from(std::env::var("WINDIR").unwrap_or("C:\\Windows".into())).join("explorer.exe");
+        let _ = std::process::Command::new(e).spawn();
+    }
+}
 pub fn keeper_stop() {
     KEEP.lock().unwrap().stop = true;
     // the thread holds this while it works, so once we have it nothing is in flight

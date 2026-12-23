@@ -2,12 +2,13 @@
 use super::{apps, Upd};
 use crate::sys::*;
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::*};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::*};
 use std::sync::{Arc, Mutex, OnceLock};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Shell::{AppVisibility, IAppVisibility};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub static KEYS_ON: AtomicBool = AtomicBool::new(true);
@@ -19,6 +20,8 @@ pub static SYSMON: AtomicBool = AtomicBool::new(true);
 pub static SKIN: AtomicBool = AtomicBool::new(true);
 /// Win+A and friends open ours
 pub static COMBOS: AtomicBool = AtomicBool::new(true);
+/// Ctrl+Q quits the app in front
+pub static CTRLQ: AtomicBool = AtomicBool::new(true);
 pub static OSD: AtomicBool = AtomicBool::new(true);
 static SWITCHING: AtomicBool = AtomicBool::new(false);
 static TX: OnceLock<super::Tx> = OnceLock::new();
@@ -39,6 +42,8 @@ pub enum Hot {
     Spotlight,
     Mission,
     SysMon,
+    /// Ctrl+Q
+    Quit,
     Switch(bool),
     SwitchEnd,
     Key(crate::ui::Key),
@@ -65,6 +70,9 @@ struct State {
     apps: Arc<Mutex<Arc<Vec<App>>>>,
     margin: i32,
     decos: Vec<isize>,
+    /// Knows whether Windows' own Start is open, and since how many looks it is
+    start: Option<IAppVisibility>,
+    seen: u32,
 }
 thread_local! { static ST: RefCell<Option<State>> = const { RefCell::new(None) }; }
 fn rect(r: RECT) -> (i32, i32, i32, i32) {
@@ -97,6 +105,18 @@ fn refresh() {
     ST.with(|s| {
         let mut b = s.borrow_mut();
         let Some(s) = b.as_mut() else { return };
+        // Windows' own Start got past us: a program run as administrator was in front, or a key was missed
+        let ours = KEYS_ON.load(Relaxed) && !GAME.load(Relaxed) && !SETUP.load(Relaxed);
+        if ours && s.start.as_ref().and_then(|v| unsafe { v.IsLauncherVisible() }.ok()).is_some_and(|b| b.as_bool()) {
+            // the same key closes it again, wherever the keyboard is; Escape is lost while it slides in
+            if matches!(s.seen, 2 | 16 | 32) {
+                press(VK_LWIN)
+            }
+            s.seen += 1;
+            REFRESH.store(true, Relaxed)
+        } else if std::mem::take(&mut s.seen) > 2 && ours {
+            hot(Hot::Start)
+        }
         let list = s.apps.lock().unwrap().clone();
         let wins = apps::windows(&mut s.id, &list, s.margin);
         let fg = unsafe { GetForegroundWindow() };
@@ -148,20 +168,6 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
         super::desk::conceal(h);
         return;
     }
-    if ev == EVENT_SYSTEM_FOREGROUND && KEYS_ON.load(Relaxed) && !GAME.load(Relaxed) && !SETUP.load(Relaxed) && apps::class(h) == "Windows.UI.Core.CoreWindow" {
-        // Windows' own Start got past us: a program run as administrator was in front, or the key was missed
-        let mut pid = 0;
-        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
-        // newer versions hand the keyboard to Search as Start opens
-        if apps::exe_of(pid).map(|e| e.to_lowercase()).is_some_and(|e| e.ends_with("startmenuexperiencehost.exe") || e.ends_with("searchhost.exe") && COMBOS.load(Relaxed)) {
-            let k = |f| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_ESCAPE, dwFlags: f, ..Default::default() } } };
-            unsafe {
-                SendInput(&[k(KEYBD_EVENT_FLAGS(0)), k(KEYEVENTF_KEYUP)], std::mem::size_of::<INPUT>() as i32);
-            }
-            hot(Hot::Start);
-            return;
-        }
-    }
     if ev == EVENT_SYSTEM_MOVESIZESTART {
         if super::wobble::ON.load(Relaxed) {
             TX.get().unwrap().send(Upd::Grabbed(h.0 as isize))
@@ -193,7 +199,7 @@ pub fn spawn(tx: super::Tx, list: Arc<Mutex<Arc<Vec<App>>>>, margin: i32) {
     let _ = TX.set(tx);
     std::thread::spawn(move || unsafe {
         super::shellio::com();
-        ST.with(|s| *s.borrow_mut() = Some(State { id: Default::default(), last: None, active: 0, apps: list, margin, decos: vec![] }));
+        ST.with(|s| *s.borrow_mut() = Some(State { id: Default::default(), last: None, active: 0, apps: list, margin, decos: vec![], start: windows::Win32::System::Com::CoCreateInstance(&AppVisibility, None, windows::Win32::System::Com::CLSCTX_ALL).ok(), seen: 0 }));
         let fl = WINEVENT_OUTOFCONTEXT;
         for (a, b) in [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),  (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND), (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE), (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE), (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED)] {
             SetWinEventHook(a, b, None, Some(on_event), 0, 0, fl);
@@ -218,12 +224,15 @@ fn hot(h: Hot) {
         t.send(Upd::Hot(h))
     }
 }
-/// A harmless key press so Windows doesn't treat a lone Win or Alt as "open menu".
-fn mask() {
-    let k = |f| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), dwFlags: f, ..Default::default() } } };
+fn press(v: VIRTUAL_KEY) {
+    let k = |f| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: v, dwFlags: f, ..Default::default() } } };
     unsafe {
         SendInput(&[k(KEYBD_EVENT_FLAGS(0)), k(KEYEVENTF_KEYUP)], std::mem::size_of::<INPUT>() as i32);
     }
+}
+/// A harmless key press so Windows doesn't treat a lone Win or Alt as "open menu".
+fn mask() {
+    press(VIRTUAL_KEY(0xE8))
 }
 unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     static WIN: AtomicBool = AtomicBool::new(false);
@@ -234,7 +243,14 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     }
     let k = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
     if k.flags.0 & LLKHF_INJECTED.0 != 0 {
-        return pass();
+        if k.vkCode == 0xE8 {
+            HEARD.fetch_add(1, Relaxed);
+        }
+        // the checks on GitHub have no hands
+        static TEST: OnceLock<bool> = OnceLock::new();
+        if k.vkCode == 0xE8 || !*TEST.get_or_init(|| std::env::var_os("SS_TEST_KEYS").is_some()) {
+            return pass();
+        }
     }
     let vk = VIRTUAL_KEY(k.vkCode as u16);
     let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
@@ -276,6 +292,21 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     if !KEYS_ON.load(Relaxed) || GAME.load(Relaxed) {
         WIN.store(false, Relaxed);
         return pass();
+    }
+    // once for each press: holding the keys mustn't close everything that is open
+    static HELD: AtomicBool = AtomicBool::new(false);
+    if k.vkCode as u8 == b'Q' {
+        if !down {
+            if HELD.swap(false, Relaxed) {
+                return eat;
+            }
+        } else if HELD.load(Relaxed) {
+            return eat;
+        } else if ctrl && CTRLQ.load(Relaxed) && !WIN.load(Relaxed) && k.flags.0 & LLKHF_ALTDOWN.0 == 0 && unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) } >= 0 {
+            HELD.store(true, Relaxed);
+            hot(Hot::Quit);
+            return eat;
+        }
     }
     if matches!(vk, VK_LWIN | VK_RWIN) {
         if down {
@@ -346,8 +377,35 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     pass()
 }
 pub static HOOK: AtomicIsize = AtomicIsize::new(0);
+static EAR: AtomicU32 = AtomicU32::new(0);
+static HEARD: AtomicU32 = AtomicU32::new(0);
+/// Whether we still hear the keyboard. Windows takes the hook away without a word when a computer was very busy once.
+pub fn hears() -> bool {
+    let n = HEARD.load(Relaxed);
+    mask();
+    for _ in 0..40 {
+        if HEARD.load(Relaxed) != n {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15))
+    }
+    false
+}
+pub fn listen_again() {
+    unsafe {
+        let _ = UnhookWindowsHookEx(HHOOK(HOOK.swap(0, Relaxed) as *mut _));
+        let _ = PostThreadMessageW(EAR.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0));
+    }
+    keyboard()
+}
+/// Whether the app in front fills the screen for real, asked right now.
+pub fn full_now() -> bool {
+    let h = unsafe { GetForegroundWindow() };
+    full(h, &apps::class(h))
+}
 pub fn keyboard() {
     std::thread::spawn(|| unsafe {
+        EAR.store(windows::Win32::System::Threading::GetCurrentThreadId(), Relaxed);
         let m = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).unwrap_or_default();
         if let Ok(h) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), Some(m.into()), 0) {
             HOOK.store(h.0 as isize, Relaxed)
