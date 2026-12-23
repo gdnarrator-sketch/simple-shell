@@ -29,15 +29,15 @@ pub fn repo(s: &str) -> Option<String> {
     let ok = |x: &str| !x.is_empty() && x.len() <= 100 && !x.starts_with('.') && x.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
     (p.next().is_none() && ok(a) && ok(b)).then(|| format!("{a}/{b}"))
 }
-/// A version as something that can be put in order. The third part reads like decimals: 0.5.11 is a small step
-/// after 0.5.1 and comes before 0.5.5. A test build comes before the finished one it leads to.
-fn order(v: &str) -> (u64, u64, String, u64) {
+/// A version as something that can be put in order. What follows the first dot reads like decimals: 0.5.11 is a
+/// small step after 0.5.1 and comes before 0.5.5, and 0.55 comes before 0.7. After 0.9 comes 1.0.
+/// A test build comes before the finished one it leads to.
+fn order(v: &str) -> (u64, String, String, u64) {
     let v = v.trim_start_matches('v');
     let (v, test) = v.split_once('-').map_or((v, None), |(a, b)| (a, Some(b)));
-    let mut p = v.split('.');
-    let mut num = || p.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-    let (a, b) = (num(), num());
-    let c = v.split('.').nth(2).filter(|c| c.bytes().all(|b| b.is_ascii_digit())).unwrap_or("").trim_end_matches('0').to_string();
+    let a = v.split('.').next().and_then(|x| x.parse().ok()).unwrap_or(0);
+    let part = |n: usize| v.split('.').nth(n).filter(|c| c.bytes().all(|b| b.is_ascii_digit())).unwrap_or("").trim_end_matches('0').to_string();
+    let (b, c) = (part(1), part(2));
     let t = test.map_or(u64::MAX, |t| t.rsplit('.').next().and_then(|n| n.parse().ok()).unwrap_or(0));
     (a, b, c, t)
 }
@@ -140,12 +140,13 @@ mod tests {
     use super::*;
     #[test]
     fn versions_and_names() {
-        assert!(newer("0.3.0", "0.2.9") && newer("v1.0", "0.9.9") && newer("0.10.0", "0.9.0"));
+        assert!(newer("0.3.0", "0.2.9") && newer("v1.0", "0.9.9") && newer("1.0.0", "0.9.0"));
         // a small step after 0.5.1, and before 0.5.5
         assert!(newer("0.5.11", "0.5.1") && newer("0.5.5", "0.5.11") && !newer("0.5.11", "0.5.5") && newer("0.6.0", "0.5.99"));
         assert!(newer("0.5.5", "0.5.5-beta.2") && newer("0.5.5-beta.2", "0.5.5-beta.1") && newer("0.5.5-beta.10", "0.5.5-beta.2") && newer("0.5.5-beta.1", "0.5.11"));
         // 0.55 follows them all, whatever its first test build was called
         assert!(newer("0.55.0-beta.2", "0.5.5-beta.1") && newer("0.55.0-beta.2", "0.5.11") && newer("0.55.0-beta.3", "0.55.0-beta.2") && newer("0.55.0", "0.55.0-beta.9") && newer("0.56.0", "0.55.0"));
+        assert!(newer("0.7.0-beta.1", "0.55.0-beta.2") && newer("0.7.0", "0.55.0") && newer("0.7.0", "0.7.0-beta.3") && newer("0.7.1", "0.7.0") && newer("0.7.0-beta.1", "0.5.11") && !newer("0.55.0", "0.7.0"));
         assert_eq!((pretty("0.55.0-beta.2"), pretty("0.5.11"), pretty("0.55.0"), pretty("1.0.0")), ("0.55 beta 2".into(), "0.5.11".into(), "0.55".into(), "1.0".into()));
         assert!(offer("0.5.11", "0.5.5-beta.2", false) && !offer("0.5.11", "0.5.5-beta.2", true) && !offer("0.5.11", "0.5.11", false) && !offer("0.5.1", "0.5.11", false));
         assert!(!newer("0.3.0", "0.3.0") && !newer("0.3", "0.3.0") && !newer("junk", "0.1"));
