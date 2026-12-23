@@ -34,6 +34,8 @@ pub struct Deco {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Hot {
     Launcher,
+    /// Windows' own Start has opened; ours takes its place
+    Start,
     Spotlight,
     Mission,
     SysMon,
@@ -80,9 +82,16 @@ fn full(h: HWND, c: &str) -> bool {
         if !GetMonitorInfoW(m, &mut i).as_bool() || i.dwFlags & 1 == 0 || GetWindowRect(h, &mut r).is_err() {
             return false;
         }
-        let b = i.rcMonitor;
-        r.left <= b.left && r.top <= b.top && r.right >= b.right && r.bottom >= b.bottom && IsWindowVisible(h).as_bool()
+        let all = covers(rect(r), rect(i.rcMonitor));
+        // With a taskbar or Dock that hides, a maximized window covers everything as well. It still has its frame,
+        // which hangs over the edges; Store apps keep theirs in full screen, but then nothing hangs over.
+        let framed = GetWindowLongW(h, GWL_STYLE) as u32 & WS_THICKFRAME.0 != 0 && c != "ApplicationFrameWindow";
+        let big = IsZoomed(h).as_bool() && (framed || r.left < i.rcMonitor.left && r.right > i.rcMonitor.right);
+        all && !big && IsWindowVisible(h).as_bool()
     }
+}
+fn covers(r: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
+    r.0 <= b.0 && r.1 <= b.1 && r.2 >= b.2 && r.3 >= b.3
 }
 fn refresh() {
     ST.with(|s| {
@@ -138,6 +147,19 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
         // caught before it is ever painted
         super::desk::conceal(h);
         return;
+    }
+    if ev == EVENT_SYSTEM_FOREGROUND && KEYS_ON.load(Relaxed) && !GAME.load(Relaxed) && !SETUP.load(Relaxed) && apps::class(h) == "Windows.UI.Core.CoreWindow" {
+        // Windows' own Start got past us: a program run as administrator was in front, or the key was missed
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+        if apps::exe_of(pid).is_some_and(|e| e.to_lowercase().ends_with("startmenuexperiencehost.exe")) {
+            let k = |f| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_ESCAPE, dwFlags: f, ..Default::default() } } };
+            unsafe {
+                SendInput(&[k(KEYBD_EVENT_FLAGS(0)), k(KEYEVENTF_KEYUP)], std::mem::size_of::<INPUT>() as i32);
+            }
+            hot(Hot::Start);
+            return;
+        }
     }
     if ev == EVENT_SYSTEM_MOVESIZESTART {
         if super::wobble::ON.load(Relaxed) {

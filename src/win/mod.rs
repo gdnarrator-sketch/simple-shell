@@ -835,7 +835,7 @@ impl Shell {
             Popup::News => {
                 self.cx.cfg.news = false;
                 if !self.panes.iter().any(|p| matches!(p.v, V::News(_)) && !p.dying) {
-                    let (w, h) = news::News::size(&self.cx.th);
+                    let (w, h) = news::News::size(&self.cx.th, &self.cx.cfg.came_from);
                     self.window(V::News(news::News), w!("SimpleShell.news"), "What's New", w, h)
                 }
                 return;
@@ -1265,6 +1265,7 @@ impl Shell {
                 });
             }
             Cmd::Launch(k, _) if crate::sys::APPS.iter().any(|a| a.0 == k) => self.exec(Cmd::App(k, String::new()), 0),
+            Cmd::Launch(k, _) if k == "sysmon" => self.exec(Cmd::SysMon, 0),
             Cmd::Launch(k, d) if k == "term:" => self.exec(Cmd::App("terminal".into(), d), 0),
             Cmd::Backup => {
                 let (tx, c) = (self.tx.clone(), self.cx.cfg.clone());
@@ -2317,6 +2318,11 @@ impl Shell {
     fn hot(&mut self, h: Hot) {
         match h {
             Hot::Launcher => self.popup(Popup::Launchpad),
+            Hot::Start => {
+                if !self.panes.iter().any(|p| matches!(p.v, V::Launch(_)) && !p.dying) {
+                    self.popup(Popup::Launchpad)
+                }
+            }
             Hot::Spotlight => self.popup(Popup::Spotlight),
             Hot::Mission => self.popup(Popup::MissionControl),
             Hot::SysMon => self.exec(Cmd::SysMon, 0),
@@ -2410,7 +2416,7 @@ impl Shell {
         let want = ["microsoft edge", "google chrome", "firefox", "brave", "isender", "outlook (new)", "outlook", "mail", "calendar", "photos", "spotify", "discord", "steam", "visual studio code", "terminal", "notepad", "microsoft store"];
         for w in want {
             if let Some(a) = self.cx.sys.apps.iter().find(|a| a.name.to_lowercase() == w) {
-                if self.cx.cfg.dock_pins.len() < 10 {
+                if self.cx.cfg.dock_pins.len() < 13 && !self.cx.cfg.dock_pins.iter().any(|p| p.key == a.key) {
                     self.cx.cfg.dock_pins.push(a.pin())
                 }
             }
@@ -3213,6 +3219,8 @@ fn shell() {
         }
     }
     sh.cx.sys.wayfarer = wayfarer::find();
+    let w = sh.cx.sys.wayfarer.path.clone();
+    sh.cx.cfg.pin_core(w.as_deref());
     perf::stop();
     wobble::mend();
     perf::survey(tx.clone());

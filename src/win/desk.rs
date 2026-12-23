@@ -292,7 +292,61 @@ pub fn keep(area: Option<RECT>) {
 pub fn keeper_stop() {
     KEEP.lock().unwrap().stop = true;
     // the thread holds this while it works, so once we have it nothing is in flight
-    drop(BUSY.lock());
+    let _b = BUSY.lock();
+    EDGES.lock().unwrap().set(None)
+}
+/// Our bars, told to Explorer the way Windows means it: it then keeps their room free by itself. Setting the free
+/// area behind its back works too, but Explorer takes it back whenever it counts again.
+struct Edges {
+    /// One unseen window for each side: left, top, right, bottom
+    h: [isize; 4],
+    at: [Option<(i32, i32, i32, i32)>; 4],
+    /// The Explorer that knows about them
+    tray: isize,
+}
+static EDGES: std::sync::Mutex<Edges> = std::sync::Mutex::new(Edges { h: [0; 4], at: [None; 4], tray: 0 });
+impl Edges {
+    /// Has to run on the thread that reads the windows' messages.
+    fn make(&mut self) {
+        for h in &mut self.h {
+            if *h == 0 {
+                *h = unsafe { CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Static"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, None, None) }.map_or(0, |h| h.0 as isize)
+            }
+        }
+    }
+    fn set(&mut self, area: Option<RECT>) {
+        let tray = super::tray::real().map_or(0, |h| h.0 as isize);
+        if tray != self.tray {
+            // a new Explorer has never heard of them
+            (self.tray, self.at) = (tray, [None; 4])
+        }
+        if tray == 0 {
+            return;
+        }
+        let (w, h) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+        let want = area.map_or([None; 4], |a| {
+            [(a.left > 0).then_some((0, 0, a.left, h)), (a.top > 0).then_some((0, 0, w, a.top)), (a.right < w).then_some((a.right, 0, w, h)), (a.bottom < h).then_some((0, a.bottom, w, h))]
+        });
+        for i in 0..4 {
+            if want[i] == self.at[i] || self.h[i] == 0 {
+                continue;
+            }
+            unsafe {
+                let mut d = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, hWnd: HWND(self.h[i] as *mut _), uCallbackMessage: WM_APP + 77, uEdge: [ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM][i], ..Default::default() };
+                match want[i] {
+                    Some(q) => {
+                        if self.at[i].is_none() {
+                            SHAppBarMessage(ABM_NEW, &mut d);
+                        }
+                        d.rc = RECT { left: q.0, top: q.1, right: q.2, bottom: q.3 };
+                        SHAppBarMessage(ABM_SETPOS, &mut d);
+                    }
+                    None => drop(SHAppBarMessage(ABM_REMOVE, &mut d)),
+                }
+            }
+            self.at[i] = want[i]
+        }
+    }
 }
 static BUSY: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Watches over the taskbar and the work area from a thread of its own. Both involve waiting for
@@ -303,7 +357,16 @@ pub fn keeper_start() {
         let mut last: Option<RECT> = None;
         let mut again = Instant::now();
         let mut wait = 1u64;
+        let mut calm = Instant::now();
+        EDGES.lock().unwrap().make();
         loop {
+            // Explorer's messages about other bars; there is nothing to answer, but they mustn't pile up
+            unsafe {
+                let mut m = MSG::default();
+                while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&m);
+                }
+            }
             {
                 let _b = BUSY.lock().unwrap();
                 let (area, hide) = {
@@ -316,6 +379,10 @@ pub fn keeper_start() {
                 if hide && !taskbar_hidden() {
                     hide_taskbar()
                 }
+                EDGES.lock().unwrap().set(area);
+                if calm.elapsed() > Duration::from_secs(90) {
+                    wait = 1
+                }
                 if let Some(a) = area {
                     if last != Some(a) {
                         // a change we asked for: tell everyone at once
@@ -326,7 +393,8 @@ pub fn keeper_start() {
                     if work_area() != a && Instant::now() >= again {
                         set_work_area(a);
                         // Explorer sometimes insists on its own idea; don't fight it every second
-                        wait = (wait * 2).min(60);
+                        calm = Instant::now();
+                        wait = (wait * 2).min(20);
                         again = Instant::now() + Duration::from_secs(wait)
                     }
                 }
