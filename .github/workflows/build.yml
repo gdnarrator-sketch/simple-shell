@@ -27,6 +27,7 @@ jobs:
           $env:SS_RELAY = "wss://isender-relay.gdnarrator.workers.dev"; cargo test --release --lib real_relay -- --nocapture; if (!$?) { exit 1 }
           $env:SS_RELAY = "wss://relay.damus.io,wss://nos.lol,wss://relay.primal.net,wss://relay.0xchat.com,wss://offchain.pub"; cargo test --release --lib real_relay -- --nocapture; exit 0
       - name: How often Defender would ask about ordinary programs
+        if: github.event_name == 'push' # it takes a quarter of an hour
         shell: pwsh
         run: |
           $env:SS_JUDGE_PC = "C:\Program Files\PostgreSQL"; cargo test --release --lib false_alarms -- --nocapture
@@ -58,7 +59,7 @@ jobs:
           $env:SS_TRACE = 1
           $v = (Select-String '^version = "(.*)"' Cargo.toml).Matches[0].Groups[1].Value
           foreach ($look in "GoldenGate", "Tahoe", "Monterey", "Mojave", "Mavericks") {
-            @{ look = $look; mode = $(if ($look -eq "Tahoe") { "Dark" } else { "Light" }); setup_done = $true; boot_screen = $false } | ConvertTo-Json | Set-Content "$env:APPDATA/SimpleShell/config.json"
+            @{ look = $look; mode = $(if ($look -eq "Tahoe") { "Dark" } else { "Light" }); setup_done = $true; boot_screen = $false; wayfarer_asked = $true } | ConvertTo-Json | Set-Content "$env:APPDATA/SimpleShell/config.json"
             $p = Start-Process target/release/simple-shell.exe --shell -PassThru -RedirectStandardError "shots/$look.txt"
             # no version noted: the What's New box comes up by itself, and Enter closes it
             Start-Sleep 20; Shot "$look-news"; [Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2
@@ -72,7 +73,9 @@ jobs:
           # the apps that come with it, with real shells and a real map
           $cfg = "$env:APPDATA/SimpleShell"
           function Begin($open, $more) {
-            (@{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true; seen_version = $v } + $more) | ConvertTo-Json | Set-Content "$cfg/config.json"
+            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true; seen_version = $v }
+            foreach ($k in $more.Keys) { $c[$k] = $more[$k] }
+            $c | ConvertTo-Json | Set-Content "$cfg/config.json"
             $env:SS_OPEN = $open
             $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru -RedirectStandardError "shots/run.txt"
           }
