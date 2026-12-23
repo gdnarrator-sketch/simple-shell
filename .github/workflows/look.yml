@@ -1,0 +1,24 @@
+# Puts the pictures of one Build run on the "pictures" branch, so they can be looked at.
+name: Look
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/look.yml"]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 51315369790
+          github-token: ${{ github.token }}
+          path: all
+      - run: |
+          mkdir out; cd all
+          for d in *; do for f in $(find "$d" -name "*.png" -o -name "*.txt" -o -name "*.log" | tr ' ' '?'); do cp $f "../out/$(echo "$d" | tr ' ' '-')--$(basename "$f")"; done; done
+          cd ../out; sudo apt-get -qq install -y imagemagick > /dev/null; mogrify -format jpg -resize 1400x -quality 82 *.png; rm *.png; ls -la
+          git init -q -b pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" pictures
