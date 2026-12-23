@@ -537,8 +537,15 @@ fn run(c: Cmd) {
                     ShellExecuteW(None, w!("open"), &hs(&system32("cmd.exe")), None, &hs(&dir), SW_SHOWNORMAL);
                 }
             }
-            Cmd::Launch(_, p) => sh(&p, "", "", "open"),
+            Cmd::Launch(_, p) => {
+                if super::shield::gate(&p) {
+                    sh(&p, "", "", "open")
+                }
+            }
             Cmd::Open(p) => {
+                if !super::shield::gate(&p) {
+                    return;
+                }
                 let d = std::path::Path::new(&p).parent().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
                 sh(&p, "", &d, "open")
             }

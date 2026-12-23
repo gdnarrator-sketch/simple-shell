@@ -6,6 +6,7 @@ pub mod gpu;
 pub mod shellio;
 pub mod skin;
 pub mod surface;
+pub mod shield;
 pub mod sysinfo;
 pub mod update;
 pub mod watch;
@@ -71,6 +72,12 @@ pub enum Upd {
     Restart,
     /// title, details
     Tell(String, String),
+    /// Changes what Simple Shell Defender shows
+    Shield(Box<dyn FnOnce(&mut Shield) + Send>),
+    /// A notice that may ask something; they come one after another
+    Toast(notify::Toast),
+    Pop(Popup),
+    Do(Cmd),
 }
 impl Upd {
     fn name(&self) -> &'static str {
@@ -317,6 +324,8 @@ struct Shell {
     rested: bool,
     /// The version last offered, and when
     asked: Option<(String, Instant)>,
+    /// Notices waiting for their turn
+    queue: std::collections::VecDeque<notify::Toast>,
     checked: Option<Instant>,
     born: Instant,
 }
@@ -642,7 +651,8 @@ impl Shell {
                 self.window(V::About(window::About), w!("SimpleShell.about"), "About This PC", w, h);
                 return;
             }
-            Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd }),
+            Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: None }),
+            Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: Some((t, *c)) }),
         };
         self.catch(true);
         self.raise();
@@ -974,21 +984,26 @@ impl Shell {
             Cmd::SetupDone => self.end_setup(),
             Cmd::BootDone => self.end_boot(),
             Cmd::BootPreview => self.begin_boot(boot::Boot::preview()),
+            Cmd::Channel(on) => {
+                self.cx.cfg.update_test = on;
+                self.exec(Cmd::UpdateCheck, 0)
+            }
             Cmd::UpdateCheck => {
                 self.cx.sys.update.state = UpState::Checking;
-                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), false)
+                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), self.cx.cfg.update_test, false)
             }
             Cmd::UpdateInstall => {
                 let u = &mut self.cx.sys.update;
                 (u.state, u.pct, u.msg, u.windows_busy) = (UpState::Working, 0., String::new(), false);
                 self.begin_boot(boot::Boot::update());
-                update::install(self.tx.clone(), self.cx.cfg.update_repo.clone())
+                update::install(self.tx.clone(), self.cx.cfg.update_repo.clone(), self.cx.cfg.update_test)
             }
             Cmd::WinUpdCheck => {
                 self.cx.sys.update.win = UpState::Checking;
                 update::windows_check(self.tx.clone())
             }
             Cmd::WinUpdInstall => update::windows_install(self.tx.clone()),
+            Cmd::Guard(g) => shield::send(g),
             Cmd::LockImage(on) => self.lock_image(on),
             Cmd::EarlyStart(on) => {
                 let tx = self.tx.clone();
@@ -1706,6 +1721,13 @@ impl Shell {
                 self.cfg.save();
                 std::process::exit(0)
             }
+            Upd::Shield(f) => {
+                f(&mut self.cx.sys.shield);
+                self.dirty(|v| matches!(v, V::Settings(_)))
+            }
+            Upd::Toast(t) => self.queue.push_back(t),
+            Upd::Pop(p) => self.popup(p),
+            Upd::Do(c) => self.exec(c, 0),
             Upd::Tell(t, b) => self.popup(Popup::Alert(t, b, "OK".into(), Box::new(Cmd::Dismiss))),
             Upd::PlugDone(r) => {
                 let _ = self.plug.send(PMsg::Enable(self.cx.cfg.plugins.clone(), true));
@@ -1741,6 +1763,7 @@ impl Shell {
                 if full != self.full {
                     self.full = full;
                     watch::GAME.store(full, Relaxed);
+                    shield::CALM.store(full, Relaxed);
                     if full {
                         self.dismiss();
                         for p in &mut self.panes {
@@ -1962,6 +1985,7 @@ impl Shell {
         }
         watch::SYSMON.store(c.sysmon_hotkey, Relaxed);
         watch::SKIN.store(c.skin_menus, Relaxed);
+        self.guard_settings();
         if self.cx.th.dark != was || c.icon_style != old.icon_style {
             self.cx.icons.clear_masters()
         }
@@ -2029,6 +2053,10 @@ impl Shell {
     /// Once-a-second upkeep.
     fn upkeep(&mut self) {
         self.tick = Instant::now();
+        if !self.queue.is_empty() && !self.full && !self.setup && !self.panes.iter().any(|p| matches!(p.v, V::Toast(_) | V::Boot(_))) {
+            let t = self.queue.pop_front().unwrap();
+            self.panel(V::Toast(t));
+        }
         if self.save_at.map_or(false, |t| t < Instant::now()) {
             self.save_at = None;
             self.cfg.save()
@@ -2049,7 +2077,7 @@ impl Shell {
         if due {
             self.checked = Some(Instant::now());
             if self.cx.cfg.update_auto && !self.cx.cfg.update_repo.trim().is_empty() {
-                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), true)
+                update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), self.cx.cfg.update_test, true)
             }
         }
         let u = &self.cx.sys.update;
@@ -2068,6 +2096,12 @@ impl Shell {
                 _ => {}
             }
         }
+    }
+    fn guard_settings(&self) {
+        let c = &self.cx.cfg;
+        shield::ON.store(c.guard_on, Relaxed);
+        shield::STARTUP.store(c.guard_on && c.guard_startup, Relaxed);
+        shield::ONLINE.store(c.guard_on && c.guard_online, Relaxed)
     }
     /// Nothing has moved for a while: hand memory back until something does.
     fn rest(&mut self) {
@@ -2386,6 +2420,7 @@ fn shell() {
         covers: vec![],
         setup: false,
         asked: None,
+        queue: Default::default(),
         active_at: Instant::now(),
         rested: false,
         checked: None,
@@ -2424,6 +2459,8 @@ fn shell() {
         std::thread::sleep(Duration::from_secs(60));
     });
     sysinfo::spawn(tx.clone());
+    sh.guard_settings();
+    shield::start(tx.clone());
     watch::spawn(tx, list, (M * s) as i32);
     watch::keyboard();
     sh.run(rx);
@@ -2509,6 +2546,7 @@ pub fn main() {
             desk::restore()
         }
         // these two run as administrator, after Windows has asked
+        Some("--repair-app") => std::process::exit(std::env::args().nth(2).map_or(1, |p| shield::helper(&p))),
         Some("--install-windows-updates") => std::process::exit(update::helper()),
         Some("--sign-in-task") => std::process::exit(update::early_helper(a.get(2).map_or(false, |x| x == "on"), a.get(3).map_or("", |x| x))),
         Some("--shell") => {
