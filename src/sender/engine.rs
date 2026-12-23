@@ -22,6 +22,8 @@ const FLAG: u32 = 1517;
 const REPORT: u32 = 1519;
 const CLEAR: u32 = 1520;
 const APP: u32 = 30078;
+/// What 0.7.0 wrote into a public profile.
+const ABOUT: &str = "On iSender, the messenger of Simple Shell";
 /// Bytes of a picture that fit through every relay with both envelopes around them.
 const CHUNK: usize = 20_000;
 pub const MOST_PEOPLE: usize = 10;
@@ -35,6 +37,9 @@ pub struct Person {
     /// How old, roughly, if their iSender told ours
     #[serde(default)]
     pub band: u8,
+    /// Has an iSender account, and isn't just anybody on the same network
+    #[serde(default)]
+    pub ours: bool,
 }
 impl Person {
     /// The name with its number, which belongs to the key and can't be chosen.
@@ -68,6 +73,8 @@ pub struct Msg {
     pub fate: Fate,
     /// Something that happened, not something said; begins after the name of who did it
     pub note: bool,
+    /// Written in iSender's own name. Counts only for people on the team
+    pub official: bool,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Chat {
@@ -113,6 +120,8 @@ pub struct View {
     pub password: bool,
     pub findable: bool,
     pub receipts: bool,
+    /// We are on the team and write in the community as iSender
+    pub official: bool,
     /// Who was found for what was typed; None while looking
     pub found: Option<(String, Option<Vec<Person>>)>,
     /// Month and year of birth, which never leave this account
@@ -147,6 +156,14 @@ impl View {
             Some(p) => p.name.clone(),
             None => format!("Someone #{}", number(k)),
         }
+    }
+    /// Whether a message of the community speaks for iSender: it says so, and whoever signed it is on the team.
+    pub fn speaks(&self, m: &Msg) -> bool {
+        m.official && self.town.role(&m.from) >= Role::Team
+    }
+    /// Who a message of the community is from, as everybody sees it.
+    pub fn by(&self, m: &Msg) -> String {
+        if m.from.is_empty() { "Simple Shell".into() } else if self.speaks(m) { "iSender".into() } else { self.name(&m.from) }
     }
     pub fn title(&self, c: &Chat) -> String {
         if !c.title.is_empty() {
@@ -184,6 +201,8 @@ pub enum Do {
     Report(String, String, bool),
     /// The community: whether its window is open, writing, reacting
     Town(bool),
+    /// Write in the community as iSender, for the team
+    Official(bool),
     Post { chan: usize, text: String, reply: Option<String>, file: Option<PathBuf> },
     Like { chan: usize, id: String, with: String },
     /// For administrators
@@ -255,6 +274,7 @@ enum Line {
     Report(Report),
     Done(String),
     Wall(String, String),
+    Official(bool),
 }
 #[derive(Serialize, Deserialize, Default)]
 struct Kept {
@@ -383,6 +403,9 @@ struct Work {
     dropped: HashMap<String, i64>,
     parts: HashMap<String, Parts>,
     asked: HashMap<String, Instant>,
+    /// Letters from people we don't know to be on iSender: when they were last asked about, how often, and what they wrote.
+    /// Nothing of it is shown, told or kept, unless it turns out that they are.
+    porch: HashMap<String, (Instant, u8, Vec<Event>)>,
     log: Option<std::fs::File>,
     synced: i64,
     looking: Option<(String, Instant, Vec<Person>)>,
@@ -396,7 +419,7 @@ struct Work {
 impl Work {
     fn new(o: Options, view: Arc<Mutex<View>>, wake: Box<dyn Fn(Option<Note>) + Send>) -> Work {
         let (to, from) = channel();
-        Work { o, view, wake, sec: [0; 32], store: [0; 32], pool: vec![], from, to, seen: Default::default(), early: vec![], going: Default::default(), dropped: Default::default(), parts: Default::default(), asked: Default::default(), log: None, synced: 0, looking: None, opening: None, changed: false, quiet: false, paced: None, asked_news: Instant::now() }
+        Work { o, view, wake, sec: [0; 32], store: [0; 32], pool: vec![], from, to, seen: Default::default(), early: vec![], going: Default::default(), dropped: Default::default(), parts: Default::default(), asked: Default::default(), porch: Default::default(), log: None, synced: 0, looking: None, opening: None, changed: false, quiet: false, paced: None, asked_news: Instant::now() }
     }
     fn edit<T>(&mut self, f: impl FnOnce(&mut View) -> T) -> T {
         self.changed = true;
@@ -422,7 +445,7 @@ impl Work {
             self.more(town::read_relays(&b));
         }
         let Some(k) = crate::vault::get(self.o.vault).and_then(|b| serde_json::from_slice::<Kept>(&b).ok()) else { return };
-        let me = Person { key: k.public.clone(), name: k.name.clone(), relays: vec![], band: 0 };
+        let me = Person { key: k.public.clone(), name: k.name.clone(), relays: vec![], band: 0, ours: true };
         if !k.locked.is_empty() {
             self.edit(|v| (v.phase, v.me, v.password) = (Phase::Locked, me, true));
             return;
@@ -449,13 +472,14 @@ impl Work {
         let Some(p) = public(&sec) else { return self.fail("That key isn't valid.") };
         self.sec = sec;
         self.store = sha(&[b"isender store 1", &sec[..]].concat());
-        let me = Person { key: hex(&p), name: name.into(), relays: self.o.relays.clone(), band: 0 };
+        let me = Person { key: hex(&p), name: name.into(), relays: self.o.relays.clone(), band: 0, ours: true };
         let was = self.read(|v| v.password);
         let (store, dir) = (self.store, self.o.dir.clone());
         self.edit(|v| *v = View { phase: Phase::Ready, me, password: was, findable: true, receipts: true, ticks: v.ticks, store, dir, ..Default::default() });
         self.quiet = true;
         self.replay();
         self.quiet = false;
+        self.porch.clear();
         // lines from before the account was open don't know who we are
         self.pool.clear();
         for u in self.o.relays.clone() {
@@ -470,6 +494,11 @@ impl Work {
         for u in self.o.relays.clone() {
             self.line(&u).listen("cloud", mine.clone())
         }
+        let old = json!({ "kinds": [0, 10050], "authors": [self.me()], "limit": 4 });
+        for u in self.o.relays.clone() {
+            self.line(&u).listen("old", old.clone())
+        }
+        self.sweep();
         self.news();
         self.edit(|v| (v.busy, v.error) = (None, None))
     }
@@ -539,6 +568,7 @@ impl Work {
             Line::Synced(t) => self.synced = self.synced.max(t),
             Line::Findable(on) => self.edit(|v| v.findable = on),
             Line::Receipts(on) => self.edit(|v| v.receipts = on),
+            Line::Official(on) => self.edit(|v| v.official = on),
             Line::Born(y, m) => self.edit(|v| v.born = Some((y, m))),
             Line::Look(id) => self.edit(|v| drop(v.flags.insert(id, true))),
             Line::Fine(id) => self.edit(|v| {
@@ -630,18 +660,83 @@ impl Work {
         let (me, on) = self.read(|v| (v.me.clone(), v.findable));
         let r: Vec<Vec<String>> = self.o.relays.iter().take(4).map(|r| vec!["relay".to_string(), r.clone()]).collect();
         let s = self.sec;
-        let mut l = vec![Event::signed(&s, 10050, now(), r.clone(), String::new())];
+        // one note of our own kind, and nothing that other apps on these relays look for: that only draws spam
         let mut t = vec![vec!["d".to_string(), "isender".to_string()]];
         if on {
             t.push(vec!["t".into(), format!("isender:{}", norm(&me.name))]);
             t.push(vec!["t".into(), format!("isender:{}", norm(&me.handle()))]);
         }
         t.extend(r);
-        l.push(Event::signed(&s, APP, now(), t, json!({ "name": if on { me.name.as_str() } else { "" } }).to_string()));
-        if on {
-            l.push(Event::signed(&s, 0, now(), vec![], json!({ "name": me.name, "about": "On iSender, the messenger of Simple Shell" }).to_string()))
+        if let Some(e) = Event::signed(&s, APP, now(), t, json!({ "name": if on { me.name.as_str() } else { "" } }).to_string()) {
+            self.publish(e)
         }
-        l.into_iter().flatten().for_each(|e| self.publish(e))
+    }
+    /// 0.7.0 also left a profile that every app on these relays could find. It is emptied, but only if iSender wrote it.
+    fn unlist(&mut self, e: &Event) {
+        if !e.true_() || e.pubkey != self.me() {
+            return;
+        }
+        let ours = match e.kind {
+            0 => e.content.contains(ABOUT),
+            10050 => !e.tags.is_empty() && e.content.is_empty() && e.tags.iter().any(|t| t.get(1).is_some_and(|u| u.contains("isender-relay"))),
+            _ => false,
+        };
+        if ours && self.seen.insert(format!("unlist {}", e.kind)) {
+            let s = self.sec;
+            if let Some(e) = Event::signed(&s, e.kind, now().max(e.created_at + 1), vec![], if e.kind == 0 { "{}".into() } else { String::new() }) {
+                self.publish(e)
+            }
+        }
+    }
+    /// Whether what somebody writes may come in: we know each other already, or they really have an iSender account.
+    fn known(&self, k: &str) -> bool {
+        self.read(|v| k == v.me.key || v.people.get(k).is_some_and(|p| p.ours) || v.chats.iter().any(|c| !c.request && c.with.iter().any(|x| x == k)))
+    }
+    fn wait(&mut self, e: Event) {
+        let k = e.pubkey.clone();
+        if !self.porch.contains_key(&k) {
+            if self.porch.len() >= 400 {
+                // whoever has been there longest without turning out to be anybody
+                if let Some(o) = self.porch.iter().min_by_key(|x| x.1 .0).map(|x| x.0.clone()) {
+                    self.porch.remove(&o);
+                }
+            }
+            self.asked.remove(&k);
+            self.meet(&k)
+        }
+        let p = self.porch.entry(k).or_insert((Instant::now(), 0, vec![]));
+        if p.2.len() < 60 && !p.2.iter().any(|x| x.id == e.id) {
+            p.2.push(e)
+        }
+    }
+    /// The answer may have been lost, or they have only just joined.
+    fn ask_again(&mut self) {
+        let l: Vec<String> = self.porch.iter().filter(|(_, p)| p.1 < 6 && p.0.elapsed() > Duration::from_secs(5 << (2 * p.1.min(5)))).map(|x| x.0.clone()).take(10).collect();
+        for k in l {
+            self.asked.remove(&k);
+            self.meet(&k);
+            if let Some(p) = self.porch.get_mut(&k) {
+                (p.0, p.1) = (Instant::now(), p.1 + 1)
+            }
+        }
+    }
+    /// Requests that 0.7.0 let in from people who aren't on iSender. They are asked about again, and come back if they are.
+    fn sweep(&mut self) {
+        let l: Vec<(String, Vec<String>)> = self.read(|v| v.chats.iter().filter(|c| c.request && !c.with.iter().any(|k| v.people.get(k).is_some_and(|p| p.ours))).map(|c| (c.id.clone(), c.msgs.iter().map(|m| m.id.clone()).collect())).collect());
+        if l.is_empty() {
+            return;
+        }
+        let text = std::fs::read_to_string(self.file()).unwrap_or_default();
+        let old: Vec<Event> = text.lines().filter_map(|t| match B64.decode(t).ok().and_then(|b| unseal(&self.store, &b)).and_then(|b| serde_json::from_slice::<Line>(&b).ok()) {
+            Some(Line::R(e)) if e.kind == 14 && l.iter().any(|x| x.1.contains(&e.id)) => Some(e),
+            _ => None,
+        }).collect();
+        self.edit(|v| v.chats.retain(|c| !l.iter().any(|x| x.0 == c.id)));
+        self.shorten();
+        for e in old {
+            self.seen.remove(&e.id);
+            self.wait(e)
+        }
     }
     /// Puts the locked account key where a password or a code finds it again.
     fn leave_door(&mut self, secret: &str, who: &str) -> bool {
@@ -1025,6 +1120,9 @@ impl Work {
         if let Some(r) = reply {
             tags.push(vec!["e".into(), r, String::new(), "reply".into()])
         }
+        if role >= Role::Team && self.read(|v| v.official) {
+            tags.push(vec!["as".into(), "isender".into()])
+        }
         let s = self.sec;
         if let Some(f) = file {
             match small_picture(&f) {
@@ -1090,6 +1188,13 @@ impl Work {
                 if !n.trim().is_empty() && (e.kind == APP || p.name.is_empty()) {
                     p.name = n.trim().into()
                 }
+                if e.kind == APP {
+                    p.ours = true;
+                    let l: Vec<String> = e.tags.iter().filter(|t| t.first().is_some_and(|x| x == "relay")).filter_map(|t| t.get(1).cloned()).take(5).collect();
+                    if !l.is_empty() {
+                        p.relays = l
+                    }
+                }
             }
             10050 => p.relays = e.tags.iter().filter(|t| t.first().is_some_and(|x| x == "relay")).filter_map(|t| t.get(1).cloned()).take(5).collect(),
             _ => return None,
@@ -1102,10 +1207,27 @@ impl Work {
             }
             return Some(p);
         }
-        if p != old {
+        // about people who only knock, nothing is kept
+        if p != old && (p.ours || !self.porch.contains_key(&p.key)) {
             self.mark(Line::Person(p.clone()))
         }
+        if p.ours {
+            for r in self.porch.remove(&p.key).map_or(vec![], |x| x.2) {
+                self.take(r)
+            }
+        }
         Some(p)
+    }
+    /// A letter that may come in.
+    fn take(&mut self, r: Event) {
+        if self.accept(r.clone()) {
+            self.write(Line::R(r.clone()));
+            if r.pubkey == self.me() {
+                self.mark(Line::Sent(r.id.clone()))
+            } else if r.kind == 14 {
+                self.tell(&r)
+            }
+        }
     }
     fn hear(&mut self, url: String, i: In) {
         match i {
@@ -1146,15 +1268,14 @@ impl Work {
                     }
                     _ => {}
                 }
-                if !before && self.accept(r.clone()) {
-                    self.write(Line::R(r.clone()));
-                    if r.pubkey == me {
-                        self.mark(Line::Sent(r.id.clone()))
-                    } else if r.kind == 14 {
-                        self.tell(&r)
-                    }
+                if before {
+                } else if self.known(&r.pubkey) {
+                    self.take(r)
+                } else {
+                    self.wait(r)
                 }
             }
+            In::Event(sub, e) if sub == "old" => self.unlist(&e),
             In::Event(sub, e) if sub.starts_with("who-") => drop(self.learn(&e)),
             In::Event(sub, e) if sub == "town" => self.town_hears(e),
             In::Event(sub, e) if sub == "team" => {
@@ -1206,7 +1327,7 @@ impl Work {
                     self.mark(Line::Born(y, m))
                 }
             }
-            In::Caught(sub) if sub.starts_with("who-") || sub.starts_with("pic-") || sub == "find" || sub == "door" || sub == "cloud" => {
+            In::Caught(sub) if sub.starts_with("who-") || sub.starts_with("pic-") || sub == "find" || sub == "door" || sub == "cloud" || sub == "old" => {
                 if sub != "door" && sub != "find" {
                     if let Some(r) = self.pool.iter_mut().find(|r| r.url == url) {
                         r.hush(&sub)
@@ -1701,6 +1822,7 @@ impl Work {
                 self.announce()
             }
             Do::Receipts(on) => self.mark(Line::Receipts(on)),
+            Do::Official(on) => self.mark(Line::Official(on)),
             Do::SignOut => {
                 crate::vault::drop(self.o.vault);
                 self.log = None;
@@ -1809,6 +1931,7 @@ impl Work {
                 self.line(&u).say(&e)
             }
         }
+        self.ask_again();
         self.fade();
         let own = self.o.relays.clone();
         self.pool.retain(|r| own.contains(&r.url) || r.used.elapsed() < Duration::from_secs(300) || !r.quiet())
@@ -1915,7 +2038,7 @@ mod tests {
         let ben = b.join("Ben", "");
         let cat = c.join("Cat", "");
         // ---- found by name, with the number that belongs to the key
-        while !kept.lock().unwrap().iter().any(|e| e.kind == 0 && e.pubkey == ben.key) {
+        while !kept.lock().unwrap().iter().any(|e| e.tag("d") == Some("isender") && e.pubkey == ben.key) {
             std::thread::sleep(Duration::from_millis(10)) // he has only just joined
         }
         a.do_(Do::Look(ben.handle().to_uppercase()));
@@ -2148,6 +2271,20 @@ mod tests {
         adult.until("not said", |v| v.error.clone().filter(|e| e.contains("community")));
         adult.do_(Do::Post { chan: 2, text: "hello community".into(), reply: None, file: None });
         said(&kid, 2, "hello community");
+        // ---- the team can speak as iSender, and nobody else
+        own.do_(Do::Official(true));
+        own.do_(Do::Post { chan: 1, text: "A word from iSender".into(), reply: None, file: None });
+        let m = said(&kid, 1, "A word from iSender");
+        assert_eq!(kid.e.view.lock().unwrap().by(&m), "iSender");
+        own.do_(Do::Official(false));
+        own.do_(Do::Post { chan: 1, text: "And from me".into(), reply: None, file: None });
+        let m = said(&kid, 1, "And from me");
+        assert_eq!(kid.e.view.lock().unwrap().by(&m), kid.e.view.lock().unwrap().name(&o.key));
+        adult.do_(Do::Official(true));
+        std::thread::sleep(Duration::from_millis(2100));
+        adult.do_(Do::Post { chan: 2, text: "trust me".into(), reply: None, file: None });
+        let m = said(&kid, 2, "trust me");
+        assert!(!kid.e.view.lock().unwrap().speaks(&m));
         own.do_(Do::Role(t.key.clone(), Role::Admin));
         teen.until("made administrator", |v| (v.town.role(&t.key) == Role::Admin).then_some(()));
         let p = said(&own, 2, "hello community");
@@ -2165,6 +2302,75 @@ mod tests {
             crate::vault::drop(k);
             let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("ss-isender-{}-{k}", std::process::id())));
         }
+    }
+    /// Bots of the network the relays belong to find every new account. They don't get in; people on iSender do.
+    #[test]
+    fn spam_stays_out() {
+        let (r1, kept) = small::start();
+        let relays = [r1];
+        let (dl, dm) = (at("sl"), at("sm"));
+        for k in ["sl", "sm"] {
+            crate::vault::drop(k)
+        }
+        let l = desk(&dl, "sl", &relays);
+        let lee = l.join("Lee", "");
+        while !kept.lock().unwrap().iter().any(|e| e.tag("d") == Some("isender") && e.pubkey == lee.key) {
+            std::thread::sleep(Duration::from_millis(10))
+        }
+        assert!(!kept.lock().unwrap().iter().any(|e| matches!(e.kind, 0 | 10050)), "a new account isn't announced to other apps");
+        // a bot with an ordinary profile, over a line of its own
+        let (to, _from) = channel();
+        let bot = new_key();
+        let me = public(&bot).unwrap();
+        let mut line = Relay::start(&relays[0], Some(bot), to);
+        line.say(&Event::signed(&bot, 0, now(), vec![], json!({ "name": "Macintosh" }).to_string()).unwrap());
+        line.say(&Event::signed(&bot, 10050, now(), vec![vec!["relay".into(), relays[0].clone()]], String::new()).unwrap());
+        let letter = |t: &str| Event::bare(&me, 14, now(), vec![vec!["p".into(), lee.key.clone()]], t.into());
+        for t in ["Hi! Win prizes", "Are you there?"] {
+            line.say(&wrap(&bot, &unhex(&lee.key).unwrap(), &letter(t), None).unwrap())
+        }
+        // Mia is real, and writes after it
+        let m = desk(&dm, "sm", &relays);
+        m.join("Mia", "");
+        let c = m.chat(&[&lee]);
+        m.say(&c, "Hello Lee");
+        let (ch, _) = l.hears("Hello Lee");
+        assert!(ch.request);
+        std::thread::sleep(Duration::from_millis(1500));
+        let n = l.notes.lock().unwrap().clone();
+        assert!(n.iter().filter(|n| n.title == "Message request").count() == 1 && n.iter().all(|n| !n.body.contains("Macintosh")), "{n:?}");
+        assert_eq!(l.e.view.lock().unwrap().chats.len(), 1);
+        // ---- what 0.7.0 let in goes away at the next start, and its profile is emptied
+        l.do_(Do::Quit);
+        drop(l);
+        std::thread::sleep(Duration::from_millis(300));
+        let k: Kept = serde_json::from_slice(&crate::vault::get("sl").unwrap()).unwrap();
+        let sec: Key = unhex(&k.key).unwrap();
+        let store = sha(&[b"isender store 1", &sec[..]].concat());
+        let p = dl.join(format!("{}.log", &lee.key[..16]));
+        let mut t = std::fs::read_to_string(&p).unwrap();
+        t += &(B64.encode(seal(&store, &serde_json::to_vec(&Line::R(letter("Old spam"))).unwrap())) + "\n");
+        std::fs::write(&p, t).unwrap();
+        line.say(&Event::signed(&sec, 0, now(), vec![], json!({ "name": "Lee", "about": ABOUT }).to_string()).unwrap());
+        while !kept.lock().unwrap().iter().any(|e| e.kind == 0 && e.pubkey == lee.key) {
+            std::thread::sleep(Duration::from_millis(10))
+        }
+        let l = desk(&dl, "sl", &relays);
+        l.hears("Hello Lee");
+        assert_eq!(l.e.view.lock().unwrap().chats.len(), 1, "only Mia is left");
+        assert!(l.e.view.lock().unwrap().chats[0].request);
+        let t0 = Instant::now();
+        while kept.lock().unwrap().iter().any(|e| e.kind == 0 && e.pubkey == lee.key && e.content.contains("Lee")) {
+            assert!(t0.elapsed() < Duration::from_secs(10), "the profile stays");
+            std::thread::sleep(Duration::from_millis(10))
+        }
+        // ---- once somebody turns out to be on iSender after all, what they wrote is there
+        line.say(&Event::signed(&bot, APP, now(), vec![vec!["d".into(), "isender".into()]], json!({ "name": "Mac" }).to_string()).unwrap());
+        l.hears("Old spam");
+        for k in ["sl", "sm"] {
+            crate::vault::drop(k)
+        }
+        let _ = (std::fs::remove_dir_all(&dl), std::fs::remove_dir_all(&dm));
     }
     #[test]
     fn names_and_passwords() {

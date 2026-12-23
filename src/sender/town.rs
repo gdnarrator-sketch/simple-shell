@@ -179,7 +179,7 @@ impl Town {
                     return false;
                 }
                 self.ids.insert(e.id.clone());
-                self.put(i, Msg { id: e.id.clone(), from: e.pubkey.clone(), at: e.created_at, text: e.content.chars().take(4000).collect(), reply: target, pic, ..Default::default() });
+                self.put(i, Msg { id: e.id.clone(), from: e.pubkey.clone(), at: e.created_at, text: e.content.chars().take(4000).collect(), reply: target, pic, official: e.tag("as") == Some("isender"), ..Default::default() });
                 true
             }
             _ => false,
