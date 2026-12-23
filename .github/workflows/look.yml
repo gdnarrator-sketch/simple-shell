@@ -1,4 +1,4 @@
-# Tries the bars with maximized windows on real Windows, with somebody who keeps taking the room of the bars away.
+# Tries Diagnostics and Ctrl+Q on real Windows.
 name: Look
 on:
   push:
@@ -44,28 +44,38 @@ jobs:
             $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru -RedirectStandardError "shots/run.txt"
             Start-Sleep 14
           }
+          function K($l) { foreach ($k in $l) { [U.M]::keybd_event($k, 0, 0, 0); Start-Sleep -Milliseconds 40 }; [array]::Reverse($l); foreach ($k in $l) { [U.M]::keybd_event($k, 0, 2, 0); Start-Sleep -Milliseconds 40 } }
           function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait; Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue }
           function Big { $n = Start-Process notepad -PassThru; Start-Sleep 5; (New-Object -ComObject WScript.Shell).AppActivate($n.Id) | Out-Null; Start-Sleep 1; [U.M]::ShowWindow([U.M]::GetForegroundWindow(), 3) | Out-Null; Start-Sleep 2 }
           & {
+            $env:SS_TEST_KEYS = 1
             "screen $($b.Width)x$($b.Height)  free before: $(Area)"
-            Begin @{}
-            "free with the shell: $(Area)"
-            Big; "maximized: $(Rect)"; Shot "a1-maximized"
-            foreach ($k in 1..6) { Steal; Start-Sleep -Milliseconds 700; "stolen $k -> $(Area)  window $(Rect)"; Shot "a2-stolen$k" }
-            Start-Sleep 25; "later: $(Area) window $(Rect)"; Shot "a3-later"
-            Quit; Start-Sleep 2; "free after: $(Area)"
-            Begin @{ look = "Win11"; panel_hide = "Filled" }
-            Big; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 500, 300; Start-Sleep 2; "hides: $(Area) window $(Rect)"; Shot "b1-hidden"
-            [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 500, ($b.Height - 1); Start-Sleep 2; Shot "b2-back"
-            [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 500, 300; Start-Sleep 2; Shot "b3-away"
+            $env:SS_OPEN = "diagnostics"; Begin @{}; Start-Sleep 6; Shot "a1-diagnostics"; $env:SS_OPEN = $null
+            # copy the report: its button has the first place at the bottom left
+            [Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2
             Quit
-            Begin @{ dock_autohide = $true; menubar_autohide = $true }
-            Big; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point ($b.Width / 2), ($b.Height - 1); Start-Sleep 2; Shot "c1-dock"
-            [Windows.Forms.Cursor]::Position = New-Object Drawing.Point ($b.Width / 2), 0; Start-Sleep 2; Shot "c2-bar"
-            "bar: $(Rect)"
-            # Windows' own Start: a pressed key that our hook lets through
-            [U.M]::keybd_event(0x5B, 0, 0, 0); [U.M]::keybd_event(0x5B, 0, 2, 0); Start-Sleep 3; Shot "a4-start"
-            Quit; Start-Sleep 2; "free after: $(Area)"; Shot "d-after"
+            Begin @{}
+            (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 3
+            Start-Process notepad; Start-Sleep 4; Start-Process mspaint; Start-Sleep 5
+            Shot "b0-open"
+            foreach ($k in 1..3) { K @(0x11, 0x51); Start-Sleep 3; Shot "b$k-quit"; "after quit $k : $((Get-Process notepad, mspaint -ErrorAction SilentlyContinue).Name -join ' ')" }
+            [Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+            # the Windows key, heard by us
+            K @(0x5B); Start-Sleep 3; Shot "c1-winkey"; K @(0x5B); Start-Sleep 1
+            Quit
+            $env:SS_TEST_KEYS = $null
+            Begin @{}
+            # and not heard by us
+            K @(0x5B); Start-Sleep 4; Shot "c2-start"
+            Quit
+            # Explorer is gone: found, and brought back
+            $env:SS_OPEN = "diagnostics"
+            Set-ItemProperty "HKLM:/SOFTWARE/Microsoft/Windows NT/CurrentVersion/Winlogon" AutoRestartShell 0
+            Begin @{}; Start-Sleep 3; [Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 1; Quit
+            Stop-Process -Name explorer -Force; Start-Sleep 3; "explorer: $((Get-Process explorer -ErrorAction SilentlyContinue).Count)"
+            Begin @{}; Start-Sleep 6; Shot "d1-problem"
+            [Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2; Shot "d2-solving"; Start-Sleep 11; Shot "d3-solved"; "explorer: $((Get-Process explorer -ErrorAction SilentlyContinue).Count)"
+            Quit; Start-Sleep 2; "free after: $(Area)"
             Get-Content "$env:APPDATA/SimpleShell/crash.log" -ErrorAction SilentlyContinue
           } *>&1 | Tee-Object shots/log.txt
           cd shots
