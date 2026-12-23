@@ -27,21 +27,30 @@ impl Drop for Net {
     }
 }
 /// HTTPS download with a size limit. Redirects are followed, never down to plain HTTP.
-fn get(url: &str, max: usize, on: &mut dyn FnMut(usize)) -> Res<Vec<u8>> {
-    fetch(url, max, "", on)?.map(|r| r.0).ok_or("GitHub sent an unexpected answer.".into())
+pub fn get(url: &str, max: usize, on: &mut dyn FnMut(usize)) -> Res<Vec<u8>> {
+    fetch(url, max, "", "", on)?.map(|r| r.0).ok_or("GitHub sent an unexpected answer.".into())
+}
+/// A plain question to another service, with a header of its own. None for any kind of failure.
+pub fn ask(url: &str, max: usize, header: &str) -> Option<Vec<u8>> {
+    fetch(url, max, "", header, &mut |_| {}).ok()?.map(|r| r.0)
 }
 /// The answer and its tag, or None when it is still the one that `tag` stands for.
-fn fetch(url: &str, max: usize, tag: &str, on: &mut dyn FnMut(usize)) -> Res<Option<(Vec<u8>, String)>> {
+fn fetch(url: &str, max: usize, tag: &str, more: &str, on: &mut dyn FnMut(usize)) -> Res<Option<(Vec<u8>, String)>> {
     let rest = url.strip_prefix("https://").ok_or("Only secure addresses are used.")?;
     let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
     let off = "Couldn't reach GitHub. Check your internet connection.";
     unsafe {
-        let s = Net(WinHttpOpen(w!("SimpleShell"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0));
-        if s.0.is_null() {
+        // one session for all, so that connections to the same place are used again
+        static NET: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        let s = *NET.get_or_init(|| {
+            let s = WinHttpOpen(&hs(crate::plat::AGENT), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0);
+            let _ = WinHttpSetTimeouts(s, 10_000, 10_000, 15_000, 30_000);
+            s as usize
+        }) as *mut std::ffi::c_void;
+        if s.is_null() {
             return Err(off.into());
         }
-        let _ = WinHttpSetTimeouts(s.0, 10_000, 10_000, 15_000, 30_000);
-        let c = Net(WinHttpConnect(s.0, &hs(host), 443, 0));
+        let c = Net(WinHttpConnect(s, &hs(host), 443, 0));
         let q = Net(WinHttpOpenRequest(c.0, w!("GET"), &hs(&format!("/{path}")), None, None, std::ptr::null(), WINHTTP_FLAG_SECURE));
         if q.0.is_null() {
             return Err(off.into());
@@ -49,6 +58,9 @@ fn fetch(url: &str, max: usize, tag: &str, on: &mut dyn FnMut(usize)) -> Res<Opt
         let mut hd = "Accept: application/vnd.github+json, application/octet-stream".to_string();
         if !tag.is_empty() {
             hd += &format!("\r\nIf-None-Match: {tag}")
+        }
+        if !more.is_empty() {
+            hd += &format!("\r\n{more}")
         }
         let hd: Vec<u16> = hd.encode_utf16().collect();
         WinHttpSendRequest(q.0, Some(&hd), None, 0, 0, 0).map_err(|_| off)?;
@@ -84,8 +96,15 @@ fn fetch(url: &str, max: usize, tag: &str, on: &mut dyn FnMut(usize)) -> Res<Opt
         }
     }
 }
-fn latest(name: &str) -> Res<Release> {
-    latest_with(name, |url, tag| fetch(url, 4 << 20, tag, &mut |_| {}))
+/// One file of a repository's newest release, experimental ones included for those who asked.
+pub fn asset(name: &str, file: &str, test: bool) -> Res<Release> {
+    let r = repo(name).ok_or("That repository name isn't valid.")?;
+    let b = get(&format!("https://api.github.com/repos/{r}/releases{}", if test { "?per_page=30" } else { "/latest" }), 8 << 20, &mut |_| {})?;
+    let b = String::from_utf8_lossy(&b);
+    if test { newest_for(&b, file) } else { parse_for(&b, file) }
+}
+fn latest(name: &str, test: bool) -> Res<Release> {
+    latest_with(name, test, |url, tag| fetch(url, 8 << 20, tag, "", &mut |_| {}))
 }
 fn stamp() -> String {
     chrono::Local::now().format("%B %-d, %-I:%M %p").to_string()
@@ -102,16 +121,16 @@ fn job(tx: Tx, f: impl FnOnce(&Tx) + Send + 'static) {
         BUSY.store(false, Relaxed)
     });
 }
-pub fn check(tx: Tx, name: String, quiet: bool) {
+pub fn check(tx: Tx, name: String, test: bool, quiet: bool) {
     job(tx, move |tx| {
-        let r = latest(&name);
+        let r = latest(&name, test);
         if quiet && r.is_err() {
             return; // offline, most likely; the next round tries again
         }
         tx.send(Upd::Up(Box::new(move |u| {
             u.checked = stamp();
             match r {
-                Ok(r) if newer(&r.version, VERSION) => {
+                Ok(r) if offer(&r.version, VERSION, test) => {
                     u.state = UpState::Available;
                     u.version = r.version;
                     u.notes = r.notes;
@@ -127,15 +146,15 @@ fn beside(n: &str) -> Res<std::path::PathBuf> {
     Ok(std::env::current_exe().map_err(|e| e.to_string())?.with_file_name(n))
 }
 /// Downloads, verifies and swaps in the new program. The guard process then starts it.
-pub fn install(tx: Tx, name: String) {
+pub fn install(tx: Tx, name: String, test: bool) {
     job(tx, move |tx| {
         let say = |p: f32, m: String| tx.send(Upd::Up(Box::new(move |u| {
             u.pct = p;
             u.msg = m
         })));
         let r = (|| -> Res<()> {
-            let r = latest(&name)?;
-            if !newer(&r.version, VERSION) {
+            let r = latest(&name, test)?;
+            if !offer(&r.version, VERSION, test) {
                 return Err("Simple Shell is already up to date.".into());
             }
             let total = r.size.max(1) as f32;
@@ -229,13 +248,23 @@ impl Drop for Share {
     }
 }
 /// Runs this program again as administrator. Windows asks the person first.
-fn elevated(arg: &str) -> Res<HANDLE> {
+pub fn elevated(arg: &str) -> Res<HANDLE> {
     let me = hs(&std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy());
     let a = hs(arg);
     unsafe {
         let mut i = SHELLEXECUTEINFOW { cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOCLOSEPROCESS, lpVerb: w!("runas"), lpFile: PCWSTR(me.as_ptr()), lpParameters: PCWSTR(a.as_ptr()), nShow: SW_HIDE.0, ..Default::default() };
         ShellExecuteExW(&mut i).map_err(|_| "Permission wasn't given, so nothing was changed.".to_string())?;
         Ok(i.hProcess)
+    }
+}
+/// Waits until it is through.
+pub fn wait_for(h: HANDLE) -> Res<()> {
+    unsafe {
+        windows::Win32::System::Threading::WaitForSingleObject(h, 30 * 60_000);
+        let mut c = 1;
+        let _ = windows::Win32::System::Threading::GetExitCodeProcess(h, &mut c);
+        let _ = CloseHandle(h);
+        if c == 0 { Ok(()) } else { Err("Part of it couldn't be done.".into()) }
     }
 }
 pub fn windows_install(tx: Tx) {
@@ -372,6 +401,12 @@ pub fn early(on: bool) -> Res<()> {
 }
 fn xml(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+/// Whether the sign-in task exists.
+pub fn early_there() -> bool {
+    use std::os::windows::process::CommandExt;
+    let exe = format!("{}\\System32\\schtasks.exe", std::env::var("WINDIR").unwrap_or("C:\\Windows".into()));
+    std::process::Command::new(exe).creation_flags(0x0800_0000).args(["/Query", "/TN", TASK]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
 }
 /// The elevated half of `early`.
 pub fn early_helper(on: bool, user: &str) -> i32 {

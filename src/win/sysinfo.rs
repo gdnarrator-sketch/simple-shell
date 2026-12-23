@@ -228,7 +228,19 @@ fn media(last: &mut (String, Option<Arc<crate::gfx::Pixmap>>)) -> Result<Media> 
     if title.is_empty() {
         return Err(Error::from(E_FAIL));
     }
-    Ok(Media { title, artist, app: s.SourceAppUserModelId()?.to_string(), playing, art: last.1.clone() })
+    // where it is; players write that down now and then, so the time since counts too
+    let (pos, len) = (|| -> Result<(f32, f32)> {
+        let t = s.GetTimelineProperties()?;
+        let sec = |d: windows::Foundation::TimeSpan| d.Duration as f64 / 1e7;
+        let (a, b) = (sec(t.StartTime()?), sec(t.EndTime()?));
+        let wrote = t.LastUpdatedTime()?.UniversalTime as f64 / 1e7 - 11_644_473_600.;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0., |d| d.as_secs_f64());
+        let since = if playing { (now - wrote).clamp(0., 6. * 3600.) } else { 0. };
+        Ok(((sec(t.Position()?) - a + since).clamp(0., (b - a).max(0.)) as f32, (b - a).max(0.) as f32))
+    })()
+    .unwrap_or_default();
+    let seek = s.GetPlaybackInfo().and_then(|i| i.Controls()).and_then(|c| c.IsPlaybackPositionEnabled()).unwrap_or(false);
+    Ok(Media { title, artist, app: s.SourceAppUserModelId()?.to_string(), playing, art: last.1.clone(), pos, read: Some(std::time::Instant::now()), len, seek })
 }
 fn notes() -> Result<Vec<Note>> {
     let l = UserNotificationListener::Current()?;
@@ -472,7 +484,11 @@ pub fn spawn(tx: Tx) {
 }
 fn sh(file: &str, args: &str, dir: &str, verb: &str) {
     let (f, a, d, v) = (hs(file), hs(args), hs(dir), hs(verb));
-    let r = unsafe { ShellExecuteW(None, &v, &f, &a, &d, SW_SHOWNORMAL) };
+    let r = unsafe {
+        // what somebody opens may come to the front
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        ShellExecuteW(None, &v, &f, &a, &d, SW_SHOWNORMAL)
+    };
     if r.0 as isize <= 32 && verb == "open" && args.is_empty() {
         // no handler: let Windows offer a choice of apps
         unsafe {
@@ -525,6 +541,9 @@ fn run(c: Cmd) {
             Cmd::PlayPause => {
                 let _ = session().and_then(|s| s.TryTogglePlayPauseAsync()).and_then(|a| a.join());
             }
+            Cmd::Seek(t) => {
+                let _ = session().and_then(|s| s.TryChangePlaybackPositionAsync((t as f64 * 1e7) as i64)).and_then(|a| a.join());
+            }
             Cmd::Next => {
                 let _ = session().and_then(|s| s.TrySkipNextAsync()).and_then(|a| a.join());
             }
@@ -537,10 +556,22 @@ fn run(c: Cmd) {
                     ShellExecuteW(None, w!("open"), &hs(&system32("cmd.exe")), None, &hs(&dir), SW_SHOWNORMAL);
                 }
             }
-            Cmd::Launch(_, p) => sh(&p, "", "", "open"),
+            Cmd::Launch(_, p) => {
+                if super::shield::gate(&p) && !super::shield::apart(&p) {
+                    sh(&p, "", "", "open")
+                }
+            }
             Cmd::Open(p) => {
+                if !super::shield::gate(&p) || super::shield::apart(&p) {
+                    return;
+                }
                 let d = std::path::Path::new(&p).parent().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
                 sh(&p, "", &d, "open")
+            }
+            Cmd::Elevate(p) => {
+                if super::shield::gate(&p) {
+                    sh(&p, "", &std::path::Path::new(&p).parent().map(|x| x.to_string_lossy().to_string()).unwrap_or_default(), "runas")
+                }
             }
             Cmd::OpenWith(p) => {
                 ShellExecuteW(None, w!("openas"), &hs(&p), None, None, SW_SHOWNORMAL);

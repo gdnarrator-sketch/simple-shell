@@ -17,6 +17,9 @@ pub static GAME: AtomicBool = AtomicBool::new(false);
 pub static SETUP: AtomicBool = AtomicBool::new(false);
 pub static SYSMON: AtomicBool = AtomicBool::new(true);
 pub static SKIN: AtomicBool = AtomicBool::new(true);
+/// Win+A and friends open ours
+pub static COMBOS: AtomicBool = AtomicBool::new(true);
+pub static OSD: AtomicBool = AtomicBool::new(true);
 static SWITCHING: AtomicBool = AtomicBool::new(false);
 static TX: OnceLock<super::Tx> = OnceLock::new();
 static REFRESH: AtomicBool = AtomicBool::new(true);
@@ -37,6 +40,21 @@ pub enum Hot {
     Switch(bool),
     SwitchEnd,
     Key(crate::ui::Key),
+    /// The Windows key with another
+    Combo(Combo),
+    /// Volume keys: steps, or 0 for mute
+    Volume(i8),
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Combo {
+    Control,
+    Notes,
+    Search,
+    Files,
+    Settings,
+    Power,
+    Desktop,
+    Snap(u8),
 }
 struct State {
     id: apps::Ident,
@@ -121,6 +139,16 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
         super::desk::conceal(h);
         return;
     }
+    if ev == EVENT_SYSTEM_MOVESIZESTART {
+        if super::wobble::ON.load(Relaxed) {
+            TX.get().unwrap().send(Upd::Grabbed(h.0 as isize))
+        }
+        return;
+    }
+    if ev == EVENT_OBJECT_SHOW && super::silent::ON.load(Relaxed) && super::silent::nuisance(h, unsafe { GetForegroundWindow() }) {
+        let _ = unsafe { ShowWindowAsync(h, SW_HIDE) };
+        return;
+    }
     if matches!(ev, EVENT_OBJECT_LOCATIONCHANGE | EVENT_OBJECT_HIDE | EVENT_SYSTEM_MINIMIZESTART | EVENT_OBJECT_DESTROY) {
         // keep title bars glued to their windows without waiting for a full refresh
         let known = ST.with(|s| s.try_borrow().map_or(false, |s| s.as_ref().map_or(false, |s| s.decos.contains(&(h.0 as isize)))));
@@ -144,7 +172,7 @@ pub fn spawn(tx: super::Tx, list: Arc<Mutex<Arc<Vec<App>>>>, margin: i32) {
         super::shellio::com();
         ST.with(|s| *s.borrow_mut() = Some(State { id: Default::default(), last: None, active: 0, apps: list, margin, decos: vec![] }));
         let fl = WINEVENT_OUTOFCONTEXT;
-        for (a, b) in [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),  (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND), (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE), (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE), (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED)] {
+        for (a, b) in [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),  (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND), (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE), (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE), (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED)] {
             SetWinEventHook(a, b, None, Some(on_event), 0, 0, fl);
         }
         SetTimer(None, 0, 45, None);
@@ -209,6 +237,12 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         hot(Hot::SysMon);
         return eat;
     }
+    if OSD.load(Relaxed) && !GAME.load(Relaxed) && matches!(vk, VK_VOLUME_UP | VK_VOLUME_DOWN | VK_VOLUME_MUTE) {
+        if down {
+            hot(Hot::Volume(match vk { VK_VOLUME_UP => 1, VK_VOLUME_DOWN => -1, _ => 0 }))
+        }
+        return eat;
+    }
     let sw = SWITCHING.load(Relaxed);
     if sw && matches!(vk, VK_LMENU | VK_RMENU | VK_MENU) && !down {
         SWITCHING.store(false, Relaxed);
@@ -242,6 +276,27 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         if unsafe { (GetAsyncKeyState(VK_LWIN.0 as i32) | GetAsyncKeyState(VK_RWIN.0 as i32)) >= 0 } {
             WIN.store(false, Relaxed);
             return pass();
+        }
+        let free = !ctrl && unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) } >= 0 && k.flags.0 & LLKHF_ALTDOWN.0 == 0;
+        if COMBOS.load(Relaxed) && free {
+            let c = match k.vkCode as u8 {
+                b'A' => Some(Combo::Control),
+                b'N' => Some(Combo::Notes),
+                b'S' | b'Q' => Some(Combo::Search),
+                b'E' => Some(Combo::Files),
+                b'I' => Some(Combo::Settings),
+                b'X' => Some(Combo::Power),
+                b'D' | b'M' => Some(Combo::Desktop),
+                0x25..=0x28 => Some(Combo::Snap(k.vkCode as u8 - 0x25)),
+                _ => None,
+            };
+            if let Some(c) = c {
+                if down {
+                    mask();
+                    hot(Hot::Combo(c))
+                }
+                return eat;
+            }
         }
         if matches!(vk, VK_SPACE | VK_TAB) {
             if down {
