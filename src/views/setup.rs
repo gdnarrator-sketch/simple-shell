@@ -14,9 +14,17 @@ const LOOK: usize = 3;
 const NAME: usize = 4;
 const GREET: usize = 5;
 const OPTIONS: usize = 6;
-const WORK: usize = 7;
-const DONE: usize = 8;
-const STEPS: [(usize, &str); 5] = [(REGION, "Region"), (THEME, "Desktop style"), (LOOK, "Appearance"), (NAME, "About you"), (OPTIONS, "Options")];
+const TUNE: usize = 7;
+const BROWSER: usize = 8;
+const WORK: usize = 9;
+const DONE: usize = 10;
+/// Comes after the greeting; numbered last so the others keep theirs
+const ACCOUNT: usize = 11;
+/// The pages in the order they come.
+fn place(s: usize) -> usize {
+    [HELLO, REGION, THEME, LOOK, NAME, GREET, ACCOUNT, OPTIONS, TUNE, BROWSER, WORK, DONE].iter().position(|x| *x == s).unwrap_or(0)
+}
+const STEPS: [(usize, &str); 8] = [(REGION, "Region"), (THEME, "Desktop style"), (LOOK, "Appearance"), (NAME, "About you"), (ACCOUNT, "Account"), (OPTIONS, "Options"), (TUNE, "Performance"), (BROWSER, "Browser")];
 const WORDS: [&str; 6] = ["hello", "hola", "bonjour", "ciao", "hallo", "olá"];
 /// Name, 24-hour clock
 const REGIONS: [(&str, &str, bool); 40] = [
@@ -35,6 +43,12 @@ pub struct Setup {
     sent: bool,
     /// 1 forwards, -1 backwards: which way content slides in
     dir: f32,
+    /// Only the browser question, for people who already have Simple Shell
+    solo: bool,
+    /// 0 Firefox edition, 1 Chromium edition, 2 neither
+    pick: usize,
+    tune: bool,
+    acc: super::account::Account,
 }
 impl Setup {
     /// `geo` is the two-letter region Windows is set to.
@@ -49,7 +63,17 @@ impl Setup {
         }
         let region = REGIONS.iter().position(|r| r.1 == geo).unwrap_or(39);
         cx.cfg.clock_24h = REGIONS[region].2;
-        Setup { step: HELLO, t: 0., picked: false, find: String::new(), region, sent: false, dir: 1. }
+        Setup { step: HELLO, t: 0., picked: false, find: String::new(), region, sent: false, dir: 1., solo: false, pick: 0, tune: true, acc: super::account::Account::new(true) }
+    }
+    /// One page for people who have just updated: would they like Wayfarer?
+    pub fn browser(cx: &mut Cx) -> Setup {
+        let keep = cx.cfg.clone();
+        let mut s = Setup::new(cx, "");
+        cx.cfg = keep;
+        s.step = BROWSER;
+        s.picked = true;
+        s.solo = true;
+        s
     }
     pub fn at(step: usize, cx: &mut Cx) -> Setup {
         let mut s = Setup::new(cx, "US");
@@ -66,7 +90,7 @@ impl Setup {
         self.dir = 1.;
     }
     fn go(&mut self, ui: &mut Ui, to: usize) {
-        self.dir = if to > self.step { 1. } else { -1. };
+        self.dir = if place(to) > place(self.step) { 1. } else { -1. };
         self.step = to;
         self.t = 0.;
         ui.m.focus = 0;
@@ -100,7 +124,7 @@ impl Setup {
             ui.c.rect(full, paper.a(b))
         }
         ui.cx.th = keep;
-        if self.step < WORK {
+        if place(self.step) < place(WORK) {
             ui.m.blink = true
         }
     }
@@ -147,7 +171,7 @@ impl Setup {
         let b = ease((t - 0.7) / 0.6) * a;
         ui.c.text(R::center(f.cx(), y + z * 0.95, f.w - 40., 30.), &format!("Nice to meet you. Setting up {}.", ui.cx.cfg.pc_name.trim()), F(17., REG), th.text2.a(b), Al::C);
         if t > 3. {
-            self.go(ui, OPTIONS)
+            self.go(ui, ACCOUNT)
         }
     }
     fn work(&mut self, ui: &mut Ui, f: R, fam: Fam) {
@@ -225,7 +249,7 @@ impl Setup {
                 let p = super::boot::pic(ui);
                 ui.c.cover(&p, f, 0.);
                 let bd = ui.cx.wall.clone();
-                ui.c.glass(f, 0., &bd, Glass { tint: th.win_alt.a(if th.dark { 0.55 } else { 0.45 }), lens: 0., rim: 0., sat: 1.4, frost: 1. });
+                ui.c.glass(f, 0., &bd, Glass { tint: th.win_alt.a(if th.dark { 0.55 } else { 0.45 }), lens: 0., rim: 0., sat: 1.4, frost: 1., side: 0. });
             }
             Fam::Win10 => {
                 ui.c.rr_grad(f, 0., rgb(0x0a4c86), rgb(0x06305c), true);
@@ -266,13 +290,20 @@ impl Setup {
             REGION => ("Select your country or region", "This sets how your clock and dates appear."),
             THEME => ("Choose your desktop", "Pick a style. You can switch any time in Settings."),
             LOOK => ("Make it yours", "Choose light or dark, and an accent color."),
+            TUNE => ("Get the most from your PC", "Windows settings that help games and speed. You can change each one later in Settings."),
+            BROWSER if self.solo => ("Would you like to install Wayfarer?", "A private browser that matches your desktop. New with this version of Simple Shell."),
+            BROWSER => ("Choose your browser", "Wayfarer matches your desktop and keeps trackers out. Your current browser stays."),
+            ACCOUNT if self.acc.signed() => ("Your Simple account", "One account for iSender and all your PCs."),
+            ACCOUNT => ("Your Simple account", "For messages in iSender, and the same settings on all your PCs. No email needed."),
             NAME => ("Tell us your name", if crate::plat::mac() { "This stays on this Mac. Your Mac account isn't changed." } else { "This stays on this PC. Your Windows account isn't changed." }),
             _ => ("A few last choices", "These are all in Settings later."),
         };
         let slide = ui.anim_from(hid("suin", 0), 1., 0., 9.);
         let sx = slide * 40. * self.dir;
         let ok = self.step != NAME || !ui.cx.cfg.user_name.trim().is_empty();
-        let last = self.step == OPTIONS;
+        let last = self.step == BROWSER || (self.step == OPTIONS && crate::plat::mac());
+        let solo = self.solo;
+        let (back, yes) = if solo { ("Not Now", if self.pick < 2 { "Install" } else { "Continue" }) } else { ("Back", "") };
         let mut act = 0; // 1 next, -1 back
         let c;
         match fam {
@@ -280,13 +311,13 @@ impl Setup {
                 let top = (f.h * 0.09).clamp(28., 96.);
                 ui.c.text(r(f.x + sx, top, f.w, 44.), title, F(34., BOLD), ui.cx.th.text.a(1. - slide), Al::C);
                 ui.c.text(r(f.x + sx, top + 48., f.w, 24.), sub, F(16., REG), ui.cx.th.text2.a(1. - slide), Al::C);
-                let w = (f.w - 80.).min(780.);
+                let w = (f.w - 80.).min(if self.step == THEME { 1180. } else { 780. });
                 c = r(f.cx() - w / 2., top + 96., w, f.h - top - 96. - 118.);
                 let y = f.bottom() - 84.;
-                if ui.button(hid("subk", 0), r(f.cx() - 130., y, 122., 40.), "Back", false) {
+                if ui.button(hid("subk", 0), r(f.cx() - 130., y, 122., 40.), back, false) {
                     act = -1
                 }
-                if ok_button(ui, r(f.cx() + 8., y, 122., 40.), "Continue", ok) {
+                if ok_button(ui, r(f.cx() + 8., y, 122., 40.), if solo { yes } else { "Continue" }, ok) {
                     act = 1
                 }
             }
@@ -295,14 +326,14 @@ impl Setup {
                 let h = r(f.x, f.y, f.w, 47.);
                 ui.c.rect(h, th.toolbar);
                 ui.c.rect(r(f.x, h.bottom(), f.w, 1.), th.sep);
-                ui.c.text(h, STEPS.iter().find(|s| s.0 == self.step).map_or("", |s| s.1), F(14., BOLD), th.text, Al::C);
-                if ui.button(hid("subk", 0), r(8., 7., 88., 33.), "Previous", false) {
+                ui.c.text(h, if solo { "Wayfarer" } else { STEPS.iter().find(|s| s.0 == self.step).map_or("", |s| s.1) }, F(14., BOLD), th.text, Al::C);
+                if ui.button(hid("subk", 0), r(8., 7., 88., 33.), if solo { back } else { "Previous" }, false) {
                     act = -1
                 }
-                if ok_button(ui, r(f.right() - 86., 7., 78., 33.), "Next", ok) {
+                if ok_button(ui, r(f.right() - 86., 7., 78., 33.), if solo { yes } else { "Next" }, ok) {
                     act = 1
                 }
-                let s = match self.step { REGION => "globe", THEME => "palette", LOOK => "contrast", NAME => "user", _ => "sliders-horizontal" };
+                let s = match self.step { REGION => "globe", THEME => "palette", LOOK => "contrast", NAME | ACCOUNT => "user", TUNE => "gauge", BROWSER => "compass", _ => "sliders-horizontal" };
                 let top = (f.h * 0.09).clamp(56., 100.);
                 ui.c.sym_w(s, f.cx() + sx, top + 18., 46., th.accent, 1.6);
                 ui.c.text(r(f.x + sx, top + 50., f.w, 38.), title, F(28., BOLD), th.text, Al::C);
@@ -320,28 +351,51 @@ impl Setup {
                 let s = r(q.x, q.y + 34., 200., q.h - 34.);
                 ui.c.rr4(s, [0., 0., 0., 6.], th.toolbar);
                 ui.c.rect(r(s.right(), s.y, 1., s.h), th.sep);
-                for (i, (n, t)) in STEPS.iter().enumerate() {
+                if solo {
+                    super::settings::extra::logo(ui, R::center(s.cx(), s.y + 90., 92., 92.));
+                    ui.c.text(R::center(s.cx(), s.y + 160., s.w, 26.), "Wayfarer", F(17., SEMI), th.text, Al::C);
+                }
+                for (i, (n, t)) in STEPS.iter().enumerate().filter(|_| !solo) {
                     let b = r(s.x + 6., s.y + 10. + i as f32 * 38., s.w - 12., 35.);
                     let on = *n == self.step;
                     if on {
                         ui.c.rr(b, 4., th.accent.a(0.28));
                         ui.c.stroke(b, 4., 1., th.accent);
                     }
-                    let done = *n < self.step;
+                    let done = place(*n) < place(self.step);
                     ui.c.sym_w(if done { "circle-check" } else { "circle" }, b.x + 18., b.cy(), 15., if done { rgb(0x27ae60) } else { th.text2 }, 2.);
                     ui.c.text(r(b.x + 36., b.y, 150., b.h), t, F(13., REG), th.text, Al::L);
                 }
                 let y = q.bottom() - 48.;
                 ui.c.rect(r(s.right(), y, q.w - 200., 1.), th.sep);
-                if ui.button(hid("subk", 0), r(q.right() - 212., y + 9., 96., 30.), "Back", false) {
+                if ui.button(hid("subk", 0), r(q.right() - 212., y + 9., 96., 30.), back, false) {
                     act = -1
                 }
-                if ok_button(ui, r(q.right() - 108., y + 9., 96., 30.), "Next", ok) {
+                if ok_button(ui, r(q.right() - 108., y + 9., 96., 30.), if solo { yes } else { "Next" }, ok) {
                     act = 1
                 }
                 ui.c.text(r(s.right() + 24. + sx, q.y + 48., 600., 30.), title, F(22., REG), th.text, Al::L);
                 ui.c.text(r(s.right() + 24. + sx, q.y + 78., 600., 20.), sub, F(13., REG), th.text2, Al::L);
                 c = r(s.right() + 24., q.y + 110., q.right() - s.right() - 48., y - q.y - 118.);
+            }
+            Fam::Win10 if ui.cx.th.eleven => {
+                // one rounded card in the middle, as Windows 11 sets itself up
+                let th = ui.cx.th.clone();
+                let q = R::center(f.cx(), f.cy(), (f.w - 60.).min(940.), (f.h - 50.).min(700.));
+                ui.c.shadow(q, 8., 40., 12., Col::BLACK.a(0.28));
+                ui.c.rr(q, 8., th.win.a(if th.dark { 0.94 } else { 0.90 }));
+                ui.c.stroke(q, 8., 1., th.text.a(0.10));
+                ui.c.text(r(q.x + sx, q.y + 34., q.w, 38.), title, F(26., SEMI), th.text, Al::C);
+                ui.c.text(r(q.x + sx, q.y + 72., q.w, 22.), sub, F(14., REG), th.text2, Al::C);
+                let y = q.bottom() - 60.;
+                if ui.button(hid("subk", 0), r(q.right() - 262., y, 112., 34.), back, false) {
+                    act = -1
+                }
+                if ok_button(ui, r(q.right() - 140., y, 112., 34.), if solo { yes } else if last { "Accept" } else { "Next" }, ok) {
+                    act = 1
+                }
+                let w = (q.w - 80.).min(800.);
+                c = r(q.cx() - w / 2., q.y + 108., w, y - q.y - 118.);
             }
             Fam::Win10 => {
                 // white on blue, buttons bottom right
@@ -355,10 +409,10 @@ impl Setup {
                 let w = (f.w - 80.).min(780.);
                 c = r(f.cx() - w / 2., top + 92., w, f.h - top - 92. - 100.);
                 let y = f.bottom() - 72.;
-                if ui.button(hid("subk", 0), r(f.right() - 300., y, 126., 34.), "Back", false) {
+                if ui.button(hid("subk", 0), r(f.right() - 300., y, 126., 34.), back, false) {
                     act = -1
                 }
-                if ok_button(ui, r(f.right() - 164., y, 126., 34.), if last { "Accept" } else { "Next" }, ok) {
+                if ok_button(ui, r(f.right() - 164., y, 126., 34.), if solo { yes } else if last { "Accept" } else { "Next" }, ok) {
                     act = 1
                 }
             }
@@ -379,7 +433,7 @@ impl Setup {
                 let y = q.bottom() - 46.;
                 ui.c.rect(r(q.x + 7., y, q.w - 14., 39.), th.win_alt);
                 ui.c.rect(r(q.x + 7., y, q.w - 14., 1.), th.sep);
-                if ok_button(ui, r(q.right() - 98., y + 8., 78., 24.), "Next", ok) {
+                if ok_button(ui, r(q.right() - 98., y + 8., 78., 24.), if solo { yes } else { "Next" }, ok) {
                     act = 1
                 }
                 c = r(q.x + 38., q.y + 104., q.w - 76., y - q.y - 112.);
@@ -391,26 +445,64 @@ impl Setup {
             THEME => self.theme_page(ui, c),
             LOOK => self.look_page(ui, c, fam),
             NAME => act = act.max(self.name_page(ui, c) as i32 * ok as i32),
+            ACCOUNT => {
+                let (_, skip) = self.acc.draw(ui, c, true);
+                // whoever signs in is done with this page when they say so; everybody else may pass
+                if skip {
+                    act = 2
+                } else if act == 1 && !self.acc.go() {
+                    act = 0
+                }
+            }
+            TUNE => self.tune_page(ui, c),
+            BROWSER => self.browser_page(ui, c),
             _ => self.option_page(ui, c),
         }
-        if ui.key(Key::Enter) && ok && self.step != NAME {
+        if ui.key(Key::Enter) && ok && !matches!(self.step, NAME | ACCOUNT) {
             act = 1
         }
         if act != 0 {
-            let to = if act == 1 {
+            let to = if act > 0 {
                 match self.step {
+                    ACCOUNT => OPTIONS,
                     REGION => THEME,
                     THEME => LOOK,
                     LOOK => NAME,
                     NAME => GREET,
+                    // the pages after this change Windows settings, or need a Windows program
+                    OPTIONS if !crate::plat::mac() => TUNE,
+                    TUNE => BROWSER,
                     _ => WORK,
                 }
             } else {
                 match self.step {
-                    OPTIONS => NAME,
+                    OPTIONS => ACCOUNT,
+                    ACCOUNT => NAME,
                     s => s - 1,
                 }
             };
+            if solo {
+                // "Back" is "Not now" on this page
+                ui.cx.cfg.wayfarer_asked = true;
+                if act == 1 && self.pick < 2 && !self.sent {
+                    ui.cx.send(Cmd::WayfarerGet(super::settings::extra::EDITIONS[self.pick].0.into()))
+                }
+                if !self.sent {
+                    self.sent = true;
+                    ui.cx.send(Cmd::SetupDone)
+                }
+                return;
+            }
+            if to == WORK && !crate::plat::mac() {
+                ui.cx.cfg.wayfarer_asked = true;
+                if self.pick < 2 {
+                    ui.cx.send(Cmd::WayfarerGet(super::settings::extra::EDITIONS[self.pick].0.into()))
+                }
+                let adv = crate::perf::advice(&ui.cx.sys.perf.on);
+                if self.tune && !adv.is_empty() {
+                    ui.cx.send(Cmd::PerfSet(adv))
+                }
+            }
             if act == 1 && self.step == THEME {
                 self.picked = true
             }
@@ -509,6 +601,41 @@ impl Setup {
                 if win7 { ui.cx.cfg.w7_glass = i } else { ui.cx.cfg.accent = i }
             }
         }
+        self.font_row(ui, r(c.x, y + 88., c.w, 44.))
+    }
+    /// The font that belongs to the look, when it isn't there already.
+    fn font_row(&mut self, ui: &mut Ui, c: R) {
+        use crate::fonts;
+        let th = ui.cx.th.clone();
+        let look = ui.cx.cfg.look;
+        let (name, note) = match fonts::suits(look).and_then(fonts::free) {
+            Some(f) => (f.name.to_string(), format!("The font that goes with this look. Free, {:.0} MB", f.size as f32 / 1e6)),
+            None if look.fam() == Fam::Mac && !crate::plat::mac() => ("SF Pro".into(), "Apple gives it out for free on its own page, under its own terms. Until then it's Inter".into()),
+            None => return,
+        };
+        let w = c.w.min(520.);
+        let b = r(c.cx() - w / 2., c.y, w, c.h);
+        let k = th.ctl_r.min(14.);
+        ui.c.rr(b, k, if th.group.3 == 255 { th.group } else { th.text.a(0.045) });
+        ui.c.stroke(b, k, 1., th.text.a(0.12));
+        ui.c.sym_w("type", b.x + 24., b.cy(), 19., th.accent, 1.9);
+        ui.c.text(r(b.x + 46., b.cy() - 18., b.w - 150., 18.), &name, F(13.5, MED), th.text, Al::L);
+        ui.c.text(r(b.x + 46., b.cy(), b.w - 160., 16.), &note, F(11.3, REG), th.text2, Al::L);
+        let bt = r(b.right() - 108., b.cy() - 14., 98., 28.);
+        match fonts::suits(look) {
+            Some(id) if fonts::has(id) => ui.c.sym_w("circle-check", bt.right() - 14., b.cy(), 19., rgb(0x34a853), 2.2),
+            Some(id) => {
+                let busy = fonts::BUSY.lock().unwrap().is_some();
+                if ui.button(hid("sufn", 0), bt, if busy { "Getting it…" } else { "Get It" }, false) && !busy {
+                    ui.cx.send(Cmd::FontGet(id.into()))
+                }
+            }
+            None => {
+                if ui.button(hid("sufn", 0), bt, "Open Page", false) {
+                    ui.cx.send(Cmd::Uri(fonts::APPLE.into()))
+                }
+            }
+        }
     }
     fn name_page(&mut self, ui: &mut Ui, c: R) -> bool {
         let th = ui.cx.th.clone();
@@ -600,6 +727,105 @@ impl Setup {
         ui.cx.cfg = g;
     }
 }
+impl Setup {
+    /// What we'd change in Windows, spelled out before anything happens.
+    fn tune_page(&mut self, ui: &mut Ui, c: R) {
+        let th = ui.cx.th.clone();
+        let w = c.w.min(620.);
+        let x = c.cx() - w / 2.;
+        let k = th.ctl_r.min(14.);
+        let p = ui.cx.sys.perf.clone();
+        let adv = crate::perf::advice(&p.on);
+        let list: Vec<&crate::perf::Tweak> = if p.read { adv.iter().filter_map(|a| crate::perf::get(a.0)).collect() } else { crate::perf::ALL.iter().filter(|t| t.want.is_some()).collect() };
+        let head = r(x, c.y, w, 58.);
+        let fill = if th.group.3 == 255 { th.group } else { th.text.a(0.045) };
+        ui.c.rr(head, k, fill);
+        ui.c.stroke(head, k, 1., th.text.a(0.12));
+        ui.c.sym_w("gauge", head.x + 28., head.cy(), 22., th.accent, 1.8);
+        ui.c.text(r(head.x + 54., head.cy() - 18., w - 130., 19.), "Use the suggested settings", F(14., MED), th.text, Al::L);
+        let t = if self.tune && list.iter().any(|t| t.admin) { "Windows will ask for your approval once" } else if self.tune { "No approval needed" } else { "Nothing in Windows is changed" };
+        ui.c.text(r(head.x + 54., head.cy() + 1., w - 130., 17.), t, F(12., REG), th.text2, Al::L);
+        self.tune ^= ui.toggle(hid("sutune", 0), head.right() - 16., head.cy(), self.tune);
+        let b = r(x, head.bottom() + 12., w, (c.bottom() - head.bottom() - 12.).max(80.));
+        let rh = 34.;
+        let tot = list.len() as f32 * rh + 14.;
+        let v = r(b.x, b.y, b.w, b.h.min(tot));
+        ui.c.rr(v, k, fill);
+        ui.c.stroke(v, k, 1., th.text.a(0.12));
+        if list.is_empty() {
+            ui.c.text(v, "Your PC already has everything we'd suggest", F(13.5, REG), th.text2, Al::C);
+            return;
+        }
+        let id = hid("sutl", 0);
+        let off = ui.scroll_begin(id, v, tot);
+        for (i, t) in list.iter().enumerate() {
+            let q = r(v.x + 16., v.y + 7. + i as f32 * rh - off, v.w - 32., rh);
+            let on = t.want == Some(true);
+            let a = if self.tune { 1. } else { 0.45 };
+            ui.c.sym_w(if on { "circle-check" } else { "circle-x" }, q.x + 9., q.cy(), 16., if on { rgb(0x2fa84f) } else { rgb(0xd0603a) }.a(a), 2.);
+            let n = format!("{} {}", if on { "Turn on:" } else { "Turn off:" }, t.name);
+            let tw = ui.c.text(r(q.x + 28., q.y, q.w - 30., q.h), &n, F(13., MED), th.text.a(a), Al::L);
+            let room = q.w - 44. - tw;
+            if room > 80. {
+                ui.c.text(r(q.x + 40. + tw, q.y, room, q.h), &fit(t.sub, F(12., REG), room, false), F(12., REG), th.text2.a(a), Al::L);
+            }
+        }
+        ui.scroll_end(id, v, tot);
+    }
+    fn browser_page(&mut self, ui: &mut Ui, c: R) {
+        use super::settings::extra::{logo, star, EDITIONS};
+        let th = ui.cx.th.clone();
+        let g = 20.;
+        let w = ((c.w - g) / 2.).min(330.);
+        let h = (c.h - 50.).min(290.);
+        let x0 = c.cx() - w - g / 2.;
+        let k = th.ctl_r.min(18.).max(th.panel_r.min(18.) * 0.6);
+        let points: [[&str; 3]; 2] = [["Stops trackers and never reports home", "Light on older PCs", "Firefox extensions"], ["Starts in a moment, very small", "Uses the engine Windows already has", "Chrome extensions from a folder"]];
+        for (i, (_, name, _)) in EDITIONS.iter().enumerate() {
+            let b = r(x0 + i as f32 * (w + g), c.y + 4., w, h);
+            let resp = ui.click(hid(name, 712), b);
+            let on = self.pick == i;
+            ui.c.rr(b, k, if th.group.3 == 255 { th.group } else { th.text.a(if resp.hover { 0.07 } else { 0.045 }) });
+            ui.c.stroke(b, k, if on { 2.5 } else { 1. }, if on { th.accent } else { th.text.a(if resp.hover { 0.3 } else { 0.14 }) });
+            logo(ui, r(b.x + 22., b.y + 22., 54., 54.));
+            if i == 1 {
+                // the second edition's icon is cooler, to tell them apart
+                ui.c.rr(r(b.x + 22., b.y + 22., 54., 54.), 12.4, rgb(0x1f8ad0).a(0.28));
+            }
+            if i == 0 {
+                star(ui, b.x + 90., b.y + 34.);
+            }
+            ui.c.text(r(b.x + 90., b.y + if i == 0 { 46. } else { 38. }, w - 100., 24.), name, F(17., SEMI), th.text, Al::L);
+            for (j, p) in points[i].iter().enumerate() {
+                let y = b.y + 98. + j as f32 * 30.;
+                ui.c.sym_w("check", b.x + 32., y + 11., 15., th.accent, 2.6);
+                ui.c.text(r(b.x + 48., y, w - 58., 22.), p, F(13., REG), th.text, Al::L);
+            }
+            let t = if i == 0 { "About 100 MB to download" } else { "Under 3 MB to download" };
+            let t = if i == 0 && ui.cx.sys.wayfarer.bundled { "Already here, nothing to download" } else { t };
+            ui.c.text(r(b.x + 24., b.bottom() - 36., w - 40., 20.), t, F(12., REG), th.text2, Al::L);
+            let d = (b.right() - 28., b.y + 30.);
+            ui.c.ring(d.0, d.1, 9., 1.6, if on { th.accent } else { th.text.a(0.35) });
+            if on {
+                ui.c.circle(d.0, d.1, 5.2, th.accent)
+            }
+            if resp.clicked {
+                self.pick = i
+            }
+        }
+        if !self.solo {
+            let l = R::center(c.cx(), c.y + h + 28., 230., 26.);
+            let resp = ui.click(hid("sunob", 0), l);
+            let t = if self.pick == 2 { "✓  Keep my browser" } else { "Keep my browser" };
+            ui.c.text(l, t, F(13.5, if self.pick == 2 { SEMI } else { REG }), if resp.hover || self.pick == 2 { th.accent } else { th.text2 }, Al::C);
+            if resp.clicked {
+                self.pick = 2
+            }
+        } else {
+            ui.c.text(R::center(c.cx(), c.y + h + 28., c.w, 22.), "It can bring your bookmarks and history over from Chrome, Edge or Firefox.", F(12.5, REG), th.text2, Al::C);
+        }
+    }
+}
 pub(super) fn ease(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
     t * t * (3. - 2. * t)
@@ -653,96 +879,196 @@ fn script(ui: &mut Ui, s: &str, cx: f32, cy: f32, size: f32, t: f32, fade: f32) 
         ui.c.pop();
     }
 }
-/// A tiny desktop in the given style.
+/// A tiny desktop in the given style, drawn from the same settings as the real one.
 pub fn mini(ui: &mut Ui, l: Look, dark: bool, b: R) {
-    let p = wall_thumb(ui.cx, l, dark);
-    let k = 8f32.min(ui.cx.th.ctl_r + 2.);
-    ui.c.cover(&p, b, k);
     let cfg = Config { look: l, mode: if dark { Mode::Dark } else { Mode::Light }, accent: 0, ..Default::default() };
-    let t = Theme::new(&cfg);
-    let u = b.w / 200.;
-    let win = r(b.x + b.w * 0.24, b.y + b.h * 0.20, b.w * 0.52, b.h * 0.50);
-    let wr = (t.win_r * 0.36).min(6.) * u;
-    ui.c.shadow(win, wr, 10. * u, 3. * u, Col::BLACK.a(0.45));
-    ui.c.rr(win, wr, t.win);
-    if t.fam != Fam::Gnome {
-        ui.c.rr4(r(win.x, win.y, win.w * 0.28, win.h), [wr, 0., 0., wr], if t.fam == Fam::Win7 { t.win_alt } else { t.glass_side.tint.a(1.).mix(t.accent, 0.06) });
+    let p = wall_thumb(ui.cx, l, dark);
+    mini_of(ui, &Theme::new(&cfg), &p, b)
+}
+pub fn mini_of(ui: &mut Ui, t: &Theme, p: &std::sync::Arc<Pixmap>, b: R) {
+    let k = 8.;
+    ui.c.push(b, 1.);
+    ui.c.cover(p, b, 0.);
+    // one unit is a point on a desktop 420 wide, so sizes keep their proportions
+    let u = b.w / 420.;
+    let ink = |a: f32| t.text.a(a);
+    let (fam, own) = (ui.cx.icons.fam, ui.cx.icons.own);
+    let set = crate::icons::SET.load(std::sync::atomic::Ordering::Relaxed);
+    ui.cx.icons.fam = t.fam;
+    ui.cx.icons.own = true;
+    crate::icons::SET.store(if t.cin { 1 } else if t.mate { 2 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
+    let icon = |ui: &mut Ui, n: &str, x: f32, y: f32, d: f32| ui.cx.icons.app(ui.c, if n == "browser" { "store" } else { n }, n, "", R::center(x, y, d, d), 1., crate::config::IconStyle::Default, t.dark);
+    // ---- the window: corners, buttons, side panel
+    let win = r(b.x + if t.fam == Fam::Mac { 142. } else { 96. } * u, b.y + (t.bar_h.min(30.) + 18.) * u, 236. * u, 150. * u);
+    let wr = t.win_r * u * 0.9;
+    ui.c.shadow(win, wr, 26. * u, 9. * u, Col::BLACK.a(0.38));
+    ui.c.rr(win, wr, if t.fam == Fam::Mac { t.pane } else { t.win });
+    let side = t.glass_side.tint.a(1.).mix(t.accent, if t.liquid { 0.05 } else { 0. });
+    let sw = 70. * u;
+    match t.sidebar {
+        _ if t.fam == Fam::Gnome => ui.c.rr4(r(win.x, win.y, sw, win.h), [wr, 0., 0., wr], t.glass_side.tint),
+        crate::theme::Sidebar::Floating => {
+            let q = r(win.x + 4. * u, win.y + 4. * u, sw - 4. * u, win.h - 8. * u);
+            ui.c.shadow(q, wr - 4. * u, 6. * u, u, Col::BLACK.a(0.20));
+            ui.c.rr(q, wr - 4. * u, side)
+        }
+        _ => {
+            ui.c.rr4(r(win.x, win.y, sw, win.h), [wr, 0., 0., wr], side);
+            ui.c.rect(r(win.x + sw, win.y, 0.6, win.h), Col::BLACK.a(0.14))
+        }
     }
-    let hd = 11. * u;
-    if t.fam != Fam::Mac {
-        ui.c.rr4(r(win.x, win.y, win.w, hd), [wr, wr, 0., 0.], if t.fam == Fam::Win7 { rgb(0x9cc8f0) } else { t.toolbar });
+    let hd = 24. * u;
+    if t.fam != Fam::Mac && t.fam != Fam::Gnome {
+        ui.c.rr4(r(win.x, win.y, win.w, 17. * u), [wr, wr, 0., 0.], if t.fam == Fam::Win7 { t.glass_bar.tint.a(9.).mix(Col::WHITE, 0.35) } else { t.toolbar });
     }
     for i in 0..3 {
         let f = i as f32;
         match t.fam {
-            Fam::Mac => ui.c.circle(win.x + (6. + f * 6.4) * u, win.y + 6.5 * u, 2.1 * u, [rgb(0xff5f57), rgb(0xfebc2e), rgb(0x28c840)][i]),
-            Fam::Gnome if i == 0 => ui.c.circle(win.right() - 6.5 * u, win.y + 5.6 * u, 2.8 * u, t.text.a(0.35)),
+            Fam::Mac => {
+                let d = t.light_d * 0.62 * u;
+                ui.c.circle(win.x + (t.light_x * 0.55 + 3.) * u + f * (t.light_d + t.light_gap) * 0.62 * u, win.y + 13. * u, d / 2., [t.light_1, t.light_2, t.light_3][i])
+            }
+            Fam::Gnome if i == 0 => {
+                ui.c.circle(win.right() - 11. * u, win.y + 11. * u, 5. * u, ink(0.12));
+                ui.c.sym_w("x", win.right() - 11. * u, win.y + 11. * u, 7. * u, ink(0.8), 3.)
+            }
             Fam::Gnome => {}
-            Fam::Win7 => ui.c.rect(r(win.right() - (9. + f * 7.) * u, win.y, if i == 0 { 9. } else { 6.4 } * u, 5. * u), if i == 0 { rgb(0xd0503e) } else { rgb(0xd8e8f8) }),
-            _ => ui.c.rect(R::center(win.right() - (6. + f * 8.) * u, win.y + 5.6 * u, 3.4 * u, 1.2 * u), t.text.a(0.7)),
+            Fam::Win7 => ui.c.rr4(r(win.right() - (21. + f * 13.) * u, win.y, if i == 0 { 17. } else { 12. } * u, 8. * u), [0., 0., 2. * u, 2. * u], if i == 0 { rgb(0xc9453a) } else { rgb(0xc9dcf0) }),
+            _ => ui.c.sym_w(["x", "square", "minus"][i], win.right() - (10. + f * 16.) * u, win.y + 8.5 * u, 7. * u, ink(0.75), 2.4),
         }
     }
-    for i in 0..6 {
-        let q = r(win.x + win.w * 0.36 + (i % 3) as f32 * win.w * 0.20, win.y + hd + (7. + (i / 3) as f32 * 19.) * u, 13. * u, 11. * u);
-        ui.c.rr(q, 2. * u, if t.fam == Fam::Win10 || t.fam == Fam::Win7 { rgb(0xf3c04e) } else { rgb(0x55b4f2) });
+    for i in 0..5 {
+        let y = win.y + (32. + i as f32 * 17. * if t.fam == Fam::Mac { t.side_row / 29. } else { 1. }) * u;
+        let q = r(win.x + 9. * u, y - 6.5 * u, sw - 14. * u, 13. * u);
+        if i == 1 {
+            ui.c.rr(q, (if t.fam == Fam::Mac { t.side_sel_r } else { t.item_r } * 0.55 * u).min(6.5 * u), if t.fam == Fam::Mac { t.accent } else { t.accent.a(0.28) })
+        }
+        let c = if i == 1 && t.fam == Fam::Mac { Col::WHITE } else { ink(0.55) };
+        ui.c.rr(R::center(q.x + 7. * u, y, 7. * u, 7. * u), 2. * u, if i == 1 && t.fam == Fam::Mac { c } else { t.accent.a(0.85) });
+        ui.c.rr(r(q.x + 14. * u, y - 1.6 * u, [26., 32., 22., 29., 24.][i] * u, 3.2 * u), 1.6 * u, c.a(0.75));
     }
-    let dots = [0x3a90ff, 0x44c878, 0xff9f3a, 0xe85a8a, 0x8a6af0, 0xf0f2f5, 0x3ac8d8];
-    match t.fam {
-        Fam::Mac | Fam::Gnome => {
-            let bh = 8. * u;
-            ui.c.rr4(r(b.x, b.y, b.w, bh), [k, k, 0., 0.], if t.fam == Fam::Gnome { Col::BLACK } else { Col::WHITE.a(if t.liquid { 0.14 } else { 0.42 }) });
-            let ink = if t.fam == Fam::Gnome || t.liquid || dark { Col::WHITE } else { Col::BLACK };
-            if t.fam == Fam::Gnome {
-                ui.c.rr(R::center(b.cx(), b.y + bh / 2., 20. * u, 2. * u), u, ink.a(0.9));
-                ui.c.rr(r(b.x + 6. * u, b.y + bh / 2. - u, 12. * u, 2. * u), u, ink.a(0.9));
-            } else {
-                for i in 0..4 {
-                    ui.c.rr(r(b.x + (7. + i as f32 * 13.) * u, b.y + bh / 2. - u, 9. * u, 2. * u), u, ink.a(0.8));
+    // what's in it: a settings box and folders
+    let g = r(win.x + sw + 12. * u, win.y + hd + 6. * u, win.w - sw - 22. * u, 34. * u);
+    ui.c.rr(g, t.pane_r * 0.7 * u * (t.ctl_r > 0.) as u8 as f32, if t.fam == Fam::Mac { ink(0.045) } else { ink(0.05) });
+    for i in 0..2 {
+        let y = g.y + (9.5 + i as f32 * 15.) * u;
+        ui.c.rr(r(g.x + 8. * u, y - 1.6 * u, [44., 34.][i] * u, 3.2 * u), 1.6 * u, ink(0.6));
+        let q = r(g.right() - 23. * u, y - 4.5 * u, 16. * u, 9. * u);
+        let kr = if t.fam == Fam::Win7 || t.fam == Fam::Plasma { 1.5 * u } else { 4.5 * u };
+        ui.c.rr(q, kr, if i == 0 { t.accent } else { ink(0.2) });
+        ui.c.rr(r(if i == 0 { q.right() - 8.4 * u } else { q.x + u }, q.y + u, 7.4 * u, 7. * u), (kr - u).max(0.5), Col::WHITE);
+    }
+    for i in 0..3 {
+        icon(ui, "folder", g.x + (22. + i as f32 * 44.) * u, g.bottom() + 27. * u, 30. * u);
+        ui.c.rr(R::center(g.x + (22. + i as f32 * 44.) * u, g.bottom() + 45. * u, 20. * u, 3. * u), 1.5 * u, ink(0.5));
+    }
+    // ---- an open menu in front: corners, highlight, how much shines through
+    let glass = |ui: &mut Ui, q: R, rad: f32, g: Glass| {
+        ui.c.shadow(q, rad, 12. * u, 4. * u, Col::BLACK.a(0.28));
+        ui.c.rr(q, rad, g.tint.a(1.));
+        if g.tint.3 < 250 {
+            // the wallpaper, softened, under the tint
+            ui.c.push(q, 1.);
+            ui.c.cover(p, b, 0.);
+            ui.c.pop();
+            ui.c.rr(q, rad, g.tint.a(1.12))
+        }
+        ui.c.stroke(q, rad, 0.6, if t.liquid { Col::WHITE.a(if t.dark { 0.30 } else { 0.75 }) } else { Col::BLACK.a(0.18) })
+    };
+    let _ = &glass;
+    if t.bar_h > 0. {
+        let h = t.bar_h * 0.72 * u;
+        let c = t.glass_bar.tint;
+        ui.c.rect(r(b.x, b.y, b.w, h), if t.liquid { Col::BLACK.a(0.04) } else { c });
+        let i = if t.fam == Fam::Gnome || t.liquid || c.luma() * (c.3 as f32 / 255.) < 0.3 { Col::WHITE } else { t.text };
+        if t.fam == Fam::Gnome {
+            ui.c.rr(R::center(b.cx(), b.y + h / 2., 34. * u, 3.6 * u), 1.8 * u, i.a(0.9));
+            ui.c.rr(r(b.x + 8. * u, b.y + h / 2. - 2.5 * u, 18. * u, 5. * u), 2.5 * u, i.a(0.9));
+        } else {
+            ui.c.circle(b.x + 13. * u, b.y + h / 2., 4. * u, i.a(0.9));
+            let mut x = b.x + 25. * u;
+            for (n, w) in [24., 14., 15., 18., 14., 24.].iter().enumerate() {
+                if n == 1 && !t.mate {
+                    ui.c.rr(r(x - 5. * u, b.y + t.bar_hl_in * 0.7 * u, (w + 10.) * u, h - 1.4 * t.bar_hl_in * u), (t.bar_hl_r * u).min(h / 2.), i.a(0.20))
                 }
-            }
-            let d = R::center(b.cx(), b.bottom() - 11. * u, 100. * u, 15. * u);
-            ui.c.rr(d, if t.liquid { 5.5 } else { 4. } * u, if t.fam == Fam::Gnome { rgb(0x2a2a2e) } else { Col::WHITE.a(if t.liquid { 0.30 } else { 0.55 }) });
-            if t.liquid {
-                ui.c.stroke(d, 5.5 * u, 0.8, Col::WHITE.a(0.7))
-            }
-            for (i, c) in dots.iter().enumerate() {
-                ui.c.rr(R::center(d.x + (10. + i as f32 * 13.3) * u, d.cy(), 10. * u, 10. * u), 2.6 * u, rgb(*c));
+                ui.c.rr(r(x, b.y + h / 2. - 1.8 * u, w * u, 3.6 * u), 1.8 * u, i.a(if n == 0 { 0.95 } else { 0.75 }));
+                x += (w + 9.) * u
             }
         }
-        _ => {
-            let fl = t.fam == Fam::Plasma;
-            let h = 13. * u;
-            let d = if fl { r(b.x + 4. * u, b.bottom() - h - 4. * u, b.w - 8. * u, h) } else { r(b.x, b.bottom() - h, b.w, h) };
-            let c = match t.fam { Fam::Win7 => rgb(0x4a86c0).a(0.82), Fam::Win10 => if dark { rgb(0x101010) } else { rgb(0xeef1f4) }.a(0.94), _ => t.glass_dock.tint };
-            if fl { ui.c.rr(d, 2.5 * u, c) } else { ui.c.rr4(d, [0., 0., k, k], c) }
-            if t.fam == Fam::Win7 {
-                ui.c.rect(r(d.x, d.y, d.w, h * 0.42), Col::WHITE.a(0.28));
-                ui.c.circle(d.x + 9. * u, d.cy(), 6.4 * u, rgb(0x1a5a9a));
-                ui.c.circle(d.x + 9. * u, d.cy() - u, 4. * u, rgb(0x7ac0f0));
-            } else if !t.eleven {
-                ui.c.circle(d.x + 7. * u, d.cy(), 2.6 * u, t.text.a(0.9));
+        for n in 0..3 {
+            ui.c.rr(r(b.right() - [40., 52., 64.][n] * u, b.y + h / 2. - 2.4 * u, [32., 7., 7.][n] * u, 4.8 * u), 2.2 * u, i.a(0.8))
+        }
+        if t.fam == Fam::Mac {
+            let m = r(b.x + 50. * u, b.y + h + u, 78. * u, 78. * u);
+            glass(ui, m, t.menu_r * 0.7 * u, t.glass_menu);
+            for n in 0..5 {
+                let y = m.y + (10. + n as f32 * 14.5) * u;
+                if n == 1 {
+                    ui.c.rr(r(m.x + 3.5 * u, y - 6.4 * u, m.w - 7. * u, 12.8 * u), t.item_r * 0.7 * u, t.accent)
+                }
+                let c = if n == 1 { Col::WHITE } else { ink(0.75) };
+                let x = m.x + if t.menu_icons { 17. } else { 9. } * u;
+                if t.menu_icons {
+                    ui.c.rr(R::center(m.x + 10.5 * u, y, 5. * u, 5. * u), 1.4 * u, c)
+                }
+                ui.c.rr(r(x, y - 1.6 * u, [34., 27., 38., 24., 31.][n] * u, 3.2 * u), 1.6 * u, c)
             }
-            let mid = if t.eleven { d.w / 2. - 46. * u } else { 0. };
-            if t.eleven {
-                ui.c.circle(d.x + mid + 9. * u, d.cy(), 3.6 * u, t.accent)
-            }
-            for (i, c) in dots.iter().take(5).enumerate() {
-                ui.c.rr(R::center(d.x + mid + (22. + i as f32 * 12.) * u, d.cy(), 8. * u, 8. * u), if t.fam == Fam::Win10 && !t.eleven { 0.6 } else { 2. } * u, rgb(*c));
-            }
-            ui.c.rr(r(d.right() - 24. * u, d.cy() - 1.2 * u, 17. * u, 2.4 * u), u, if t.fam == Fam::Win7 { Col::WHITE } else { t.text.a(0.8) });
         }
     }
-    ui.c.stroke(b, k, 0.8, Col::BLACK.a(0.22));
+    // ---- Dock or taskbar
+    let apps = ["finder", "mail", "photos", "calendar", "maps", "music", "notes", "settings"];
+    if !t.fam.panel() {
+        let d = 25. * u;
+        let (top, bot, sd) = (t.dock_top * 0.42 * u, t.dock_bot * 0.42 * u, t.dock_side * 0.42 * u);
+        let step = d * (1. + t.dock_gap);
+        let len = step * apps.len() as f32;
+        let q = r(b.cx() - len / 2. - sd, b.bottom() - d - top - bot - 4. * u, len + 2. * sd, d + top + bot);
+        glass(ui, q, q.h * t.dock_r, t.glass_dock);
+        for (i, a) in apps.iter().enumerate() {
+            icon(ui, a, q.x + sd + step * (i as f32 + 0.5), q.y + top + d / 2., d)
+        }
+    } else if t.panel_h > 0. {
+        let float = t.fam == Fam::Plasma && !t.cin && !t.mate;
+        let h = (t.panel_h - if float { 8. } else { 0. }) * 0.56 * u;
+        let q = if float { r(b.x + 6. * u, b.bottom() - h - 6. * u, b.w - 12. * u, h) } else { r(b.x, b.bottom() - h, b.w, h) };
+        if float { glass(ui, q, 4. * u, t.glass_dock) } else { ui.c.rect(q, t.glass_dock.tint.a(1.1)) }
+        if t.fam == Fam::Win7 {
+            ui.c.rect(r(q.x, q.y, q.w, h * 0.45), Col::WHITE.a(0.22));
+        }
+        let d = h * 0.72;
+        let mid = if t.eleven { q.cx() - d * 1.25 * 3.5 } else { q.x + 4. * u };
+        if t.fam == Fam::Win7 {
+            ui.c.circle(mid + d * 0.6, q.cy(), h * 0.56, rgb(0x1a5a9a));
+            ui.c.circle(mid + d * 0.6, q.cy() - u, h * 0.36, rgb(0x7ac0f0));
+        } else {
+            icon(ui, "apps", mid + d * 0.6, q.cy(), d * 0.95)
+        }
+        for (i, a) in apps.iter().take(if t.mate { 0 } else { 6 }).enumerate() {
+            icon(ui, a, mid + d * 0.6 + (i + 1) as f32 * d * 1.25, q.cy(), d)
+        }
+        let i = if t.fam == Fam::Win7 || t.glass_dock.tint.luma() < 0.45 { Col::WHITE } else { t.text };
+        ui.c.rr(r(q.right() - 38. * u, q.cy() - 2. * u, 30. * u, 4. * u), 2. * u, i.a(0.8));
+        ui.c.rr(r(q.right() - 52. * u, q.cy() - 3. * u, 6. * u, 6. * u), 2. * u, i.a(0.8));
+    }
+    ui.cx.icons.fam = fam;
+    ui.cx.icons.own = own;
+    crate::icons::SET.store(set, std::sync::atomic::Ordering::Relaxed);
+    ui.c.clip_window(b, k);
+    ui.c.pop();
 }
-/// The styles as cards. Returns a newly clicked one.
 pub fn theme_grid(ui: &mut Ui, c: R, sel: Option<Look>) -> Option<Look> {
     let th = ui.cx.th.clone();
     let g = 18.;
     let lab = 42.;
-    // the largest card that lets three rows fit
-    let n = Look::ALL.len().div_ceil(3).max(3);
+    // three rows or four, whichever leaves the larger cards
+    let fit = |rows: usize| {
+        let n = Look::ALL.len().div_ceil(rows).max(3);
+        let k = n as f32;
+        (((c.w - (k - 1.) * g) / k).min(((c.h - rows as f32 * lab) / rows as f32 / 0.60).max(96.)).min(240.), n)
+    };
+    let ((cw, n), four) = (fit(3), fit(4));
+    let (cw, n) = if four.0 > cw { four } else { (cw, n) };
     let k = n as f32;
-    let cw = ((c.w - (k - 1.) * g) / k).min(((c.h - 3. * lab) / 3. / 0.60).max(96.)).min(240.);
     let ch = cw * 0.60;
     let x0 = c.cx() - (k * cw + (k - 1.) * g) / 2.;
     let mut out = None;

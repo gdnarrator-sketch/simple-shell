@@ -12,6 +12,8 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 #[path = "files.rs"]
 pub mod files;
+#[path = "classic.rs"]
+pub mod classic;
 
 #[derive(Clone, Debug)]
 pub struct Entry {
@@ -49,6 +51,8 @@ pub struct Finder {
     searching: bool,
     /// Item being renamed (by path, never by list position) and the edited name
     rename: Option<(String, String)>,
+    /// What is typed under Go to Folder, and the row that is chosen
+    to: Option<(String, usize)>,
     /// Set when this frame's Enter was used by the rename box
     ate: bool,
     look: Option<LookAt>,
@@ -179,6 +183,11 @@ pub fn unique(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     (1..).map(mk).find(|p| !p.exists()).unwrap()
 }
 
+/// Folders looked at lately, newest first: (name, path).
+static BEEN: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(vec![]);
+pub fn been() -> Vec<(String, String)> {
+    BEEN.lock().unwrap().clone()
+}
 impl Finder {
     pub fn new(path: &str) -> Finder {
         let start = if path.is_empty() { plat::known("Home").unwrap_or("computer:".into()) } else { path.to_string() };
@@ -196,6 +205,7 @@ impl Finder {
             search: String::new(),
             searching: false,
             rename: None,
+            to: None,
             ate: false,
             look: None,
             info: None,
@@ -240,6 +250,12 @@ impl Finder {
         }
         self.path = p.into();
         self.names = title_of(p);
+        if self.real() {
+            let mut b = BEEN.lock().unwrap();
+            b.retain(|x| x.1 != p);
+            b.insert(0, (self.names.clone(), p.into()));
+            b.truncate(10)
+        }
         self.sel.clear();
         self.search.clear();
         self.searching = false;
@@ -280,7 +296,7 @@ impl Finder {
     }
     /// Reloads when something else changed the folder. True if a redraw is needed.
     pub fn poll(&mut self) -> bool {
-        if self.load.is_some() {
+        if self.load.is_some() || !crate::pack::JOBS.lock().unwrap().is_empty() {
             return true;
         }
         let bin = self.path == "trash:";
@@ -306,6 +322,10 @@ impl Finder {
         if e.dir {
             self.go(&e.path.clone(), true)
         } else {
+            // disc images stay with the system, which can mount them
+            if cx.cfg.archives_own && crate::pack::stem(&e.name).is_some() && !matches!(crate::shield::ending(&e.name).as_str(), "iso" | "cab") {
+                return crate::pack::open(&e.path, None);
+            }
             cx.send(Cmd::Open(e.path.clone()))
         }
     }
@@ -317,6 +337,12 @@ impl Finder {
         let paths: Vec<String> = p.iter().map(|e| e.path.clone()).collect();
         match a {
             "open" => p.iter().for_each(|e| self.open(e, cx)),
+            "scan" => {
+                cx.send(Cmd::Guard(Guard::Scan(p.iter().map(|e| e.path.clone()).collect())));
+                cx.send(Cmd::Settings("Security".into()))
+            }
+            "extract" => p.iter().filter(|e| crate::pack::stem(&e.name).is_some()).for_each(|e| crate::pack::open(&e.path, None)),
+            "compress" if !paths.is_empty() && self.real() => crate::pack::make(paths),
             "openwith" => {
                 if let Some(e) = p.first() {
                     cx.send(Cmd::OpenWith(e.path.clone()))
@@ -364,6 +390,8 @@ impl Finder {
                 }
             }
             "refresh" => self.reload(),
+            "goto" => self.to = Some((String::new(), 0)),
+            "find" => self.searching = true,
             "all" => self.sel = (0..self.list.len()).collect(),
             "back" => {
                 if let Some(p) = self.back.pop() {
@@ -391,6 +419,7 @@ impl Finder {
                 }
             }
             s if s.starts_with("go:") => self.go(&s[3..], true),
+            s if s.starts_with("convert:") && self.real() => crate::convert::start(paths, &s[8..]),
             s if s.starts_with("sort:") => {
                 let n = match &s[5..] {
                     "date" => Sort::Date,
@@ -457,19 +486,31 @@ impl Finder {
     fn menu_for(&self, on_item: bool, cx: &Cx) -> Vec<Item> {
         let a = |l: &str, c: &str, i: &str| {
             let it = Item::new(l, Cmd::FinderAct(c.into()));
-            if cx.th.liquid { it.i(i) } else { it }
+            if cx.th.every_icon() { it.i(i) } else { it }
         };
         if self.path == "trash:" {
             return vec![Item::new(if cx.th.app_name("trash") == "Recycle Bin" { "Empty Recycle Bin" } else { "Empty Trash…" }, Cmd::Show(Popup::Alert(format!("Are you sure you want to permanently erase the items in the {}?", cx.th.app_name("trash")), "You can't undo this action.".into(), "Empty".into(), Box::new(Cmd::EmptyTrash)))).dis(self.list.is_empty())];
         }
         let fam = cx.th.fam;
+        // only what the chosen files can become
+        let turn: Vec<Item> = {
+            let p = self.picked();
+            let n: Vec<&str> = p.iter().map(|e| e.name.as_str()).collect();
+            if !self.real() || p.iter().any(|e| e.dir) { vec![] } else { crate::convert::targets(&n).into_iter().map(|(l, to)| Item::new(l, Cmd::FinderAct(format!("convert:{to}")))).collect() }
+        };
+        let into = |l: &str| { let it = Item::sub(l, turn.clone()); if cx.th.every_icon() { it.i("refresh-cw") } else { it } };
         if fam != Fam::Mac {
             let win = matches!(fam, Fam::Win10 | Fam::Win7);
             let one = self.picked().len() == 1;
+            let packed = self.picked().iter().any(|e| !e.dir && crate::pack::stem(&e.name).is_some());
             if on_item {
                 return vec![
                     a("Open", "open", ""),
                     a(if win { "Open with…" } else { "Open With…" }, "openwith", "").dis(!one),
+                    Item::sep(),
+                    a("Extract", "extract", ""),
+                    a(if win { "Compress to ZIP" } else { "Compress" }, "compress", ""),
+                    into(if win { "Convert file" } else { "Convert File" }),
                     Item::sep(),
                     a("Cut", "cut", "").k("⌘X"),
                     a("Copy", "copy", "").k("⌘C"),
@@ -478,8 +519,9 @@ impl Finder {
                     a(if win { "Rename" } else { "Rename…" }, "rename", "").k("F2").dis(!one),
                     Item::sep(),
                     a(if win { "Copy as path" } else { "Copy Location" }, "copypath", ""),
+                    a(if win { "Check for threats" } else { "Check for Threats" }, "scan", ""),
                     a("Properties", "info", "").dis(!one),
-                ];
+                ].into_iter().filter(|i| (packed || i.label != "Extract") && (!turn.is_empty() || !i.label.starts_with("Convert"))).collect();
             }
             let s = |l: &str, k: &str, c: Sort| Item::new(l, Cmd::FinderAct(format!("sort:{k}"))).on(self.sort == c);
             let z = |l: &str, f: fn(&mut crate::config::Config), on: bool| Item::set(l, f).on(on);
@@ -501,6 +543,7 @@ impl Finder {
         }
         if on_item {
             let one = self.picked().len() == 1;
+            let packed = self.picked().iter().any(|e| !e.dir && crate::pack::stem(&e.name).is_some());
             vec![
                 a("Open", "open", "external-link"),
                 a("Open With…", "openwith", "app-window").dis(!one),
@@ -510,12 +553,16 @@ impl Finder {
                 a("Get Info", "info", "info").dis(!one),
                 a("Rename", "rename", "pencil").dis(!one),
                 a("Duplicate", "duplicate", "copy"),
+                a("Extract", "extract", "package-open"),
+                a("Compress", "compress", "package"),
+                into("Convert File"),
                 a("Quick Look", "look", "eye"),
                 Item::sep(),
                 a("Cut", "cut", "scissors"),
                 a("Copy", "copy", "copy"),
                 a("Copy as Pathname", "copypath", "clipboard"),
-            ]
+                a("Check for Threats", "scan", "shield"),
+            ].into_iter().filter(|i| !(crate::plat::mac() && i.label == "Check for Threats") && (packed || i.label != "Extract") && (!turn.is_empty() || !i.label.starts_with("Convert"))).collect()
         } else {
             let s = |l: &str, k: &str, c: Sort| Item::new(l, Cmd::FinderAct(format!("sort:{k}"))).on(self.sort == c);
             vec![
@@ -558,6 +605,57 @@ impl Finder {
 
     /// Returns 1 close, 2 minimise, 3 zoom.
     pub fn draw(&mut self, ui: &mut Ui, w: f32, h: f32) -> u8 {
+        let out = self.draw_window(ui, w, h);
+        self.packing(ui, w, h);
+        out
+    }
+    /// What is being packed or unpacked, in a card at the bottom.
+    fn packing(&mut self, ui: &mut Ui, w: f32, h: f32) {
+        let l = crate::pack::JOBS.lock().unwrap().clone();
+        let th = ui.cx.th.clone();
+        let mut y = h - 64. - 16.;
+        for (i, j) in l.iter().enumerate() {
+            if j.over() {
+                crate::pack::JOBS.lock().unwrap().retain(|x| !std::sync::Arc::ptr_eq(x, j));
+                match j.end.lock().unwrap().take() {
+                    Some(Ok(p)) => {
+                        self.after = Some(p.to_string_lossy().into());
+                        self.reload()
+                    }
+                    Some(Err(e)) if e != "Stopped" => ui.cx.send(Cmd::Show(Popup::Alert(format!("{} didn't work", j.title), e, "OK".into(), Box::new(Cmd::Dismiss)))),
+                    _ => {}
+                }
+                ui.m.animating = true;
+                continue;
+            }
+            let q = r(w - 64. - 16. - 300., y - 58., 300., 58.);
+            y -= 66.;
+            let rad = th.module_r.min(14.);
+            ui.c.shadow(q, rad, 18., 5., Col::BLACK.a(0.28));
+            ui.c.rr(q, rad, th.win_alt);
+            ui.c.stroke(q, rad, 0.8, th.text.a(0.14));
+            ui.c.text(r(q.x + 14., q.y + 9., q.w - 60., 18.), &j.title, F(12.5, SEMI), th.text, Al::L);
+            let b = r(q.x + 14., q.y + 36., q.w - 60., 6.);
+            ui.c.rr(b, 3., th.text.a(0.13));
+            // kinds that only the system can open don't say how far they are
+            let k = j.part();
+            if k > 0. {
+                ui.c.rr(r(b.x, b.y, (b.w * k).max(6.), 6.), 3., th.accent)
+            } else {
+                let t = (std::time::SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0., |d| (d.as_millis() % 1400) as f32) / 1400. * (b.w + 60.) - 60.).max(0.);
+                ui.c.rr(r(b.x + t, b.y, 60f32.min(b.w - t).max(0.), 6.), 3., th.accent)
+            }
+            let x = R::center(q.right() - 23., q.cy(), 24., 24.);
+            let resp = ui.click(hid("packx", i), x);
+            ui.c.circle(x.cx(), x.cy(), 10., th.text.a(if resp.hover { 0.2 } else { 0.1 }));
+            ui.c.sym_w("x", x.cx(), x.cy(), 12., th.text, 2.6);
+            if resp.clicked {
+                j.stop.store(true, std::sync::atomic::Ordering::Relaxed)
+            }
+            ui.m.animating = true
+        }
+    }
+    fn draw_window(&mut self, ui: &mut Ui, w: f32, h: f32) -> u8 {
         // finish background loads and notice outside changes
         let mut done = None;
         if let Some(l) = &self.load {
@@ -592,19 +690,22 @@ impl Finder {
         let th = ui.cx.th.clone();
         let foc = ui.i.focused;
         let q = window::begin(ui, w, h, foc, th.win);
-        let bar_h = 52.;
-        let side = if self.sidebar_on { if th.sidebar == Sidebar::Classic { 190. } else { 212. } } else { 0. };
+        let old = th.flat();
+        let bar_h = if old { classic::BAR } else { 52. };
+        let side = if self.sidebar_on { if old { classic::SIDE } else if th.sidebar == Sidebar::Classic { 184. } else { 212. } } else { 0. };
         let cx0 = q.x + side;
         let body = r(cx0, q.y + bar_h, q.right() - cx0, q.h - bar_h - if ui.cx.cfg.finder_pathbar { 26. } else { 0. });
         // toolbar background (classic themes tint it; the glass ones let content run under)
-        let tb = r(cx0, q.y, q.right() - cx0, bar_h);
-        ui.c.rect(tb, if th.liquid { th.win } else { th.toolbar });
+        let tb = if old { r(q.x, q.y, q.w, bar_h) } else { r(cx0, q.y, q.right() - cx0, bar_h) };
+        if !old {
+            ui.c.rect(tb, if th.liquid { th.win } else { th.toolbar })
+        }
         self.content(ui, body);
         if self.sidebar_on {
-            self.side(ui, q, side)
+            self.side(ui, if old { r(q.x, q.y + bar_h, q.w, q.h - bar_h) } else { q }, side)
         }
-        let mut out = self.toolbar(ui, q, tb, side);
-        if !th.liquid {
+        let mut out = if old { self.old_bar(ui, tb, side) } else { self.toolbar(ui, q, tb, side) };
+        if !th.liquid && !old {
             ui.c.rect(r(tb.x, tb.bottom() - 0.5, tb.w, 0.7), th.sep);
         }
         if ui.cx.cfg.finder_pathbar {
@@ -615,6 +716,9 @@ impl Finder {
         }
         if self.look.is_some() {
             self.look_sheet(ui, q)
+        }
+        if self.to.is_some() {
+            self.goto_sheet(ui, q)
         }
         self.drag_ghost(ui);
         window::end(ui, q);
@@ -670,11 +774,94 @@ impl Finder {
             }
         }
     }
+    fn known(&mut self, n: &str) {
+        if let Some(p) = plat::known(n) {
+            self.go(&p, true)
+        }
+    }
+    /// "Go to Folder": a sheet with a field until Big Sur, a floating field with suggestions since.
+    fn goto_sheet(&mut self, ui: &mut Ui, w: R) {
+        let th = ui.cx.th.clone();
+        let Some((mut t, mut at)) = self.to.take() else { return };
+        let id = hid("goto", 0);
+        let sheet = th.flat() || th.look == crate::config::Look::BigSur;
+        // folders that go on the way it has been typed so far
+        let typed = t.replace('/', std::path::MAIN_SEPARATOR_STR);
+        let full = match typed.strip_prefix('~') { Some(r) => plat::known("Home").unwrap_or_default() + r, None => typed.clone() };
+        let (dir, start) = full.rsplit_once(std::path::MAIN_SEPARATOR).map_or((String::new(), full.clone()), |(a, b)| (format!("{a}{}", std::path::MAIN_SEPARATOR), b.to_string()));
+        let mut l: Vec<String> = if sheet || dir.is_empty() { vec![] } else { std::fs::read_dir(&dir).into_iter().flatten().flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.to_lowercase().starts_with(&start.to_lowercase()) && !n.starts_with(['.', '$'])).collect() };
+        l.sort();
+        l.truncate(7);
+        at = at.min(l.len().saturating_sub(1));
+        for k in ui.i.keys.clone() {
+            match k { Key::Down => at = (at + 1).min(l.len().saturating_sub(1)), Key::Up => at = at.saturating_sub(1), _ => {} }
+        }
+        let mut go = ui.key(Key::Enter);
+        let mut shut = ui.key(Key::Esc);
+        ui.m.focus = id;
+        if sheet {
+            let top = w.y + if th.flat() { classic::BAR } else { 52. };
+            let q = r(w.cx() - 214., top, 428., 122.);
+            ui.c.push(r(q.x - 60., q.y, q.w + 120., q.h + 80.), 1.);
+            ui.c.shadow(q, 5., 30., 10., Col::BLACK.a(0.45));
+            ui.c.rr(r(q.x, q.y - 10., q.w, q.h + 10.), if th.flat() { 5. } else { 10. }, th.pane);
+            ui.c.stroke(r(q.x, q.y - 10., q.w, q.h + 10.), if th.flat() { 5. } else { 10. }, 0.6, Col::BLACK.a(0.3));
+            ui.c.pop();
+            ui.c.text(r(q.x + 20., q.y + 16., 300., 18.), "Go to the folder:", F(13., REG), th.text, Al::L);
+            ui.field(id, r(q.x + 20., q.y + 40., q.w - 40., 22.), &mut t, "", F(13., REG), false);
+            go |= ui.button(hid("gt", 1), r(q.right() - 20. - 72., q.y + 80., 72., 22.), "Go", true);
+            shut |= ui.button(hid("gt", 0), r(q.right() - 20. - 72. - 88., q.y + 80., 78., 22.), "Cancel", false);
+        } else {
+            let q = r(w.cx() - 224., w.y + 96., 448., 44. + if l.is_empty() { 0. } else { 34. + l.len() as f32 * 24. });
+            let k = if th.liquid { 22. } else { 11. };
+            ui.c.shadow(q, k, 34., 12., Col::BLACK.a(0.4));
+            ui.c.rr(q, k, th.win_alt.mix(th.win, 0.6).a(1.));
+            ui.c.stroke(q, k, 0.6, th.text.a(0.16));
+            ui.field(id, r(q.x + 10., q.y + 6., q.w - 50., 32.), &mut t, "~/Documents", F(16., REG), true);
+            let x = R::center(q.right() - 21., q.y + 22., 18., 18.);
+            ui.c.circle(x.cx(), x.cy(), 7.5, th.text.a(0.35));
+            ui.c.sym_w("x", x.cx(), x.cy(), 9.5, th.win, 3.2);
+            shut |= ui.click(hid("gt", 0), x).clicked;
+            if !l.is_empty() {
+                ui.c.rect(r(q.x, q.y + 44., q.w, 0.6), th.sep);
+                ui.c.text(r(q.x + 14., q.y + 48., 200., 20.), "Go to:", F(11., SEMI), th.text2, Al::L);
+            }
+            let crumbs = dir.trim_end_matches(std::path::MAIN_SEPARATOR).replace(std::path::MAIN_SEPARATOR, " › ");
+            for (i, n) in l.iter().enumerate() {
+                let b = r(q.x + 8., q.y + 70. + i as f32 * 24., q.w - 16., 24.);
+                let resp = ui.click(hid("gtr", i), b);
+                if resp.down { at = i }
+                if i == at { ui.c.rr(b, if th.liquid { 8. } else { 5. }, th.accent) }
+                let ink = if i == at { Col::WHITE } else { th.text };
+                let c = fit(&crumbs, F(13., REG), b.w * 0.55, true);
+                let w = ui.c.text(r(b.x + 8., b.y, b.w * 0.6, b.h), &format!("{c} › "), F(13., REG), ink.a(0.75), Al::L);
+                ui.c.text(r(b.x + 8. + w, b.y, b.w - w - 14., b.h), n, F(13., BOLD), ink, Al::L);
+                go |= resp.clicked
+            }
+        }
+        if go {
+            // what was chosen from the list, else what was typed
+            let to = match l.get(at) { Some(n) if !Path::new(&full).is_dir() || !start.is_empty() => format!("{dir}{n}"), _ => full.clone() };
+            if Path::new(&to).is_dir() {
+                ui.m.focus = 0;
+                self.ate = true;
+                let long = to.trim_end_matches(std::path::MAIN_SEPARATOR);
+                return self.go(if long.is_empty() || long.ends_with(':') { &to } else { long }, true);
+            }
+        }
+        if shut || ui.i.pressed && ui.m.focus == 0 {
+            ui.m.focus = 0;
+            self.ate = true;
+            return;
+        }
+        ui.m.animating = true;
+        self.to = Some((t, at))
+    }
     fn keyboard(&mut self, ui: &mut Ui) {
         if std::mem::take(&mut self.ate) {
             return;
         }
-        if ui.m.focus != 0 || self.rename.is_some() {
+        if ui.m.focus != 0 || self.rename.is_some() || self.to.is_some() {
             return;
         }
         let n = self.list.len();
@@ -716,6 +903,12 @@ impl Finder {
                     'i' => self.act("info", ui.cx),
                     'o' => self.act("open", ui.cx),
                     'n' if ui.i.shift => self.act("newfolder", ui.cx),
+                    'g' if ui.i.shift => self.act("goto", ui.cx),
+                    '[' => self.act("back", ui.cx),
+                    ']' => self.act("fwd", ui.cx),
+                    ',' => ui.cx.send(Cmd::Settings("Finder".into())),
+                    'h' if ui.i.shift => self.known("Home"),
+                    'l' if ui.i.alt => self.known("Downloads"),
                     'n' => ui.cx.send(Cmd::Finder("".into())),
                     'w' => ui.cx.send(Cmd::CloseWin(0)),
                     'f' => {
@@ -855,7 +1048,8 @@ impl Finder {
     fn side(&mut self, ui: &mut Ui, q: R, w: f32) {
         let th = ui.cx.th.clone();
         let p = sidebar(ui, q, w);
-        let v = r(p.x, p.y + 46., p.w, p.h - 50.);
+        let old = th.flat();
+        let v = if old { r(p.x, p.y + 2., p.w, p.h - 4.) } else { r(p.x, p.y + 46., p.w, p.h - 50.) };
         let mut rows: Vec<(String, &str, String)> = vec![("#Favorites".into(), "", String::new())];
         for (n, i) in [("Home", "house"), ("Desktop", "monitor"), ("Documents", "file-text"), ("Downloads", "download"), ("Pictures", "image"), ("Music", "music"), ("Videos", "film")] {
             if let Some(k) = plat::known(n) {
@@ -874,6 +1068,23 @@ impl Finder {
         let mut y = v.y - off;
         let size = if th.liquid { 13.5 } else { 13. };
         for (i, (n, s, t)) in rows.iter().enumerate() {
+            if old {
+                let b = r(v.x, y, v.w, th.side_row);
+                y += th.side_row;
+                if let Some(h) = n.strip_prefix('#') {
+                    Self::old_head(ui, b, h);
+                    continue;
+                }
+                let drop = self.drag && b.has(ui.i.mouse) && ui.i.inside && t != "computer:";
+                let hit = Self::old_row(ui, b, hid("fs", i), n, s, *t == self.path, drop);
+                if drop && ui.i.released {
+                    let p: Vec<String> = self.picked().into_iter().map(|e| e.path).collect();
+                    if t == "trash:" { plat::trash(p) } else { plat::transfer(p, t.clone(), true) }
+                } else if hit && !self.drag {
+                    self.go(t, true)
+                }
+                continue;
+            }
             let b = r(v.x + 9., y, v.w - 18., 28.);
             y += 28.;
             if let Some(h) = n.strip_prefix('#') {
@@ -1346,6 +1557,7 @@ mod tests {
         f.commit_rename();
         assert!(f.err.is_none() && d.join("c.txt").exists() && !d.join("a.txt").exists());
         assert_eq!(unique(&d, "b", "txt"), d.join("b 2.txt"));
-        std::fs::remove_dir_all(&d).unwrap();
+        drop(f);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

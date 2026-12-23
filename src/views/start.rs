@@ -7,10 +7,12 @@ use crate::ui::*;
 
 #[derive(Default)]
 pub struct Start {
-    q: String,
-    cat: usize,
-    sel: usize,
+    pub(super) q: String,
+    pub(super) cat: usize,
+    pub(super) sel: usize,
     all: bool,
+    /// What the pointer rests on
+    pub(super) note: String,
 }
 fn size(th: &crate::theme::Theme) -> (f32, f32) {
     if th.eleven {
@@ -25,15 +27,19 @@ fn size(th: &crate::theme::Theme) -> (f32, f32) {
 impl Start {
     pub fn bounds(&self, cx: &Cx) -> R {
         let (w, h) = size(&cx.th);
-        if cx.th.eleven {
-            let h = h.min(cx.screen.1 - cx.th.panel_h - 30.);
-            return r((cx.screen.0 - w) / 2., cx.screen.1 - cx.th.panel_h - 12. - h, w, h).inset(-40.);
+        if cx.th.cin || cx.th.mate {
+            let q = Self::mint_rect(cx).inset(-40.);
+            return r(q.x, q.y.max(if cx.th.mate { cx.th.bar_h } else { 0. }), q.w, q.h);
         }
-        let y = cx.screen.1 - cx.th.panel_h - h - if cx.th.fam == Fam::Plasma { 6. } else { 0. };
+        if cx.th.eleven {
+            let h = h.min(cx.panel_room() - 30.);
+            return r((cx.screen.0 - w) / 2., cx.by_panel(h, 12.), w, h).inset(-40.);
+        }
+        let y = cx.by_panel(h.min(cx.panel_room() - 38.), if cx.th.fam == Fam::Plasma { 6. } else if cx.th.fam == Fam::Win7 && cx.panel_top() { 30. } else { 0. });
         let x = if cx.th.fam == Fam::Plasma { 8. } else { 0. };
         r(x - 40., (y - 40.).max(0.), w + 90., h + 40. + 6.)
     }
-    fn apps(cx: &Cx, q: &str) -> Vec<App> {
+    pub(super) fn apps(cx: &Cx, q: &str) -> Vec<App> {
         let own = |k: &str| App { key: k.into(), name: cx.th.app_name(k).into(), ..Default::default() };
         let mut v = vec![own("finder"), own("settings"), own("sysmon")];
         v.extend(cx.sys.apps.iter().cloned());
@@ -42,13 +48,13 @@ impl Start {
         v.sort_by_key(|a| (!q.is_empty() && !a.name.to_lowercase().starts_with(&q), a.name.to_lowercase()));
         v
     }
-    fn pins(cx: &Cx) -> Vec<App> {
+    pub(super) fn pins(cx: &Cx) -> Vec<App> {
         let all = Self::apps(cx, "");
         let mut v: Vec<App> = all.iter().filter(|a| matches!(a.key.as_str(), "finder" | "settings" | "sysmon")).cloned().collect();
         v.extend(cx.cfg.dock_pins.iter().map(|p| App { key: p.key.clone(), name: p.name.clone(), path: p.path.clone(), exe: String::new() }));
         v
     }
-    fn go(ui: &mut Ui, a: &App) {
+    pub(super) fn go(ui: &mut Ui, a: &App) {
         ui.cx.send(Cmd::Dismiss);
         ui.cx.send(match a.key.as_str() {
             "finder" => Cmd::Finder("".into()),
@@ -57,7 +63,7 @@ impl Start {
             _ => Cmd::Launch(a.key.clone(), a.path.clone()),
         })
     }
-    fn icon(ui: &mut Ui, a: &App, q: R) {
+    pub(super) fn icon(ui: &mut Ui, a: &App, q: R) {
         let (st, dk) = (ui.cx.cfg.icon_style, ui.cx.th.dark);
         ui.cx.icons.app(ui.c, &a.key, &a.name, &a.path, q, 1., st, dk)
     }
@@ -82,9 +88,8 @@ impl Start {
         if resp.clicked {
             Self::go(ui, a)
         }
-        if resp.right && !matches!(a.key.as_str(), "finder" | "settings" | "sysmon") {
-            let pin = ui.cx.cfg.dock_pins.iter().any(|p| p.key == a.key);
-            ui.cx.send(if pin { Cmd::Unpin(a.key.clone()) } else { Cmd::Pin(a.pin()) })
+        if resp.right {
+            super::dock::app_right(ui, a)
         }
     }
     fn who(cx: &Cx) -> String {
@@ -96,7 +101,7 @@ impl Start {
         let n = Self::who(ui.cx).chars().next().unwrap_or('U').to_uppercase().to_string();
         ui.c.text(R::center(x, y, o * 2., o * 2.), &n, F(o, SEMI), Col::WHITE, Al::C);
     }
-    fn power(ui: &mut Ui, x: f32, y: f32) {
+    pub(super) fn power(ui: &mut Ui, x: f32, y: f32) {
         let s = ui.c.s;
         ui.cx.send(Cmd::Show(Popup::Menu("start".into(), power_items(), (x * s, y * s, true))))
     }
@@ -104,12 +109,13 @@ impl Start {
         let th = ui.cx.th.clone();
         ui.m.focus = hid("stq", 0);
         let (w, h) = size(&th);
-        let y1 = ui.cx.screen.1 - th.panel_h - if th.fam == Fam::Plasma { 6. } else { 0. };
+        let h = if th.cin || th.mate || th.eleven { h } else { h.min(ui.cx.panel_room() - 38.) };
+        let y1 = ui.cx.by_panel(h, if th.fam == Fam::Plasma { 6. } else if th.fam == Fam::Win7 && ui.cx.panel_top() { 30. } else { 0. }) + h;
         let t = ui.anim_from(hid("stin", 0), 0., 1., 18.);
-        let slide = (1. - t) * if th.fam == Fam::Win10 { 60. } else { 14. };
+        let slide = (1. - t) * if th.fam == Fam::Win10 { 60. } else if th.mate { -8. } else { 14. };
         ui.m.shift.1 = slide;
         ui.m.ghost = (1. - t) * 0.8;
-        let q = if th.eleven { self.bounds(ui.cx).inset(40.) } else { r(if th.fam == Fam::Plasma { 8. } else { 0. }, (y1 - h).max(8.), w, h.min(y1 - 8.)) };
+        let q = if th.cin || th.mate { Self::mint_rect(ui.cx) } else if th.eleven { self.bounds(ui.cx).inset(40.) } else { r(if th.fam == Fam::Plasma { 8. } else { 0. }, (y1 - h).max(8.), w, h.min(y1 - 8.)) };
         if ui.key(Key::Esc) {
             ui.cx.send(Cmd::Dismiss)
         }
@@ -127,13 +133,14 @@ impl Start {
             }
         }
         match th.fam {
+            Fam::Plasma if th.cin || th.mate => self.mint(ui, q, &list),
             Fam::Plasma => self.plasma(ui, q, &list),
             Fam::Win10 if th.eleven => self.eleven(ui, q, &list),
             Fam::Win10 => self.ten(ui, q, &list),
             _ => self.seven(ui, q, &list),
         }
     }
-    fn list(&mut self, ui: &mut Ui, v: R, list: &[App], rh: f32, ic: f32, letters: bool) {
+    pub(super) fn list(&mut self, ui: &mut Ui, v: R, list: &[App], rh: f32, ic: f32, letters: bool) {
         let th = ui.cx.th.clone();
         let find = !self.q.is_empty();
         let mut tot = 8.;
@@ -216,6 +223,9 @@ impl Start {
                         ui.c.text(r(b.x + 5., b.y + 66., b.w - 10., 18.), &a.name, F(12., REG), th.text, Al::C);
                         if resp.clicked {
                             Self::go(ui, a)
+                        }
+                        if resp.right {
+                            super::dock::app_right(ui, a)
                         }
                     }
                 }
@@ -335,6 +345,9 @@ impl Start {
             if resp.clicked {
                 Self::go(ui, a)
             }
+            if resp.right {
+                super::dock::app_right(ui, a)
+            }
         }
     }
     fn eleven(&mut self, ui: &mut Ui, q: R, list: &[App]) {
@@ -383,6 +396,9 @@ impl Start {
                 ui.c.text(r(b.x + 4., b.y + 54., b.w - 8., 18.), &fit(&a.name, F(12., REG), b.w - 8., false), F(12., REG), th.text, Al::C);
                 if resp.clicked {
                     Self::go(ui, a)
+                }
+                if resp.right {
+                    super::dock::app_right(ui, a)
                 }
             }
             let y = body.y + 38. + 3. * 86. + 14.;

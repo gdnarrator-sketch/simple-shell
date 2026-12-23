@@ -17,34 +17,31 @@ pub struct Menu {
     flash: Option<(usize, f32)>,
     armed: bool,
 }
-fn item_h(i: &Item, liquid: bool) -> f32 {
+fn item_h(i: &Item, row: f32) -> f32 {
     if i.sep {
-        11.
+        if row < 21. { 12. } else { 11. }
     } else if i.head {
-        22.
-    } else if liquid {
-        24.
+        if i.keys.is_empty() { 22. } else { 28. }
     } else {
-        22.
+        row
     }
 }
-fn pads(liquid: bool) -> f32 {
-    if liquid {
-        6.
-    } else {
-        5.
-    }
+/// Some items carry their symbol in every version, such as the places in Go.
+fn pictured(i: &Item, th: &crate::theme::Theme) -> bool {
+    i.icon.starts_with('!') || th.menu_icons && !i.icon.is_empty()
 }
-fn width(items: &[Item]) -> f32 {
-    let ic = items.iter().any(|i| !i.icon.is_empty());
+fn width(items: &[Item], th: &crate::theme::Theme) -> f32 {
+    let ic = items.iter().any(|i| pictured(i, th));
+    let chk = th.fam == Fam::Mac && items.iter().any(|i| i.check);
     let w = items
         .iter()
         .map(|i| {
-            let k = if i.keys.is_empty() { 0. } else { measure(&i.keys, F(13., REG)) + 26. };
-            measure(&i.label, F(13., REG)) + k + if i.sub.is_empty() { 0. } else { 26. }
+            let f = F(if th.flat() { 14. } else { 13. }, REG);
+            let k = if i.keys.is_empty() { 0. } else { measure(&i.keys, f) + 26. };
+            measure(&i.label, f) + k + if i.sub.is_empty() { 0. } else { 26. }
         })
         .fold(0f32, f32::max);
-    (w + 46. + if ic { 23. } else { 0. }).clamp(120., 420.).ceil()
+    (w + 2. * (th.menu_pad + th.menu_text) + if th.fam == Fam::Mac { 4. } else { -2. } + if ic { th.menu_icon - th.menu_text } else { 0. } + if chk { 10. } else { 0. }).clamp(120., 420.).ceil()
 }
 /// Mac styles show shortcut symbols; the others spell the keys out.
 pub fn combo(k: &str, fam: Fam) -> String {
@@ -72,10 +69,9 @@ fn spell(mut items: Vec<Item>, fam: Fam) -> Vec<Item> {
 impl Menu {
     /// `at` is in screen device pixels; `up` anchors the bottom edge there.
     pub fn new(owner: &str, items: Vec<Item>, at: (f32, f32, bool), cx: &Cx) -> Menu {
-        let lq = cx.th.liquid;
         let items = spell(items, cx.th.fam);
-        let w = width(&items);
-        let h = items.iter().map(|i| item_h(i, lq)).sum::<f32>() + 2. * pads(lq);
+        let w = width(&items, &cx.th);
+        let h = items.iter().map(|i| item_h(i, cx.th.menu_row)).sum::<f32>() + 2. * cx.th.menu_pad;
         let (mut x, mut y) = (at.0 / cx.scale, at.1 / cx.scale);
         if at.2 {
             x -= w / 2.;
@@ -95,8 +91,7 @@ impl Menu {
     }
     pub fn draw(&mut self, ui: &mut Ui) {
         let th = ui.cx.th.clone();
-        let lq = th.liquid;
-        let pd = pads(lq);
+        let pd = th.menu_pad;
         let mut open: Option<(usize, usize, R)> = None;
         let mut truncate: Option<usize> = None;
         let mut fire: Option<(usize, usize)> = None;
@@ -144,18 +139,36 @@ impl Menu {
         for li in 0..self.levels.len() {
             let child_hot = self.levels.get(li + 1).is_some();
             let l = &mut self.levels[li];
-            ui.panel(l.q, th.menu_r, th.glass_menu);
-            let inner = l.q.inset(pd);
-            let ic = l.items.iter().any(|i| !i.icon.is_empty());
+            let flush = th.flat() && li == 0 && (self.owner.starts_with("m:") || self.owner.starts_with("s:"));
+            if flush {
+                // hangs from the bar: only the lower corners are round
+                ui.c.push(r(l.q.x - 60., l.q.y, l.q.w + 120., l.q.h + 60.), 1.);
+                ui.panel(r(l.q.x, l.q.y - 12., l.q.w, l.q.h + 12.), th.menu_r, th.glass_menu);
+                ui.c.pop()
+            } else {
+                ui.panel(l.q, th.menu_r, th.glass_menu)
+            }
+            let inner = if th.flat() { r(l.q.x, l.q.y + pd, l.q.w, l.q.h - 2. * pd) } else { l.q.inset(pd) };
+            let ic = l.items.iter().any(|i| pictured(i, &th));
             let chk = l.items.iter().any(|i| i.check);
             let mut y = inner.y;
             for n in 0..l.items.len() {
                 let it = l.items[n].clone();
-                let h = item_h(&it, lq);
+                let h = item_h(&it, th.menu_row);
                 let q = r(inner.x, y, inner.w, h);
                 y += h;
                 if it.sep {
-                    ui.c.rect(r(q.x + 10., q.cy(), q.w - 20., 0.8), th.text.a(0.14));
+                    if th.flat() {
+                        ui.c.rect(r(q.x + 1., q.cy() - 0.5, q.w - 2., if th.aqua() { 1. } else { 2. }), th.text.a(if th.aqua() { 0.16 } else { 0.10 }))
+                    } else {
+                        ui.c.rect(r(q.x + 10., q.cy(), q.w - 20., 0.8), th.text.a(0.14))
+                    }
+                    continue;
+                }
+                if it.head && !it.keys.is_empty() {
+                    // a panel's title, with its value at the other end
+                    ui.c.text(r(q.x + 10., q.y, q.w - 20., h), &it.label, F(13., BOLD), th.text, Al::L);
+                    ui.c.text(r(q.x + 10., q.y, q.w - 20., h), &it.keys, F(13., REG), th.text2, Al::Rt);
                     continue;
                 }
                 if it.head {
@@ -182,6 +195,8 @@ impl Menu {
                 let mut ink = ink;
                 if hi {
                     match th.fam {
+                        Fam::Mac if th.aqua() => ui.c.rr_grad(q, 0., rgb(0x6c8bf0), rgb(0x264fe9), false),
+                        Fam::Mac if th.flat() => ui.c.rect(q, th.accent.mix(rgb(0x4078e5), 0.5)),
                         Fam::Mac => ui.c.rr(q, th.item_r, th.accent),
                         Fam::Plasma => {
                             ui.c.rr(q, th.item_r, th.accent.a(0.32));
@@ -199,22 +214,30 @@ impl Menu {
                         }
                     }
                 }
-                let mut x = q.x + if chk || !lq { 19. } else { 11. };
+                let chk = if chk && th.fam == Fam::Mac && !th.flat() { 10. } else { 0. };
+                let mut x = q.x + th.menu_text + chk;
                 if it.check {
-                    ui.c.sym_w("check", q.x + 10., q.cy(), 12., ink, 3.);
+                    ui.c.sym_w("check", q.x + if th.flat() { 11. } else { 10. }, q.cy(), 12., ink, 3.);
                 }
                 if ic {
-                    if !it.icon.is_empty() {
-                        ui.c.sym_w(&it.icon, x + 8., q.cy(), 15., ink.a(0.9), 2.);
+                    // on the Mac, words without an icon start where the icons do
+                    let dx = th.menu_icon - th.menu_text;
+                    if pictured(&it, &th) || th.fam != Fam::Mac {
+                        ui.c.sym_w(it.icon.trim_start_matches('!'), if th.fam == Fam::Mac { x + dx - 16. } else { x + 8. }, q.cy(), 15., ink.a(0.9), 2.);
+                        x += dx;
                     }
-                    x += 23.;
                 }
-                ui.c.text(r(x, q.y, q.right() - x - 8., h), &it.label, F(13., REG), ink, Al::L);
+                ui.c.text(r(x, q.y, q.right() - x - 8., h), &it.label, F(if th.flat() { 14. } else { 13. }, REG), ink, Al::L);
                 if !it.keys.is_empty() {
-                    ui.c.text(r(x, q.y, q.right() - x - 10., h), &it.keys, F(13., REG), if hi && th.fam == Fam::Mac { Col::WHITE } else { th.text3.a(1.2) }, Al::Rt);
+                    ui.c.text(r(x, q.y, q.right() - x - 10., h), &it.keys, F(if th.flat() { 14. } else { 13. }, REG), if hi && th.fam == Fam::Mac { Col::WHITE } else if th.flat() { ink } else { th.text3.a(1.2) }, Al::Rt);
                 }
                 if !it.sub.is_empty() {
-                    ui.c.sym_w("chevron-right", q.right() - 11., q.cy(), 13., ink.a(0.75), 2.6);
+                    if th.flat() {
+                        let x = q.right() - 12.;
+                        ui.c.poly(&[(x - 4., q.cy() - 4.5), (x + 4., q.cy()), (x - 4., q.cy() + 4.5)], ink)
+                    } else {
+                        ui.c.sym_w("chevron-right", q.right() - 11., q.cy(), 13., ink.a(0.75), 2.6)
+                    }
                 }
                 if over && !it.off && it.sub.is_empty() && ui.i.released && self.armed {
                     fire = Some((li, n))
@@ -236,8 +259,8 @@ impl Menu {
         if let Some((li, n, q)) = open {
             self.levels.truncate(li + 1);
             let items = spell(self.levels[li].items[n].sub.clone(), ui.cx.th.fam);
-            let w = width(&items);
-            let h = items.iter().map(|i| item_h(i, lq)).sum::<f32>() + 2. * pd;
+            let w = width(&items, &th);
+            let h = items.iter().map(|i| item_h(i, th.menu_row)).sum::<f32>() + 2. * pd;
             let p = self.levels[li].q;
             let mut x = p.right() - 3.;
             if x + w > ui.cx.screen.0 - 4. {
@@ -261,7 +284,14 @@ impl Menu {
 }
 fn fit_screen(q: R, cx: &Cx) -> R {
     let (sw, sh) = cx.screen;
-    r(q.x.min(sw - q.w - 5.).max(5.), q.y.min(sh - q.h - cx.th.panel_h.max(5.)).max((cx.th.bar_h - 1.).max(2.)), q.w, q.h)
+    use crate::config::PanelPos::*;
+    let (a, b) = match cx.cfg.panel_pos {
+        _ if !cx.th.fam.panel() => (cx.th.bar_h - 1., 5.),
+        Bottom => (cx.th.bar_h - 1., cx.th.panel_h),
+        Top => (cx.th.bar_h + cx.th.panel_h, 5.),
+        Set => (cx.th.bar_h - 1., 5.),
+    };
+    r(q.x.min(sw - q.w - 5.).max(5.), q.y.min(sh - q.h - b.max(5.)).max(a.max(2.)), q.w, q.h)
 }
 
 #[cfg(test)]

@@ -59,9 +59,8 @@ impl Launchpad {
         if resp.clicked {
             Self::go(ui, a)
         }
-        if resp.right && !matches!(a.key.as_str(), "finder" | "settings" | "sysmon") {
-            let pinned = ui.cx.cfg.dock_pins.iter().any(|p| p.key == a.key);
-            ui.cx.send(if pinned { Cmd::Unpin(a.key.clone()) } else { Cmd::Pin(a.pin()) })
+        if resp.right {
+            super::dock::app_right(ui, a)
         }
     }
     pub fn draw(&mut self, ui: &mut Ui) {
@@ -114,7 +113,7 @@ impl Launchpad {
         } else {
             let bd = ui.bd.clone();
             let gn = th.fam == crate::config::Fam::Gnome;
-            ui.c.glass(b, 0., &bd, Glass { tint: if gn { rgb(0x242428).a(0.97) } else { Col::BLACK.a(0.26) }, lens: 0., rim: 0., sat: 1.25, frost: 1. });
+            ui.c.glass(b, 0., &bd, Glass { tint: if gn { rgb(0x242428).a(0.97) } else { Col::BLACK.a(0.26) }, lens: 0., rim: 0., sat: 1.25, frost: 1., side: 0. });
             let (w, h) = ui.cx.screen;
             let f = R::center(w / 2., th.bar_h + 42., 240., 30.);
             let fk = if gn { 15. } else { 7. };

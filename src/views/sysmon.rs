@@ -51,7 +51,7 @@ impl Sysmon {
         let th = ui.cx.th.clone();
         let q = window::begin(ui, w, h, ui.i.focused, th.win);
         let tb = r(q.x, q.y, q.w, 52.);
-        ui.c.rect(tb, th.toolbar);
+        window::bar(ui, tb);
         ui.c.rect(r(q.x, tb.bottom() - 0.7, q.w, 0.7), th.sep);
         let (lr, rr) = ui.button_room(true);
         ui.c.text(r(q.x + lr + if lr == 0. { 18. } else { 4. }, q.y, 170., 52.), "System Monitor", F(15., BOLD), th.text, Al::L);

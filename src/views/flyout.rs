@@ -14,21 +14,25 @@ fn grow(q: R) -> R {
 }
 fn bottom_right(cx: &Cx, w: f32, h: f32, gap: f32) -> R {
     let (sw, sh) = cx.screen;
-    r(sw - w - gap, sh - cx.th.panel_h - h - gap, w, h)
+    if cx.th.mate {
+        // MATE's tray sits in the top panel
+        return r(sw - w - 4., cx.th.bar_h + 3., w, h);
+    }
+    r(sw - w - gap, cx.by_panel(h, gap), w, h)
 }
 /// The flyout itself, without its margin.
 pub fn tray_rect(cx: &Cx) -> R {
     let (sw, sh) = cx.screen;
     match cx.th.fam {
         Fam::Win10 if cx.th.eleven => bottom_right(cx, 360., 330., 12.),
-        Fam::Win10 => r(sw - 360., 0., 360., sh - cx.th.panel_h),
+        Fam::Win10 => r(sw - 360., if cx.panel_top() { cx.panel_y() + cx.th.panel_h } else { 0. }, 360., cx.panel_room()),
         Fam::Win7 => bottom_right(cx, 292., 374., 8.),
         Fam::Plasma => bottom_right(cx, 372., 452., 6.),
         _ => r(sw - 376. - 8., cx.th.bar_h + 8., 376., 396.),
     }
 }
 fn sh_(cx: &Cx) -> f32 {
-    (cx.screen.1 - cx.th.panel_h - 24.).min(820.)
+    (cx.panel_room() - 24.).min(820.)
 }
 pub fn clock_rect(cx: &Cx) -> R {
     let w = cx.sys.plug.iter().filter_map(|o| o.widget.as_ref()).map(|w| 34. + w.lines.len() as f32 * 20.).sum::<f32>();
@@ -84,11 +88,13 @@ fn month(ui: &mut Ui, q: R, off: i32, title: bool) -> i32 {
     let cw = q.w / 7.;
     let ch = (q.bottom() - y0) / 7.;
     let small = fam == Fam::Win7;
-    for (i, d) in ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].iter().enumerate() {
+    let first_day = ui.cx.cfg.week_start as usize;
+    let days = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+    for (i, d) in (0..7).map(|i| &days[(i + first_day) % 7]).enumerate() {
         let t = if fam == Fam::Gnome { &d[..1] } else { *d };
         ui.c.text(r(q.x + i as f32 * cw, y0, cw, ch), t, F(if small { 11. } else { 12.5 }, if fam == Fam::Gnome { BOLD } else { REG }), if fam == Fam::Win10 { th.text } else { th.text2 }, Al::C);
     }
-    let lead = first.weekday().num_days_from_sunday() as i64;
+    let lead = (first.weekday().num_days_from_sunday() as i64 - first_day as i64).rem_euclid(7);
     for i in 0..42i64 {
         let d = first + chrono::Duration::days(i - lead);
         let c = r(q.x + (i % 7) as f32 * cw, y0 + ch + (i / 7) as f32 * ch, cw, ch);
@@ -227,7 +233,7 @@ fn quick11(ui: &mut Ui, q: R) {
     let th = ui.cx.th.clone();
     ui.panel(q, 8., th.glass_menu);
     let c = Control::conn(ui);
-    let foc = ui.cx.cfg.focus;
+    let foc = ui.cx.cfg.quiet();
     let names = [
         (c[0].0, if c[0].0 == "wifi" { c[0].2.clone() } else { c[0].1.to_string() }, c[0].3),
         ("bluetooth", "Bluetooth".into(), c[1].3),
@@ -248,7 +254,7 @@ fn quick11(ui: &mut Ui, q: R) {
         if resp.clicked {
             match i {
                 0 | 1 => Control::toggle_conn(ui, i, c[i].4.clone()),
-                2 => ui.cx.cfg.focus = !foc,
+                2 => ui.cx.cfg.hush(),
                 3 => Control::dark(ui),
                 4 => go(ui, Cmd::Lock),
                 _ => go(ui, Cmd::Keys(vec![0x5B, 0x10, b'S'])),
@@ -289,7 +295,7 @@ fn action_center(ui: &mut Ui, q: R) {
     let th = ui.cx.th.clone();
     let bd = ui.bd.clone();
     ui.c.shadow(q, 0., 30., 0., Col::BLACK.a(0.4));
-    ui.c.glass(q, 0., &bd, Glass { tint: rgb(if th.dark { 0x1f1f1f } else { 0xe9e9e9 }).a(0.90), lens: 0., rim: 0., sat: 1.5, frost: 1. });
+    ui.c.glass(q, 0., &bd, Glass { tint: rgb(if th.dark { 0x1f1f1f } else { 0xe9e9e9 }).a(0.90), lens: 0., rim: 0., sat: 1.5, frost: 1., side: 0. });
     if super::finder::files::link7(ui, hid("manage", 0), q.right() - 16. - measure("Manage notifications", F(12.5, REG)), q.y + 14., "Manage notifications", F(12.5, REG), Some(th.text2)) {
         go(ui, Cmd::Settings("Notifications".into()))
     }
@@ -303,7 +309,7 @@ fn action_center(ui: &mut Ui, q: R) {
     let c = Control::conn(ui);
     let gap = 4.;
     let tw = (q.w - 24. - 3. * gap) / 4.;
-    let foc = ui.cx.cfg.focus;
+    let foc = ui.cx.cfg.quiet();
     let names = [
         (c[0].0, if c[0].0 == "wifi" { c[0].2.clone() } else { c[0].1.to_string() }, c[0].3),
         ("bluetooth", "Bluetooth".into(), c[1].3),
@@ -328,7 +334,7 @@ fn action_center(ui: &mut Ui, q: R) {
         if resp.clicked {
             match i {
                 0 | 1 => Control::toggle_conn(ui, i, c[i].4.clone()),
-                2 => ui.cx.cfg.focus = !foc,
+                2 => ui.cx.cfg.hush(),
                 3 => Control::dark(ui),
                 4 => go(ui, Cmd::Settings(String::new())),
                 5 => go(ui, Cmd::Keys(vec![0x5B, b'P'])),
@@ -468,17 +474,17 @@ fn tray_kde(ui: &mut Ui, q: R) {
         }
         y += 54.;
     }
-    let foc = ui.cx.cfg.focus;
+    let foc = ui.cx.cfg.quiet();
     for (k, (sym, t, on)) in [("bell-off", "Do Not Disturb", foc), ("moon", "Dark Appearance", th.dark)].into_iter().enumerate() {
         ui.c.sym_w(sym, q.x + 30., y + 18., 20., th.text, 1.7);
         ui.c.text(r(q.x + 54., y, 200., 36.), t, F(13., REG), th.text, Al::L);
         if ui.toggle(hid(t, 35), q.right() - 16., y + 18., on) {
-            if k == 0 { ui.cx.cfg.focus = !foc } else { Control::dark(ui) }
+            if k == 0 { ui.cx.cfg.hush() } else { Control::dark(ui) }
         }
         y += 38.;
     }
     ui.c.rect(r(q.x + 8., y + 3., q.w - 16., 1.), th.sep);
-    Control.media(ui, r(q.x + 6., y + 8., q.w - 12., 60.), false);
+    Control::default().media(ui, r(q.x + 6., y + 8., q.w - 12., 60.), false);
 }
 fn quick(ui: &mut Ui, q: R) {
     let th = ui.cx.th.clone();
@@ -524,7 +530,7 @@ fn quick(ui: &mut Ui, q: R) {
     }
     y += 6.;
     let c = Control::conn(ui);
-    let foc = ui.cx.cfg.focus;
+    let foc = ui.cx.cfg.quiet();
     let w = (i.w - 12.) / 2.;
     let tiles = [
         (c[0].0, c[0].1.to_string(), c[0].2.clone(), c[0].3),
@@ -550,7 +556,7 @@ fn quick(ui: &mut Ui, q: R) {
         if resp.clicked {
             match k {
                 0 | 1 => Control::toggle_conn(ui, k, c[k].4.clone()),
-                2 => ui.cx.cfg.focus = !foc,
+                2 => ui.cx.cfg.hush(),
                 3 => Control::dark(ui),
                 4 => go(ui, Cmd::Keys(vec![0x5B, b'P'])),
                 _ => go(ui, Cmd::SysMon),
@@ -591,7 +597,7 @@ pub fn clock(ui: &mut Ui, off: &mut i32) {
         Fam::Win10 => {
             let bd = ui.bd.clone();
             ui.c.shadow(q, 0., 24., 0., Col::BLACK.a(0.4));
-            ui.c.glass(q, 0., &bd, Glass { tint: rgb(if th.dark { 0x1f1f1f } else { 0xe9e9e9 }).a(0.93), lens: 0., rim: 0., sat: 1.5, frost: 1. });
+            ui.c.glass(q, 0., &bd, Glass { tint: rgb(if th.dark { 0x1f1f1f } else { 0xe9e9e9 }).a(0.93), lens: 0., rim: 0., sat: 1.5, frost: 1., side: 0. });
             let t = date_time(ui, true);
             ui.c.text(r(q.x + 22., q.y + 16., q.w - 40., 54.), &t, F(43., LIGHT), th.text, Al::L);
             if super::finder::files::link7(ui, hid("cdate", 0), q.x + 24., q.y + 74., &now.format("%A, %B %-d, %Y").to_string(), F(13.5, REG), Some(th.accent)) {
@@ -628,10 +634,10 @@ pub fn clock(ui: &mut Ui, off: &mut i32) {
             ui.panel(q, 28., th.glass_menu);
             let lw = 366.;
             notes(ui, r(q.x + 16., q.y + 16., lw - 32., q.h - 76.));
-            let foc = ui.cx.cfg.focus;
+            let foc = ui.cx.cfg.quiet();
             ui.c.text(r(q.x + 24., q.bottom() - 50., 120., 34.), "Do Not Disturb", F(13., REG), th.text, Al::L);
             if ui.toggle(hid("dnd", 0), q.x + 166., q.bottom() - 33., foc) {
-                ui.cx.cfg.focus = !foc
+                ui.cx.cfg.hush()
             }
             if !ui.cx.sys.notes.is_empty() && ui.button(hid("gclr", 0), r(q.x + lw - 94., q.bottom() - 50., 78., 34.), "Clear", false) {
                 ui.cx.sys.notes.clear();

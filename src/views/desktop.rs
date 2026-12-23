@@ -56,7 +56,11 @@ impl Desktop {
     pub fn draw(&mut self, ui: &mut Ui) {
         let th = ui.cx.th.clone();
         let (sw, sh) = ui.cx.screen;
-        let area = r(0., th.bar_h, sw, sh - th.bar_h - th.panel_h);
+        let area = match ui.cx.cfg.panel_pos {
+            crate::config::PanelPos::Top if th.fam.panel() => r(0., th.bar_h + th.panel_h, sw, sh - th.bar_h - th.panel_h),
+            crate::config::PanelPos::Set if th.fam.panel() => r(0., th.bar_h, sw, sh - th.bar_h),
+            _ => r(0., th.bar_h, sw, sh - th.bar_h - th.panel_h),
+        };
         // nearly clear, but enough for Windows to send us the clicks
         ui.c.rect(r(0., 0., sw, sh), Col(0, 0, 0, 1));
         let show = !ui.cx.cfg.hide_desktop_icons;
@@ -71,7 +75,7 @@ impl Desktop {
             Fam::Win10 => v.push(sys("trash", "Recycle Bin", "trash:")),
             Fam::Plasma => {
                 v.push(sys("folder", "Home", ""));
-                v.push(sys("trash", "Wastebin", "trash:"))
+                v.push(sys("trash", th.app_name("trash"), "trash:"))
             }
             _ => {}
         }
@@ -183,7 +187,7 @@ impl Desktop {
     }
     fn menu(&self, ui: &mut Ui, e: Option<&Icon>) {
         let th = ui.cx.th.clone();
-        let ic = |i: Item, n: &str| if th.liquid || th.fam == Fam::Plasma { i.i(n) } else { i };
+        let ic = |i: Item, n: &str| if th.every_icon() || th.fam == Fam::Plasma { i.i(n) } else { i };
         let bin = th.app_name("trash").to_string();
         let empty = Cmd::Show(Popup::Alert(format!("Are you sure you want to permanently erase the items in the {bin}?"), "You can't undo this action.".into(), format!("Empty {bin}"), Box::new(Cmd::EmptyTrash)));
         let m = match e {

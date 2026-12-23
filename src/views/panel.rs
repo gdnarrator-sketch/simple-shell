@@ -13,8 +13,18 @@ pub struct Panel {
     pub open: Option<String>,
     pub spots: HashMap<String, (f32, f32, f32)>,
     hover: f32,
+    hide: f32,
+    linger: f32,
 }
 const UP: f32 = 70.;
+/// Where a menu of the taskbar opens: above it, or below when it is in the upper half.
+pub(super) fn near(cx: &Cx, x: f32, q: R, d: f32) -> (f32, f32, bool) {
+    if cx.panel_top() { (x * cx.scale, (q.bottom() + d) * cx.scale, false) } else { (x * cx.scale, (q.y - d) * cx.scale, true) }
+}
+/// The middle of a label beside the taskbar.
+fn beside(cx: &Cx, q: R, d: f32) -> f32 {
+    if cx.panel_top() { q.bottom() + d } else { q.y - d }
+}
 /// The launcher mark for each style. All original: no vendor logos.
 pub fn mark(c: &mut Canvas, fam: Fam, x: f32, y: f32, k: f32, ink: Col, accent: Col) {
     match fam {
@@ -44,12 +54,47 @@ pub fn mark(c: &mut Canvas, fam: Fam, x: f32, y: f32, k: f32, ink: Col, accent: 
     }
 }
 impl Panel {
+    /// Slides it away and back. None while nothing of it is on screen.
+    pub(super) fn place(&mut self, ui: &mut Ui, q: R) -> Option<R> {
+        use crate::config::{PanelHide::*, PanelPos};
+        if ui.i.inside && q.has(ui.i.mouse) {
+            ui.cx.scroll_volume(ui.i.wheel)
+        }
+        let away = match ui.cx.cfg.panel_hide {
+            Never => false,
+            Filled => filled(ui.cx),
+            Always => true,
+        };
+        let inside = ui.i.inside || self.open.is_some();
+        if inside || !away {
+            self.linger = 0.45
+        } else if self.linger > 0. {
+            self.linger -= ui.dt;
+            ui.m.animating = true
+        }
+        self.hide = ui.anim(hid("panelhide", 0), (away && !inside && self.linger <= 0.) as u8 as f32, 13.);
+        if self.hide < 0.004 {
+            return Some(q);
+        }
+        // a line at the edge, too faint to see, brings it back
+        let top = ui.cx.panel_top();
+        let edge = if ui.cx.cfg.panel_pos == PanelPos::Set { r(q.x, q.y, q.w, q.h) } else if top { r(0., q.y - 9., ui.cx.screen.0, 11.) } else { r(0., q.bottom() - 2., ui.cx.screen.0, 11.) };
+        ui.c.rect(edge, Col(0, 0, 0, 1));
+        if self.hide > 0.996 {
+            return None;
+        }
+        if ui.cx.cfg.panel_pos == PanelPos::Set {
+            ui.m.ghost = self.hide;
+            return Some(q);
+        }
+        Some(q.off(0., self.hide * (q.h + 10.) * if top { -1. } else { 1. }))
+    }
     /// The centered taskbar of the Windows 11 style.
     fn eleven(&mut self, ui: &mut Ui) {
         let th = ui.cx.th.clone();
         let cfg = ui.cx.cfg.clone();
-        let (sw, sh) = ui.cx.screen;
-        let q = r(0., sh - th.panel_h, sw, th.panel_h);
+        let (sw, _sh) = ui.cx.screen;
+        let Some(q) = self.place(ui, r(0., ui.cx.panel_y(), sw, th.panel_h)) else { return };
         let s = ui.c.s;
         let bd = ui.bd.clone();
         ui.c.glass(q, 0., &bd, th.glass_dock);
@@ -122,7 +167,8 @@ impl Panel {
             ui.cx.sys.volume = v;
             ui.cx.send(Cmd::Volume(v))
         }
-        rx = b.x;
+        let up = !ui.cx.panel_top();
+        rx = super::tray::icons(ui, q, b.x, 16., ink, up);
         for o in ui.cx.sys.plug.clone().into_iter().filter(|o| o.bar).take(4) {
             let w = 28. + if o.text.is_empty() { 0. } else { measure(&o.text, cf) + 6. };
             let b = r(rx - w, q.y, w, q.h);
@@ -130,7 +176,7 @@ impl Panel {
             ui.c.sym_w(&o.icon, b.x + 14., b.cy(), 15., ink, 2.);
             ui.c.text_at(b.x + 25., b.cy() + 4.4, &o.text, cf, ink);
             if resp.down {
-                let at = (b.cx() * s, (q.y - 8.) * s, true);
+                let at = near(ui.cx, b.cx(), q, 8.);
                 ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), menubar::plug_menu(&o), at)))
             }
             rx = b.x;
@@ -153,8 +199,8 @@ impl Panel {
             tip = Some(("Start".into(), b.cx()))
         }
         if resp.right {
-            let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new("Settings", Cmd::Settings("".into())), Item::new("File Explorer", Cmd::Finder("".into())), Item::new("Search", Cmd::Show(Popup::Spotlight)), Item::sep(), Item::sub("Shut down or sign out", menubar::power_items()), Item::sep(), Item::new("Desktop", Cmd::MinimizeAll), Item::new("Quit Simple Shell", Cmd::QuitShell)];
-            ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, (b.cx() * s, (q.y - 8.) * s, true))))
+            let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new("Settings", Cmd::Settings("".into())), Item::new("File Explorer", Cmd::Finder("".into())), Item::new("Search", Cmd::Show(Popup::Spotlight)), Item::sep(), Item::sub("Shut down or sign out", menubar::power_items()), Item::sep(), Item::new("Desktop", Cmd::MinimizeAll), Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question()))];
+            ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, near(ui.cx, b.cx(), q, 8.))))
         }
         x += 44.;
         if search > 0. {
@@ -196,6 +242,9 @@ impl Panel {
             self.spots.insert(it.key.clone(), (b.cx(), b.cy(), 26.));
             let (st, dk) = (cfg.icon_style, th.dark);
             ui.cx.icons.app(ui.c, &it.key, &it.name, &it.path, R::center(b.cx(), b.cy() - 1., isz, isz), 1., st, dk);
+            if it.key == "isender" {
+                super::dock::badge(ui, R::center(b.cx(), b.cy() - 1., isz, isz))
+            }
             if run {
                 let l = ui.anim(hid(&it.key, 25), if on { 16. } else { 6. }, 16.);
                 ui.c.rr(r(b.cx() - l / 2., b.bottom() - 4., l, 3.), 1.5, if on { th.accent.mix(Col::WHITE, if th.dark { 0.3 } else { 0. }) } else { ink.a(0.5) })
@@ -208,13 +257,13 @@ impl Panel {
             }
             if resp.right {
                 let m = dock::context(ui.cx, it);
-                ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, (b.cx() * s, (q.y - 8.) * s, true))))
+                ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, near(ui.cx, b.cx(), q, 8.))))
             }
         }
         self.spots.insert("min".into(), (x, q.cy(), 26.));
         if ui.i.right && ui.cx.cmds.is_empty() && ui.hot(r(q.x, q.y, rx, q.h)) {
             let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new("Taskbar settings", Cmd::Settings(th.look.name().into()))];
-            ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, (ui.i.mouse.0 * s, (q.y - 8.) * s, true))))
+            ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, near(ui.cx, ui.i.mouse.0, q, 8.))))
         }
         self.hover = if tip.is_some() { self.hover + ui.dt } else { 0. };
         if let Some((t, x)) = tip {
@@ -223,7 +272,7 @@ impl Panel {
             } else if self.open.is_none() && !t.is_empty() {
                 let f = F(12.5, REG);
                 let w = measure(&t, f).min(300.) + 20.;
-                let b = R::center(x.clamp(w / 2. + 4., sw - w / 2. - 4.), q.y - 24., w, 28.);
+                let b = R::center(x.clamp(w / 2. + 4., sw - w / 2. - 4.), beside(ui.cx, q, 24.), w, 28.);
                 ui.panel(b, 5., th.glass_menu);
                 ui.c.text(b.inset(4.), &t, f, th.text, Al::C);
             }
@@ -234,18 +283,25 @@ impl Panel {
     }
     pub fn bounds(cx: &Cx) -> R {
         let (w, h) = cx.screen;
-        r(0., h - cx.th.panel_h - UP, w, cx.th.panel_h + UP)
+        let y = cx.panel_y();
+        let _ = h;
+        r(0., if cx.panel_top() { y } else { y - UP }, w, cx.th.panel_h + UP)
     }
     pub fn draw(&mut self, ui: &mut Ui) {
         let th = ui.cx.th.clone();
         if th.eleven {
             return self.eleven(ui);
         }
+        if th.cin || th.mate {
+            return self.mint(ui);
+        }
         let cfg = ui.cx.cfg.clone();
         let fam = th.fam;
-        let (sw, sh) = ui.cx.screen;
+        let (sw, _sh) = ui.cx.screen;
         let fl = fam == Fam::Plasma && cfg.plasma_floating;
-        let q = if fl { r(8., sh - th.panel_h, sw - 16., th.panel_h - 8.) } else { r(0., sh - th.panel_h, sw, th.panel_h) };
+        let y = ui.cx.panel_y();
+        let full = if fl { r(8., y + if ui.cx.panel_top() { 8. } else { 0. }, sw - 16., th.panel_h - 8.) } else { r(0., y, sw, th.panel_h) };
+        let Some(q) = self.place(ui, full) else { return };
         let s = ui.c.s;
         let bd = ui.bd.clone();
         let rad = if fl { 8. } else { 0. };
@@ -313,9 +369,9 @@ impl Panel {
                 Item::sub("Power", menubar::power_items()),
                 Item::sep(),
                 Item::new(if crate::plat::mac() { "Show the Mac's Dock" } else { "Show Windows Taskbar" }, Cmd::WindowsTaskbar),
-                Item::new("Quit Simple Shell", Cmd::QuitShell),
+                Item::new("Quit Simple Shell", Cmd::Show(crate::views::menubar::quit_question())),
             ];
-            ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, (110. * s, (q.y - 2.) * s, true))));
+            ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, near(ui.cx, 110., q, 2.))));
         }
         let mut x = b.right() + 2.;
         if fam == Fam::Win10 && cfg.w10_search {
@@ -421,6 +477,8 @@ impl Panel {
             }
             rx = b.x;
         }
+        let up = !ui.cx.panel_top();
+        rx = super::tray::icons(ui, q, rx, 16., ink, up);
         for o in ui.cx.sys.plug.clone().into_iter().filter(|o| o.bar).take(5) {
             let w = 26. + if o.text.is_empty() { 0. } else { measure(&o.text, cf) + 6. };
             let b = r(rx - w, q.y, w, q.h);
@@ -428,7 +486,7 @@ impl Panel {
             ui.c.sym_w(&o.icon, b.x + 13., b.cy(), 15., ink, 2.);
             ui.c.text_at(b.x + 24., b.cy() + 4.4, &o.text, cf, ink);
             if resp.down {
-                let at = (b.cx() * s, (q.y - 2.) * s, true);
+                let at = near(ui.cx, b.cx(), q, 2.);
                 ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), menubar::plug_menu(&o), at)))
             }
             rx = b.x;
@@ -517,7 +575,7 @@ impl Panel {
             }
             if resp.right {
                 let m = dock::context(ui.cx, it);
-                ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, (b.cx() * s, (q.y - 2.) * s, true))))
+                ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, near(ui.cx, b.cx(), q, 2.))))
             }
         }
         self.spots.insert("min".into(), (x, q.cy(), isz));
@@ -528,9 +586,17 @@ impl Panel {
                 Item::sep(),
                 Item::new(if fam == Fam::Plasma { "Configure Panel…" } else { "Taskbar Settings" }, Cmd::Settings(th.look.name().into())),
             ];
-            ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, (ui.i.mouse.0 * s, (q.y - 2.) * s, true))))
+            ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, near(ui.cx, ui.i.mouse.0, q, 2.))))
         }
-        // ---- tooltip after a short rest
+        self.tip(ui, q, tip);
+        if ui.i.pressed && self.open.is_some() && ui.cx.cmds.is_empty() {
+            ui.cx.send(Cmd::Dismiss)
+        }
+    }
+    /// A tooltip after a short rest.
+    pub(super) fn tip(&mut self, ui: &mut Ui, q: R, tip: Option<(String, f32)>) {
+        let th = ui.cx.th.clone();
+        let sw = ui.cx.screen.0;
         self.hover = if tip.is_some() { self.hover + ui.dt } else { 0. };
         if let Some((t, x)) = tip {
             if self.hover < 0.45 {
@@ -538,13 +604,16 @@ impl Panel {
             } else if self.open.is_none() && !t.is_empty() {
                 let f = F(12.5, REG);
                 let w = measure(&t, f).min(300.) + 18.;
-                let b = R::center(x.clamp(w / 2. + 4., sw - w / 2. - 4.), q.y - 20., w, 25.);
+                let b = R::center(x.clamp(w / 2. + 4., sw - w / 2. - 4.), beside(ui.cx, q, 20.), w, 25.);
                 ui.panel(b, th.menu_r.min(5.), th.glass_menu);
                 ui.c.text(b.inset(4.), &t, f, th.text, Al::C);
             }
         }
-        if ui.i.pressed && self.open.is_some() && ui.cx.cmds.is_empty() {
-            ui.cx.send(Cmd::Dismiss)
-        }
     }
+}
+
+/// Whether the window in front leaves nothing of the desktop to see.
+fn filled(cx: &Cx) -> bool {
+    let (w, h) = (cx.screen.0 * cx.scale, cx.screen.1 * cx.scale);
+    cx.sys.windows.iter().any(|v| v.id == cx.sys.active && !v.min && (v.rect.2 - v.rect.0) as f32 > w * 0.97 && (v.rect.3 - v.rect.1) as f32 > h * 0.88)
 }
