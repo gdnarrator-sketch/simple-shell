@@ -206,6 +206,8 @@ struct Shell {
     asked: Option<(String, Instant)>,
     checked: Option<Instant>,
     born: Instant,
+    /// One of our windows that was asked to come up, until it is seen on top
+    rising: Option<(isize, Instant)>,
     help: crate::helper::Helpers,
     /// The tool that keeps the screen on, while it runs
     /// Since when the Mac's Dock has been there although it shouldn't, and how often we have asked it to go
@@ -747,6 +749,7 @@ impl Shell {
             self.panes[n].s.dirty = true;
             self.frame(n);
             self.focus(id);
+            self.rising = Some((id, Instant::now()));
             return self.merge();
         }
         let Some(s) = sysinfo::spot(id) else { return };
@@ -1811,6 +1814,15 @@ impl Shell {
                 update::check(self.tx.clone(), self.cx.cfg.update_repo.clone(), self.cx.cfg.update_test, true)
             }
         }
+        // macOS doesn't always let a window come up at the first try
+        if let Some((id, t)) = self.rising {
+            if t.elapsed() > Duration::from_millis(250) {
+                self.rising = None;
+                if let Some(n) = self.find(id).filter(|_| sysinfo::on_top() != std::process::id() as i32) {
+                    self.panes[n].s.insist()
+                }
+            }
+        }
         // after an update, once
         if self.cx.cfg.news && !self.setup && self.born.elapsed() > Duration::from_secs(4) && !self.panes.iter().any(|p| matches!(p.v, V::Boot(_) | V::Setup(_))) {
             self.popup(Popup::News)
@@ -1954,9 +1966,20 @@ impl Shell {
         }
         let me = std::process::id() as i32;
         println!("another app on top: {}", sysinfo::on_top() != me);
+        if let Some(n) = self.find(ours) {
+            self.panes[n].s.focus()
+        }
+        self.run(rx, Some(Duration::from_millis(400)));
+        println!("our window comes up at once: {}", sysinfo::on_top() == me);
+        for w in sysinfo::pile() {
+            println!("  {w}")
+        }
         self.activate(ours);
-        self.run(rx, Some(sec(1)));
+        self.run(rx, Some(sec(2)));
         println!("our window comes up: {}", sysinfo::on_top() == me);
+        for w in sysinfo::pile() {
+            println!("  {w}")
+        }
         for a in ["TextEdit", "Calculator"] {
             let Some(w) = self.others.iter().find(|w| w.app == a).cloned() else { println!("{a} has no window"); continue };
             self.activate(w.id);
@@ -2121,6 +2144,7 @@ fn shell(demo: Option<(Look, &str)>) {
         asked: None,
         checked: None,
         born: Instant::now(),
+        rising: None,
         help: Default::default(),
         docked: (None, 0),
         coffee: None,

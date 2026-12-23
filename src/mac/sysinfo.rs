@@ -432,6 +432,15 @@ pub fn on_top() -> i32 {
     }
     p
 }
+/// The topmost windows, in words, for the build's own check.
+pub fn pile() -> Vec<String> {
+    let list = unsafe { CGWindowListCopyWindowInfo(1 | 16, 0) };
+    let v = each(list).into_iter().take(14).map(|d| format!("{} layer {} alpha {:.2}", number(get(d, "kCGWindowOwnerPID")), number(get(d, "kCGWindowLayer")), number(get(d, "kCGWindowAlpha")))).collect();
+    if !list.is_null() {
+        unsafe { CFRelease(list as Ref) }
+    }
+    v
+}
 /// The app that has the keyboard, by process.
 pub fn in_front() -> i32 {
     unsafe {

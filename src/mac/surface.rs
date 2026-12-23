@@ -308,11 +308,20 @@ impl Surface {
     /// Gives it the keyboard.
     pub fn focus(&self) {
         unsafe {
-            // before everybody's windows, not only before ours: we are never the app in front
-            let _: () = msg_send![&self.win, orderFrontRegardless];
             let _: () = msg_send![&self.win, makeKeyAndOrderFront: std::ptr::null_mut::<AnyObject>()];
             let _: Bool = msg_send![&self.win, makeFirstResponder: &*self.view];
+            // before everybody's windows, not only before ours: we are never the app in front.
+            // Last, because the call above puts it behind the windows of the app that is
+            let _: () = msg_send![&self.win, orderFrontRegardless];
         }
+    }
+    /// For when that wasn't enough: becomes the app in front for a moment.
+    pub fn insist(&self) {
+        unsafe {
+            let a: Obj = msg_send![class!(NSApplication), sharedApplication];
+            let _: () = msg_send![&a, activateIgnoringOtherApps: true];
+        }
+        self.focus()
     }
     pub fn is_key(&self) -> bool {
         unsafe { msg_send![&self.win, isKeyWindow] }
