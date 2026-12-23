@@ -3,7 +3,8 @@ static PAGES: include_dir::Dir = include_dir::include_dir!("$CARGO_MANIFEST_DIR/
 /// file, title, symbol, group
 pub const INDEX: &[(&str, &str, &str, &str)] = &[
     ("start.md", "Start here", "book", "Basics"),
-    ("themes.md", "Make a theme", "palette", "Mods"),
+    ("theme-maker.md", "Theme Maker", "palette", "Themes"),
+    ("themes.md", "Themes by hand", "paintbrush", "Mods"),
     ("taskbar.md", "Make a taskbar or Dock", "dock", "Mods"),
     ("lock.md", "Make a lock screen", "lock", "Mods"),
     ("drawing.md", "Drawing reference", "pencil", "Mods"),

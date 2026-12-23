@@ -20,6 +20,8 @@ pub enum Key {
     Del,
     Home,
     End,
+    PgUp,
+    PgDn,
     F(u8),
     /// Ctrl (acting as Command) plus a letter
     Cmd(char),
@@ -65,6 +67,8 @@ pub struct Mem {
     pub animating: bool,
     /// A caret is showing: redraw a few times a second rather than every frame
     pub blink: bool,
+    /// Seconds between pictures while blinking
+    pub pace: f32,
     pub age: f32,
     /// Moves the finished picture, in points, without repainting it
     pub shift: (f32, f32),
@@ -90,8 +94,47 @@ pub struct Cx {
     pub mods: crate::mods::State,
 }
 impl Cx {
+    /// A color someone chose for one of the built-in apps, in Customize or through a theme.
+    pub fn app_color(&self, k: &str) -> Option<Col> {
+        self.cfg.tweak.colors.get(k).or(self.cfg.mod_tweak.colors.get(k)).map(|c| Col(c[0], c[1], c[2], c[3]))
+    }
     pub fn send(&mut self, c: Cmd) {
         self.cmds.push(c)
+    }
+    /// Scrolling on a bar turns the sound up or down.
+    pub fn scroll_volume(&mut self, wheel: f32) {
+        if self.cfg.scroll_volume && wheel != 0. && self.sys.audio {
+            let v = (self.sys.volume + wheel.signum() * 0.02).clamp(0., 1.);
+            self.sys.volume = v;
+            if self.sys.muted {
+                self.sys.muted = false;
+                self.send(Cmd::Mute(false))
+            }
+            self.send(Cmd::Volume(v))
+        }
+    }
+    /// Where the taskbar begins, measured from the top.
+    pub fn panel_y(&self) -> f32 {
+        use crate::config::PanelPos::*;
+        let (top, end) = (self.th.bar_h, self.screen.1 - self.th.panel_h);
+        match self.cfg.panel_pos {
+            _ if !self.th.fam.panel() || self.th.panel_h < 1. => end,
+            Bottom => end,
+            Top => top,
+            Set => (top + (end - top) * self.cfg.panel_at.clamp(0., 1.)).round(),
+        }
+    }
+    /// Whether it is in the upper half, so what belongs to it opens downwards.
+    pub fn panel_top(&self) -> bool {
+        self.panel_y() + self.th.panel_h / 2. < self.screen.1 / 2.
+    }
+    /// Room for what it opens.
+    pub fn panel_room(&self) -> f32 {
+        if self.panel_top() { self.screen.1 - self.panel_y() - self.th.panel_h } else { self.panel_y() }
+    }
+    /// The top of something `h` tall that opens `gap` away from it.
+    pub fn by_panel(&self, h: f32, gap: f32) -> f32 {
+        if self.panel_top() { self.panel_y() + self.th.panel_h + gap } else { self.panel_y() - gap - h }
     }
 }
 pub struct Ui<'a> {
@@ -124,10 +167,23 @@ pub fn ease_out(t: f32) -> f32 {
 }
 
 impl<'a> Ui<'a> {
+    /// Dresses the theme for clear glass at `q`, and gives back the one to return to.
+    pub fn over_glass(&mut self, q: R) -> crate::theme::Theme {
+        let old = self.cx.th.clone();
+        let s = self.c.s;
+        let l = self.bd.luma(q.x * s, q.y * s, q.w * s, q.h * s);
+        if let Some(t) = old.over_glass(&self.cx.cfg, l) {
+            self.cx.th = t
+        }
+        old
+    }
     pub fn new(c: &'a mut Canvas, i: &'a Input, m: &'a mut Mem, cx: &'a mut Cx, dt: f32, bd: Arc<Backdrop>) -> Ui<'a> {
         m.animating = false;
         m.blink = false;
+        m.pace = 0.24;
         m.age += dt;
+        let w = cx.wall.clone();
+        cx.th.take_color(&w);
         if i.pressed {
             m.press_at = i.mouse;
         }
@@ -160,7 +216,7 @@ impl<'a> Ui<'a> {
     }
     /// Eases a remembered value towards `to`; `rate` is per second.
     pub fn anim(&mut self, id: u64, to: f32, rate: f32) -> f32 {
-        let motion = !self.cx.cfg.reduce_motion;
+        let motion = !self.cx.cfg.calm();
         let v = self.m.anim.entry(id).or_insert(to);
         if !motion {
             *v = to;
@@ -202,8 +258,11 @@ impl<'a> Ui<'a> {
             self.c.stroke(q, rad, 1., hl);
         } else if !liquid {
             let d = th.dark;
+            let old = th.flat();
             self.c.stroke(q, rad, 0.5, hl);
-            self.c.stroke(q.inset(0.5), rad - 0.5, 0.5, Col::WHITE.a(if d { 0.18 } else { 0.35 }));
+            if !old || d {
+                self.c.stroke(q.inset(0.5), rad - 0.5, 0.5, Col::WHITE.a(if d { 0.18 } else { 0.35 }))
+            }
         }
     }
 
@@ -284,9 +343,82 @@ impl<'a> Ui<'a> {
 
     // ---- controls
 
+    /// The body of a button or pop-up on the Macs before Big Sur.
+    pub fn old_face(&mut self, q: R, rad: f32, primary: bool, held: bool, off: bool) {
+        let th = self.cx.th.clone();
+        let a = if off { 0.55 } else { 1. };
+        if th.aqua() {
+            // brushed light from above, a brighter belly, a gray outline
+            let (t, m, b, line) = match (primary && !off, held, th.dark) {
+                (true, false, _) => (0xd9ebfc, 0xa4cdf5, 0xc9e8fe, 0x4f77a4),
+                (_, true, false) => (0x9ec4ee, 0x6da6e4, 0xa6d6fb, 0x4f77a4),
+                (_, true, true) => (0x3c6ea8, 0x2f5c94, 0x4c82c0, 0x101418),
+                (_, _, true) => (0x6e6e72, 0x5a5a5e, 0x626266, 0x161618),
+                _ => (0xffffff, 0xf1f1f1, 0xe9e9e9, 0x9c9c9c),
+            };
+            self.c.shadow(q, rad, 1.5, 0.8, Col::BLACK.a(0.16 * a));
+            let up = r(q.x, q.y, q.w, (q.h / 2.).round());
+            self.c.rr_grad(q, rad, rgb(m).mix(rgb(b), 0.1).a(a), rgb(b).a(a), false);
+            self.c.push(up, 1.);
+            self.c.rr_grad(r(q.x, q.y, q.w, q.h), rad, rgb(t).a(a), rgb(t).mix(rgb(m), 1.).a(a), false);
+            self.c.pop();
+            self.c.stroke(q, rad, 1., rgb(line).a(a));
+            return;
+        }
+        self.c.shadow(q, rad, 1.6, 0.6, Col::BLACK.a(if th.dark { 0.45 } else { 0.24 } * a));
+        if primary && !off {
+            let k = if held { 0.16 } else { 0. };
+            self.c.rr_grad(q, rad, th.accent.mix(Col::WHITE, 0.34).mix(Col::BLACK, k), th.accent.mix(Col::WHITE, 0.02).mix(Col::BLACK, k), false);
+            return self.c.stroke(q, rad, 0.5, th.accent.mix(Col::BLACK, 0.2).a(0.6));
+        }
+        let f = if th.dark { rgb(if held { 0x7a7a7a } else { 0x656565 }) } else if held { rgb(0xe9e9e9) } else { Col::WHITE };
+        self.c.rr_grad(q, rad, f.a(a), f.mix(Col::BLACK, 0.025).a(a), false);
+        self.c.stroke(q, rad, 0.5, Col::BLACK.a(if th.dark { 0.5 } else { 0.13 }));
+    }
+    /// A check box in the style of the time, with its middle line at `cy`.
+    pub fn check(&mut self, x: f32, cy: f32, on: bool, held: bool) {
+        let th = self.cx.th.clone();
+        let b = R::center(x + 7., cy, 14., 14.);
+        if on && !th.aqua() {
+            self.c.rr_grad(b, 3., th.accent.mix(Col::WHITE, 0.32), th.accent.mix(Col::WHITE, 0.06), false);
+            self.c.stroke(b, 3., 0.5, th.accent.mix(Col::BLACK, 0.2).a(0.5));
+            self.c.line(&[(b.x + 3.7, b.y + 7.3), (b.x + 6.1, b.y + 10.2), (b.x + 10.4, b.y + 3.7)], 1.9, Col::WHITE);
+            return;
+        }
+        self.old_face(b, 3., on, held, false);
+        if on {
+            // the tick swings out of its box
+            self.c.line(&[(b.x + 3.4, b.y + 6.6), (b.x + 6.2, b.y + 10.6), (b.x + 13.4, b.y - 0.6)], 2.2, if th.dark { Col::WHITE } else { rgb(0x0a2034) });
+        }
+    }
+    /// A pop-up button: a value, and arrows at its end.
+    pub fn old_popup(&mut self, q: R, label: &str, held: bool) {
+        let th = self.cx.th.clone();
+        let rad = th.ctl_r;
+        self.old_face(q, rad, false, held, false);
+        let cap = r(q.right() - 17., q.y, 17., q.h);
+        if th.aqua() {
+            let c = th.text.a(0.75);
+            let (x, y) = (q.right() - 10., q.cy());
+            self.c.poly(&[(x - 3., y - 1.8), (x + 3., y - 1.8), (x, y - 5.6)], c);
+            self.c.poly(&[(x - 3., y + 1.8), (x + 3., y + 1.8), (x, y + 5.6)], c);
+        } else {
+            self.c.push(cap, 1.);
+            self.c.rr_grad(q, rad, th.accent.mix(Col::WHITE, 0.32), th.accent.mix(Col::WHITE, 0.04), false);
+            self.c.pop();
+            let (x, y) = (cap.cx() - 0.5, cap.cy());
+            for s in [-1f32, 1.] {
+                self.c.line(&[(x - 2.9, y + s * 2.2), (x, y + s * 5.), (x + 2.9, y + s * 2.2)], 1.5, Col::WHITE);
+            }
+        }
+        self.c.text(r(q.x + 9., q.y, q.w - 28., q.h), label, F(13., REG), th.text, Al::L);
+    }
+
     pub fn toggle(&mut self, id: u64, x: f32, cy: f32, on: bool) -> bool {
         let liquid = self.cx.th.liquid;
-        let (w, h) = if liquid { (42., 22.) } else if self.cx.th.fam == Fam::Win10 { (44., 20.) } else { (38., 22.) };
+        let mac = self.cx.th.fam == Fam::Mac;
+        // the Mac's small ones, as its settings use them
+        let (w, h) = if liquid { (36., 16.) } else if self.cx.th.fam == Fam::Win10 { (44., 20.) } else if mac { (26., 15.) } else { (38., 22.) };
         let q = r(x - w, cy - h / 2., w, h);
         let resp = self.click(id, q.inset(-4.));
         let t = self.anim(id, on as u8 as f32, 16.);
@@ -312,13 +444,19 @@ impl<'a> Ui<'a> {
             }
             return resp.clicked;
         }
+        if th.prefs_grid {
+            // switches came with Ventura
+            self.check(x - 14., cy, on, resp.held);
+            return resp.clicked;
+        }
         let off = if th.dark { Col::WHITE.a(0.20) } else { Col::BLACK.a(0.14) };
         self.c.rr(q, h / 2., off.mix(th.accent, t));
         let stretch = if resp.held { 3. } else { 0. };
-        let kw = if liquid { 24. } else { 18. } + stretch;
-        let k = r(q.x + 2. + t * (w - kw - 4.), q.y + 2., kw, h - 4.);
-        self.c.shadow(k, 9., 3., 1., Col::BLACK.a(0.30));
-        self.c.rr(k, 9., Col::WHITE);
+        let e = if liquid { 2. } else if mac { 1. } else { 2. };
+        let kw = if liquid { 21. } else { h - 2. * e } + stretch;
+        let k = r(q.x + e + t * (w - kw - 2. * e), q.y + e, kw, h - 2. * e);
+        self.c.shadow(k, k.h / 2., 3., 0.8, Col::BLACK.a(0.30));
+        self.c.rr(k, k.h / 2., Col::WHITE);
         resp.clicked
     }
     pub fn slider(&mut self, id: u64, q: R, v: &mut f32) -> bool {
@@ -331,6 +469,28 @@ impl<'a> Ui<'a> {
             *v = n;
         }
         let th = self.cx.th.clone();
+        if th.flat() {
+            let tr = r(q.x, q.cy() - 1.5, q.w, 3.);
+            let x = q.x + q.w * *v;
+            self.c.rr(tr, 1.5, if th.dark { rgb(0x565656) } else { rgb(if th.aqua() { 0xa8a8a8 } else { 0xb9b9b9 }) });
+            if !th.aqua() {
+                self.c.rr(r(tr.x, tr.y, (q.w * *v).max(3.), 3.), 1.5, th.accent.mix(Col::WHITE, 0.12))
+            }
+            let k = R::center(x, q.cy(), 15., 15.);
+            self.old_face(k, 7.5, th.aqua(), resp.held, false);
+            return ch;
+        }
+        if th.fam == Fam::Mac && !th.liquid {
+            // Ventura to Sequoia: a thin gray line and a narrow white handle
+            self.c.rr(r(q.x, q.cy() - 1.5, q.w, 3.), 1.5, th.text.a(0.13));
+            for x in [q.x, q.right() - 1.] {
+                self.c.rect(r(x, q.cy() - 4., 1., 8.), th.text.a(0.16))
+            }
+            let k = R::center((q.x + q.w * *v).clamp(q.x + 4., q.right() - 4.), q.cy(), 8., 20.);
+            self.c.shadow(k, 4., 2.5, 0.8, Col::BLACK.a(0.34));
+            self.c.rr(k, 4., if th.dark { rgb(0xcfcfcf) } else { Col::WHITE });
+            return ch;
+        }
         let tr = r(q.x, q.cy() - 2., q.w, 4.);
         self.c.rr(tr, 2., th.ctl.a(1.6).mix(th.text, 0.06));
         self.c.rr(r(tr.x, tr.y, (q.w * *v).max(4.), 4.), 2., th.accent);
@@ -381,6 +541,13 @@ impl<'a> Ui<'a> {
             self.c.text(q.inset(4.), label, F(13., REG), th.text, Al::C);
             return resp.clicked;
         }
+        if th.flat() {
+            let h = q.h.min(22.);
+            let f = R::center(q.cx(), q.cy(), q.w, h);
+            self.old_face(f, rad, primary, resp.held, false);
+            self.c.text(f.inset(4.), label, F(13., REG), if primary && !th.aqua() { Col::WHITE } else { th.text }, Al::C);
+            return resp.clicked;
+        }
         let bg = if primary {
             th.accent
         } else if th.liquid || th.fam == Fam::Gnome || th.fam == Fam::Win10 {
@@ -417,6 +584,16 @@ impl<'a> Ui<'a> {
         }
         let th = self.cx.th.clone();
         let rad = th.ctl_r.min(q.h.min(q.w) / 2.).max(if th.fam == Fam::Mac { 6. } else { 0. });
+        if th.flat() {
+            let f = R::center(q.cx(), q.cy(), q.w, 22.);
+            self.old_face(f, th.ctl_r, false, resp.held, off);
+            if on {
+                self.c.rr(f, th.ctl_r, rgb(if th.dark { 0xcfcfcf } else { 0x6c6c6c }))
+            }
+            let ink = if on { rgb(if th.dark { 0x2c2c2c } else { 0xffffff }) } else { th.text.a(if off { 0.28 } else { 0.68 }) };
+            self.c.sym_w(sym, f.cx(), f.cy(), 14.5, ink, 2.2);
+            return resp;
+        }
         if on {
             self.c.rr(q, rad, th.sel_dim)
         } else if resp.hover {
@@ -431,6 +608,33 @@ impl<'a> Ui<'a> {
     }
     pub fn segmented(&mut self, id: u64, q: R, items: &[&str], sel: usize, icons: bool) -> Option<usize> {
         let th = self.cx.th.clone();
+        if th.flat() {
+            let f = R::center(q.cx(), q.cy(), q.w, 22.);
+            self.old_face(f, th.ctl_r, false, false, false);
+            let w = f.w / items.len() as f32;
+            let mut out = None;
+            for (i, t) in items.iter().enumerate() {
+                let b = r(f.x + i as f32 * w, f.y, w, f.h);
+                let on = i == sel;
+                if self.click(id + 1 + i as u64, b).clicked {
+                    out = Some(i)
+                }
+                if on {
+                    self.c.push(b, 1.);
+                    if th.aqua() {
+                        self.c.rr_grad(f, th.ctl_r, rgb(0x5d6167), rgb(0x878b92), false)
+                    } else {
+                        self.c.rr_grad(f, th.ctl_r, th.accent.mix(Col::WHITE, 0.30), th.accent.mix(Col::WHITE, 0.04), false)
+                    }
+                    self.c.pop()
+                } else if i > 0 && i != sel + 1 {
+                    self.c.rect(r(b.x, b.y, 0.7, b.h), Col::BLACK.a(0.14))
+                }
+                let ink = if on { Col::WHITE } else { th.text };
+                if icons { self.c.sym_w(t, b.cx(), b.cy(), 14.5, ink.a(0.85), 2.) } else { self.c.text(b, t, F(13., REG), ink, Al::C); }
+            }
+            return out;
+        }
         let rad = if th.fam == Fam::Mac && !th.liquid { 6.5 } else { th.ctl_r.min(q.h / 2.) };
         self.c.rr(q, rad, th.ctl);
         let w = (q.w - 4.) / items.len() as f32;
@@ -456,15 +660,24 @@ impl<'a> Ui<'a> {
     /// Value button that opens a pop-up menu through the shell.
     pub fn picker(&mut self, id: u64, right: f32, cy: f32, label: &str, items: impl FnOnce() -> Vec<Item>) {
         let th = self.cx.th.clone();
-        let w = measure(label, F(13., REG)) + 34.;
+        let w = measure(label, F(13., REG)) + if th.flat() { 38. } else { 34. };
         let q = r(right - w, cy - 11., w, 22.);
         let resp = self.click(id, q);
+        if th.flat() {
+            self.old_popup(q, label, resp.held);
+            if resp.clicked {
+                let (x, y) = self.to_screen(q.x - 12., q.y - 4.);
+                self.cx.send(Cmd::Show(Popup::Menu("picker".into(), items(), (x, y, false))));
+            }
+            return;
+        }
         if resp.hover {
             self.c.rr(q, if th.liquid { 11. } else { 5. }, th.ctl);
         }
         self.c.text(r(q.x + 9., q.y, w - 28., 22.), label, F(13., REG), th.text, Al::L);
-        self.c.rr(r(q.right() - 20., cy - 8., 16., 16.), if th.liquid { 8. } else { 4. }, th.ctl);
-        self.c.sym_w("chevrons-up-down", q.right() - 12., cy, 11., th.text, 2.6);
+        let b = if th.liquid { R::center(q.right() - 11., cy, 18., 18.) } else { R::center(q.right() - 9., cy, 14., 16.) };
+        self.c.rr(b, if th.liquid { 9. } else { 4. }, th.ctl);
+        self.c.sym_w("chevrons-up-down", b.cx(), cy, 11., th.text, 2.6);
         if resp.clicked {
             let (x, y) = self.to_screen(q.x - 6., q.y - 4.);
             self.cx.send(Cmd::Show(Popup::Menu("picker".into(), items(), (x, y, false))));
@@ -560,8 +773,11 @@ impl<'a> Ui<'a> {
             }
         }
         if !bare {
-            let rad = if th.fam == Fam::Mac && !th.liquid { 6. } else { th.ctl_r.min(q.h / 2.) };
-            if matches!(th.fam, Fam::Mac | Fam::Gnome) {
+            let rad = if th.flat() { 0. } else if th.fam == Fam::Mac && !th.liquid { 6. } else { th.ctl_r.min(q.h / 2.) };
+            if th.flat() {
+                self.c.rr(q, rad, if th.dark { rgb(0x1f1f1f) } else { Col::WHITE });
+                self.c.stroke(q, rad, 0.7, Col::BLACK.a(if th.dark { 0.6 } else { 0.28 }));
+            } else if matches!(th.fam, Fam::Mac | Fam::Gnome) {
                 self.c.rr(q, rad, th.ctl);
             } else {
                 self.c.rr(q, rad, th.win);
@@ -681,21 +897,33 @@ impl<'a> Ui<'a> {
                     let c = (q.right() - if gn { 24. } else { 19. } - i as f32 * st, cy);
                     let d = if gn { 24. } else { 18. };
                     let resp = self.click(hid("wb", *a as usize), R::center(c.0, c.1, st, 28.));
-                    if gn {
+                    if th.cin {
+                        // the close button is always a filled dot in the accent color
+                        let q = if *a == 1 && focused { th.accent.mix(Col::BLACK, if resp.hover { 0.14 } else { 0. }) } else { th.text.a(if resp.hover { 0.16 } else { 0. }) };
+                        self.c.circle(c.0, c.1, 9.5, q);
+                    } else if th.mate {
+                        let q = R::center(c.0, c.1, 21., 19.);
+                        if resp.hover || *a == 1 && focused {
+                            let col = if *a == 1 { th.accent } else { th.ctl_hi };
+                            self.c.rr_grad(q, 3., col.mix(Col::WHITE, 0.16), col.mix(Col::BLACK, if resp.held { 0.2 } else { 0.05 }), false);
+                            self.c.stroke(q, 3., 1., col.mix(Col::BLACK, 0.32));
+                        }
+                    } else if gn {
                         self.c.circle(c.0, c.1, d / 2., th.text.a(if resp.held { 0.24 } else if resp.hover { 0.16 } else { 0.09 }));
                     } else if resp.hover || *a == 1 && focused {
                         let hot = if *a == 1 { rgb(0xda4453) } else { th.text };
                         self.c.circle(c.0, c.1, d / 2., if resp.hover { hot } else { Col::CLEAR });
                     }
-                    let ink = if !gn && resp.hover { if *a == 1 { Col::WHITE } else { th.toolbar } } else { th.text.a(if focused { 0.95 } else { 0.5 }) };
-                    let s = match (a, gn) {
+                    let ink = if (th.cin || th.mate) && *a == 1 && focused { Col::WHITE } else if th.cin || th.mate { th.text.a(if focused { 0.9 } else { 0.5 }) } else if !gn && resp.hover { if *a == 1 { Col::WHITE } else { th.toolbar } } else { th.text.a(if focused { 0.95 } else { 0.5 }) };
+                    let gl = gn || th.cin || th.mate;
+                    let s = match (a, gl) {
                         (1, _) => "x",
                         (3, true) => "square",
                         (3, false) => "chevron-up",
                         (_, true) => "minus",
                         _ => "chevron-down",
                     };
-                    self.c.sym_w(s, c.0, c.1, if *a == 3 && gn { 11. } else { 15. }, ink, if gn { 2.4 } else { 1.9 });
+                    self.c.sym_w(s, c.0, c.1, if *a == 3 && gl { 11. } else if gl && !gn { 13.5 } else { 15. }, ink, if gl { 2.4 } else { 1.9 });
                     if resp.clicked {
                         out = *a
                     }
@@ -723,17 +951,30 @@ impl<'a> Ui<'a> {
         let area = r(x - 4., cy - d / 2. - 4., 3. * d + 2. * g + 8., d + 8.);
         let over = self.i.inside && area.has(self.i.mouse);
         let mut out = 0;
-        let cols = [(0xff5f57, 0xe0443e, 0x7a1510), (0xfebc2e, 0xd89e24, 0x7d4c00), (0x28c840, 0x1aab29, 0x0b5a14)];
-        for (i, (a, b, s)) in cols.iter().enumerate() {
+        let cols = [(th.light_1, 0x7a1510), (th.light_2, 0x7d4c00), (th.light_3, 0x0b5a14)];
+        for (i, (a, s)) in cols.iter().enumerate() {
             let cx = x + d / 2. + i as f32 * (d + g);
             let q = R::center(cx, cy, d + g * 0.8, d + 6.);
             let resp = self.click(hid("light", i), q);
             if resp.clicked {
                 out = i as u8 + 1
             }
-            if focused || over {
-                self.c.circle(cx, cy, d / 2., rgb(*b));
-                self.c.circle(cx, cy, d / 2. - 0.5, rgb(*a));
+            if th.aqua() {
+                // glass beads: a dark collar, light pooling low, a highlight on top
+                let a = if focused || over { *a } else { rgb(0xc9c9cb) };
+                self.c.circle(cx, cy + 0.6, d / 2., Col::WHITE.a(0.55));
+                self.c.circle(cx, cy, d / 2., a.mix(Col::BLACK, 0.52));
+                self.c.circle(cx, cy, d / 2. - 0.8, a.mix(Col::BLACK, 0.16));
+                self.c.circle(cx, cy + 0.9, d / 2. - 1.5, a);
+                self.c.circle(cx, cy + 2.2, d / 2. - 2.8, a.mix(Col::WHITE, 0.38));
+                self.c.circle(cx, cy + 2.9, d / 2. - 4., a.mix(Col::WHITE, 0.60));
+                self.c.rr(r(cx - 3.1, cy - d / 2. + 1.3, 6.2, 3.6), 1.8, Col::WHITE.a(0.62));
+                if resp.held {
+                    self.c.circle(cx, cy, d / 2., Col::BLACK.a(0.25))
+                }
+            } else if focused || over {
+                self.c.circle(cx, cy, d / 2., a.mix(Col::BLACK, 0.13));
+                self.c.circle(cx, cy, d / 2. - 0.5, *a);
                 if resp.held {
                     self.c.circle(cx, cy, d / 2., Col::BLACK.a(0.22));
                 }

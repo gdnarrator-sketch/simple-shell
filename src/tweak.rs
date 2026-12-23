@@ -32,6 +32,18 @@ pub const COLORS: &[(&str, &str)] = &[
     ("menu", "Menus and pop-ups"),
     ("control", "Buttons"),
 ];
+/// Colors inside the built-in apps. They follow the look unless someone sets them.
+pub const APP_COLORS: &[(&str, &str)] = &[
+    ("terminal_background", "Terminal background"),
+    ("terminal_text", "Terminal text"),
+    ("terminal_cursor", "Terminal cursor"),
+    ("map_land", "Map: land"),
+    ("map_water", "Map: water"),
+    ("map_park", "Map: parks"),
+    ("map_road", "Map: roads"),
+    ("map_building", "Map: buildings"),
+    ("map_text", "Map: names"),
+];
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Tweak {
@@ -79,7 +91,7 @@ impl Tweak {
         if let Some(n) = NUMBERS.iter().find(|n| n.0 == k) {
             let f = v.as_f64().ok_or(format!("theme.{k} must be a number"))? as f32;
             self.numbers.insert(k.into(), f.clamp(n.2, n.3));
-        } else if COLORS.iter().any(|c| c.0 == k) {
+        } else if COLORS.iter().chain(APP_COLORS).any(|c| c.0 == k) {
             let c = v.as_str().and_then(hex).ok_or(format!("theme.{k} must be a color like \"#3366ff\""))?;
             self.colors.insert(k.into(), [c.0, c.1, c.2, c.3]);
         } else {
@@ -137,7 +149,11 @@ impl Tweak {
                 }
                 "shadow" => th.shadow = Col(th.shadow.0, th.shadow.1, th.shadow.2, (v * 255.) as u8),
                 "shadow_blur" => th.shadow_blur = v,
-                "dock_padding" => th.dock_pad = v,
+                "dock_padding" => {
+                    // counted from the tile, which sits a little inside its icon
+                    let v = v + 4.7;
+                    (th.dock_top, th.dock_bot, th.dock_side) = (v, v, v)
+                }
                 _ => {}
             }
         }
@@ -193,7 +209,7 @@ impl Theme {
             "saturation" => self.glass_dock.sat,
             "shadow" => self.shadow.3 as f32 / 255.,
             "shadow_blur" => self.shadow_blur,
-            "dock_padding" if self.panel_h == 0. => self.dock_pad,
+            "dock_padding" if self.panel_h == 0. => ((self.dock_top + self.dock_bot) / 2. - 4.7).max(0.),
             _ => return None,
         })
     }

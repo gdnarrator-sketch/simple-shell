@@ -46,6 +46,18 @@ pub struct Media {
     pub app: String,
     pub playing: bool,
     pub art: Option<Arc<Pixmap>>,
+    /// Where the song was, in seconds, when that was read, and how long it is. 0 when the player doesn't say
+    pub pos: f32,
+    pub read: Option<std::time::Instant>,
+    pub len: f32,
+    pub seek: bool,
+}
+impl Media {
+    /// Where the song is by now.
+    pub fn at(&self) -> f32 {
+        let run = if self.playing { self.read.map_or(0., |r| r.elapsed().as_secs_f32()) } else { 0. };
+        (self.pos + run).min(self.len.max(0.))
+    }
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Note {
@@ -102,7 +114,135 @@ pub struct Sys {
     pub plugins: Vec<crate::plugins::Info>,
     pub plug: Vec<crate::plugins::Out>,
     pub update: Update,
+    pub shield: Shield,
     pub plug_hits: (String, Vec<crate::plugins::Hit>),
+    pub tray: Vec<TrayIcon>,
+    pub perf: Perf,
+    pub wayfarer: Wayfarer,
+    pub starts: Vec<StartApp>,
+    /// Windows kept in front
+    pub on_top: Vec<isize>,
+    /// Messages waiting in iSender
+    pub unread: u32,
+}
+/// An icon another app keeps in the tray.
+#[derive(Clone)]
+pub struct TrayIcon {
+    pub id: u32,
+    pub tip: String,
+    pub icon: Option<Arc<Pixmap>>,
+    pub hidden: bool,
+}
+impl PartialEq for TrayIcon {
+    fn eq(&self, o: &Self) -> bool {
+        self.id == o.id && self.tip == o.tip && self.hidden == o.hidden && self.icon.as_ref().map(Arc::as_ptr) == o.icon.as_ref().map(Arc::as_ptr)
+    }
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum TrayAct {
+    Click,
+    Double,
+    Menu,
+}
+/// The performance page: which tweaks are on, and what this computer is.
+#[derive(Clone, Default, PartialEq)]
+pub struct Perf {
+    pub read: bool,
+    pub on: Vec<(&'static str, bool)>,
+    pub busy: bool,
+    pub ram_gb: f32,
+    pub gpu: String,
+    pub gpu_mb: u32,
+    /// Why lite mode suits this computer, if it does
+    pub low: Option<String>,
+    /// A full-screen game has the computer to itself right now
+    pub gaming: bool,
+    pub reboot: bool,
+}
+impl Perf {
+    pub fn is(&self, id: &str) -> bool {
+        self.on.iter().any(|x| x.0 == id && x.1)
+    }
+}
+#[derive(Clone, Default, PartialEq)]
+pub struct Wayfarer {
+    /// Where it is installed, if it is
+    pub path: Option<String>,
+    /// The Firefox edition came along with this copy of Simple Shell
+    pub bundled: bool,
+    pub edition: String,
+    pub busy: Option<f32>,
+    pub error: String,
+}
+/// Something in quarantine.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Boxed {
+    pub id: String,
+    pub name: String,
+    pub from: String,
+    pub why: Vec<String>,
+    pub at: i64,
+    pub when: String,
+    pub size: u64,
+    pub sha: String,
+}
+/// A file that needs a decision.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Doubt {
+    pub path: String,
+    pub name: String,
+    pub why: String,
+    pub sha: String,
+    /// Can be repaired rather than taken away
+    pub changed: bool,
+}
+/// Where Simple Shell Defender stands.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shield {
+    pub boxed: Vec<Boxed>,
+    /// Waiting for a decision
+    pub open: Vec<Doubt>,
+    pub log: Vec<(String, String)>,
+    /// Files looked at so far
+    pub checked: u64,
+    /// While checking folders: how many files, and which one now
+    pub scan: Option<(u32, String)>,
+    /// How the last such check ended
+    pub last: String,
+    /// Windows' own antivirus and firewall, where known
+    pub antivirus: Option<bool>,
+    pub firewall: Option<bool>,
+    /// A VirusTotal key is stored
+    pub key: bool,
+    pub key_note: String,
+    /// Apps that may change the system without a question
+    pub trusted: Vec<String>,
+}
+/// What can be asked of Simple Shell Defender.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Guard {
+    Refresh,
+    /// These files and folders, or the usual places when empty
+    Scan(Vec<String>),
+    StopScan,
+    /// Goes through installed apps for anything added to them
+    ScanApps,
+    /// Takes out what was added to an app
+    Cure(String),
+    Box(String),
+    /// fingerprint, name
+    Keep(String, String),
+    OpenAnyway(String, String),
+    /// Opens an app that may change the system: program, arguments, folder, and whether to ask again next time
+    Trust(String, String, String, bool),
+    Distrust(String),
+    Restore(String),
+    Delete(String),
+    Key(String),
+    DropStart(String),
+    Starts,
+    Seen,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum UpState {
@@ -163,8 +303,12 @@ pub enum Popup {
     Launchpad,
     MissionControl,
     About,
+    /// What the last update brought
+    News,
     /// title, body, confirm label, action
     Alert(String, String, String, Box<Cmd>),
+    /// The same with a third way: title, body, confirm label, action, other label, other action
+    Choice(String, String, String, Box<Cmd>, String, Box<Cmd>),
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cmd {
@@ -175,11 +319,23 @@ pub enum Cmd {
     Wifi(bool),
     Bluetooth(bool),
     PlayPause,
+    /// Goes to a second of the song
+    Seek(f32),
     Next,
     Prev,
     Launch(String, String),
     Open(String),
     OpenWith(String),
+    /// Starts something as administrator; Windows asks
+    Elevate(String),
+    /// Starts the account engine, for its page
+    Account,
+    /// Leaves the account on this PC
+    AccountOut,
+    /// Whose settings count when two PCs meet: true for the other one's
+    SyncPick(bool),
+    /// Fetches a free typeface or emoji, by name
+    FontGet(String),
     Uri(String),
     Activate(isize),
     Minimize(isize),
@@ -187,6 +343,8 @@ pub enum Cmd {
     Zoom(isize),
     Tile(isize, Tile),
     HideApp(String),
+    /// Every app but this one
+    HideOthers(String),
     QuitApp(String),
     ShowAll,
     MinimizeAll,
@@ -209,6 +367,17 @@ pub enum Cmd {
     MovePin(String, usize),
     ConfigChanged,
     PickWallpaper,
+    /// Asks for a picture file: "icon:<app>", "wall" or "wall-dark", with "mk-" in front for the Theme Maker
+    Picture(String),
+    IconReset(String),
+    /// Asks for a folder and matches its pictures to apps by name
+    IconFolder,
+    /// Opens the Theme Maker, with a theme of theirs or nothing
+    Maker(String),
+    /// Asks for a theme file and opens it there
+    ThemeOpen,
+    ThemeOn(String),
+    ThemeDelete(String),
     TaskManager,
     WindowsTaskbar,
     SysMon,
@@ -239,7 +408,17 @@ pub enum Cmd {
     TrashFiles(Vec<String>),
     ClipFiles(Vec<String>, bool),
     PasteInto(String),
+    /// Asks first
     QuitShell,
+    QuitNow,
+    Tray(u32, TrayAct, (i32, i32)),
+    /// Turns performance tweaks on or off, by id
+    PerfSet(Vec<(&'static str, bool)>),
+    PerfRead,
+    /// Installs an edition of Wayfarer: "firefox" or "chromium"
+    WayfarerGet(String),
+    WayfarerOpen,
+    CloseExplorer,
     BootDone,
     BootPreview,
     UpdateCheck,
@@ -253,6 +432,27 @@ pub enum Cmd {
     /// Posted back to the Finder window that opened a context menu
     FinderAct(String),
     DragWindow,
+    Guard(Guard),
+    /// One of Simple Shell's own apps, and what to open in it
+    App(String, String),
+    /// The command line new terminal tabs start
+    TermShell(String),
+    /// Cleans these kinds of leftovers
+    Clean(Vec<&'static str>),
+    /// Reads what opens by itself at sign-in, and turns one of them on or off
+    Starts,
+    StartSet(String, bool),
+    Backup,
+    Restore,
+    ResetAll,
+    /// True to delete the settings too
+    Uninstall(bool),
+    /// The dark screen with the time, now
+    Aod,
+    /// Keeps a window in front of the others, or lets it go
+    OnTop(isize, bool),
+    /// Experimental builds on or off
+    Channel(bool),
 }
 
 /// A menu entry.
@@ -306,3 +506,18 @@ impl Item {
         self
     }
 }
+
+/// Something that opens by itself at sign-in.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StartApp {
+    pub id: String,
+    pub name: String,
+    pub exe: String,
+    pub on: bool,
+    /// For every account, so it takes an administrator to change
+    pub pc: bool,
+}
+/// The apps that come with Simple Shell, besides the file manager, Settings and System Monitor.
+/// What comes with Simple Shell and is always as new as Simple Shell itself.
+pub const CORE: &[&str] = &["finder", "settings", "isender", "maps", "terminal", "sysmon", "space", "maker", "docs"];
+pub const APPS: &[(&str, &str)] = &[("terminal", "Terminal"), ("maps", "Maps"), ("space", "Disk Map"), ("isender", "iSender")];

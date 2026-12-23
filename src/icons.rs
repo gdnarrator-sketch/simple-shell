@@ -66,6 +66,15 @@ pub struct IconStore {
     pub fam: Fam,
     /// Uses the shell's own app artwork in every style, for pictures taken away from Windows
     pub own: bool,
+    /// Made of glass, the color of tinted icons, and whether clear and tinted ones are dark (None: like the look)
+    pub glass: bool,
+    pub tint: Col,
+    pub shade: Option<bool>,
+    mine: std::collections::BTreeMap<String, String>,
+    /// Draws the next ones upside down, for reflections
+    pub flip: bool,
+    /// Shapes from before every icon was a rounded square
+    pub era: u8,
 }
 const SIZES: [u32; 8] = [24, 32, 48, 64, 96, 128, 192, 256];
 
@@ -104,6 +113,19 @@ fn art_for(name: &str) -> Option<&'static str> {
 }
 
 impl IconStore {
+    /// Takes on the icon shapes of a style.
+    pub fn suit(&mut self, th: &crate::theme::Theme) {
+        self.fam = th.fam;
+        if self.era != th.era as u8 {
+            self.era = th.era as u8;
+            self.masters.clear()
+        }
+        if (self.glass, self.tint, self.shade) != (th.icon_glass, th.icon_tint, th.icon_shade) {
+            (self.glass, self.tint, self.shade) = (th.icon_glass, th.icon_tint, th.icon_shade);
+            self.masters.clear()
+        }
+        SET.store(if th.cin { 1 } else if th.mate { 2 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
+    }
     pub fn new(wake: impl Fn() + Send + Sync + 'static) -> IconStore {
         let (tx, jr) = mpsc::channel::<String>();
         let (rt, rx) = mpsc::channel();
@@ -113,7 +135,7 @@ impl IconStore {
             let (jr, rt, wake) = (jr.clone(), rt.clone(), wake.clone());
             std::thread::spawn(move || loop {
                 let Ok(p) = jr.lock().unwrap().recv() else { break };
-                let img = if let Some(f) = p.strip_prefix("thumb:") { thumb(f) } else { plat::icon(&p, 256) };
+                let img = if let Some(f) = p.strip_prefix("own:") { crate::pictures::path(f).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("thumb:") { thumb(f) } else { plat::icon(&p, 256) };
                 let img = img.and_then(|i| pack(&i));
                 if rt.send((p, img)).is_err() {
                     break;
@@ -121,7 +143,7 @@ impl IconStore {
                 wake();
             });
         }
-        IconStore { raw: HashMap::new(), open: Shelf::new(8 << 20), masters: Shelf::new(16 << 20), pending: HashSet::new(), tx, rx, fam: Fam::Mac, own: false }
+        IconStore { raw: HashMap::new(), open: Shelf::new(8 << 20), masters: Shelf::new(16 << 20), pending: HashSet::new(), tx, rx, fam: Fam::Mac, own: false, glass: true, tint: rgb(0x0a72f5), shade: None, mine: Default::default(), flip: false, era: 0 }
     }
     /// Collects finished loads; true when something new arrived.
     pub fn pump(&mut self) -> bool {
@@ -160,6 +182,18 @@ impl IconStore {
     pub fn rest(&mut self) {
         self.open.clear()
     }
+    /// Puts on people's own icons.
+    pub fn wear(&mut self, l: &std::collections::BTreeMap<String, String>) {
+        if self.mine == *l {
+            return;
+        }
+        if self.mine.get("logo") != l.get("logo") {
+            let p = l.get("logo").and_then(|n| crate::pictures::path(n)).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 512));
+            crate::gfx::own_mark(p.map(Rc::new))
+        }
+        self.mine = l.clone();
+        self.masters.clear()
+    }
     pub fn clear_masters(&mut self) {
         self.masters.clear()
     }
@@ -172,9 +206,45 @@ impl IconStore {
         let px = *SIZES.iter().find(|s| **s >= need).unwrap_or(&256);
         // The Windows styles show Windows' own artwork for Windows' own apps
         let art = if matches!(self.fam, Fam::Win10 | Fam::Win7) && !self.own { None } else { art_for(name) };
-        let builtin = matches!(key, "finder" | "apps" | "settings" | "sysmon" | "trash" | "trash-full" | "folder" | "about" | "docs") || art.is_some();
-        let cache = if builtin { art.unwrap_or(key) } else { path }.to_string();
-        let mk = (cache.clone(), px, st as u8, dark);
+        let builtin = matches!(key, "finder" | "apps" | "settings" | "sysmon" | "trash" | "trash-full" | "folder" | "about" | "docs" | "maker") || art.is_some() || (path.is_empty() && tiles::known(key));
+        let own = self.mine.get(key).or_else(|| self.mine.get(art?)).or_else(|| self.mine.get(match key { "trash-full" => "trash", "about" => "logo", _ => return None }));
+        if let Some(k) = own.map(|n| format!("own:{n}")) {
+            let mk = (k.clone(), px, 0, false);
+            if let Some(m) = self.masters.get(&mk) {
+                return c.image(&m, q, op);
+            }
+            if let Some(p) = self.raw(&k) {
+                let mut t = Canvas::new(px, px, 1.);
+                t.image(&p, r(0., 0., px as f32, px as f32), 1.);
+                let m = Rc::new(t.px);
+                c.image(&m, q, op);
+                self.masters.put(mk, m)
+            }
+            return;
+        }
+        let mut cache = if builtin { art.unwrap_or(key) } else { path }.to_string();
+        if cache == "calendar" {
+            // a new day, a new picture
+            cache += &chrono::Datelike::day(&chrono::Local::now()).to_string()
+        }
+        let dark = if matches!(st, IconStyle::Clear | IconStyle::Tinted) { self.shade.unwrap_or(dark) } else { dark };
+        let mk = (cache.clone(), px, st as u8 | (self.fam as u8) << 2 | set() << 5, dark);
+        if self.flip {
+            let fk = (format!("~{cache}"), px, mk.2, dark);
+            let m = self.masters.get(&fk).or_else(|| {
+                let m = self.masters.get(&mk)?;
+                let mut f = Pixmap::new(m.width(), m.height())?;
+                let row = m.width() as usize * 4;
+                for (a, b) in f.data_mut().chunks_exact_mut(row).zip(m.data().chunks_exact(row).rev()) {
+                    a.copy_from_slice(b)
+                }
+                let f = Rc::new(f);
+                self.masters.put(fk, f.clone());
+                Some(f)
+            });
+            // until the upright one has been drawn there is nothing to mirror
+            return if let Some(m) = m { c.image(&m, q, op) };
+        }
         if let Some(m) = self.masters.get(&mk) {
             c.image(&m, q, op);
             return;
@@ -182,7 +252,7 @@ impl IconStore {
         let raw = if builtin { None } else { self.raw(path) };
         let loaded = builtin || self.raw.contains_key(path);
         let mut t = Canvas::new(px, px, px as f32 / 100.);
-        draw_app(&mut t, art.unwrap_or(key), name, raw.as_deref(), st, dark, self.fam);
+        draw_app(&mut t, art.unwrap_or(key), name, raw.as_deref(), Dress { st, dark, tint: self.tint, glass: self.glass }, self.fam, self.era);
         let m = Rc::new(t.px);
         c.image(&m, q, op);
         if loaded {
@@ -218,7 +288,7 @@ impl IconStore {
         }
         let mut t = Canvas::new(px, px, px as f32 / 100.);
         if dir {
-            folder(&mut t, r(4., 12., 92., 76.), special, self.fam)
+            if self.fam == Fam::Mac { mac_folder(&mut t, r(4., 12., 92., 76.), special, if self.glass { 3 } else { self.era }) } else { folder(&mut t, r(4., 12., 92., 76.), special, self.fam) }
         } else {
             page(&mut t, &ext, self.fam)
         }
@@ -266,11 +336,18 @@ fn folder_symbol(n: &str) -> &'static str {
     }
 }
 
-const TR: R = R { x: 9., y: 8., w: 82., h: 82. };
+/// 1 for Cinnamon's rounder green set, 2 for MATE's; both build on Plasma's.
+pub static SET: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+fn set() -> u8 {
+    SET.load(std::sync::atomic::Ordering::Relaxed)
+}
+use crate::tiles::{self, Dress, TR};
 fn rad(f: Fam) -> f32 {
     match f {
         Fam::Mac => 18.4,
         Fam::Gnome => 21.,
+        Fam::Plasma if set() == 1 => 22.,
+        Fam::Plasma if set() == 2 => 9.,
         Fam::Plasma => 6.,
         Fam::Win10 => 3.,
         Fam::Win7 => 10.,
@@ -312,112 +389,80 @@ fn tile(c: &mut Canvas, a: Col, b: Col, st: IconStyle, dark: bool, k: f32) {
     c.shadow(TR, k, 6., 2.4, Col::BLACK.a(0.36));
     c.px.draw_pixmap(0, 0, m.px.as_ref(), &Default::default(), Default::default(), None);
 }
-/// Specular edge: bright where it faces the light, a fainter return at the lower right.
-fn rim(c: &mut Canvas, k: f32) {
-    for i in 0..12 {
-        let y = 7. + i as f32 * 7.1;
-        let t = i as f32 / 11.;
-        let a = 0.55 * (1. - t * 1.7).max(0.) + 0.26 * ((t - 0.62) / 0.38).max(0.);
-        c.push(r(0., y, 100., 7.1), 1.);
-        c.stroke(TR, k, 1.2, Col::WHITE.a(a));
-        c.pop();
-    }
-    c.stroke(TR.inset(-0.4), k, 0.5, Col::BLACK.a(0.14));
-}
-/// A raised translucent piece sitting on the tile.
-fn slab(c: &mut Canvas, q: R, k: f32, a: Col, b: Col) {
-    c.shadow(q, k, 5., 1.6, Col::BLACK.a(0.26));
-    c.rr_grad(q, k, a, b, false);
-    c.push(r(q.x - 1., q.y - 1., q.w + 2., q.h * 0.4), 1.);
-    c.stroke(q, k, 0.9, Col::WHITE.a(0.55));
-    c.pop();
-}
-fn sym_col(st: IconStyle, c: Col, dark: bool) -> Col {
-    match st {
-        IconStyle::Default => c,
-        IconStyle::Dark => {
-            if c.luma() < 0.45 {
-                c.mix(Col::WHITE, 0.75)
-            } else {
-                c
-            }
-        }
-        IconStyle::Clear => {
-            if dark {
-                Col::WHITE.a(c.3 as f32 / 255.)
-            } else {
-                rgb(0x2b3340).a(c.3 as f32 / 255.)
-            }
-        }
-        IconStyle::Tinted => rgb(0xcfe2ff).a(c.3 as f32 / 255.),
+/// Before Big Sur every app picked its own shape: corners (or a disc, at half the size), and how far it leans.
+fn old_shape(key: &str) -> (f32, f32) {
+    let disc = TR.w / 2.;
+    match key {
+        "finder" => (7., 0.),
+        "apps" | "wayfarer" | "compass" | "browser" | "store" | "music" | "clock" | "photos" | "weather" | "video" | "voice" | "help" => (disc, 0.),
+        "mail" => (2.5, -5.),
+        "notes" | "docs" => (3.5, -6.),
+        "calendar" => (6., -5.),
+        "maps" => (4.5, 7.),
+        "calc" | "term" | "sysmon" => (9., 0.),
+        _ => (11., 0.),
     }
 }
-fn star(c: &mut Canvas, x: f32, y: f32, o: f32, i: f32, n: usize, col: Col) {
-    let p: Vec<_> = (0..n * 2)
-        .map(|k| {
-            let a = k as f32 / (n * 2) as f32 * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
-            let q = if k % 2 == 0 { o } else { i };
-            (x + q * a.cos(), y + q * a.sin())
-        })
-        .collect();
-    c.poly(&p, col)
+fn draw_app(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, d: Dress, fam: Fam, era: u8) {
+    if fam == Fam::Mac && era > 0 && !matches!(key, "trash" | "trash-full" | "folder") {
+        if let (Some(p), true) = (raw, tiles::art(key, 8).is_none() && key != "about") {
+            // programs come as they are
+            return c.image(p, r(7., 7., 86., 86.), 1.);
+        }
+        let (k, lean) = old_shape(key);
+        let mut l = Canvas::new(c.px.width(), c.px.height(), c.s);
+        draw_tile(&mut l, key, name, raw, d, fam, k);
+        if k >= TR.w / 2. - 0.1 {
+            l.ring(50., 50., TR.w / 2. - 1.6, 2.6, Col::WHITE.a(0.72));
+        }
+        if era > 1 {
+            // light on polished glass
+            let mut g = Canvas::new(c.px.width(), c.px.height(), c.s);
+            g.push(r(TR.x, TR.y, TR.w, TR.h * 0.48), 1.);
+            g.rr_grad(TR.inset(1.6), (k - 1.6).max(0.), Col::WHITE.a(0.42), Col::WHITE.a(0.10), false);
+            g.pop();
+            l.px.draw_pixmap(0, 0, g.px.as_ref(), &Default::default(), Default::default(), None)
+        }
+        let m = c.px.width() as f32 / 2.;
+        let paint = tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, ..Default::default() };
+        c.px.draw_pixmap(0, 0, l.px.as_ref(), &paint, tiny_skia::Transform::from_rotate_at(lean, m, m), None);
+        return;
+    }
+    draw_tile(c, key, name, raw, d, fam, rad(fam))
 }
-fn draw_app(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, st: IconStyle, dark: bool, fam: Fam) {
-    let k = rad(fam);
-    let s = |v: u32| sym_col(st, rgb(v), dark);
-    let w = s(0xffffff);
+fn draw_tile(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, d: Dress, fam: Fam, k: f32) {
+    let (st, dark) = (d.st, d.dark);
     let t = |c: &mut Canvas, a: u32, b: u32| tile(c, rgb(a), rgb(b), st, dark, k);
     match key {
-        "finder" => {
-            if fam != Fam::Mac {
-                folder(c, r(6., 14., 88., 72.), "", fam);
-                match fam {
-                    Fam::Win10 => {
-                        // a paper label with a lens over it
-                        c.rect(r(18., 50., 34., 22.), rgb(0xfffaf0));
-                        for i in 0..3 {
-                            c.rect(r(22., 55. + i as f32 * 5., [26., 20., 23.][i], 1.8), rgb(0xb98a2a));
-                        }
-                        c.line(&[(74., 73.), (85., 84.)], 7., rgb(0x3a4650));
-                        c.ring(66., 63., 12., 4.6, rgb(0x3a4650));
-                        c.circle(66., 63., 9.8, rgb(0xd8f0ff));
+        "finder" if fam != Fam::Mac => {
+            folder(c, r(6., 14., 88., 72.), "", fam);
+            match fam {
+                Fam::Win10 => {
+                    // a paper label with a lens over it
+                    c.rect(r(18., 50., 34., 22.), rgb(0xfffaf0));
+                    for i in 0..3 {
+                        c.rect(r(22., 55. + i as f32 * 5., [26., 20., 23.][i], 1.8), rgb(0xb98a2a));
                     }
-                    Fam::Gnome => {
-                        c.rr(r(32., 52., 36., 12.), 6., rgb(0x3d7fd0));
-                        c.rr(r(32., 54.5, 36., 9.5), 4.7, rgb(0xfafcff));
-                    }
-                    Fam::Plasma => {
-                        c.sym_w("house", 50., 60., 32., Col::WHITE, 2.2);
-                    }
-                    _ => {}
+                    c.line(&[(74., 73.), (85., 84.)], 7., rgb(0x3a4650));
+                    c.ring(66., 63., 12., 4.6, rgb(0x3a4650));
+                    c.circle(66., 63., 9.8, rgb(0xd8f0ff));
                 }
-                return;
+                Fam::Gnome => {
+                    c.rr(r(32., 52., 36., 12.), 6., rgb(0x3d7fd0));
+                    c.rr(r(32., 54.5, 36., 9.5), 4.7, rgb(0xfafcff));
+                }
+                Fam::Plasma => {
+                    c.sym_w("house", 50., 60., 32., Col::WHITE, 2.2);
+                }
+                _ => {}
             }
-            // an open tray of files with a lens resting on it
-            t(c, 0x63d0ff, 0x0f58e8);
-            slab(c, r(30., 21., 40., 40.), 5., w.a(0.95), w.a(0.80));
-            for i in 0..3 {
-                c.rr(r(36., 28. + i as f32 * 6., [28., 22., 25.][i], 2.6), 1.3, s(0x2f86f0).a(0.45));
-            }
-            slab(c, r(20., 44., 60., 33.), 8., w.a(0.90), w.a(0.62));
-            let i = if st == IconStyle::Clear && !dark { Col::WHITE } else { s(0x1560ea) };
-            c.ring(48., 58.5, 7.6, 3.6, i);
-            c.line(&[(53.8, 64.2), (59.4, 69.8)], 4.2, i);
+            return;
         }
         "apps" if fam == Fam::Gnome => {
             for i in 0..9 {
                 c.rr(R::center(26. + (i % 3) as f32 * 24., 26. + (i / 3) as f32 * 24., 14., 14.), 5., Col::WHITE);
             }
             return;
-        }
-        "apps" => {
-            t(c, 0xf7f9fc, 0xc6cedb);
-            let cs = [0xff6259, 0xffa234, 0xffd43a, 0x43d163, 0x35c8d8, 0x3390ff, 0x7466f7, 0xc968f2, 0xff6a9c];
-            for (i, v) in cs.iter().enumerate() {
-                let q = r(24. + (i % 3) as f32 * 18., 23. + (i / 3) as f32 * 18., 15.6, 15.6);
-                let col = s(*v);
-                slab(c, q, 4.4, col.mix(Col::WHITE, 0.26), col);
-            }
         }
         "settings" if fam != Fam::Mac => {
             let gear = |c: &mut Canvas, x: f32, y: f32, o: f32, n: usize, f: Col, hole: Col| {
@@ -468,215 +513,7 @@ fn draw_app(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, st: Ico
             }
             return;
         }
-        "settings" => {
-            t(c, 0x9fa8b8, 0x474e5c);
-            // two meshing gears, brushed metal
-            for (x, y, o, n, a, b) in [(43., 43., 23., 11, 0xf4f6f9, 0xb4bcc9), (67., 66., 13.5, 8, 0xffd27a, 0xf09a2e)] {
-                let mut p = vec![];
-                for i in 0..n * 4 {
-                    let an = (i as f32 + 0.5) / (n * 4) as f32 * std::f32::consts::TAU + if n == 8 { 0.2 } else { 0. };
-                    let q = if i % 4 < 2 { o } else { o * 0.80 };
-                    p.push((x + q * an.cos(), y + q * an.sin()));
-                }
-                let sh: Vec<_> = p.iter().map(|q| (q.0, q.1 + 1.8)).collect();
-                c.poly(&sh, Col::BLACK.a(0.24));
-                c.poly(&p, s(b));
-                c.circle(x, y, o * 0.74, s(a));
-                c.circle(x, y, o * 0.42, s(b).mix(Col::BLACK, 0.12));
-                c.circle(x, y, o * 0.24, s(0x39404d));
-            }
-        }
-        "sysmon" => {
-            t(c, 0x2d3550, 0x0d101c);
-            slab(c, r(19., 20., 62., 57.), 9., rgb(0x1a2036), rgb(0x0a0d18));
-            for i in 1..4 {
-                c.rect(r(22., 20. + i as f32 * 14.2, 56., 0.6), Col::WHITE.a(0.10));
-            }
-            let y = [62., 58., 60., 46., 50., 34., 42., 30., 38., 27.];
-            let p: Vec<_> = y.iter().enumerate().map(|(i, y)| (22. + i as f32 * 6.2, *y)).collect();
-            let mut f = p.clone();
-            f.push((77.8, 74.));
-            f.push((22., 74.));
-            c.poly(&f, s(0x35e0b0).a(0.24));
-            c.line(&p, 2.8, s(0x45f0bc));
-            let q: Vec<_> = y.iter().enumerate().map(|(i, y)| (22. + i as f32 * 6.2, 92. - y * 0.72)).collect();
-            c.line(&q, 2., s(0x6a9cff));
-        }
-        "calc" => {
-            t(c, 0x4a5164, 0x1c2030);
-            slab(c, r(22., 18., 56., 16.), 4.5, rgb(0xd9f2e0), rgb(0xa8d4b8));
-            c.text(r(24., 18., 50., 16.), "42", F(13., SEMI), rgb(0x1f3a2c), Al::Rt);
-            for i in 0..12 {
-                let q = r(22. + (i % 4) as f32 * 14.8, 40. + (i / 4) as f32 * 13., 11.6, 9.8);
-                let v = if i % 4 == 3 { s(0x3fb0ff) } else { s(0xeef1f6) };
-                slab(c, q, 3.2, v, v.mix(Col::BLACK, 0.16));
-            }
-        }
-        "notes" => {
-            t(c, 0xa58bff, 0x5a3fd6);
-            slab(c, r(27., 19., 44., 56.), 5., w.a(0.55), w.a(0.45));
-            slab(c, r(23., 23., 46., 54.), 5., w, s(0xe9e4ff));
-            for i in 0..5 {
-                c.rr(r(30., 33. + i as f32 * 7.6, [32., 28., 32., 24., 14.][i], 2.8), 1.4, s(0x8a74e8).a(0.55));
-            }
-            c.line(&[(56., 73.), (76., 45.)], 7., s(0x2f2560).a(0.25));
-            c.line(&[(56., 71.), (76., 43.)], 6.4, s(0xffb84a));
-            c.line(&[(56., 71.), (54., 74.6)], 4., s(0x3a2f70));
-        }
-        "term" => {
-            t(c, 0x3a4152, 0x0b0d13);
-            slab(c, r(17., 19., 66., 58.), 8., rgb(0x151925), rgb(0x07080c));
-            c.rr4(r(17., 19., 66., 10.), [8., 8., 0., 0.], Col::WHITE.a(0.12));
-            c.line(&[(27., 41.), (36., 49.), (27., 57.)], 4., s(0x4fe3a1));
-            c.line(&[(42., 58.), (57., 58.)], 4., w);
-        }
-        "photos" => {
-            t(c, 0xfdfdfe, 0xd8dfe9);
-            let q = r(18., 20., 64., 57.);
-            slab(c, q, 8., s(0x7fd0ff), s(0xffd9a0));
-            c.circle(63., 37., 7.5, s(0xfff2a8));
-            c.poly(&[(18.6, 68.), (37., 43.), (50., 58.), (58., 49.), (81.4, 70.), (81.4, 72.), (76., 76.8), (24., 76.8), (18.6, 72.)], s(0x2f9f7a));
-            c.poly(&[(18.6, 68.), (37., 43.), (46., 53.4), (30., 76.8), (24., 76.8), (18.6, 72.)], s(0x1f7f68));
-        }
-        "camera" => {
-            t(c, 0xe3e8f0, 0x97a2b4);
-            slab(c, r(17., 31., 66., 43.), 9., s(0x474e60), s(0x20242f));
-            slab(c, r(36., 24., 28., 12.), 5., s(0x59617a), s(0x3a4052));
-            for (o, v) in [(17., 0x10131a), (14.5, 0x2c4a8c), (10.5, 0x101c3c), (6., 0x3f7ce0)] {
-                c.circle(50., 53., o, s(v));
-            }
-            c.circle(45.5, 48., 3.2, Col::WHITE.a(0.75));
-            c.circle(74., 39., 2.4, s(0xff8a3a));
-        }
-        "clock" => {
-            t(c, 0xffb25a, 0xe0502a);
-            c.shadow(R::center(50., 49., 58., 58.), 29., 6., 2., Col::BLACK.a(0.3));
-            c.circle(50., 49., 29., w);
-            for i in 0..12 {
-                let a = i as f32 / 12. * std::f32::consts::TAU;
-                let l = if i % 3 == 0 { 6. } else { 3.4 };
-                c.line(&[(50. + 26. * a.cos(), 49. + 26. * a.sin()), (50. + (26. - l) * a.cos(), 49. + (26. - l) * a.sin())], 2., s(0x3a3036).a(if i % 3 == 0 { 1. } else { 0.4 }));
-            }
-            c.line(&[(50., 49.), (39.5, 42.)], 4.6, s(0x33292e));
-            c.line(&[(50., 49.), (61., 32.5)], 3.6, s(0x33292e));
-            c.line(&[(45., 57.), (55.5, 38.)], 1.4, s(0xe8502a));
-            c.circle(50., 49., 3.2, s(0xe8502a));
-        }
-        "calendar" => {
-            t(c, 0x43d6c4, 0x0f8f9c);
-            slab(c, r(20., 24., 60., 53.), 8., w, s(0xe6f4f4));
-            for x in [34., 66.] {
-                c.line(&[(x, 19.), (x, 29.)], 4.6, s(0x0b5f6a));
-            }
-            for i in 0..12 {
-                let q = r(26.5 + (i % 4) as f32 * 12.2, 37. + (i / 4) as f32 * 12., 9., 8.4);
-                c.rr(q, 2.4, if i == 6 { s(0xff7a4a) } else { s(0x1a9aa4).a(0.30) });
-            }
-        }
-        "mail" => {
-            t(c, 0x5b8cff, 0x3a34d8);
-            slab(c, r(16., 27., 68., 46.), 7., w, s(0xdbe4ff));
-            c.line(&[(19., 69.), (42., 49.)], 2., s(0x5068d8).a(0.35));
-            c.line(&[(81., 69.), (58., 49.)], 2., s(0x5068d8).a(0.35));
-            c.poly(&[(18., 29.5), (82., 29.5), (54., 54.5), (50., 56.), (46., 54.5)], s(0xf2f5ff));
-            c.line(&[(18.5, 30.), (46., 54.5), (50., 56.), (54., 54.5), (81.5, 30.)], 2.4, s(0x5068d8).a(0.65));
-        }
-        "maps" => {
-            t(c, 0xe6f5d8, 0x8fcf8a);
-            c.push(r(0., 0., 100., 100.), 1.);
-            c.poly(&[(9., 62.), (40., 48.), (91., 74.), (91., 92.), (9., 92.)], s(0x5ab8f0));
-            c.line(&[(5., 34.), (40., 44.), (62., 30.), (95., 38.)], 9., w);
-            c.line(&[(5., 34.), (40., 44.), (62., 30.), (95., 38.)], 5.5, s(0xffd25a));
-            c.line(&[(40., 44.), (52., 95.)], 6., w);
-            c.clip_window(TR, k);
-            c.pop();
-            c.circle(62., 71., 5., Col::BLACK.a(0.20));
-            c.poly(&[(47.6, 44.), (76.4, 44.), (62., 70.)], s(0xee4b5a));
-            c.circle(62., 39., 15.4, s(0xee4b5a));
-            c.circle(62., 39., 6., w);
-        }
-        "weather" => {
-            t(c, 0x4aa8ff, 0x1a4fc0);
-            star(c, 38., 39., 21., 14.5, 12, s(0xffc23a));
-            c.circle(38., 39., 13., s(0xffdc6a));
-            for (x, y, o) in [(44., 63., 11.), (58., 55., 15.), (71., 64., 10.)] {
-                c.circle(x, y + 1.6, o, Col::BLACK.a(0.12));
-                c.circle(x, y, o, w);
-            }
-            c.rr(r(35., 60., 45., 14.), 7., w);
-        }
-        "music" => {
-            t(c, 0xff8f6a, 0xc62a78);
-            c.line(&[(42., 66.), (42., 31.), (68., 25.), (68., 60.)], 6., Col::BLACK.a(0.14));
-            c.line(&[(42., 64.), (42., 29.), (68., 23.), (68., 58.)], 6., w);
-            c.poly(&[(39., 28.), (71., 20.6), (71., 32.), (39., 39.4)], w);
-            for (x, y) in [(35.5, 65.), (61.5, 59.)] {
-                c.circle(x, y, 9.6, w);
-            }
-        }
-        "video" => {
-            t(c, 0x5c6bff, 0x1d1a66);
-            slab(c, r(17., 26., 66., 46.), 8., s(0x24245a), s(0x101030));
-            for i in 0..6 {
-                for y in [29.5, 63.5] {
-                    c.rr(r(22.4 + i as f32 * 9.6, y, 5.6, 5.), 1.4, w.a(0.85));
-                }
-            }
-            c.poly(&[(44., 40.), (60., 49.), (44., 58.)], w);
-        }
-        "store" => {
-            t(c, 0x39c6ff, 0x1560d8);
-            c.arc(50., 36., 11.5, std::f32::consts::PI, std::f32::consts::TAU, 4.6, w);
-            slab(c, r(24., 35., 52., 41.), 7., w, s(0xd8e8ff));
-            c.line(&[(50., 44.), (50., 64.)], 5., s(0x1f7ae8));
-            c.line(&[(41., 56.), (50., 65.), (59., 56.)], 5., s(0x1f7ae8));
-        }
-        "paint" => {
-            t(c, 0xfff1dc, 0xf0b98a);
-            c.circle(49., 51.5, 27., Col::BLACK.a(0.14));
-            c.circle(49., 49.5, 27., s(0xb87850));
-            c.circle(48., 48., 25., s(0xd89a6c));
-            c.circle(58., 62., 6., s(0xf4cfa8));
-            for (x, y, v) in [(37., 38., 0xf0504a), (52., 32., 0xffc83a), (64., 43., 0x43b86a), (33., 54., 0x3a86f0), (43., 65., 0x9a5af0)] {
-                c.circle(x, y, 5.6, s(v));
-            }
-            c.line(&[(60., 60.), (80., 24.)], 5., s(0x4a3328));
-            c.line(&[(60., 60.), (65., 51.)], 7.5, s(0x3a86f0));
-        }
-        "snip" => {
-            t(c, 0xc9b8ff, 0x6a4ee0);
-            slab(c, r(21., 25., 58., 46.), 6., w.a(0.30), w.a(0.14));
-            for (x, y, dx, dy) in [(21., 25., 1., 1.), (79., 25., -1., 1.), (21., 71., 1., -1.), (79., 71., -1., -1.)] {
-                c.line(&[(x + dx * 13., y), (x, y), (x, y + dy * 13.)], 4.4, w);
-            }
-            c.circle(50., 48., 9.5, w);
-            c.circle(50., 48., 6., s(0x7a5cf0));
-        }
-        "voice" => {
-            t(c, 0xff7a6a, 0xa81848);
-            for (i, h) in [12., 26., 44., 30., 54., 34., 46., 22., 12.].iter().enumerate() {
-                c.rr(R::center(22. + i as f32 * 7., 49., 4.2, *h), 2.1, w.a(if i % 2 == 0 { 0.75 } else { 1. }));
-            }
-        }
-        "help" => {
-            t(c, 0x5fe0cc, 0x128a90);
-            c.circle(50., 49., 27., w);
-            c.text(r(20., 19., 60., 60.), "?", F(42., BOLD), s(0x128a90), Al::C);
-        }
-        "about" => {
-            t(c, 0x7ad7f0, 0x3a5cf0);
-            c.sym_w("shell", 50., 50.6, 52., Col::BLACK.a(0.18), 1.9);
-            c.sym_w("shell", 50., 49., 52., w, 1.9);
-        }
-        "docs" => {
-            t(c, 0xffb36a, 0xe8663a);
-            c.rr(r(27., 24., 46., 53.), 6., Col::BLACK.a(0.14));
-            c.rr(r(27., 22., 46., 53.), 6., w);
-            c.rect(r(35., 22., 2.5, 53.), s(0xe8663a).a(0.45));
-            for (y, l) in [(35., 24.), (44., 24.), (53., 16.)] {
-                c.rr(r(43., y, l, 3.6), 1.8, s(0xe8663a).a(0.75))
-            }
-        }
+        "folder" if fam == Fam::Mac => return mac_folder(c, r(6., 14., 88., 72.), "", if d.glass { 3 } else { 0 }),
         "folder" => return folder(c, r(6., 14., 88., 72.), "", fam),
         "trash" | "trash-full" => {
             trash(c, key == "trash-full", dark);
@@ -694,47 +531,53 @@ fn draw_app(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, st: Ico
             }
             return;
         }
-        _ => match raw {
-            Some(p) if fam != Fam::Mac => return c.image(p, r(8., 8., 84., 84.), 1.),
-            Some(p) => {
-                let f = fit(p);
-                match (&f.kind, st) {
-                    (Shape::Tile(top, bottom), IconStyle::Default) => {
-                        // the maker already drew a tile: grow it to ours, its own colors filling the corners
-                        tile(c, *top, *bottom, st, dark, k);
-                        let mut l = Canvas::new(c.px.width(), c.px.height(), c.s);
-                        l.image(p, f.place(TR.inset(-0.8)), 1.);
-                        l.clip_window(TR.inset(-0.05), k);
-                        c.px.draw_pixmap(0, 0, l.px.as_ref(), &Default::default(), Default::default(), None);
-                    }
-                    _ => {
-                        let (a, b) = if dark && st == IconStyle::Default { (rgb(0x4b4c54), rgb(0x1f1f24)) } else { (rgb(0xffffff), rgb(0xe3e7ee)) };
-                        tile(c, a, b, st, dark, k);
-                        let round = matches!(f.kind, Shape::Round);
-                        let q = f.place(TR.inset(if round { 9.5 } else { 13. }));
-                        match st {
-                            IconStyle::Clear | IconStyle::Tinted => c.image(&mono(p, sym_col(st, Col::WHITE, dark)), q, 0.92),
-                            _ => {
-                                // a soft copy underneath lifts the art off the tile
-                                let sh = mono(p, Col::BLACK);
-                                for (dy, o) in [(1., 0.10), (2., 0.08), (3.2, 0.05)] {
-                                    c.image(&sh, q.off(0., dy), o)
-                                }
-                                c.image(p, q, 1.)
-                            }
-                        }
-                    }
-                }
-            }
-            None => {
-                t(c, 0xeef0f4, 0xbcc3ce);
-                let ch = name.chars().next().unwrap_or('•').to_uppercase().to_string();
-                c.text(TR, &ch, F(40., SEMI), s(0x6a7280), Al::C);
-            }
-        },
+        _ => {}
     }
-    if matches!(fam, Fam::Mac | Fam::Win7) {
-        rim(c, k)
+    if let Some((mut p, a, b)) = tiles::art(key, c.px.width()) {
+        if key == "calendar" {
+            let mut n = Canvas::new(p.width(), p.height(), c.s);
+            let day = chrono::Datelike::day(&chrono::Local::now()).to_string();
+            n.text(r(TR.x, TR.y + 25., TR.w, 55.), &day, F(41., MED), rgb(0x23262d), Al::C);
+            p.draw_pixmap(0, 0, n.px.as_ref(), &Default::default(), Default::default(), None)
+        }
+        if fam == Fam::Mac {
+            return tiles::draw(c, p, a, b, true, k, d);
+        }
+        tile(c, a, b, st, dark, k);
+        let mut l = Canvas::new(c.px.width(), c.px.height(), c.s);
+        l.image(&p, r(0., 0., 100., 100.), 1.);
+        l.clip_window(TR, k);
+        c.px.draw_pixmap(0, 0, l.px.as_ref(), &Default::default(), Default::default(), None);
+        return;
+    }
+    if key == "about" {
+        let mut l = Canvas::new(c.px.width(), c.px.height(), c.s);
+        l.sym_w("shell", 50., 49., 52., Col::WHITE, 1.9);
+        return tiles::draw(c, l.px, rgb(0x6cb8f8), rgb(0x4a5cf0), true, k, d);
+    }
+    let blank = || Canvas::new(c.px.width(), c.px.height(), c.s);
+    let Some(p) = raw else {
+        let mut l = blank();
+        let ch = name.chars().next().unwrap_or('•').to_uppercase().to_string();
+        l.text(TR, &ch, F(40., SEMI), if dark && st == IconStyle::Default { rgb(0xb8bcc4) } else { rgb(0x6a7280) }, Al::C);
+        return tiles::draw(c, l.px, Col::WHITE, rgb(0xf6f6f7), false, k, d);
+    };
+    if fam != Fam::Mac {
+        return c.image(p, r(8., 8., 84., 84.), 1.);
+    }
+    let f = fit(p);
+    let mut l = blank();
+    if let Shape::Tile(top, bottom) = f.kind {
+        // the maker already drew a tile: grow it to ours, its own colors filling the corners
+        l.image(p, f.place(TR.inset(-0.8)), 1.);
+        l.clip_window(TR.inset(-0.05), k);
+        match (st != IconStyle::Default).then(|| tiles::lift(&l.px, top, bottom)).flatten() {
+            Some(g) => tiles::draw(c, g, top, bottom, true, k, d),
+            None => tiles::draw(c, l.px, top, bottom, true, k, Dress { st: if st == IconStyle::Dark { IconStyle::Default } else { st }, glass: false, ..d }),
+        }
+    } else {
+        l.image(p, f.place(TR.inset(if matches!(f.kind, Shape::Round) { 8. } else { 10. })), 1.);
+        tiles::draw(c, l.px, Col::WHITE, rgb(0xfafafb), false, k, d)
     }
 }
 /// What an app's own icon looks like, so it can sit on the tile the way native ones do.
@@ -806,17 +649,6 @@ fn fit(p: &Pixmap) -> Fit {
     };
     Fit { kind, part }
 }
-fn mono(p: &Pixmap, col: Col) -> Pixmap {
-    let mut o = p.clone();
-    for q in o.pixels_mut() {
-        let d = q.demultiply();
-        let l = (d.red() as f32 * 0.3 + d.green() as f32 * 0.59 + d.blue() as f32 * 0.11) / 255.;
-        let a = d.alpha() as f32 / 255. * (0.35 + 0.65 * l);
-        let f = |v: u8| (v as f32 * a) as u8;
-        *q = tiny_skia::PremultipliedColorU8::from_rgba(f(col.0), f(col.1), f(col.2), (a * 255.) as u8).unwrap_or(*q);
-    }
-    o
-}
 fn folder(c: &mut Canvas, q: R, sym: &str, fam: Fam) {
     let (w, h) = (q.w, q.h);
     let at = |x: f32, y: f32| (q.x + w * x, q.y + h * y);
@@ -849,6 +681,21 @@ fn folder(c: &mut Canvas, q: R, sym: &str, fam: Fam) {
             c.line(&[at(0.03, 0.31), at(0.80, 0.23)], 1.4, Col::WHITE.a(0.9));
             c.line(&[f[1], f[2], f[3], f[0]], 0.9, rgb(0xb8842a));
         }
+        Fam::Plasma if set() > 0 => {
+            // soft rounded body with a slim tab: green for Cinnamon, moss for MATE
+            let (a, b, d) = if set() == 1 { (rgb(0x73d092), rgb(0x4bb574), rgb(0x2f8f55)) } else { (rgb(0xb3c98a), rgb(0x8fae5c), rgb(0x67823c)) };
+            let k = if set() == 1 { 9. } else { 4. };
+            c.shadow(r(q.x + 3., q.y + h * 0.14, w - 6., h * 0.8), k, 5., 1.6, Col::BLACK.a(0.24));
+            c.rr(r(q.x + w * 0.02, q.y + h * 0.03, w * 0.40, h * 0.4), k * 0.8, d);
+            c.rr(r(q.x + w * 0.02, q.y + h * 0.12, w * 0.96, h * 0.6), k, d);
+            c.rr(r(q.x + w * 0.08, q.y + h * 0.18, w * 0.84, h * 0.3), 3., rgb(0xfbfbf6));
+            let f = r(q.x + w * 0.02, q.y + h * 0.27, w * 0.96, h * 0.69);
+            c.rr_grad(f, k, a, b, false);
+            c.rr(r(f.x + k * 0.7, f.y + 0.8, f.w - k * 1.4, 1.4), 0.7, Col::WHITE.a(0.45));
+            if !sym.is_empty() {
+                c.sym_w(sym, f.cx(), f.cy(), w * 0.38, d.mix(Col::BLACK, 0.12), 2.3);
+            }
+        }
         Fam::Plasma => {
             // flat blue with a crisp ledge
             c.rr4(r(q.x + w * 0.02, q.y + h * 0.03, w * 0.42, h * 0.3), [3., 3., 0., 0.], rgb(0x2b87bd));
@@ -873,23 +720,47 @@ fn folder(c: &mut Canvas, q: R, sym: &str, fam: Fam) {
                 c.sym_w(sym, q.cx(), q.y + h * 0.61, w * 0.38, rgb(0x3d7fd0), 2.6);
             }
         }
-        Fam::Mac => {
-            let k = 7.5;
-            c.shadow(r(q.x, q.y + h * 0.12, w, h * 0.88), k, 6., 2.4, Col::BLACK.a(0.30));
-            c.rr4(r(q.x, q.y, w * 0.41, h * 0.3), [k, k * 1.3, 0., 0.], rgb(0x2f92dc));
-            c.rr_grad(r(q.x, q.y + h * 0.10, w, h * 0.80), k, rgb(0x2f92dc), rgb(0x1f78c4), false);
-            // paper peeking out
-            c.rr(r(q.x + w * 0.07, q.y + h * 0.17, w * 0.86, h * 0.3), 3., Col::WHITE.a(0.82));
-            let f = r(q.x, q.y + h * 0.24, w, h * 0.76);
-            c.rr_grad(f, k, rgb(0x96dafe), rgb(0x46aaf0), false);
-            c.push(r(f.x, f.y, f.w, f.h * 0.35), 1.);
-            c.stroke(f, k, 1., Col::WHITE.a(0.65));
-            c.pop();
-            if !sym.is_empty() {
-                c.sym_w(sym, q.cx(), q.y + h * 0.64, 32., Col::WHITE.a(0.40), 2.5);
-                c.sym_w(sym, q.cx(), q.y + h * 0.625, 32., rgb(0x2280c8), 2.5);
-            }
+        Fam::Mac => mac_folder(c, q, sym, 0),
+    }
+}
+/// Folders of the Macs: 0 Big Sur to Sequoia, 1 Yosemite to Catalina, 2 Mavericks, 3 Tahoe on.
+fn mac_folder(c: &mut Canvas, q: R, sym: &str, kind: u8) {
+    let (w, h) = (q.w, q.h);
+    let (back, a, b, ink, k) = match kind {
+        1 => (0xa6dcfb, 0x93d4f9, 0x7cc5f3, 0x5fabdb, 3.),
+        2 => (0x9db4ca, 0xb2c7da, 0x8da8c2, 0x7490ad, 2.5),
+        3 => (0x5da8d9, 0x8accef, 0x63afde, 0x4a90c4, 7.),
+        _ => (0x4a94cf, 0x8dcef8, 0x79c0ef, 0x589fd2, 6.),
+    };
+    let (back, a, b, ink) = (rgb(back), rgb(a), rgb(b), rgb(ink));
+    let old = matches!(kind, 1 | 2);
+    c.shadow(r(q.x + 1., q.y + h * 0.12, w - 2., h * 0.88), k, 5., 2., Col::BLACK.a(if old { 0.22 } else { 0.28 }));
+    // the tab leans into the back
+    let t = r(q.x + if old { 1. } else { 0. }, q.y, w * 0.36, h * 0.3);
+    c.rr4(t, [k, k, 0., 0.], back);
+    c.poly(&[(t.right() - k, q.y), (t.right() + h * 0.11, q.y + h * 0.13), (t.right() - k, q.y + h * 0.13)], back);
+    c.rr(r(q.x, q.y + h * 0.10, w, h * 0.7), k, back);
+    if kind == 3 {
+        c.rr(r(q.x + w * 0.05, q.y + h * 0.155, w * 0.90, h * 0.3), 3., Col::WHITE.a(0.88))
+    }
+    let f = r(q.x, q.y + h * if old { 0.17 } else { 0.215 }, w, h * if old { 0.83 } else { 0.785 });
+    if !old {
+        c.rr(r(f.x, f.y - 1.4, f.w, 20.), k, Col::BLACK.a(0.16))
+    }
+    c.rr_grad(f, k, a, b, false);
+    c.push(r(f.x, f.y, f.w, f.h * 0.3), 1.);
+    c.stroke(f.inset(0.5), k, 1., Col::WHITE.a(if kind == 3 { 0.5 } else { 0.35 }));
+    c.pop();
+    if old {
+        // two pressed lines along the foot
+        for i in 0..2 {
+            c.rect(r(f.x + 1., f.bottom() - 7. + i as f32 * 3.4, f.w - 2., 0.9), ink.a(0.35))
         }
+    }
+    if !sym.is_empty() {
+        let y = f.cy() + if old { -1. } else { 0.5 };
+        c.sym_w(sym, q.cx(), y + 0.8, w * 0.42, Col::WHITE.a(0.25), 1.9);
+        c.sym_w(sym, q.cx(), y, w * 0.42, ink, 1.9)
     }
 }
 fn page(c: &mut Canvas, ext: &str, fam: Fam) {
@@ -1034,8 +905,8 @@ mod tests {
     #[test]
     #[ignore]
     fn sheet() {
-        let mut out = Canvas::new(1300, 420, 1.);
-        out.rr_grad(r(0., 0., 1300., 420.), 0., rgb(0xf0a080), rgb(0x3050a0), false);
+        let mut out = Canvas::new(1410, 1410, 1.);
+        out.rr_grad(r(0., 0., 1410., 1410.), 0., rgb(0x9aa39a), rgb(0x54584f), true);
         let v: Vec<Pixmap> = vec![
             pic(|c| { c.rr_grad(r(6., 6., 88., 88.), 20., rgb(0x7b83ff), rgb(0x4752e0), false); c.circle(50., 50., 20., Col::WHITE) }),
             pic(|c| { c.circle(50., 50., 47., rgb(0x1ed760)); c.line(&[(30., 42.), (70., 46.)], 6., Col::BLACK); c.line(&[(33., 55.), (66., 58.)], 5., Col::BLACK) }),
@@ -1043,11 +914,17 @@ mod tests {
             pic(|c| { c.rr(r(38., 38., 24., 24.), 3., rgb(0x20a060)); c.line(&[(44., 50.), (56., 50.)], 3., Col::WHITE) }),
             pic(|c| { c.rect(r(0., 0., 100., 100.), rgb(0x181818)); c.circle(50., 50., 26., rgb(0xe03030)) }),
         ];
-        for (j, dark) in [false, true].into_iter().enumerate() {
-            for (i, p) in v.iter().enumerate() {
-                let mut t = Canvas::new(200, 200, 2.);
-                draw_app(&mut t, "x", "x", Some(p), IconStyle::Default, dark, Fam::Mac);
-                out.image(&t.px, r(10. + i as f32 * 210., 5. + j as f32 * 205., 200., 200.), 1.);
+        let keys = ["finder", "apps", "settings", "sysmon", "calc", "notes", "term", "photos", "camera", "clock", "calendar", "mail", "maps", "weather", "music", "video", "store", "paint", "snip", "voice", "help", "docs", "about"];
+        let all = [(IconStyle::Default, false), (IconStyle::Default, true), (IconStyle::Dark, true), (IconStyle::Clear, true), (IconStyle::Clear, false), (IconStyle::Tinted, true), (IconStyle::Tinted, false)];
+        for (j, (st, dark)) in all.into_iter().enumerate() {
+            for i in 0..keys.len() + v.len() {
+                let mut t = Canvas::new(256, 256, 2.56);
+                let d = Dress { st, dark, tint: rgb(0x0a72f5), glass: std::env::var_os("FLAT").is_none() };
+                if i < keys.len() { draw_app(&mut t, keys[i], "x", None, d, Fam::Mac, 0) } else { draw_app(&mut t, "x", "x", Some(&v[i - keys.len()]), d, Fam::Mac, 0) }
+                let n = keys.len() as f32 / 2.;
+                let (x, y) = ((i as f32) % 14., (i / 14) as f32);
+                let _ = n;
+                out.image(&t.px, r(6. + x * 100., 5. + (j as f32 * 2. + y) * 100., 98., 98.), 1.);
             }
         }
         out.px.save_png("/tmp/sheet.png").unwrap();

@@ -150,7 +150,7 @@ fn hash(op: &Op) -> H {
         Op::Sym(n, x, y, z, c, w) => h.u(12).s(n).f(*x).f(*y).f(*z).c(c).f(*w),
         Op::Text(x, y, s, f, c) => h.u(13).f(*x).f(*y).s(s).f(f.0).u(f.1 as u64).c(c),
         Op::Shadow(q, k, b, d, c) => h.u(14).r(q).f(*k).f(*b).f(*d).c(c),
-        Op::Glass(q, k, b, g) => h.u(15).r(q).f(*k).u(b.id).c(&g.tint).f(g.lens).f(g.rim).f(g.sat).f(g.frost),
+        Op::Glass(q, k, b, g) => h.u(15).r(q).f(*k).u(b.id).c(&g.tint).f(g.lens).f(g.rim).f(g.sat).f(g.frost).f(g.side),
         Op::Clip(q, k) => h.u(16).r(q).f(*k),
         Op::Push { q, alpha, .. } => h.u(17).r(q).f(*alpha),
         Op::Pop | Op::PopScaled(..) => h,
@@ -493,7 +493,7 @@ mod tests {
         let k = n as f32;
         c.clear();
         c.shadow(r(10., 10., 280., 180.), 12., 20., 6., Col::BLACK.a(0.5));
-        c.glass(r(10., 10., 280., 180.), 12., bd, Glass { tint: Col::WHITE.a(0.3), lens: 1., rim: 1., sat: 1.4, frost: 1. });
+        c.glass(r(10., 10., 280., 180.), 12., bd, Glass { tint: Col::WHITE.a(0.3), lens: 1., rim: 1., sat: 1.4, frost: 1., side: 0. });
         c.rr(r(90., 20., 190., 160.), 8., Col::WHITE);
         c.push(r(90., 20., 190., 160.), 1.);
         for i in 0..8 {

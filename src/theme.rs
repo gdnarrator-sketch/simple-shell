@@ -1,4 +1,4 @@
-use crate::config::{Config, Fam, Look};
+use crate::config::{Config, Fam, Look, Mode};
 use crate::gfx::*;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -20,6 +20,11 @@ pub struct Theme {
     pub liquid: bool,
     /// The rounder, centered take on the Windows 10 family
     pub eleven: bool,
+    /// Cinnamon and MATE: Plasma's structure in their own clothes
+    pub cin: bool,
+    pub mate: bool,
+    /// Windows draws its own desktop; only our windows are ours
+    pub stock: bool,
     pub accent: Col,
     pub win_r: f32,
     pub sidebar: Sidebar,
@@ -55,8 +60,60 @@ pub struct Theme {
     pub glass_bar: Glass,
     pub glass_menu: Glass,
     pub glass_module: Glass,
+    /// Corners of the Dock, as part of its height
     pub dock_r: f32,
-    pub dock_pad: f32,
+    /// Room above, below and beside the icons, and between them, as parts of an icon
+    pub dock_top: f32,
+    pub dock_bot: f32,
+    pub dock_side: f32,
+    pub dock_gap: f32,
+    /// Distance from the screen's edge
+    pub dock_edge: f32,
+    /// Room around the dividing line
+    pub dock_sep: f32,
+    /// Where the window buttons start, and their middle line
+    pub light_x: f32,
+    pub light_y: f32,
+    pub light_1: Col,
+    pub light_2: Col,
+    pub light_3: Col,
+    /// The highlight behind an open menu's name: corners, and distance from the bar's edges
+    pub bar_hl_r: f32,
+    pub bar_hl_in: f32,
+    pub menu_pad: f32,
+    pub menu_row: f32,
+    /// Where a menu's words start, without and with an icon
+    pub menu_text: f32,
+    pub menu_icon: f32,
+    pub menu_icons: bool,
+    /// Settings' side list
+    pub side_w: f32,
+    pub side_row: f32,
+    pub side_gap: f32,
+    pub side_sel_r: f32,
+    pub side_in: f32,
+    pub side_icon: f32,
+    pub side_search_r: f32,
+    /// Settings' page: background, and the boxes on it
+    pub pane: Col,
+    pub pane_line: Col,
+    pub pane_r: f32,
+    pub toolbar_h: f32,
+    pub glass_slider: bool,
+    /// Mac windows before Big Sur: 1 = flat, Yosemite to Catalina; 2 = Aqua, Mavericks
+    pub era: f32,
+    /// Settings opens as a grid of icons, the way it was until Monterey
+    pub prefs_grid: bool,
+    /// How much of the wallpaper's color its windows take on
+    pub win_tint: f32,
+    /// The wallpaper they took it from, and what they looked like before
+    pub tinted: Option<(u64, [Col; 4])>,
+    /// Dressed for clear glass over a picture that is not bright: white words, darker glass
+    pub over_pic: bool,
+    /// App icons made of layered glass rather than solid pieces
+    pub icon_glass: bool,
+    pub icon_tint: Col,
+    pub icon_shade: Option<bool>,
 }
 pub const ACCENTS: [(&str, u32, u32); 8] = [
     ("Blue", 0x007aff, 0x0a84ff),
@@ -80,208 +137,159 @@ pub const AERO: [(&str, u32); 8] = [
     ("Frost", 0xf0f4f8),
 ];
 impl Theme {
-    pub fn new(c: &Config) -> Theme {
-        let look = c.look;
-        let fam = look.fam();
-        let dark = c.dark();
-        let liquid = matches!(look, Look::GoldenGate | Look::Tahoe);
-        let gg = look == Look::GoldenGate;
-        let ac = ACCENTS[c.accent.min(7)];
-        let mut accent = rgb(if dark { ac.2 } else { ac.1 });
-        if c.accent == 0 {
-            accent = match fam {
-                Fam::Mac => accent,
-                Fam::Plasma => rgb(0x3daee9),
-                Fam::Gnome => rgb(0x3584e4),
-                Fam::Win10 => rgb(0x0078d4),
-                Fam::Win7 => rgb(0x2f79c9),
+    /// Everything at nothing, to be filled from a look's settings.
+    pub fn blank(look: Look, dark: bool) -> Theme {
+        let (z, n) = (0., Col::CLEAR);
+        let g = Glass { tint: n, lens: z, rim: z, sat: 1., frost: 1., side: 0. };
+        Theme {
+            look,
+            fam: look.fam(),
+            dark,
+            liquid: false,
+            eleven: matches!(look, Look::Win11 | Look::Default),
+            cin: look == Look::Cinnamon,
+            mate: look == Look::Mate,
+            stock: look == Look::Default,
+            accent: n, win_r: z, sidebar: Sidebar::Classic, menu_r: z, item_r: z, panel_r: z, module_r: z, ctl_r: z,
+            light_d: z, light_gap: z, light_x: z, light_y: z, light_1: n, light_2: n, light_3: n,
+            bar_h: z, bar_hl_r: z, bar_hl_in: z, panel_h: z, menu_pad: z, menu_row: z, menu_text: z, menu_icon: z, menu_icons: true,
+            side_w: z, side_row: z, side_gap: z, side_sel_r: z, side_in: z, side_icon: z, side_search_r: z,
+            pane: n, pane_line: n, pane_r: z, toolbar_h: z,
+            text: n, text2: n, text3: n, win: n, win_alt: n, toolbar: n, sep: n, ctl: n, ctl_hi: n, group: n, hover: n, sel_dim: n,
+            side_icons_accent: true, shadow: n, shadow_blur: z, blur: z,
+            glass_side: g, glass_dock: g, glass_bar: g, glass_menu: g, glass_module: g,
+            dock_r: z, dock_top: z, dock_bot: z, dock_side: z, dock_gap: z, dock_edge: z, dock_sep: z,
+            era: z, prefs_grid: false, win_tint: z, tinted: None,
+            glass_slider: false, over_pic: false, icon_glass: false, icon_tint: n, icon_shade: None,
+        }
+    }
+    /// How tall System Preferences' bar is.
+    pub fn grid_bar(&self) -> f32 {
+        if self.aqua() { 55. } else if self.flat() { 38. } else { 52. }
+    }
+    /// Tahoe put a symbol before nearly every menu item. The next version kept them for places and settings.
+    pub fn every_icon(&self) -> bool {
+        self.liquid && self.look != Look::GoldenGate
+    }
+    pub fn flat(&self) -> bool {
+        self.era >= 1.
+    }
+    pub fn aqua(&self) -> bool {
+        self.era >= 2.
+    }
+    /// Windows take on a breath of the wallpaper's color.
+    pub fn take_color(&mut self, w: &Backdrop) {
+        if self.win_tint <= 0. || self.tinted.is_some_and(|t| t.0 == w.id) {
+            return;
+        }
+        let was = self.tinted.map_or([self.toolbar, self.pane, self.win_alt, self.glass_side.tint], |t| t.1);
+        let (n, step) = (w.px.len(), (w.px.len() / 400).max(1));
+        let mut m = [0f32; 3];
+        for p in w.px.iter().step_by(step) {
+            for c in 0..3 {
+                m[c] += p[c]
             }
         }
-        let base = if dark { rgb(0x1a1a1d) } else { Col::WHITE };
-        // The clarity slider exists on Golden Gate; Tahoe has its single stock look.
-        let t = if gg { c.glass } else { 0.30 };
-        // squared, so the lower half of the slider is properly see-through
-        let gl = |clear: f32, full: f32, lens: f32, rim: f32, frost: f32| Glass {
-            tint: base.a(clear + (full - clear) * t * t),
-            lens: if liquid { lens * (1. - 0.35 * t) } else { 0. },
-            rim: if liquid { rim } else { 0. },
-            sat: 1.35 - 0.1 * t,
-            frost: (frost + (1. - frost) * t * t).min(1.),
+        let m = m.map(|v| v / n.div_ceil(step).max(1) as f32);
+        let l = m[0] * 0.299 + m[1] * 0.587 + m[2] * 0.114;
+        let k = self.win_tint;
+        let on = |c: Col| {
+            let f = |v: u8, i: usize| (v as f32 + (m[i] - l) * k).clamp(0., 255.) as u8;
+            Col(f(c.0, 0), f(c.1, 1), f(c.2, 2), c.3)
         };
-        let flat = |a: f32| Glass { tint: if dark { rgb(0x26262a) } else { rgb(0xf6f6f8) }.a(a), lens: 0., rim: 0., sat: 1.6, frost: 1. };
-        let solid = |v: u32, a: f32| Glass { tint: rgb(v).a(a), lens: 0., rim: 0., sat: 1.2, frost: 1. };
-        let txt = if dark { Col::WHITE } else { Col::BLACK };
-        let mut th = Theme {
-            look,
-            fam,
-            dark,
-            liquid,
-            eleven: look == Look::Win11,
-            accent,
-            win_r: if gg { 16. } else if liquid { 22. } else { 10. },
-            sidebar: if gg { Sidebar::Edge } else if liquid { Sidebar::Floating } else { Sidebar::Classic },
-            menu_r: if liquid { 13. } else { 7. },
-            item_r: if liquid { 8. } else { 4.5 },
-            panel_r: if liquid { 26. } else { 14. },
-            module_r: if liquid { 24. } else { 12. },
-            ctl_r: if liquid { 99. } else { 5.5 },
-            light_d: if liquid { 14. } else { 12. },
-            light_gap: if liquid { 9. } else { 8. },
-            bar_h: if liquid { 28. } else { 25. },
-            panel_h: 0.,
-            text: txt.a(if dark { 0.92 } else { 0.87 }),
-            text2: txt.a(if dark { 0.58 } else { 0.52 }),
-            text3: txt.a(if dark { 0.34 } else { 0.30 }),
-            win: if dark { rgb(0x1e1e20) } else { Col::WHITE },
-            win_alt: if dark { rgb(0x28282a) } else { rgb(0xf4f5f5) },
-            toolbar: if dark { rgb(0x2d2d30) } else { rgb(0xf7f7f8) },
-            sep: txt.a(if dark { 0.12 } else { 0.10 }),
-            ctl: if dark { Col::WHITE.a(0.13) } else { Col::BLACK.a(0.07) },
-            ctl_hi: if dark { rgb(0x636366) } else { Col::WHITE },
-            group: if dark { Col::WHITE.a(0.055) } else { Col::BLACK.a(0.032) },
-            hover: txt.a(if dark { 0.09 } else { 0.06 }),
-            sel_dim: txt.a(if dark { 0.16 } else { 0.10 }),
-            side_icons_accent: look != Look::Tahoe,
-            shadow: Col::BLACK.a(if gg { 0.50 } else if dark { 0.55 } else { 0.38 }),
-            shadow_blur: if gg { 58. } else { 48. },
-            blur: if liquid { 7. + 14. * t } else { 34. },
-            glass_side: if liquid { gl(0.60, 0.95, 0.35, 0.9, 1.) } else { flat(if dark { 0.72 } else { 0.76 }) },
-            glass_dock: if liquid { gl(if dark { 0.12 } else { 0.05 }, 0.78, 1.0, 1.0, 0.10) } else { flat(if dark { 0.42 } else { 0.36 }) },
-            glass_bar: if liquid { gl(0.0, 0.7, 0., 0., 1.) } else { flat(if dark { 0.35 } else { 0.45 }) },
-            glass_menu: if liquid { gl(if dark { 0.54 } else { 0.44 }, 0.95, 0.9, 0.95, 0.80) } else { flat(if dark { 0.80 } else { 0.78 }) },
-            glass_module: if liquid { gl(if dark { 0.26 } else { 0.18 }, 0.88, 1.0, 1.0, 0.35) } else { flat(if dark { 0.55 } else { 0.62 }) },
-            dock_r: if liquid { 0.36 } else { 0.30 },
-            dock_pad: if liquid { 7. } else { 5. },
-        };
-        let d = |a: u32, b: u32| if dark { b } else { a };
-        match fam {
-            Fam::Mac => {}
-            Fam::Plasma => {
-                th.win_r = 6.;
-                th.menu_r = 5.;
-                th.item_r = 4.;
-                th.panel_r = 7.;
-                th.module_r = 5.;
-                th.ctl_r = 4.;
-                th.bar_h = 0.;
-                th.panel_h = c.plasma_height + if c.plasma_floating { 8. } else { 0. };
-                th.win = rgb(d(0xffffff, 0x141618));
-                th.win_alt = rgb(d(0xf7f8f9, 0x1b1e20));
-                th.toolbar = rgb(d(0xeff0f1, 0x292c30));
-                th.text = rgb(d(0x232629, 0xfcfcfc));
-                th.text2 = th.text.a(0.66);
-                th.text3 = th.text.a(0.40);
-                th.sep = th.text.a(0.16);
-                th.ctl_hi = rgb(d(0xfcfcfc, 0x31363b));
-                th.glass_side = solid(d(0xeff0f1, 0x202326), 1.);
-                th.glass_dock = solid(d(0xeff0f1, 0x202326), c.plasma_opacity);
-                th.glass_menu = solid(d(0xf5f6f7, 0x202326), 0.95);
-                th.glass_module = solid(d(0xfcfcfc, 0x292c30), 0.94);
-                th.glass_bar = th.glass_dock;
-                th.shadow = Col::BLACK.a(0.42);
-                th.shadow_blur = 40.;
+        (self.toolbar, self.pane, self.win_alt, self.glass_side.tint) = (on(was[0]), on(was[1]), on(was[2]), on(was[3]));
+        self.tinted = Some((w.id, was))
+    }
+    /// Clear glass has no color of its own, so what is written on it follows the picture behind,
+    /// whichever mode is on. `luma` says how bright that is.
+    pub fn over_glass(&self, c: &Config, luma: f32) -> Option<Theme> {
+        if !self.liquid || self.dark || luma > 0.60 || c.glass > 0.6 {
+            return None;
+        }
+        let d = Theme::new(&Config { mode: crate::config::Mode::Dark, ..c.clone() });
+        let mut t = self.clone();
+        (t.text, t.text2, t.text3, t.sep, t.ctl, t.hover, t.group) = (Col::WHITE.a(0.96), Col::WHITE.a(0.72), Col::WHITE.a(0.46), d.sep, d.ctl, d.hover, d.group);
+        t.glass_module = Glass { tint: Col::BLACK.a(0.07), ..self.glass_module };
+        t.over_pic = true;
+        Some(t)
+    }
+    pub fn new(c: &Config) -> Theme {
+        let (look, dark) = (c.look, c.dark());
+        let mut th = Theme::blank(look, dark);
+        crate::looks::fill(&mut th, look, dark, c.glass, c.over.as_ref().map(|o| &o.look));
+        if c.accent != 0 {
+            let ac = ACCENTS[c.accent.min(7)];
+            th.accent = rgb(if dark { ac.2 } else { ac.1 })
+        }
+        // ---- what the person chose for this kind of desktop
+        let alpha = |g: &mut Glass, a: f32| g.tint = Col(g.tint.0, g.tint.1, g.tint.2, (a * 255.) as u8);
+        match th.fam {
+            Fam::Plasma if th.cin && c.over.as_ref().is_none_or(|o| !o.look.contains_key("panel_h")) => th.panel_h = c.cin_height,
+            Fam::Plasma if th.cin => {}
+            Fam::Plasma if th.mate => {
+                if !c.mate_bottom {
+                    th.panel_h = 0.
+                }
             }
-            Fam::Gnome => {
-                th.win_r = 14.;
-                th.menu_r = 14.;
-                th.item_r = 8.;
-                th.panel_r = 28.;
-                th.module_r = 24.;
-                th.ctl_r = 9.;
-                th.bar_h = 32.;
-                th.win = rgb(d(0xffffff, 0x1d1d20));
-                th.win_alt = rgb(d(0xfafafb, 0x222226));
-                th.toolbar = rgb(d(0xfafafb, 0x222226));
-                th.text = rgb(d(0x2f2f33, 0xffffff));
-                th.text2 = th.text.a(0.62);
-                th.text3 = th.text.a(0.40);
-                th.ctl_hi = rgb(d(0xe9e9eb, 0x3b3b3f));
-                th.group = rgb(d(0xffffff, 0x2e2e32));
-                th.glass_side = solid(d(0xebebed, 0x2e2e32), 1.);
-                th.glass_dock = solid(d(0x2a2a2e, 0x2a2a2e), 0.94);
-                th.glass_menu = solid(d(0xffffff, 0x36363a), 1.);
-                th.glass_module = solid(d(0xfafafb, 0x36363a), 1.);
-                th.glass_bar = solid(0x000000, 1.);
-                th.shadow = Col::BLACK.a(0.36);
-                th.shadow_blur = 40.;
-                th.dock_r = 0.34;
-                th.dock_pad = 10.;
+            Fam::Plasma => {
+                if c.over.as_ref().is_none_or(|o| !o.look.contains_key("panel_h")) {
+                    th.panel_h = c.plasma_height + if c.plasma_floating { 8. } else { 0. }
+                }
+                if c.over.as_ref().is_none_or(|o| !o.look.contains_key("glass_dock")) {
+                    alpha(&mut th.glass_dock, c.plasma_opacity)
+                }
+                th.glass_bar = th.glass_dock
             }
             Fam::Win10 => {
-                th.win_r = 0.;
-                th.menu_r = 0.;
-                th.item_r = 0.;
-                th.panel_r = 0.;
-                th.module_r = 0.;
-                th.ctl_r = 0.;
-                th.bar_h = 0.;
-                th.panel_h = 40.;
-                th.win = rgb(d(0xffffff, 0x191919));
-                th.win_alt = rgb(d(0xf2f2f2, 0x202020));
-                th.toolbar = rgb(d(0xffffff, 0x202020));
-                th.text = rgb(d(0x000000, 0xffffff));
-                th.ctl = th.text.a(0.14);
-                th.ctl_hi = rgb(d(0xcccccc, 0x3d3d3d));
-                th.group = Col::CLEAR;
-                th.glass_side = solid(d(0xf2f2f2, 0x1f1f1f), 1.);
-                let bar = if c.w10_accent_bar { accent.mix(Col::BLACK, 0.45) } else { rgb(d(0xe9ecef, 0x101010)) };
-                th.glass_dock = Glass { tint: bar.a(if c.w10_transparent { 0.80 } else { 1. }), lens: 0., rim: 0., sat: 1.4, frost: 1. };
-                th.glass_menu = solid(d(0xf2f2f2, 0x2b2b2b), 0.98);
-                th.glass_module = solid(d(0xe6e6e6, 0x1f1f1f), 0.90);
-                th.glass_bar = th.glass_dock;
-                th.shadow = Col::BLACK.a(0.40);
-                th.shadow_blur = 26.;
-                if th.eleven {
-                    th.win_r = 8.;
-                    th.menu_r = 8.;
-                    th.item_r = 4.;
-                    th.panel_r = 8.;
-                    th.module_r = 8.;
-                    th.ctl_r = 4.;
-                    th.panel_h = 48.;
-                    th.win = rgb(d(0xfbfbfb, 0x272727));
-                    th.win_alt = rgb(d(0xf3f3f3, 0x202020));
-                    th.toolbar = rgb(d(0xf3f3f3, 0x202020));
-                    th.group = rgb(d(0xffffff, 0x2d2d2d));
-                    th.ctl_hi = rgb(d(0xfdfdfd, 0x3a3a3a));
-                    th.ctl = th.text.a(0.09);
-                    th.glass_side = solid(d(0xf3f3f3, 0x202020), 1.);
-                    th.glass_dock = Glass { tint: rgb(d(0xf3f3f3, 0x202020)).a(if c.w10_transparent { 0.82 } else { 1. }), lens: 0., rim: 0., sat: 1.7, frost: 1. };
-                    th.glass_menu = Glass { tint: rgb(d(0xf9f9f9, 0x2c2c2c)).a(0.94), lens: 0., rim: 0., sat: 1.6, frost: 1. };
-                    th.glass_module = th.glass_menu;
-                    th.glass_bar = th.glass_dock;
-                    th.shadow = Col::BLACK.a(0.34);
-                    th.shadow_blur = 44.;
+                if !c.w10_transparent {
+                    alpha(&mut th.glass_dock, 1.)
+                }
+                if c.w10_accent_bar && !th.eleven {
+                    th.glass_dock.tint = th.accent.mix(Col::BLACK, 0.45).a(th.glass_dock.tint.3 as f32 / 255.)
+                }
+                th.glass_bar = th.glass_dock
+            }
+            // a theme's own glass comes first; the window frames follow the taskbar's color unless they have one
+            Fam::Win7 if c.over.as_ref().is_some_and(|o| o.look.contains_key("glass_dock") || o.look.contains_key("glass_bar")) => {
+                let o = &c.over.as_ref().unwrap().look;
+                if !o.contains_key("glass_bar") && o["glass_dock"].get("color").is_some() {
+                    th.glass_bar = Glass { tint: th.glass_dock.tint.mix(Col::WHITE, 0.3), ..th.glass_dock }
                 }
             }
             Fam::Win7 => {
+                if c.w7_small {
+                    th.panel_h = 32.
+                }
                 let g = rgb(AERO[c.w7_glass.min(7)].1);
-                th.win_r = 7.;
-                th.menu_r = 2.;
-                th.item_r = 3.;
-                th.panel_r = 7.;
-                th.module_r = 4.;
-                th.ctl_r = 3.;
-                th.bar_h = 0.;
-                th.panel_h = if c.w7_small { 32. } else { 42. };
-                th.win = rgb(d(0xffffff, 0x1d1f23));
-                th.win_alt = rgb(d(0xf0f0f0, 0x25282d));
-                th.toolbar = rgb(d(0xf1f5fb, 0x2a2e35));
-                th.ctl_hi = rgb(d(0xf3f3f3, 0x454a52));
-                th.glass_side = solid(d(0xfcfdff, 0x22252a), 1.);
                 let s = 0.18 + 0.55 * c.w7_strength;
-                th.glass_dock = Glass { tint: g.mix(Col::BLACK, if dark { 0.65 } else { 0.38 }).a(s + 0.10), lens: 0., rim: 0., sat: 1.35, frost: 1. };
-                th.glass_bar = Glass { tint: g.mix(if dark { Col::BLACK } else { Col::WHITE }, if dark { 0.55 } else { 0.25 }).a(s), ..th.glass_dock };
-                th.glass_menu = solid(d(0xf4f6fa, 0x2a2d33), 0.98);
-                th.glass_module = solid(d(0xfbfcfe, 0x2a2e35), 0.96);
-                th.shadow = Col::BLACK.a(0.48);
-                th.shadow_blur = 34.;
-                th.blur = 22.;
+                th.glass_dock = Glass { tint: g.mix(Col::BLACK, if dark { 0.65 } else { 0.38 }).a(s + 0.10), lens: 0., rim: 0., sat: 1.35, frost: 1., side: 0. };
+                th.glass_bar = Glass { tint: g.mix(if dark { Col::BLACK } else { Col::WHITE }, if dark { 0.55 } else { 0.25 }).a(s), ..th.glass_dock }
             }
+            _ => {}
         }
+        // the bar along the top can be left out of the Mac looks, and added to the ones without
+        match c.finder_bar {
+            Some(false) => th.bar_h = 0.,
+            Some(true) if th.bar_h == 0. => (th.bar_h, th.bar_hl_r) = (26., th.item_r.min(6.)),
+            _ => {}
+        }
+        if th.stock {
+            (th.bar_h, th.panel_h) = (0., 0.)
+        }
+        if c.lite {
+            // flat and opaque: nothing to blur, nothing to blend
+            let base = if dark { rgb(0x1a1a1d) } else { Col::WHITE };
+            for g in [&mut th.glass_side, &mut th.glass_dock, &mut th.glass_bar, &mut th.glass_menu, &mut th.glass_module] {
+                let t = g.tint;
+                *g = Glass { tint: base.mix(Col(t.0, t.1, t.2, 255), (t.3 as f32 / 255.).max(0.5)), lens: 0., rim: 0., sat: 1., frost: 1., side: 0. };
+            }
+            th.shadow_blur = th.shadow_blur.min(24.);
+        }
+        th.icon_shade = match c.icon_shade { Mode::Auto => None, m => Some(m == Mode::Dark) };
         // a mod's changes first, then the person's own, which always win
         c.mod_tweak.apply(&mut th);
         c.tweak.apply(&mut th);
+        th.icon_tint = if c.icon_tint == 0 { th.accent } else { rgb(ACCENTS[c.icon_tint.min(8) - 1].1) };
         th
     }
     /// The panel outline used by the styles without Liquid Glass.
@@ -290,6 +298,7 @@ impl Theme {
             Fam::Gnome => Col::BLACK.a(if self.dark { 0.35 } else { 0.10 }),
             Fam::Win10 if self.eleven => self.text.a(0.14),
             Fam::Win10 => self.text.a(0.24),
+            Fam::Plasma if self.cin => Col::BLACK.a(if self.dark { 0.45 } else { 0.14 }),
             Fam::Plasma => self.text.a(0.22),
             _ if self.dark => Col::BLACK.a(0.6),
             Fam::Win7 => Col::BLACK.a(0.45),
@@ -304,15 +313,19 @@ impl Theme {
             (_, "finder") => "File Explorer",
             (Fam::Gnome | Fam::Win10, "settings") => "Settings",
             (Fam::Win7, "settings") => "Control Panel",
+            (_, "settings") if self.mate => "Control Center",
+            (Fam::Mac, "settings") if self.prefs_grid => "System Preferences",
             (_, "settings") => "System Settings",
             (_, "sysmon") => "System Monitor",
             (Fam::Mac, "trash") => "Trash",
+            (Fam::Plasma, "trash") if self.cin || self.mate => "Trash",
             (Fam::Plasma, "trash") => "Wastebin",
             (Fam::Gnome, "trash") => "Trash",
             (_, "trash") => "Recycle Bin",
             (Fam::Mac, "apps") if self.liquid => "Apps",
             (Fam::Mac, "apps") => "Launchpad",
             (Fam::Gnome, "apps") => "Show Apps",
+            (Fam::Plasma, "apps") if self.cin || self.mate => "Menu",
             (Fam::Plasma, "apps") => "Application Launcher",
             (_, "apps") => "Start",
             (_, k) => k,

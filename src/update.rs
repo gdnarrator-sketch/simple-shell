@@ -3,6 +3,12 @@ use sha2::{Digest, Sha256};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The way people say a version: 0.55.0-beta.2 is "0.55 beta 2".
+pub fn pretty(v: &str) -> String {
+    let (n, t) = v.split_once('-').map_or((v, ""), |(a, b)| (a, b));
+    let n = n.strip_suffix(".0").filter(|n| n.contains('.')).unwrap_or(n);
+    if t.is_empty() { n.into() } else { format!("{n} {}", t.replace('.', " ")) }
+}
 /// The file a release must carry for this system.
 pub const ASSET: &str = if cfg!(target_os = "macos") { "simple-shell-macos.zip" } else { "simple-shell-windows.zip" };
 #[derive(Clone, Debug, PartialEq)]
@@ -23,15 +29,29 @@ pub fn repo(s: &str) -> Option<String> {
     let ok = |x: &str| !x.is_empty() && x.len() <= 100 && !x.starts_with('.') && x.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
     (p.next().is_none() && ok(a) && ok(b)).then(|| format!("{a}/{b}"))
 }
-fn numbers(v: &str) -> Vec<u64> {
-    v.trim_start_matches('v').split('-').next().unwrap_or("").split('.').map(|x| x.parse().unwrap_or(0)).collect()
+/// A version as something that can be put in order. What follows the first dot reads like decimals: 0.5.11 is a
+/// small step after 0.5.1 and comes before 0.5.5, and 0.55 comes before 0.7. After 0.9 comes 1.0.
+/// A test build comes before the finished one it leads to.
+fn order(v: &str) -> (u64, String, String, u64) {
+    let v = v.trim_start_matches('v');
+    let (v, test) = v.split_once('-').map_or((v, None), |(a, b)| (a, Some(b)));
+    let a = v.split('.').next().and_then(|x| x.parse().ok()).unwrap_or(0);
+    let part = |n: usize| v.split('.').nth(n).filter(|c| c.bytes().all(|b| b.is_ascii_digit())).unwrap_or("").trim_end_matches('0').to_string();
+    let (b, c) = (part(1), part(2));
+    let t = test.map_or(u64::MAX, |t| t.rsplit('.').next().and_then(|n| n.parse().ok()).unwrap_or(0));
+    (a, b, c, t)
 }
 pub fn newer(a: &str, b: &str) -> bool {
-    let (mut a, mut b) = (numbers(a), numbers(b));
-    let n = a.len().max(b.len());
-    a.resize(n, 0);
-    b.resize(n, 0);
-    a > b
+    order(a) > order(b)
+}
+/// Whether this program is a test build.
+pub fn testing() -> bool {
+    VERSION.contains('-')
+}
+/// Whether to offer a release. Someone who left the experimental builds is offered the finished one even though
+/// its number is lower.
+pub fn offer(found: &str, have: &str, test: bool) -> bool {
+    newer(found, have) || !test && have.contains('-') && !found.contains('-')
 }
 /// GitHub's last answer. Sending its tag back lets GitHub say "nothing new" in a few bytes, and such
 /// answers don't count towards its hourly limit, so asking every few minutes costs next to nothing.
@@ -43,17 +63,19 @@ pub struct Last {
 }
 pub static LAST: std::sync::Mutex<Last> = std::sync::Mutex::new(Last { tag: String::new(), repo: String::new(), found: None });
 /// `ask` gets the address and the tag to send, and answers None for "nothing new".
-pub fn latest_with(name: &str, ask: impl FnOnce(&str, &str) -> Result<Option<(Vec<u8>, String)>, String>) -> Result<Release, String> {
+pub fn latest_with(name: &str, test: bool, ask: impl FnOnce(&str, &str) -> Result<Option<(Vec<u8>, String)>, String>) -> Result<Release, String> {
     let r = repo(name).ok_or("Enter the repository as owner/name.")?;
     let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
-    if l.repo != r {
-        *l = Last { repo: r.clone(), ..Default::default() }
+    let id = if test { format!("{r} experimental") } else { r.clone() };
+    if l.repo != id {
+        *l = Last { repo: id, ..Default::default() }
     }
     let tag = if l.found.is_some() { l.tag.clone() } else { String::new() };
-    match ask(&format!("https://api.github.com/repos/{r}/releases/latest"), &tag)? {
+    match ask(&format!("https://api.github.com/repos/{r}/releases{}", if test { "?per_page=30" } else { "/latest" }), &tag)? {
         None => l.found.clone().ok_or("GitHub sent an unexpected answer.".into()),
         Some((b, tag)) => {
-            let f = parse(&String::from_utf8_lossy(&b))?;
+            let b = String::from_utf8_lossy(&b);
+            let f = if test { parse_newest(&b)? } else { parse(&b)? };
             // a tag goes back into a request header, so only a plain one is kept
             l.tag = if tag.len() < 200 && tag.chars().all(|c| c.is_ascii_graphic()) { tag } else { String::new() };
             l.found = Some(f.clone());
@@ -61,12 +83,26 @@ pub fn latest_with(name: &str, ask: impl FnOnce(&str, &str) -> Result<Option<(Ve
         }
     }
 }
+/// The newest of all releases, experimental ones included, that this system can use.
+pub fn parse_newest(json: &str) -> Result<Release, String> {
+    newest_for(json, ASSET)
+}
+pub fn newest_for(json: &str, file: &str) -> Result<Release, String> {
+    let v: Vec<serde_json::Value> = serde_json::from_str(json).map_err(|_| "GitHub sent an unexpected answer.".to_string())?;
+    v.iter().filter(|r| r["draft"] != true).filter_map(|r| pick(r, file).ok()).max_by_key(|r| order(&r.version)).ok_or("This repository has no builds for this system yet.".into())
+}
 /// Picks this system's download out of GitHub's "latest release" answer.
 pub fn parse(json: &str) -> Result<Release, String> {
-    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| "GitHub sent an unexpected answer.".to_string())?;
+    parse_for(json, ASSET)
+}
+/// The same for another file, or for another program's repository.
+pub fn parse_for(json: &str, file: &str) -> Result<Release, String> {
+    pick(&serde_json::from_str(json).map_err(|_| "GitHub sent an unexpected answer.".to_string())?, file)
+}
+fn pick(v: &serde_json::Value, file: &str) -> Result<Release, String> {
     let version = v["tag_name"].as_str().ok_or("This repository has no releases yet.")?.trim_start_matches('v').to_string();
     let assets = v["assets"].as_array().cloned().unwrap_or_default();
-    let a = assets.iter().find(|a| a["name"].as_str() == Some(ASSET)).ok_or(format!("The latest release has no {ASSET}."))?;
+    let a = assets.iter().find(|a| a["name"].as_str() == Some(file)).ok_or(format!("The latest release has no {file}."))?;
     let url = a["browser_download_url"].as_str().unwrap_or("").to_string();
     if !url.starts_with("https://github.com/") {
         return Err("The download isn't hosted on GitHub.".into());
@@ -104,7 +140,15 @@ mod tests {
     use super::*;
     #[test]
     fn versions_and_names() {
-        assert!(newer("0.3.0", "0.2.9") && newer("v1.0", "0.9.9") && newer("0.10.0", "0.9.0"));
+        assert!(newer("0.3.0", "0.2.9") && newer("v1.0", "0.9.9") && newer("1.0.0", "0.9.0"));
+        // a small step after 0.5.1, and before 0.5.5
+        assert!(newer("0.5.11", "0.5.1") && newer("0.5.5", "0.5.11") && !newer("0.5.11", "0.5.5") && newer("0.6.0", "0.5.99"));
+        assert!(newer("0.5.5", "0.5.5-beta.2") && newer("0.5.5-beta.2", "0.5.5-beta.1") && newer("0.5.5-beta.10", "0.5.5-beta.2") && newer("0.5.5-beta.1", "0.5.11"));
+        // 0.55 follows them all, whatever its first test build was called
+        assert!(newer("0.55.0-beta.2", "0.5.5-beta.1") && newer("0.55.0-beta.2", "0.5.11") && newer("0.55.0-beta.3", "0.55.0-beta.2") && newer("0.55.0", "0.55.0-beta.9") && newer("0.56.0", "0.55.0"));
+        assert!(newer("0.7.0-beta.1", "0.55.0-beta.2") && newer("0.7.0", "0.55.0") && newer("0.7.0", "0.7.0-beta.3") && newer("0.7.1", "0.7.0") && newer("0.7.0-beta.1", "0.5.11") && !newer("0.55.0", "0.7.0"));
+        assert_eq!((pretty("0.55.0-beta.2"), pretty("0.5.11"), pretty("0.55.0"), pretty("1.0.0")), ("0.55 beta 2".into(), "0.5.11".into(), "0.55".into(), "1.0".into()));
+        assert!(offer("0.5.11", "0.5.5-beta.2", false) && !offer("0.5.11", "0.5.5-beta.2", true) && !offer("0.5.11", "0.5.11", false) && !offer("0.5.1", "0.5.11", false));
         assert!(!newer("0.3.0", "0.3.0") && !newer("0.3", "0.3.0") && !newer("junk", "0.1"));
         assert_eq!(repo("https://github.com/xan/simple-shell/"), Some("xan/simple-shell".into()));
         for bad in ["", "xan", "a/b/c", "../x", "a/b?c", "https://evil.example/a/b"] {
@@ -114,10 +158,19 @@ mod tests {
     #[test]
     fn asking_again_is_cheap() {
         let body = r#"{"tag_name":"v9.9.9","body":"","assets":[{"name":"N","size":5,"digest":"sha256:D","browser_download_url":"https://github.com/x/y/z.zip"}]}"#.replace("N", ASSET).replace("sha256:D", &format!("sha256:{}", "a".repeat(64)));
-        let a = latest_with("x/y", |u, t| { assert!(u.ends_with("/repos/x/y/releases/latest") && t.is_empty()); Ok(Some((body.clone().into_bytes(), "W/\"abc\"".into()))) }).unwrap();
-        let b = latest_with("x/y", |_, t| { assert_eq!(t, "W/\"abc\""); Ok(None) }).unwrap();
+        let a = latest_with("x/y", false, |u, t| { assert!(u.ends_with("/repos/x/y/releases/latest") && t.is_empty()); Ok(Some((body.clone().into_bytes(), "W/\"abc\"".into()))) }).unwrap();
+        let b = latest_with("x/y", false, |_, t| { assert_eq!(t, "W/\"abc\""); Ok(None) }).unwrap();
         assert_eq!(a, b);
-        assert!(latest_with("x/other", |_, t| { assert!(t.is_empty()); Ok(None) }).is_err());
+        assert!(latest_with("x/other", false, |_, t| { assert!(t.is_empty()); Ok(None) }).is_err());
+    }
+    #[test]
+    fn experimental_builds_are_only_for_those_who_asked() {
+        let one = |v: &str, pre: bool| format!(r#"{{"tag_name":"{v}","draft":false,"prerelease":{pre},"body":"","assets":[{{"name":"{ASSET}","size":5,"digest":"sha256:{}","browser_download_url":"https://github.com/x/y/z.zip"}}]}}"#, "a".repeat(64));
+        let all = format!("[{},{},{{\"tag_name\":\"v9.0.0\",\"draft\":false,\"assets\":[]}},{}]", one("v0.5.11", false), one("v0.5.5-beta.2", true), one("v0.5.1", false));
+        assert_eq!(parse_newest(&all).unwrap().version, "0.5.5-beta.2");
+        let r = latest_with("x/z", true, |u, _| { assert!(u.contains("/releases?per_page=")); Ok(Some((all.clone().into_bytes(), String::new()))) });
+        assert_eq!(r.unwrap().version, "0.5.5-beta.2");
+        assert!(parse_newest("[]").is_err());
     }
     #[test]
     fn releases_must_be_verifiable() {

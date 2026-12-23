@@ -67,6 +67,10 @@ fn mean(p: &Pixmap) -> f32 {
     let v: Vec<f32> = d.chunks_exact(4).step_by(st / 4).map(|c| c[0] as f32 * 0.3 + c[1] as f32 * 0.59 + c[2] as f32 * 0.11).collect();
     v.iter().sum::<f32>() / v.len().max(1) as f32
 }
+/// How many full pictures are in the file.
+pub fn count(b: &[u8]) -> usize {
+    pictures(b).map_or(1, |p| p.2.len())
+}
 /// Decodes the picture. Dynamic wallpapers hold several; `dark` picks the darkest of them.
 pub fn load(b: &[u8], dark: bool) -> Option<Pixmap> {
     let main = decode(b);
