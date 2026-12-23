@@ -1,0 +1,31 @@
+accessibility true
+dock there before: true
+another app on top: true
+our window comes up at once: true
+  10435 layer 26 alpha 1.00
+  10435 layer 26 alpha 1.00
+  10435 layer 26 alpha 1.00
+  499 layer 25 alpha 1.00
+  374 layer 25 alpha 1.00
+  374 layer 25 alpha 1.00
+  157 layer 24 alpha 1.00
+  371 layer 20 alpha 1.00
+  10435 layer 0 alpha 1.00
+  10482 layer 0 alpha 1.00
+  10457 layer 0 alpha 1.00
+our window comes up: true
+  10435 layer 26 alpha 1.00
+  10435 layer 26 alpha 1.00
+  10435 layer 26 alpha 1.00
+  499 layer 25 alpha 1.00
+  374 layer 25 alpha 1.00
+  374 layer 25 alpha 1.00
+  157 layer 24 alpha 1.00
+  371 layer 20 alpha 1.00
+  10435 layer 0 alpha 1.00
+  10482 layer 0 alpha 1.00
+  10457 layer 0 alpha 1.00
+TextEdit comes up: true and has the keyboard: true
+Calculator comes up: true and has the keyboard: true
+dock hidden: true
+dock back: true
