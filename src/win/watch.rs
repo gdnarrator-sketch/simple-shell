@@ -152,7 +152,8 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
         // Windows' own Start got past us: a program run as administrator was in front, or the key was missed
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
-        if apps::exe_of(pid).is_some_and(|e| e.to_lowercase().ends_with("startmenuexperiencehost.exe")) {
+        // newer versions hand the keyboard to Search as Start opens
+        if apps::exe_of(pid).map(|e| e.to_lowercase()).is_some_and(|e| e.ends_with("startmenuexperiencehost.exe") || e.ends_with("searchhost.exe") && COMBOS.load(Relaxed)) {
             let k = |f| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_ESCAPE, dwFlags: f, ..Default::default() } } };
             unsafe {
                 SendInput(&[k(KEYBD_EVENT_FLAGS(0)), k(KEYEVENTF_KEYUP)], std::mem::size_of::<INPUT>() as i32);
