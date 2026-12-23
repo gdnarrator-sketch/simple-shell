@@ -13,6 +13,7 @@ New since the first test build:
 - **18 more performance switches**, in setup too. Each says what it does, and "Put everything back" still undoes them all
 - **Wobbly windows**, for fun: Settings > Plugins
 - **Themes can color Terminal and Maps**. They still can't see or do anything
+- **Cleaner app icons** on the Mac looks: see-through icons sit on a plain white tile, or a near-black one in dark mode, without the gloss
 - **Wayfarer blocks ads and updates itself**, in both editions
 - The top bar no longer goes missing now and then after a start
 - Everything from 0.5.11, Simple Shell Defender included
