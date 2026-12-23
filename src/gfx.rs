@@ -138,8 +138,11 @@ pub struct Fonts {
 }
 static INTER: &[u8] = include_bytes!("../assets/InterVariable.ttf");
 static SCRIPT: &[u8] = include_bytes!("../assets/Script.ttf");
+static MONOFACE: &[u8] = include_bytes!("../assets/Mono.ttf");
 /// Handwritten face used by the setup greeting
 pub const HAND: u16 = 1;
+/// Every letter equally wide: 0.6 of the size
+pub const MONO: u16 = 2;
 static EPOCH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// Changes whenever the same string would come out looking different.
 pub(crate) fn text_epoch() -> u32 {
@@ -225,6 +228,8 @@ impl Fonts {
         }
         let f = if w == HAND {
             Face::load(SCRIPT, 0, None)
+        } else if w == MONO {
+            Face::load(MONOFACE, 0, None)
         } else {
             let seg = if self.segoe { segoe(w, big) } else { None };
             seg.or_else(|| Face::load(self.main, 0, Some((w as f32, if big { 32. } else { 14. }))))
@@ -287,7 +292,7 @@ impl Fonts {
             let g = rustybuzz::shape(&face.hb, &[], b);
             let sc = f.0 / face.hb.units_per_em() as f32;
             // SF-like tracking: slightly tighter at text sizes
-            let track = if k == main { f.0 * if f.0 >= 20. { -0.012 } else { -0.006 } } else { 0. };
+            let track = if k == main && f.1 != MONO { f.0 * if f.0 >= 20. { -0.012 } else { -0.006 } } else { 0. };
             for (i, p) in g.glyph_infos().iter().zip(g.glyph_positions()) {
                 out.push((k, i.glyph_id as u16, x + p.x_offset as f32 * sc, -p.y_offset as f32 * sc));
                 x += p.x_advance as f32 * sc + track;

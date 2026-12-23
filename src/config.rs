@@ -13,6 +13,10 @@ pub enum Look {
     Win10,
     Win7,
     Win11,
+    Cinnamon,
+    Mate,
+    /// Windows' own desktop, untouched, with Simple Shell working behind it
+    Default,
 }
 /// Which desktop's conventions a theme follows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -30,16 +34,16 @@ impl Fam {
     }
 }
 impl Look {
-    /// The Windows 11 style comes with the macOS version, for people without the real thing.
     #[cfg(windows)]
-    pub const ALL: &'static [Look] = &[Look::GoldenGate, Look::Tahoe, Look::Sequoia, Look::Sonoma, Look::Ventura, Look::Plasma, Look::Gnome, Look::Win10, Look::Win7];
+    pub const ALL: &'static [Look] = &[Look::GoldenGate, Look::Tahoe, Look::Sequoia, Look::Sonoma, Look::Ventura, Look::Plasma, Look::Gnome, Look::Cinnamon, Look::Mate, Look::Win11, Look::Win10, Look::Win7, Look::Default];
     #[cfg(not(windows))]
-    pub const ALL: &'static [Look] = &[Look::GoldenGate, Look::Tahoe, Look::Sequoia, Look::Sonoma, Look::Ventura, Look::Plasma, Look::Gnome, Look::Win11, Look::Win10, Look::Win7];
+    pub const ALL: &'static [Look] = &[Look::GoldenGate, Look::Tahoe, Look::Sequoia, Look::Sonoma, Look::Ventura, Look::Plasma, Look::Gnome, Look::Cinnamon, Look::Mate, Look::Win11, Look::Win10, Look::Win7];
     pub fn fam(self) -> Fam {
         match self {
-            Look::Plasma => Fam::Plasma,
+            // Cinnamon and MATE share Plasma's bones: see Theme::cin and Theme::mate
+            Look::Plasma | Look::Cinnamon | Look::Mate => Fam::Plasma,
             Look::Gnome => Fam::Gnome,
-            Look::Win10 | Look::Win11 => Fam::Win10,
+            Look::Win10 | Look::Win11 | Look::Default => Fam::Win10,
             Look::Win7 => Fam::Win7,
             _ => Fam::Mac,
         }
@@ -56,6 +60,9 @@ impl Look {
             Look::Win10 => "Flat and familiar",
             Look::Win7 => "Glass and gloss",
             Look::Win11 => "Centered and rounded",
+            Look::Cinnamon => "Linux Mint's desktop",
+            Look::Mate => "Classic Linux desktop",
+            Look::Default => "Windows' own desktop",
         }
     }
     pub fn name(self) -> &'static str {
@@ -70,6 +77,9 @@ impl Look {
             Look::Win10 => "Windows 10",
             Look::Win7 => "Windows 7",
             Look::Win11 => "Windows 11",
+            Look::Cinnamon => "Cinnamon",
+            Look::Mate => "MATE",
+            Look::Default => "Default",
         }
     }
     pub fn version(self) -> &'static str {
@@ -82,7 +92,9 @@ impl Look {
             Look::Plasma => "6",
             Look::Gnome => "49",
             Look::Win10 => "",
-            Look::Win7 | Look::Win11 => "",
+            Look::Cinnamon => "6",
+            Look::Mate => "1.28",
+            Look::Win7 | Look::Win11 | Look::Default => "",
         }
     }
 }
@@ -150,12 +162,22 @@ pub struct Config {
     pub pause_in_games: bool,
     pub reduce_motion: bool,
     pub focus: bool,
+    /// Windows bend while they are dragged, and how much
+    pub wobbly: bool,
+    pub wobble: f32,
+    /// Nothing pops up or pings, from any app
+    pub silent: bool,
     pub launch_at_login: bool,
     pub finder_view: u8,
     pub finder_hidden: bool,
     pub finder_pathbar: bool,
     pub finder_extensions: bool,
     pub finder_icon_size: f32,
+    // ---- Terminal
+    pub term_size: f32,
+    pub term_shell: String,
+    /// Double-clicking an archive unpacks it
+    pub archives_own: bool,
     // ---- setup
     pub setup_done: bool,
     pub user_name: String,
@@ -186,18 +208,48 @@ pub struct Config {
     pub w7_strength: f32,
     pub w7_labels: bool,
     pub w7_small: bool,
+    // ---- Cinnamon and MATE
+    pub cin_labels: bool,
+    pub cin_height: f32,
+    pub mate_bottom: bool,
+    // ---- performance
+    /// No animations, blur or live pictures. Wayfarer reads this too
+    pub lite: bool,
+    /// Decide `lite` from the hardware until the person chooses
+    pub lite_auto: bool,
+    /// A moving wallpaper, by name
+    pub live: Option<String>,
+    pub live_fps: u32,
+    pub live_battery: bool,
+    /// What happens while a full-screen game runs
+    pub game_mode: bool,
+    pub game_priority: bool,
+    pub game_power: bool,
+    pub game_quiet: bool,
+    // ---- taking over from Windows
+    /// Answer the apps that look for the Windows taskbar, tray icons included
+    pub own_tray: bool,
+    /// Also close Explorer's desktop while the shell runs
+    pub close_explorer: bool,
+    pub win_keys: bool,
+    pub own_osd: bool,
+    // ---- Wayfarer
+    pub wayfarer_asked: bool,
     // ---- startup and updates
     pub boot_screen: bool,
     pub boot_lock: bool,
     pub lock_image: bool,
     pub update_repo: String,
     pub update_auto: bool,
+    /// The version that ran last
     pub seen_version: String,
     /// Offer experimental builds instead of finished ones
     pub update_test: bool,
     // ---- Simple Shell Defender
     pub guard_on: bool,
     pub guard_startup: bool,
+    /// Opened apps get no administrator rights without a yes
+    pub guard_apps: bool,
     /// Ask VirusTotal about new programs, with the person's own key
     pub guard_online: bool,
     // ---- on a Mac
@@ -252,11 +304,17 @@ impl Default for Config {
             pause_in_games: true,
             reduce_motion: false,
             focus: false,
+            silent: false,
+            wobbly: false,
+            wobble: 0.6,
             launch_at_login: false,
             finder_view: 0,
             finder_hidden: false,
             finder_pathbar: true,
             finder_extensions: false,
+            archives_own: true,
+            term_size: 13.,
+            term_shell: String::new(),
             finder_icon_size: 64.,
             setup_done: false,
             user_name: String::new(),
@@ -282,6 +340,23 @@ impl Default for Config {
             w7_strength: 0.45,
             w7_labels: false,
             w7_small: false,
+            cin_labels: false,
+            cin_height: 40.,
+            mate_bottom: true,
+            lite: false,
+            lite_auto: true,
+            live: None,
+            live_fps: 30,
+            live_battery: false,
+            game_mode: true,
+            game_priority: true,
+            game_power: true,
+            game_quiet: true,
+            own_tray: true,
+            close_explorer: false,
+            win_keys: true,
+            own_osd: true,
+            wayfarer_asked: false,
             boot_screen: true,
             boot_lock: true,
             lock_image: false,
@@ -291,6 +366,7 @@ impl Default for Config {
             update_test: false,
             guard_on: true,
             guard_startup: true,
+            guard_apps: true,
             guard_online: false,
             mac_hide_dock: true,
             mac_app_menus: true,
@@ -347,6 +423,17 @@ impl Config {
                 let _ = std::fs::rename(t, dir().join("config.json"));
             }
         }
+    }
+    /// No animations: asked for, or because of lite mode
+    /// The one button for quiet: turns Focus on, or everything of the kind off.
+    pub fn hush(&mut self) {
+        if self.focus || self.silent { (self.focus, self.silent) = (false, false) } else { self.focus = true }
+    }
+    pub fn quiet(&self) -> bool {
+        self.focus || self.silent
+    }
+    pub fn calm(&self) -> bool {
+        self.reduce_motion || self.lite
     }
     pub fn dark(&self) -> bool {
         match self.mode {

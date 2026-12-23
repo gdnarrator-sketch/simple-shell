@@ -20,6 +20,8 @@ pub enum Key {
     Del,
     Home,
     End,
+    PgUp,
+    PgDn,
     F(u8),
     /// Ctrl (acting as Command) plus a letter
     Cmd(char),
@@ -90,6 +92,10 @@ pub struct Cx {
     pub mods: crate::mods::State,
 }
 impl Cx {
+    /// A color someone chose for one of the built-in apps, in Customize or through a theme.
+    pub fn app_color(&self, k: &str) -> Option<Col> {
+        self.cfg.tweak.colors.get(k).or(self.cfg.mod_tweak.colors.get(k)).map(|c| Col(c[0], c[1], c[2], c[3]))
+    }
     pub fn send(&mut self, c: Cmd) {
         self.cmds.push(c)
     }
@@ -160,7 +166,7 @@ impl<'a> Ui<'a> {
     }
     /// Eases a remembered value towards `to`; `rate` is per second.
     pub fn anim(&mut self, id: u64, to: f32, rate: f32) -> f32 {
-        let motion = !self.cx.cfg.reduce_motion;
+        let motion = !self.cx.cfg.calm();
         let v = self.m.anim.entry(id).or_insert(to);
         if !motion {
             *v = to;
@@ -681,21 +687,33 @@ impl<'a> Ui<'a> {
                     let c = (q.right() - if gn { 24. } else { 19. } - i as f32 * st, cy);
                     let d = if gn { 24. } else { 18. };
                     let resp = self.click(hid("wb", *a as usize), R::center(c.0, c.1, st, 28.));
-                    if gn {
+                    if th.cin {
+                        // the close button is always a filled dot in the accent color
+                        let q = if *a == 1 && focused { th.accent.mix(Col::BLACK, if resp.hover { 0.14 } else { 0. }) } else { th.text.a(if resp.hover { 0.16 } else { 0. }) };
+                        self.c.circle(c.0, c.1, 9.5, q);
+                    } else if th.mate {
+                        let q = R::center(c.0, c.1, 21., 19.);
+                        if resp.hover || *a == 1 && focused {
+                            let col = if *a == 1 { th.accent } else { th.ctl_hi };
+                            self.c.rr_grad(q, 3., col.mix(Col::WHITE, 0.16), col.mix(Col::BLACK, if resp.held { 0.2 } else { 0.05 }), false);
+                            self.c.stroke(q, 3., 1., col.mix(Col::BLACK, 0.32));
+                        }
+                    } else if gn {
                         self.c.circle(c.0, c.1, d / 2., th.text.a(if resp.held { 0.24 } else if resp.hover { 0.16 } else { 0.09 }));
                     } else if resp.hover || *a == 1 && focused {
                         let hot = if *a == 1 { rgb(0xda4453) } else { th.text };
                         self.c.circle(c.0, c.1, d / 2., if resp.hover { hot } else { Col::CLEAR });
                     }
-                    let ink = if !gn && resp.hover { if *a == 1 { Col::WHITE } else { th.toolbar } } else { th.text.a(if focused { 0.95 } else { 0.5 }) };
-                    let s = match (a, gn) {
+                    let ink = if (th.cin || th.mate) && *a == 1 && focused { Col::WHITE } else if th.cin || th.mate { th.text.a(if focused { 0.9 } else { 0.5 }) } else if !gn && resp.hover { if *a == 1 { Col::WHITE } else { th.toolbar } } else { th.text.a(if focused { 0.95 } else { 0.5 }) };
+                    let gl = gn || th.cin || th.mate;
+                    let s = match (a, gl) {
                         (1, _) => "x",
                         (3, true) => "square",
                         (3, false) => "chevron-up",
                         (_, true) => "minus",
                         _ => "chevron-down",
                     };
-                    self.c.sym_w(s, c.0, c.1, if *a == 3 && gn { 11. } else { 15. }, ink, if gn { 2.4 } else { 1.9 });
+                    self.c.sym_w(s, c.0, c.1, if *a == 3 && gl { 11. } else if gl && !gn { 13.5 } else { 15. }, ink, if gl { 2.4 } else { 1.9 });
                     if resp.clicked {
                         out = *a
                     }

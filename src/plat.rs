@@ -12,6 +12,20 @@ pub fn os(s: &str) -> String {
     }
     [("Windows account", "Mac account"), ("Windows Account", "Mac Account"), ("Windows Settings", "System Settings"), ("your Windows apps", "your plugins"), ("This PC", "This Mac"), ("this PC", "this Mac"), ("The PC", "The Mac"), ("your PC", "your Mac"), ("Recycle Bin", "Trash"), ("Windows", "macOS")].iter().fold(s.to_string(), |s, (a, b)| s.replace(a, b))
 }
+/// Who is asking, as the map services want to know.
+pub const AGENT: &str = concat!("SimpleShell/", env!("CARGO_PKG_VERSION"), " (+https://github.com/gdnarrator-sketch/simple-shell)");
+/// Fetches a public address, nothing sent along. None for any kind of failure.
+pub fn ask(url: &str, max: usize) -> Option<Vec<u8>> {
+    #[cfg(windows)]
+    return crate::win::update::ask(url, max, "");
+    #[cfg(target_os = "macos")]
+    return crate::mac::update::ask(url, max as u64);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = (url, max);
+        None
+    }
+}
 /// The graphics card drawing the glass, when one is.
 pub fn glass_card() -> Option<String> {
     #[cfg(windows)]

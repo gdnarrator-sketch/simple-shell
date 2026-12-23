@@ -20,6 +20,11 @@ pub struct Theme {
     pub liquid: bool,
     /// The rounder, centered take on the Windows 10 family
     pub eleven: bool,
+    /// Cinnamon and MATE: Plasma's structure in their own clothes
+    pub cin: bool,
+    pub mate: bool,
+    /// Windows draws its own desktop; only our windows are ours
+    pub stock: bool,
     pub accent: Col,
     pub win_r: f32,
     pub sidebar: Sidebar,
@@ -91,6 +96,8 @@ impl Theme {
         if c.accent == 0 {
             accent = match fam {
                 Fam::Mac => accent,
+                Fam::Plasma if look == Look::Cinnamon => rgb(if dark { 0x3fb56a } else { 0x35a854 }),
+                Fam::Plasma if look == Look::Mate => rgb(if dark { 0x87a752 } else { 0x7a9a45 }),
                 Fam::Plasma => rgb(0x3daee9),
                 Fam::Gnome => rgb(0x3584e4),
                 Fam::Win10 => rgb(0x0078d4),
@@ -116,7 +123,10 @@ impl Theme {
             fam,
             dark,
             liquid,
-            eleven: look == Look::Win11,
+            eleven: matches!(look, Look::Win11 | Look::Default),
+            cin: look == Look::Cinnamon,
+            mate: look == Look::Mate,
+            stock: look == Look::Default,
             accent,
             win_r: if gg { 16. } else if liquid { 22. } else { 10. },
             sidebar: if gg { Sidebar::Edge } else if liquid { Sidebar::Floating } else { Sidebar::Classic },
@@ -180,6 +190,52 @@ impl Theme {
                 th.glass_bar = th.glass_dock;
                 th.shadow = Col::BLACK.a(0.42);
                 th.shadow_blur = 40.;
+                if th.cin {
+                    // the panel and menus stay dark in both appearances, as Mint ships them
+                    th.win_r = 10.;
+                    th.menu_r = 10.;
+                    th.item_r = 7.;
+                    th.panel_r = 12.;
+                    th.module_r = 10.;
+                    th.ctl_r = 7.;
+                    th.panel_h = c.cin_height;
+                    th.win = rgb(d(0xffffff, 0x26262a));
+                    th.win_alt = rgb(d(0xf6f6f7, 0x222226));
+                    th.toolbar = rgb(d(0xebebed, 0x2e2e33));
+                    th.text = rgb(d(0x303036, 0xf0f0f2));
+                    th.ctl_hi = rgb(d(0xfafafa, 0x3c3c42));
+                    th.glass_side = solid(d(0xf2f2f3, 0x222226), 1.);
+                    th.glass_dock = solid(0x2f2f34, 0.98);
+                    th.glass_menu = solid(d(0xfafafa, 0x2f2f34), 0.99);
+                    th.glass_module = solid(d(0xffffff, 0x38383e), 1.);
+                    th.glass_bar = th.glass_dock;
+                }
+                if th.mate {
+                    th.win_r = 7.;
+                    th.menu_r = 3.;
+                    th.item_r = 2.;
+                    th.panel_r = 4.;
+                    th.module_r = 4.;
+                    th.ctl_r = 3.;
+                    th.bar_h = 26.;
+                    th.panel_h = if c.mate_bottom { 28. } else { 0. };
+                    th.win = rgb(d(0xffffff, 0x2b2b29));
+                    th.win_alt = rgb(d(0xf5f4f2, 0x333331));
+                    th.toolbar = rgb(d(0xe8e7e4, 0x3b3b38));
+                    th.text = rgb(d(0x2e2e2b, 0xefefeb));
+                    th.ctl_hi = rgb(d(0xf7f6f4, 0x4a4a46));
+                    th.glass_side = solid(d(0xf0efec, 0x333331), 1.);
+                    th.glass_dock = solid(d(0xe6e5e2, 0x363634), 0.98);
+                    th.glass_menu = solid(d(0xfaf9f7, 0x3a3a37), 1.);
+                    th.glass_module = solid(d(0xffffff, 0x42423f), 1.);
+                    th.glass_bar = th.glass_dock;
+                    th.shadow_blur = 28.;
+                }
+                if th.cin || th.mate {
+                    th.text2 = th.text.a(0.66);
+                    th.text3 = th.text.a(0.42);
+                    th.sep = th.text.a(0.13);
+                }
             }
             Fam::Gnome => {
                 th.win_r = 14.;
@@ -279,6 +335,17 @@ impl Theme {
                 th.blur = 22.;
             }
         }
+        if th.stock {
+            (th.bar_h, th.panel_h) = (0., 0.)
+        }
+        if c.lite {
+            // flat and opaque: nothing to blur, nothing to blend
+            for g in [&mut th.glass_side, &mut th.glass_dock, &mut th.glass_bar, &mut th.glass_menu, &mut th.glass_module] {
+                let t = g.tint;
+                *g = Glass { tint: base.mix(Col(t.0, t.1, t.2, 255), (t.3 as f32 / 255.).max(0.5)), lens: 0., rim: 0., sat: 1., frost: 1. };
+            }
+            th.shadow_blur = th.shadow_blur.min(24.);
+        }
         // a mod's changes first, then the person's own, which always win
         c.mod_tweak.apply(&mut th);
         c.tweak.apply(&mut th);
@@ -290,6 +357,7 @@ impl Theme {
             Fam::Gnome => Col::BLACK.a(if self.dark { 0.35 } else { 0.10 }),
             Fam::Win10 if self.eleven => self.text.a(0.14),
             Fam::Win10 => self.text.a(0.24),
+            Fam::Plasma if self.cin => Col::BLACK.a(if self.dark { 0.45 } else { 0.14 }),
             Fam::Plasma => self.text.a(0.22),
             _ if self.dark => Col::BLACK.a(0.6),
             Fam::Win7 => Col::BLACK.a(0.45),
@@ -304,15 +372,18 @@ impl Theme {
             (_, "finder") => "File Explorer",
             (Fam::Gnome | Fam::Win10, "settings") => "Settings",
             (Fam::Win7, "settings") => "Control Panel",
+            (_, "settings") if self.mate => "Control Center",
             (_, "settings") => "System Settings",
             (_, "sysmon") => "System Monitor",
             (Fam::Mac, "trash") => "Trash",
+            (Fam::Plasma, "trash") if self.cin || self.mate => "Trash",
             (Fam::Plasma, "trash") => "Wastebin",
             (Fam::Gnome, "trash") => "Trash",
             (_, "trash") => "Recycle Bin",
             (Fam::Mac, "apps") if self.liquid => "Apps",
             (Fam::Mac, "apps") => "Launchpad",
             (Fam::Gnome, "apps") => "Show Apps",
+            (Fam::Plasma, "apps") if self.cin || self.mate => "Menu",
             (Fam::Plasma, "apps") => "Application Launcher",
             (_, "apps") => "Start",
             (_, k) => k,

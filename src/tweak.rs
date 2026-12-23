@@ -32,6 +32,18 @@ pub const COLORS: &[(&str, &str)] = &[
     ("menu", "Menus and pop-ups"),
     ("control", "Buttons"),
 ];
+/// Colors inside the built-in apps. They follow the look unless someone sets them.
+pub const APP_COLORS: &[(&str, &str)] = &[
+    ("terminal_background", "Terminal background"),
+    ("terminal_text", "Terminal text"),
+    ("terminal_cursor", "Terminal cursor"),
+    ("map_land", "Map: land"),
+    ("map_water", "Map: water"),
+    ("map_park", "Map: parks"),
+    ("map_road", "Map: roads"),
+    ("map_building", "Map: buildings"),
+    ("map_text", "Map: names"),
+];
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Tweak {
@@ -79,7 +91,7 @@ impl Tweak {
         if let Some(n) = NUMBERS.iter().find(|n| n.0 == k) {
             let f = v.as_f64().ok_or(format!("theme.{k} must be a number"))? as f32;
             self.numbers.insert(k.into(), f.clamp(n.2, n.3));
-        } else if COLORS.iter().any(|c| c.0 == k) {
+        } else if COLORS.iter().chain(APP_COLORS).any(|c| c.0 == k) {
             let c = v.as_str().and_then(hex).ok_or(format!("theme.{k} must be a color like \"#3366ff\""))?;
             self.colors.insert(k.into(), [c.0, c.1, c.2, c.3]);
         } else {

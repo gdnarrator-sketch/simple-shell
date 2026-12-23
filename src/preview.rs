@@ -30,7 +30,7 @@ pub fn sample(cfg: Config, w: f32, h: f32, s: f32) -> (Cx, Pixmap) {
     let mut cfg = cfg;
     cfg.dock_pins = sys.apps.iter().take(10).map(|a| a.pin()).collect();
     let mut icons = IconStore::new(|| {});
-    icons.fam = th.fam;
+    icons.suit(&th);
     icons.own = true;
     sys.cpu_hist = (0..60).map(|i| 0.22 + 0.16 * (i as f32 * 0.7).sin() + 0.1 * (i as f32 * 0.23).cos()).collect();
     sys.mem_hist = (0..60).map(|i| 0.55 + 0.03 * (i as f32 * 0.2).sin()).collect();
@@ -292,7 +292,7 @@ fn film(out: &str, only: &str) {
             step(&mut cx, &mut c, &mut m, &i, |u| st.draw(u));
             if cx.cfg.look != was {
                 cx.th = Theme::new(&cx.cfg);
-                cx.icons.fam = cx.th.fam;
+                { let t = cx.th.clone(); cx.icons.suit(&t) }
                 cx.wall = Backdrop::new(&Arc::new(wallpaper::render(cx.cfg.look, cx.th.dark, 1920, 1080)), 0., 0., cx.th.blur * s);
             }
             p.stdin.as_mut().unwrap().write_all(c.px.data()).unwrap();
@@ -416,8 +416,8 @@ fn main() {
     let (w, h) = (1440., 900.);
     for look in Look::ALL.iter().copied() {
         for mode in [Mode::Light, Mode::Dark] {
-            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "docs", "custom", "mods", "neon", "orbit", "ask", "guard", "guard2", "warn"] {
-                if (scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
+            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page"] {
+                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
                     continue;
                 }
                 let name = format!("{:?}-{:?}-{scene}", look, mode).to_lowercase();
@@ -448,6 +448,39 @@ fn main() {
                     println!("{name}");
                     continue;
                 }
+                cx.sys.perf = Perf { read: true, on: simple_shell::perf::ALL.iter().map(|t| (t.id, t.id == "p2p" || t.id == "tips" || t.id == "gamemode" || t.id == "mouse")).collect(), ram_gb: 16., gpu: "NVIDIA GeForce RTX 4060".into(), gpu_mb: 8192, ..Default::default() };
+                cx.sys.wayfarer = Wayfarer { bundled: true, path: (scene == "wayf").then(|| "C:\\Users\\Alex\\AppData\\Local\\Programs\\Wayfarer\\Wayfarer.exe".into()), edition: "firefox".into(), ..Default::default() };
+                if matches!(scene, "perf" | "wayf" | "live") {
+                    let (dw, dh) = settings::Settings::size(cx.th.fam);
+                    let mut v = settings::Settings::new(match scene { "perf" => "Performance", "wayf" => "Wayfarer", _ => "Wallpaper" });
+                    let p = frames(&mut cx, r(0., 0., dw + 92., dh + 92.), Some((60., 40.)), &mut Input { focused: true, ..Default::default() }, |u| { v.draw(u, dw + 92., dh + 92.); });
+                    p.save_png(format!("{out}/{name}.png")).unwrap();
+                    println!("{name}");
+                    continue;
+                }
+                if scene == "hud" || scene == "quit" {
+                    let popup = menubar::quit_question();
+                    let p = if scene == "hud" {
+                        let mut v = hud::Hud::default();
+                        let b = v.bounds(&cx);
+                        frames(&mut cx, b, None, &mut Input::default(), |u| { v.t = 0.5; v.draw(u) })
+                    } else {
+                        let Popup::Alert(title, body, ok, cmd) = popup else { continue };
+                        let mut v = window::Alert { title, body, ok, cmd: *cmd, also: None };
+                        let b = v.bounds(&cx);
+                        frames(&mut cx, b, None, &mut Input { focused: true, ..Default::default() }, |u| v.draw(u))
+                    };
+                    p.save_png(format!("{out}/{name}.png")).unwrap();
+                    println!("{name}");
+                    continue;
+                }
+                if scene == "solo" {
+                    let mut st = setup::Setup::browser(&mut cx);
+                    let p = frames(&mut cx, r(0., 0., w, h), None, &mut Input { focused: true, ..Default::default() }, |u| st.draw(u));
+                    p.save_png(format!("{out}/{name}.png")).unwrap();
+                    println!("{name}");
+                    continue;
+                }
                 if let Some(n) = scene.strip_prefix("setup") {
                     let mut i = Input { focused: true, ..Default::default() };
                     let mut st = setup::Setup::at(n.parse().unwrap(), &mut cx);
@@ -459,7 +492,7 @@ fn main() {
                 if let Some(n) = scene.strip_prefix("boot") {
                     cx.sys.update = Update { pct: 0.46, msg: "Installing 2 of 4".into(), windows_busy: true, ..Default::default() };
                     let mut i = Input::default();
-                    let mut b = boot::Boot::at([boot::Phase::Boot, boot::Phase::Lock, boot::Phase::Welcome, boot::Phase::Update][n.parse::<usize>().unwrap()]);
+                    let mut b = boot::Boot::at([boot::Phase::Boot, boot::Phase::Lock, boot::Phase::Welcome, boot::Phase::Update, boot::Phase::Quit][n.parse::<usize>().unwrap()]);
                     let p = frames(&mut cx, r(0., 0., w, h), None, &mut i, |u| {
                         b.t = b.t.min(1.3);
                         b.draw(u)
@@ -510,6 +543,24 @@ fn main() {
                             });
                         }
                     }
+                    "term" => {
+                        let mut v = terminal::Terminal::new("");
+                        for _ in 0..2 {
+                            win(&mut cx, &mut d, 200., 60., 988., 668., &mut |u| { v.draw(u, 988., 668.); });
+                            std::thread::sleep(std::time::Duration::from_millis(900))
+                        }
+                    }
+                    "maps" | "maps2" | "maps3" => {
+                        let t = include_bytes!("../tests/city.mvt");
+                        let l: Vec<_> = (0..9).map(|i| ((14, 9578 + i % 3, 5519 + i / 3), &t[..])).collect();
+                        let mut v = maps::staged(&l, (9579.55 / 16384., 5520.5 / 16384.), if scene == "maps" { 14.6 } else if scene == "maps2" { 16.2 } else { 13.9 });
+                        if scene == "maps2" { v.demo(true) }
+                        if scene == "maps3" { v.demo(false) }
+                        for _ in 0..2 {
+                            win(&mut cx, &mut d, 160., 30., 1148., 788., &mut |u| { v.draw(u, 1148., 788.); });
+                            std::thread::sleep(std::time::Duration::from_millis(1500))
+                        }
+                    }
                     "docs" => {
                         let mut v = docs::Docs::new("taskbar");
                         win(&mut cx, &mut d, 180., 40., 1088., 788., &mut |u| { v.draw(u, 1088., 788.); });
@@ -538,6 +589,18 @@ fn main() {
                     put(d, &p, (b.x * cx.scale).round(), (b.y * cx.scale).round())
                 };
                 match scene {
+                    "page" => {
+                        cx.sys.perf.read = true;
+                        cx.sys.perf.on = simple_shell::perf::ALL.iter().enumerate().map(|(i, t)| (t.id, i % 3 != 0)).collect();
+                        let p = std::env::var("SS_PAGE").unwrap_or("Focus".into());
+                        let mut st = settings::Settings::new(p.split('?').next().unwrap());
+                        if let Some((_, q)) = p.split_once('?') { st.type_in(q) }
+                        let (w, h) = settings::Settings::size(cx.th.fam);
+                        let (w, h) = (w + 128., h + 128. + 200.);
+                        win(&mut cx, &mut d, 20., -40., w, h, &mut |u| {
+                            st.draw(u, w, h);
+                        });
+                    }
                     "guard" | "guard2" => {
                         cx.sys.shield = Shield {
                             checked: 1284,
@@ -637,6 +700,11 @@ fn main() {
                     continue;
                 }
                 if cx.th.fam.panel() {
+                    if cx.th.bar_h > 0. {
+                        let mut mb = menubar::MenuBar::default();
+                        let b = r(0., 0., w, cx.th.bar_h);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| mb.draw(u, w));
+                    }
                     let mut pn = panel::Panel::default();
                     let b = panel::Panel::bounds(&cx);
                     pop(&mut cx, &mut d, b, &mut idle, &mut |u| pn.draw(u));

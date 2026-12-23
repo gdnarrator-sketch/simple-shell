@@ -79,17 +79,24 @@ pub fn latest_with(name: &str, test: bool, ask: impl FnOnce(&str, &str) -> Resul
 }
 /// The newest of all releases, experimental ones included, that this system can use.
 pub fn parse_newest(json: &str) -> Result<Release, String> {
+    newest_for(json, ASSET)
+}
+pub fn newest_for(json: &str, file: &str) -> Result<Release, String> {
     let v: Vec<serde_json::Value> = serde_json::from_str(json).map_err(|_| "GitHub sent an unexpected answer.".to_string())?;
-    v.iter().filter(|r| r["draft"] != true).filter_map(|r| pick(r).ok()).max_by_key(|r| order(&r.version)).ok_or("This repository has no builds for this system yet.".into())
+    v.iter().filter(|r| r["draft"] != true).filter_map(|r| pick(r, file).ok()).max_by_key(|r| order(&r.version)).ok_or("This repository has no builds for this system yet.".into())
 }
 /// Picks this system's download out of GitHub's "latest release" answer.
 pub fn parse(json: &str) -> Result<Release, String> {
-    pick(&serde_json::from_str(json).map_err(|_| "GitHub sent an unexpected answer.".to_string())?)
+    parse_for(json, ASSET)
 }
-fn pick(v: &serde_json::Value) -> Result<Release, String> {
+/// The same for another file, or for another program's repository.
+pub fn parse_for(json: &str, file: &str) -> Result<Release, String> {
+    pick(&serde_json::from_str(json).map_err(|_| "GitHub sent an unexpected answer.".to_string())?, file)
+}
+fn pick(v: &serde_json::Value, file: &str) -> Result<Release, String> {
     let version = v["tag_name"].as_str().ok_or("This repository has no releases yet.")?.trim_start_matches('v').to_string();
     let assets = v["assets"].as_array().cloned().unwrap_or_default();
-    let a = assets.iter().find(|a| a["name"].as_str() == Some(ASSET)).ok_or(format!("The latest release has no {ASSET}."))?;
+    let a = assets.iter().find(|a| a["name"].as_str() == Some(file)).ok_or(format!("The latest release has no {file}."))?;
     let url = a["browser_download_url"].as_str().unwrap_or("").to_string();
     if !url.starts_with("https://github.com/") {
         return Err("The download isn't hosted on GitHub.".into());

@@ -104,6 +104,11 @@ fn art_for(name: &str) -> Option<&'static str> {
 }
 
 impl IconStore {
+    /// Takes on the icon shapes of a style.
+    pub fn suit(&mut self, th: &crate::theme::Theme) {
+        self.fam = th.fam;
+        SET.store(if th.cin { 1 } else if th.mate { 2 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
+    }
     pub fn new(wake: impl Fn() + Send + Sync + 'static) -> IconStore {
         let (tx, jr) = mpsc::channel::<String>();
         let (rt, rx) = mpsc::channel();
@@ -266,11 +271,18 @@ fn folder_symbol(n: &str) -> &'static str {
     }
 }
 
+/// 1 for Cinnamon's rounder green set, 2 for MATE's; both build on Plasma's.
+pub static SET: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+fn set() -> u8 {
+    SET.load(std::sync::atomic::Ordering::Relaxed)
+}
 const TR: R = R { x: 9., y: 8., w: 82., h: 82. };
 fn rad(f: Fam) -> f32 {
     match f {
         Fam::Mac => 18.4,
         Fam::Gnome => 21.,
+        Fam::Plasma if set() == 1 => 22.,
+        Fam::Plasma if set() == 2 => 9.,
         Fam::Plasma => 6.,
         Fam::Win10 => 3.,
         Fam::Win7 => 10.,
@@ -848,6 +860,21 @@ fn folder(c: &mut Canvas, q: R, sym: &str, fam: Fam) {
             c.poly(&[at(0.02, 0.30), at(0.80, 0.22), at(0.84, 0.44), at(0.055, 0.56)], rgb(0xfde9ac));
             c.line(&[at(0.03, 0.31), at(0.80, 0.23)], 1.4, Col::WHITE.a(0.9));
             c.line(&[f[1], f[2], f[3], f[0]], 0.9, rgb(0xb8842a));
+        }
+        Fam::Plasma if set() > 0 => {
+            // soft rounded body with a slim tab: green for Cinnamon, moss for MATE
+            let (a, b, d) = if set() == 1 { (rgb(0x73d092), rgb(0x4bb574), rgb(0x2f8f55)) } else { (rgb(0xb3c98a), rgb(0x8fae5c), rgb(0x67823c)) };
+            let k = if set() == 1 { 9. } else { 4. };
+            c.shadow(r(q.x + 3., q.y + h * 0.14, w - 6., h * 0.8), k, 5., 1.6, Col::BLACK.a(0.24));
+            c.rr(r(q.x + w * 0.02, q.y + h * 0.03, w * 0.40, h * 0.4), k * 0.8, d);
+            c.rr(r(q.x + w * 0.02, q.y + h * 0.12, w * 0.96, h * 0.6), k, d);
+            c.rr(r(q.x + w * 0.08, q.y + h * 0.18, w * 0.84, h * 0.3), 3., rgb(0xfbfbf6));
+            let f = r(q.x + w * 0.02, q.y + h * 0.27, w * 0.96, h * 0.69);
+            c.rr_grad(f, k, a, b, false);
+            c.rr(r(f.x + k * 0.7, f.y + 0.8, f.w - k * 1.4, 1.4), 0.7, Col::WHITE.a(0.45));
+            if !sym.is_empty() {
+                c.sym_w(sym, f.cx(), f.cy(), w * 0.38, d.mix(Col::BLACK, 0.12), 2.3);
+            }
         }
         Fam::Plasma => {
             // flat blue with a crisp ledge

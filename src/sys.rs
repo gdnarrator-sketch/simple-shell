@@ -104,6 +104,58 @@ pub struct Sys {
     pub update: Update,
     pub shield: Shield,
     pub plug_hits: (String, Vec<crate::plugins::Hit>),
+    pub tray: Vec<TrayIcon>,
+    pub perf: Perf,
+    pub wayfarer: Wayfarer,
+}
+/// An icon another app keeps in the tray.
+#[derive(Clone)]
+pub struct TrayIcon {
+    pub id: u32,
+    pub tip: String,
+    pub icon: Option<Arc<Pixmap>>,
+    pub hidden: bool,
+}
+impl PartialEq for TrayIcon {
+    fn eq(&self, o: &Self) -> bool {
+        self.id == o.id && self.tip == o.tip && self.hidden == o.hidden && self.icon.as_ref().map(Arc::as_ptr) == o.icon.as_ref().map(Arc::as_ptr)
+    }
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum TrayAct {
+    Click,
+    Double,
+    Menu,
+}
+/// The performance page: which tweaks are on, and what this computer is.
+#[derive(Clone, Default, PartialEq)]
+pub struct Perf {
+    pub read: bool,
+    pub on: Vec<(&'static str, bool)>,
+    pub busy: bool,
+    pub ram_gb: f32,
+    pub gpu: String,
+    pub gpu_mb: u32,
+    /// Why lite mode suits this computer, if it does
+    pub low: Option<String>,
+    /// A full-screen game has the computer to itself right now
+    pub gaming: bool,
+    pub reboot: bool,
+}
+impl Perf {
+    pub fn is(&self, id: &str) -> bool {
+        self.on.iter().any(|x| x.0 == id && x.1)
+    }
+}
+#[derive(Clone, Default, PartialEq)]
+pub struct Wayfarer {
+    /// Where it is installed, if it is
+    pub path: Option<String>,
+    /// The Firefox edition came along with this copy of Simple Shell
+    pub bundled: bool,
+    pub edition: String,
+    pub busy: Option<f32>,
+    pub error: String,
 }
 /// Something in quarantine.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -147,6 +199,8 @@ pub struct Shield {
     /// A VirusTotal key is stored
     pub key: bool,
     pub key_note: String,
+    /// Apps that may change the system without a question
+    pub trusted: Vec<String>,
 }
 /// What can be asked of Simple Shell Defender.
 #[derive(Clone, Debug, PartialEq)]
@@ -163,6 +217,9 @@ pub enum Guard {
     /// fingerprint, name
     Keep(String, String),
     OpenAnyway(String, String),
+    /// Opens an app that may change the system: program, arguments, folder, and whether to ask again next time
+    Trust(String, String, String, bool),
+    Distrust(String),
     Restore(String),
     Delete(String),
     Key(String),
@@ -307,7 +364,17 @@ pub enum Cmd {
     TrashFiles(Vec<String>),
     ClipFiles(Vec<String>, bool),
     PasteInto(String),
+    /// Asks first
     QuitShell,
+    QuitNow,
+    Tray(u32, TrayAct, (i32, i32)),
+    /// Turns performance tweaks on or off, by id
+    PerfSet(Vec<(&'static str, bool)>),
+    PerfRead,
+    /// Installs an edition of Wayfarer: "firefox" or "chromium"
+    WayfarerGet(String),
+    WayfarerOpen,
+    CloseExplorer,
     BootDone,
     BootPreview,
     UpdateCheck,
@@ -322,6 +389,10 @@ pub enum Cmd {
     FinderAct(String),
     DragWindow,
     Guard(Guard),
+    /// One of Simple Shell's own apps, and what to open in it
+    App(String, String),
+    /// The command line new terminal tabs start
+    TermShell(String),
     /// Experimental builds on or off
     Channel(bool),
 }

@@ -408,6 +408,45 @@ fn silk(x: f32, y: f32, px: f32, dk: bool) -> V {
     c
 }
 
+/// Dewy green ridges fading into morning haze.
+fn dew(x: f32, y: f32, px: f32, dk: bool) -> V {
+    let mut c = if dk { mix(hex(0x071512), hex(0x123a2c), y) } else { mix(hex(0xe9f7e4), hex(0xa9dcb4), (y * 1.2).min(1.)) };
+    let (sx, sy) = (1.28, 0.27);
+    let d = ((x - sx).powi(2) + (y - sy).powi(2)).sqrt();
+    c = mix(c, if dk { hex(0xbfe8c8) } else { [255., 255., 246.] }, ((0.085 - d) / px / 2.).clamp(0., 1.) * if dk { 0.85 } else { 0.95 });
+    c = mix(c, if dk { hex(0x3f8f68) } else { [255., 255., 240.] }, (-d * 3.2).exp() * if dk { 0.30 } else { 0.55 });
+    let (day, night) = ([0x9bd6ab, 0x74c394, 0x4dab7a, 0x2f9165, 0x1d7452, 0x0f5540], [0x1b5240, 0x164636, 0x113a2d, 0x0c2e24, 0x08231b, 0x051912]);
+    for i in 0..6 {
+        let f = i as f32;
+        let top = 0.44 + f * 0.092 + 0.060 * (x * (2.4 + f * 0.35) + f * 2.1).sin() + 0.022 * (x * 6.3 - f * 1.3).sin();
+        let e = y - top;
+        let a = (e / (px * 1.6) + 0.5).clamp(0., 1.);
+        if a > 0. {
+            let b = hex(if dk { night[i] } else { day[i] });
+            let haze = (-e * 9.).exp() * (0.34 - f * 0.035);
+            c = mix(c, mix(b, if dk { hex(0x4fae86) } else { hex(0xe6f8e6) }, haze.max(0.)), a)
+        }
+    }
+    c
+}
+/// Broad ribbons sweeping round a corner, in moss and slate.
+fn ribbons(x: f32, y: f32, px: f32, dk: bool) -> V {
+    let (dx, dy) = (x + 0.25, y - 1.45);
+    let d = (dx * dx * 0.62 + dy * dy).sqrt() + 0.035 * (x * 2.6 + y * 1.4).sin();
+    let mut c = if dk { mix(hex(0x20231f), hex(0x14181a), y) } else { mix(hex(0xdfe5d3), hex(0xb9c7a6), y) };
+    let (day, night) = ([0x5f7d3a, 0x7a9a45, 0x97b45f, 0xb6cb85, 0x49672f, 0x86a552], [0x33431f, 0x43572a, 0x566d38, 0x2a3719, 0x65804a, 0x3a4c25]);
+    for i in 0..6 {
+        let f = i as f32;
+        let (r0, w) = (0.62 + f * 0.165, 0.060 + 0.030 * (f * 2.3).sin().abs());
+        let e = (d - r0).abs() - w;
+        let a = (0.5 - e / (px * 1.8)).clamp(0., 1.);
+        c = mix(c, [0., 0., 0.], (-(e.max(0.)) * 28.).exp() * 0.10 * (1. - a));
+        let t = ((d - r0) / w * 0.5 + 0.5).clamp(0., 1.);
+        c = mix(c, mix(hex(if dk { night[i] } else { day[i] }), if dk { [10., 14., 10.] } else { [250., 252., 236.] }, t * 0.26), a);
+    }
+    c
+}
+
 pub fn render(look: Look, dark: bool, w: u32, h: u32) -> Pixmap {
     let mut p = Pixmap::new(w.max(1), h.max(1)).unwrap();
     let n = std::thread::available_parallelism().map_or(4, |v| v.get()).min(16);
@@ -422,7 +461,9 @@ pub fn render(look: Look, dark: bool, w: u32, h: u32) -> Pixmap {
         Look::Gnome => gnome,
         Look::Win10 => beams,
         Look::Win7 => aurora,
-        Look::Win11 => silk,
+        Look::Win11 | Look::Default => silk,
+        Look::Cinnamon => dew,
+        Look::Mate => ribbons,
     };
     // Scenes are composed for 16:9; other shapes crop around the centre.
     let (hf, wf) = (h as f32, w as f32);
