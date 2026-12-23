@@ -317,6 +317,10 @@ impl Finder {
         let paths: Vec<String> = p.iter().map(|e| e.path.clone()).collect();
         match a {
             "open" => p.iter().for_each(|e| self.open(e, cx)),
+            "scan" => {
+                cx.send(Cmd::Guard(Guard::Scan(p.iter().map(|e| e.path.clone()).collect())));
+                cx.send(Cmd::Settings("Security".into()))
+            }
             "openwith" => {
                 if let Some(e) = p.first() {
                     cx.send(Cmd::OpenWith(e.path.clone()))
@@ -478,6 +482,7 @@ impl Finder {
                     a(if win { "Rename" } else { "Rename…" }, "rename", "").k("F2").dis(!one),
                     Item::sep(),
                     a(if win { "Copy as path" } else { "Copy Location" }, "copypath", ""),
+                    a(if win { "Check for threats" } else { "Check for Threats" }, "scan", ""),
                     a("Properties", "info", "").dis(!one),
                 ];
             }
@@ -515,7 +520,8 @@ impl Finder {
                 a("Cut", "cut", "scissors"),
                 a("Copy", "copy", "copy"),
                 a("Copy as Pathname", "copypath", "clipboard"),
-            ]
+                a("Check for Threats", "scan", "shield"),
+            ].into_iter().filter(|i| !(crate::plat::mac() && i.label == "Check for Threats")).collect()
         } else {
             let s = |l: &str, k: &str, c: Sort| Item::new(l, Cmd::FinderAct(format!("sort:{k}"))).on(self.sort == c);
             vec![

@@ -5,6 +5,8 @@ use crate::gfx::*;
 use crate::sys::*;
 use crate::theme::ACCENTS;
 use crate::ui::*;
+#[path = "security.rs"]
+mod security;
 #[path = "prefs.rs"]
 pub mod prefs;
 
@@ -31,6 +33,7 @@ pub const PANES: &[(&str, &str, u32)] = &[
     ("Lock Screen", "app-window", 0x1c1c1e),
     ("Software Update", "refresh-cw", 0x8e8e93),
     ("Privacy & Security", "lock", 0x0a7aff),
+    ("Security", "shield", 0x34c759),
 ];
 fn pane(n: &str) -> usize {
     PANES.iter().position(|p| p.0 == n).unwrap_or(0)
@@ -45,6 +48,8 @@ pub struct Settings {
     searching: bool,
     /// Color being mixed, with its hue, strength and brightness
     mixing: Option<(&'static str, [f32; 3])>,
+    /// A VirusTotal key being typed
+    key: String,
 }
 struct Form {
     x: f32,
@@ -270,7 +275,7 @@ impl Settings {
         }
     }
     pub fn new(p: &str) -> Settings {
-        let mut s = Settings { pane: pane("Appearance"), search: String::new(), back: vec![], fwd: vec![], home: p.is_empty(), searching: false, mixing: None };
+        let mut s = Settings { pane: pane("Appearance"), search: String::new(), back: vec![], fwd: vec![], home: p.is_empty(), searching: false, mixing: None, key: String::new() };
         s.show(p);
         s.back.clear();
         s
@@ -348,7 +353,7 @@ impl Settings {
         y += 56.;
         let lv = r(p.x, y, p.w, p.bottom() - y - 4.);
         let sq = self.search.to_lowercase();
-        let rows: Vec<usize> = (0..PANES.len()).filter(|i| sq.is_empty() || PANES[*i].0.to_lowercase().contains(&sq)).collect();
+        let rows: Vec<usize> = (0..PANES.len()).filter(|i| !(crate::plat::mac() && PANES[*i].0 == "Security")).filter(|i| sq.is_empty() || PANES[*i].0.to_lowercase().contains(&sq)).collect();
         let gap = |i: usize| if sq.is_empty() && matches!(PANES[i].0, "General" | "Notifications" | "Finder" | "Plugins") { 12. } else { 0. };
         let tot = rows.iter().map(|i| 30. + gap(*i)).sum::<f32>() + 10.;
         let sid = hid("sets", 0);
@@ -1160,6 +1165,9 @@ impl Settings {
                 }
                 win_link(ui, g[1], "Lock screen options", "", "ms-settings:lockscreen");
             }
+            "Security" => {
+                self.security(ui, f, &mut c)
+            }
             "Software Update" => {
                 let u = ui.cx.sys.update.clone();
                 f.head(ui, "Simple Shell");
@@ -1186,6 +1194,16 @@ impl Settings {
                 ui.c.rr(q, th.ctl_r.min(7.), th.ctl);
                 if ui.field(hid("repo", 0), q, &mut c.update_repo, "owner/name", F(13., REG), true).0 {
                     ui.cx.sys.update.state = UpState::Idle
+                }
+                f.head(ui, "Experimental builds");
+                let g = f.group(ui, &[58.])[0];
+                let test = sw(ui, g, "Get experimental builds", if crate::update::testing() { "You have one now. Turn this off to go back to the finished version" } else { "New things first, with new bugs. You can go back at any time" }, c.update_test);
+                if test != c.update_test {
+                    if test {
+                        ui.cx.send(Cmd::Show(Popup::Alert("Switch to experimental builds?".into(), "They have what's still being tested: things can break or look unfinished. Your settings stay, and turning this off brings the finished version back.".into(), "Switch".into(), Box::new(Cmd::Channel(true)))))
+                    } else {
+                        ui.cx.send(Cmd::Channel(false))
+                    }
                 }
                 if have && !u.notes.is_empty() {
                     f.head(ui, "What's new");

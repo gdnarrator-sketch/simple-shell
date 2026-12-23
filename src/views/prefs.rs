@@ -23,10 +23,10 @@ static TEN: &[Cat] = &[
     cat("Time & Language", "languages", "Speech, region, date", &[("Date & time", "clock-3", "ms-settings:dateandtime"), ("Region", "globe", "ms-settings:regionformatting"), ("Language", "languages", "ms-settings:regionlanguage")]),
     cat("Ease of Access", "accessibility", "Narrator, magnifier, high contrast", &[("Display", "monitor", "ms-settings:easeofaccess-display"), ("Narrator", "mic", "ms-settings:easeofaccess-narrator"), ("Keyboard", "keyboard", "ms-settings:easeofaccess-keyboard")]),
     cat("Privacy", "lock", "Location, camera, microphone", &[("General", "lock", "Privacy & Security")]),
-    cat("Update & Security", "refresh-cw", "Updates, recovery, backup", &[("Update", "refresh-cw", "Software Update"), ("Windows Security", "shield", "windowsdefender:"), ("Recovery", "history", "ms-settings:recovery"), ("Troubleshoot", "circle-help", "ms-settings:troubleshoot")]),
+    cat("Update & Security", "refresh-cw", "Updates, recovery, backup", &[("Update", "refresh-cw", "Software Update"), ("Simple Shell Defender", "shield", "Security"), ("Windows Security", "shield", "windowsdefender:"), ("Recovery", "history", "ms-settings:recovery"), ("Troubleshoot", "circle-help", "ms-settings:troubleshoot")]),
 ];
 static SEVEN: &[Cat] = &[
-    cat("System and Security", "*shield", "", &[("Review your computer's status", "", "General"), ("Check for updates", "", "Software Update"), ("Change power settings", "", "Battery"), ("Windows Security", "", "windowsdefender:")]),
+    cat("System and Security", "*shield", "", &[("Review your computer's status", "", "General"), ("Check for updates", "", "Software Update"), ("Change power settings", "", "Battery"), ("Simple Shell Defender", "", "Security"), ("Windows Security", "", "windowsdefender:")]),
     cat("Network and Internet", "globe", "", &[("View network status and tasks", "", "Network"), ("Connect to a wireless network", "", "Wi-Fi")]),
     cat("Hardware and Sound", "printer", "", &[("Adjust system volume", "", "Sound"), ("Add a Bluetooth device", "", "Bluetooth"), ("Adjust screen brightness", "", "Displays"), ("Keyboard", "", "Keyboard")]),
     cat("Programs", "disc", "", &[("Uninstall a program", "", "ms-settings:appsfeatures"), ("Plugins", "", "Plugins"), ("Default programs", "", "ms-settings:defaultapps")]),
@@ -42,7 +42,7 @@ static KDE: &[Cat] = &[
     cat("Appearance & Style", "", "", &[("Colors & Themes", "palette", "Themes"), ("Customize", "sliders-horizontal", "Customize"), ("Mods", "layers", "Mods"), ("Light and Dark", "contrast", "Appearance"), ("Wallpaper", "image", "Wallpaper")]),
     cat("Apps & Windows", "", "", &[("Notifications", "bell", "Notifications"), ("Do Not Disturb", "bell-off", "Focus"), ("File Manager", "folder", "Finder"), ("Window Management", "app-window", "Desktop & Dock"), ("Plugins", "puzzle", "Plugins")]),
     cat("Workspace", "", "", &[("System Tray", "sliders-horizontal", "Control Center"), ("Screen Locking", "lock", "Lock Screen")]),
-    cat("Security & Privacy", "", "", &[("Privacy", "shield", "Privacy & Security")]),
+    cat("Security & Privacy", "", "", &[("Privacy", "lock", "Privacy & Security"), ("Simple Shell Defender", "shield", "Security")]),
     cat("System", "", "", &[("Power Management", "battery-charging", "Battery"), ("Software Update", "refresh-cw", "Software Update"), ("About this System", "info", "General")]),
 ];
 static GNOME: &[Cat] = &[
@@ -50,7 +50,7 @@ static GNOME: &[Cat] = &[
     cat("", "", "", &[("Displays", "monitor", "Displays"), ("Sound", "volume-2", "Sound"), ("Power", "power", "Battery"), ("Multitasking", "copy", "Desktop & Dock"), ("Appearance", "paintbrush", "Appearance"), ("Background", "image", "Wallpaper"), ("Themes", "palette", "Themes"), ("Customize", "sliders-horizontal", "Customize"), ("Mods", "layers", "Mods")]),
     cat("", "", "", &[("Apps", "layout-grid", "Plugins"), ("Notifications", "bell", "Notifications"), ("Do Not Disturb", "bell-off", "Focus"), ("Top Bar", "panel-top", "Control Center"), ("Files", "folder", "Finder")]),
     cat("", "", "", &[("Keyboard", "keyboard", "Keyboard"), ("Lock Screen", "lock", "Lock Screen")]),
-    cat("", "", "", &[("Privacy & Security", "hand", "Privacy & Security"), ("Updates", "refresh-cw", "Software Update"), ("System", "settings", "General")]),
+    cat("", "", "", &[("Privacy & Security", "hand", "Privacy & Security"), ("Defender", "shield", "Security"), ("Updates", "refresh-cw", "Software Update"), ("System", "settings", "General")]),
 ];
 fn cats(f: Fam) -> &'static [Cat] {
     match f {

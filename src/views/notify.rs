@@ -207,20 +207,41 @@ pub struct Toast {
     pub body: String,
     pub icon: String,
     t: f32,
+    /// Frames are few while nothing moves, so time comes from the clock
+    seen: Option<std::time::Instant>,
     pub done: bool,
     /// Waits for an answer: what the blue button does
     pub ask: Option<Cmd>,
+    /// What the other button does
+    pub no: Option<Cmd>,
+    /// Their labels
+    pub words: (String, String),
 }
 impl Toast {
     pub fn new(app: &str, title: &str, body: &str) -> Toast {
-        Toast { app: app.into(), title: title.into(), body: body.into(), icon: "puzzle".into(), t: 0., done: false, ask: None }
+        Toast { app: app.into(), title: title.into(), body: body.into(), icon: "puzzle".into(), t: 0., seen: None, done: false, ask: None, no: None, words: ("Update".into(), "Later".into()) }
     }
     /// Offers a new version and stays until it is answered.
     pub fn update(version: &str) -> Toast {
         Toast { icon: "download".into(), ask: Some(Cmd::UpdateInstall), ..Toast::new("Software Update", "Do you wish to update?", &format!("Simple Shell {version} is ready to install.")) }
     }
+    /// A word from Simple Shell Defender, with a question if there is one: the label and action of each button.
+    pub fn shield(title: &str, body: &str, ask: Option<((String, Cmd), (String, Cmd))>) -> Toast {
+        let mut t = Toast { icon: "shield".into(), ..Toast::new("Simple Shell Defender", title, body) };
+        if let Some((y, n)) = ask {
+            t.words = (y.0, n.0);
+            (t.ask, t.no) = (Some(y.1), Some(n.1))
+        }
+        t
+    }
+    /// Longer texts take a second and third line.
+    fn lines(&self) -> Vec<String> {
+        let mut l = wrap(&self.body, F(12.5, REG), 256., 3);
+        l.truncate(3);
+        l
+    }
     pub fn bounds(&self, cx: &Cx) -> R {
-        let more = if self.ask.is_some() { 42. } else { 0. };
+        let more = if self.ask.is_some() { 42. } else { 0. } + 16. * (self.lines().len().max(1) - 1) as f32;
         let y = if cx.th.fam.panel() { cx.screen.1 - cx.th.panel_h - 92. - more } else { cx.th.bar_h + 8. };
         let x = if cx.th.fam == Fam::Gnome { cx.screen.0 / 2. - 170. } else { cx.screen.0 - 352. };
         r(x - 46., y - 8., 398., 140. + more)
@@ -228,25 +249,35 @@ impl Toast {
     pub fn draw(&mut self, ui: &mut Ui) {
         let th = ui.cx.th.clone();
         // a question waits at the point where a message has just slid in
-        self.t = if self.ask.is_some() && self.t < 5.4 { (self.t + ui.dt).min(1.) } else { self.t + ui.dt };
+        let now = std::time::Instant::now();
+        let dt = self.seen.replace(now).map_or(ui.dt, |s| (now - s).as_secs_f32().clamp(ui.dt.min(0.02), 0.5));
+        self.t = if self.ask.is_some() && self.t < 5.4 { (self.t + dt).min(1.) } else { self.t + dt };
         let b = self.bounds(ui.cx);
         let s = ui.anim_from(hid("toast", 0), 1., if self.t > 5.4 { 1. } else { 0. }, 13.);
         if th.fam == Fam::Gnome { ui.m.shift.1 = -40. * s } else { ui.m.shift.0 = 90. * s }
         ui.m.ghost = s;
-        let q = r(b.x + 46., b.y + 8., 340., if self.ask.is_some() { 116. } else { 74. });
+        let lines = self.lines();
+        let extra = 16. * (lines.len().max(1) - 1) as f32;
+        let q = r(b.x + 46., b.y + 8., 340., extra + if self.ask.is_some() { 116. } else { 74. });
         ui.panel(q, if th.liquid { 24. } else { th.module_r.min(16.) }, th.glass_menu);
         let i = r(q.x + 14., q.y + 17., 40., 40.);
-        ui.c.rr_grad(i, 10f32.min(th.ctl_r), rgb(0xffb84a), rgb(0xf0802a), false);
+        let (a, z) = if self.icon == "shield" { (0x4ad08a, 0x1a9a6a) } else { (0xffb84a, 0xf0802a) };
+        ui.c.rr_grad(i, 10f32.min(th.ctl_r), rgb(a), rgb(z), false);
         ui.c.sym(&self.icon, i.cx(), i.cy(), 22., Col::WHITE);
         ui.c.text(r(q.x + 66., q.y + 12., q.w - 80., 16.), &self.app, F(11.5, REG), th.text2, Al::L);
         ui.c.text(r(q.x + 66., q.y + 27., q.w - 80., 18.), &self.title, F(13.5, SEMI), th.text, Al::L);
-        ui.c.text(r(q.x + 66., q.y + 45., q.w - 80., 18.), &self.body, F(12.5, REG), th.text, Al::L);
+        for (k, l) in lines.iter().enumerate() {
+            ui.c.text(r(q.x + 66., q.y + 45. + 16. * k as f32, q.w - 80., 18.), l, F(12.5, REG), th.text, Al::L);
+        }
         if let Some(c) = self.ask.clone() {
             let w = (q.w - 66. - 14. - 8.) / 2.;
-            if ui.button(hid("tst-no", 0), r(q.x + 66., q.y + 74., w, 28.), "Later", false) {
-                self.t = 5.5
+            if ui.button(hid("tst-no", 0), r(q.x + 66., q.y + 74. + extra, w, 28.), &self.words.1.clone(), false) {
+                self.t = 5.5;
+                if let Some(n) = self.no.take() {
+                    ui.cx.send(n)
+                }
             }
-            if ui.button(hid("tst-yes", 0), r(q.x + 74. + w, q.y + 74., w, 28.), "Update", true) {
+            if ui.button(hid("tst-yes", 0), r(q.x + 74. + w, q.y + 74. + extra, w, 28.), &self.words.0.clone(), true) {
                 self.t = 5.5;
                 self.ask = None;
                 ui.cx.send(c)

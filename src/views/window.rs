@@ -78,6 +78,8 @@ pub struct Alert {
     pub body: String,
     pub ok: String,
     pub cmd: Cmd,
+    /// A second thing to do instead
+    pub also: Option<(String, Cmd)>,
 }
 impl Alert {
     /// Size of the wide, left-aligned dialog the other systems use.
@@ -86,7 +88,7 @@ impl Alert {
         let w = if gn { 380. } else { 430. };
         let t = wrap(&self.title, F(if gn { 17. } else { 15.5 }, REG), w - 90., 3).len() as f32 * 21.;
         let b = wrap(&self.body, F(13., REG), w - 90., 6).len() as f32 * 18.;
-        R::center(cx.screen.0 / 2., cx.screen.1 * 0.42, w, t + b + match cx.th.fam { Fam::Gnome => 124., Fam::Win10 => 104., _ => 118. })
+        R::center(cx.screen.0 / 2., cx.screen.1 * 0.42, w, t + b + if gn && self.also.is_some() { 44. } else { 0. } + match cx.th.fam { Fam::Gnome => 124., Fam::Win10 if cx.th.eleven => 122., Fam::Win10 => 104., _ => 118. })
     }
     fn draw_wide(&mut self, ui: &mut Ui) {
         let q = self.wide(ui.cx);
@@ -152,6 +154,15 @@ impl Alert {
             no |= ui.button(hid("al-no", 0), n, "Cancel", false);
             yes |= ui.button(hid("al-ok", 0), o, &self.ok, true);
         }
+        if let Some((t, c)) = self.also.clone() {
+            // away from the others, so it isn't pressed by habit
+            let w = (measure(&t, F(13., REG)) + 28.).max(88.);
+            let b = if gn { r(q.cx() - w / 2., q.bottom() - 98., w, 34.) } else { r(q.x + 18., q.bottom() - if th.fam == Fam::Win10 { 50. } else { 42. }, w, if th.fam == Fam::Win10 { 32. } else { 27. }) };
+            if ui.button(hid("al-also", 0), b, &t, false) {
+                ui.cx.send(Cmd::Dismiss);
+                return ui.cx.send(c);
+            }
+        }
         if no {
             ui.cx.send(Cmd::Dismiss)
         } else if yes {
@@ -163,7 +174,7 @@ impl Alert {
         if cx.th.fam != Fam::Mac {
             return self.wide(cx).inset(-60.);
         }
-        let h = 154. + 17. * wrap(&self.title, F(13., BOLD), 220., 3).len() as f32 + 16. * wrap(&self.body, F(11.5, REG), 212., 6).len() as f32 + if cx.th.liquid { 8. } else { 0. };
+        let h = 154. + 17. * wrap(&self.title, F(13., BOLD), 220., 3).len() as f32 + 16. * wrap(&self.body, F(11.5, REG), 212., 6).len() as f32 + if cx.th.liquid { 8. } else { 0. } + if self.also.is_some() { 38. } else { 0. };
         R::center(cx.screen.0 / 2., cx.screen.1 * 0.36, 260., h).inset(-60.)
     }
     pub fn draw(&mut self, ui: &mut Ui) {
@@ -179,7 +190,14 @@ impl Alert {
         ui.c.para(r(q.x + 24., q.y + 98. + th_, q.w - 48., 16.), &self.body, F(11.5, REG), th.text, 16., 6, Al::C);
         let bw = (q.w - 40.) / 2.;
         let bh = if th.liquid { 32. } else { 28. };
-        let y = q.bottom() - bh - 16.;
+        let mut y = q.bottom() - bh - 16.;
+        if let Some((t, c)) = self.also.clone() {
+            if ui.button(hid("al-also", 0), r(q.x + 16., y, q.w - 32., bh), &t, false) {
+                ui.cx.send(Cmd::Dismiss);
+                ui.cx.send(c)
+            }
+            y -= bh + 8.
+        }
         if ui.button(hid("al-no", 0), r(q.x + 16., y, bw, bh), "Cancel", false) || ui.key(Key::Esc) {
             ui.cx.send(Cmd::Dismiss)
         }
