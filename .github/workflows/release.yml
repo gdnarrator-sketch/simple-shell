@@ -36,21 +36,32 @@ jobs:
           Compress-Archive "Simple Shell" simple-shell-windows.zip
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: simple-shell-windows.zip }
+  # Free Macs are rare: all of these are asked for, and the first one that is done adds the app to the release.
   macos:
-    runs-on: macos-15-intel # builds for both kinds of Mac, and is free more often than macos-latest
+    if: ${{ !inputs.experimental }}
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-26-intel, macos-15-intel, macos-latest] }
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
-      - run: cargo test --release
+      - run: cargo test --release --lib
       - run: cargo build --release --bin simple-shell --target aarch64-apple-darwin
       - run: cargo build --release --bin simple-shell --target x86_64-apple-darwin
       - name: One app for both kinds of Mac
         run: |
           lipo -create target/aarch64-apple-darwin/release/simple-shell target/x86_64-apple-darwin/release/simple-shell -output simple-shell
           sh assets/app/bundle.sh simple-shell .
+          "Simple Shell.app/Contents/MacOS/simple-shell" --demo goldengate raise
           ditto -ck --keepParent "Simple Shell.app" simple-shell-macos.zip
-      - uses: actions/upload-artifact@v4
-        with: { name: macos, path: simple-shell-macos.zip }
+      - name: Add it once the release is there
+        run: |
+          v=v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          for k in $(seq 90); do gh release view "$v" > /dev/null 2>&1 && break; sleep 20; done
+          gh release view "$v" --json assets -q '.assets[].name' | grep -q macos || gh release upload "$v" simple-shell-macos.zip
   publish:
     needs: windows # the Mac app follows as soon as GitHub has a Mac free
     runs-on: ubuntu-latest
@@ -72,15 +83,3 @@ jobs:
             exit
           fi
           gh release create "v$v" files/simple-shell-windows.zip --target "$GITHUB_SHA" --title "Simple Shell $p" --notes-file notes.md
-  publish-macos:
-    needs: [publish, macos]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: macos, path: files }
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          gh release upload "v$v" files/simple-shell-macos.zip --clobber
