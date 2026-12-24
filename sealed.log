@@ -1,0 +1,2 @@
+panicked at /home/claude/simple-shell/src/guest.rs:160:23:
+what the shell said: invalid value: integer `140460043829872`, expected isize at line 1 column 4817

@@ -1,0 +1,10 @@
+ls: /Users/runner/Library/Application Support/SimpleShell/apps: No such file or directory
+/Users/runner/Library/Application Support/SimpleShell/cache/apps:
+total 93616
+drwxr-xr-x  7 runner  staff       224 Dec 24 11:45 .
+drwxr-xr-x  3 runner  staff        96 Dec 24 11:44 ..
+-rw-r--r--  1 runner  staff  15965664 Dec 24 11:45 134fb2899b4469db482259744c893d70-0.75.0-alpha.1.code
+-rw-r--r--  1 runner  staff   5421208 Dec 24 11:44 3dd065f74a775a61fa00c586281c1cd4-0.75.0-alpha.1.11349.wasm
+-rw-r--r--  1 runner  staff   5421208 Dec 24 11:45 3dd065f74a775a61fa00c586281c1cd4-0.75.0-alpha.1.11629.wasm
+-rw-r--r--  1 runner  staff  20731856 Dec 24 11:45 3dd065f74a775a61fa00c586281c1cd4-0.75.0-alpha.1.code
+-rw-r--r--  1 runner  staff    383312 Dec 24 11:44 55967be583180ab4dadc6123b6b2d39d-0.75.0-alpha.1.code
