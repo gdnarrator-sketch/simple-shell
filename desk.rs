@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Registry::*;
+use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -63,25 +64,57 @@ pub fn set_work_area(mut r: RECT) {
     }
 }
 /// Sets the free area without a word to Explorer. It answers the usual announcement by counting for itself, and what it
-/// comes up with is the area without our bars. Everybody else is told, so that maximized windows move.
+/// comes up with is the area without our bars. Everybody else is told, and maximized windows are moved along.
 pub fn claim_work_area(mut r: RECT) {
-    unsafe extern "system" fn tell(h: HWND, l: LPARAM) -> BOOL {
-        unsafe {
-            let mut pid = 0;
-            GetWindowThreadProcessId(h, Some(&mut pid));
-            if pid != l.0 as u32 && IsWindowVisible(h).as_bool() {
-                let _ = PostMessageW(Some(h), WM_SETTINGCHANGE, WPARAM(SPI_SETWORKAREA.0 as usize), LPARAM(0));
-            }
-        }
+    unsafe extern "system" fn all(h: HWND, l: LPARAM) -> BOOL {
+        unsafe { (*(l.0 as *mut Vec<isize>)).push(h.0 as isize) };
         TRUE
     }
     unsafe {
         let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as *mut _), Default::default());
-        let mut pid = 0;
+        let (mut explorer, mut list) = (0, Vec::<isize>::new());
         if let Some(t) = super::tray::real() {
-            GetWindowThreadProcessId(t, Some(&mut pid));
+            GetWindowThreadProcessId(t, Some(&mut explorer));
         }
-        let _ = EnumWindows(Some(tell), LPARAM(pid as isize));
+        let _ = EnumWindows(Some(all), LPARAM(&mut list as *mut _ as isize));
+        let me = std::process::id();
+        for h in list {
+            let h = HWND(h as *mut _);
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if pid == explorer && !IsZoomed(h).as_bool() || pid == me || !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {
+                continue;
+            }
+            if pid != explorer {
+                let _ = SendMessageTimeoutW(h, WM_SETTINGCHANGE, WPARAM(SPI_SETWORKAREA.0 as usize), LPARAM(0), SMTO_ABORTIFHUNG, 60, None);
+            }
+            if IsZoomed(h).as_bool() {
+                fit(h, r)
+            }
+        }
+    }
+}
+/// How far the frame of a maximized window hangs over the edges of the room it has.
+pub fn lip(h: HWND) -> i32 {
+    unsafe {
+        if GetWindowLongW(h, GWL_STYLE) as u32 & WS_THICKFRAME.0 == 0 {
+            return 0;
+        }
+        let d = GetDpiForWindow(h).max(96);
+        GetSystemMetricsForDpi(SM_CXSIZEFRAME, d) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, d)
+    }
+}
+/// Moves a maximized window that reaches under our bars into the room it has.
+fn fit(h: HWND, a: RECT) {
+    unsafe {
+        let (mut o, l) = (RECT::default(), lip(h));
+        let s = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        if l == 0 || GetWindowRect(h, &mut o).is_err() {
+            return; // without a frame it is a film or a game in full screen
+        }
+        if let Some(q) = clear((o.left, o.top, o.right, o.bottom), s, (a.left, a.top, a.right, a.bottom), true, l) {
+            let _ = SetWindowPos(h, None, q.0, q.1, q.2 - q.0, q.3 - q.1, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        }
     }
 }
 pub fn wallpaper_path() -> String {
