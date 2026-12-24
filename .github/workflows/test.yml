@@ -71,9 +71,6 @@ jobs:
             Get-ChildItem "$d/cache/apps" | ForEach-Object { "$($_.Name) $($_.Length) $($_.LastWriteTime.ToString('HH:mm:ss'))" }; Quit
             foreach ($x in "settings", "isender", "themestore") {
               Begin $x "GoldenGate"; Shot "9-$x"
-              if ($x -eq "settings") {
-                foreach ($y in 330, 470, 560) { [U.M]::SetCursorPos(260, $y) | Out-Null; Start-Sleep 1; [U.M]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 90; [U.M]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 2; Shot "9-settings-$y" }
-              }
               $m = Get-Process -Id $script:p.Id; "$x memory $([int]($m.PrivateMemorySize64 / 1MB)) MB, processor time $($m.CPU)"; Quit
             }
             "sealed.log:"; Get-Content "$d/sealed.log" -ErrorAction SilentlyContinue
