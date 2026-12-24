@@ -1,0 +1,24 @@
+screen 1024x768
+3dd065f74a775a61fa00c586281c1cd4-0.75.0-alpha.1.3508.wasm 5421208
+55967be583180ab4dadc6123b6b2d39d-0.75.0-alpha.1.code 395664
+simple.calculator 1
+history 11
+memory 38 MB, processor time 2.046875
+ann.sums.png
+ann.sums.sse
+ran before the answer: False
+ran after Open: True
+ran the second time without a question: True
+Dec 24, 11:34 AM Asked about the task “Sneaky”
+Dec 24, 11:33 AM You opened “Hello-Setup.exe”, which nobody has signed
+134fb2899b4469db482259744c893d70-0.75.0-alpha.1.1520.wasm 4329181 11:32:27
+134fb2899b4469db482259744c893d70-0.75.0-alpha.1.code 16449040 11:32:32
+3dd065f74a775a61fa00c586281c1cd4-0.75.0-alpha.1.3508.wasm 5421208 11:32:09
+3dd065f74a775a61fa00c586281c1cd4-0.75.0-alpha.1.code 21329928 11:32:16
+55967be583180ab4dadc6123b6b2d39d-0.75.0-alpha.1.code 395664 11:31:58
+settings memory 33 MB, processor time 1.046875
+isender memory 30 MB, processor time 0.96875
+themestore memory 32 MB, processor time 1.546875
+sealed.log:
+simple-shell.exe 54033920
+Simple Shell.lnk 1413
