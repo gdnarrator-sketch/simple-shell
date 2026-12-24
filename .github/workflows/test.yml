@@ -17,7 +17,7 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-      - run: git apply test.patch
+      - run: git apply test.patch; Copy-Item isender.sse, settings.sse assets/apps/
       - run: cargo build --release --bin simple-shell
       - shell: pwsh
         run: |
@@ -66,11 +66,26 @@ jobs:
             Start-Sleep 75; Shot "8-task"
             (Get-Content "$d/defender.json" -Raw | ConvertFrom-Json).log | ForEach-Object { "$_" }
             Quit
-            Begin "settings" "GoldenGate"; Quit
+            # Settings, iSender and the store, first outside of their boxes, then inside once those are ready
+            Begin "settings" "GoldenGate"; Start-Sleep 60
+            Get-ChildItem "$d/cache/apps" | ForEach-Object { "$($_.Name) $($_.Length) $($_.LastWriteTime.ToString('HH:mm:ss'))" }; Quit
+            foreach ($x in "settings", "isender", "themestore") {
+              Begin $x "GoldenGate"; Shot "9-$x"
+              if ($x -eq "settings") {
+                foreach ($y in 330, 470, 560) { [U.M]::SetCursorPos(260, $y) | Out-Null; Start-Sleep 1; [U.M]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 90; [U.M]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 2; Shot "9-settings-$y" }
+              }
+              $m = Get-Process -Id $script:p.Id; "$x memory $([int]($m.PrivateMemorySize64 / 1MB)) MB, processor time $($m.CPU)"; Quit
+            }
+            "sealed.log:"; Get-Content "$d/sealed.log" -ErrorAction SilentlyContinue
+            # the setup, as people download it
+            Copy-Item target/release/simple-shell.exe "$HOME/Downloads/Simple-Shell-Setup.exe"
+            $s = Start-Process "$HOME/Downloads/Simple-Shell-Setup.exe" -PassThru; Start-Sleep 6; Shot "a-setup"; Stop-Process $s -Force
+            Start-Process "$HOME/Downloads/Simple-Shell-Setup.exe" --install -Wait
+            Get-ChildItem "$env:LOCALAPPDATA/Programs/Simple Shell", "$HOME/Desktop" | ForEach-Object { "$($_.Name) $($_.Length)" }
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
           } *>&1 | Tee-Object shots/log.txt
       - shell: pwsh
-        run: cargo test --lib 2>&1 | Select-String "^test result|FAILED|panicked" | Tee-Object shots/tests.txt
+        run: cargo test --lib 2>&1 | Select-String "^test result|FAILED|panicked|^error|scene |played|changes" -Context 0,3 | Tee-Object shots/tests.txt
         continue-on-error: true
       - shell: bash
         run: |
@@ -85,19 +100,20 @@ jobs:
       SS_WORDS: ${{ secrets.SS_WORDS }}
     steps:
       - uses: actions/checkout@v4
-      - run: git apply test.patch && cargo build --release --bin simple-shell && sh assets/app/bundle.sh target/release/simple-shell .
+      - run: git apply test.patch && cp isender.sse settings.sse assets/apps/ && cargo build --release --bin simple-shell && sh assets/app/bundle.sh target/release/simple-shell .
       - run: |
           mkdir -p /tmp/shots; C="$HOME/Library/Application Support/SimpleShell"; mkdir -p "$C"
-          for x in "GoldenGate calc" "BigSur calc" "GoldenGate $PWD/ann.sse"; do
+          for x in "GoldenGate calc" "GoldenGate $PWD/ann.sse" "Tahoe settings" "Tahoe settings2" "GoldenGate isender" "GoldenGate themestore"; do
             set -- $x; n=$1-$(basename $2)
             echo "{\"setup_done\":true,\"look\":\"$1\",\"mode\":\"Light\",\"boot_screen\":false,\"wayfarer_asked\":true,\"seen_version\":\"0.75.0-alpha.1\"}" > "$C/config.json"
-            SS_OPEN="$2" "Simple Shell.app/Contents/MacOS/simple-shell" > /tmp/shots/$n.txt 2>&1 &
-            sleep 16; screencapture -x /tmp/shots/$n.png || true
+            [ "$2" = settings ] && w=70 || w=16
+            SS_OPEN="${2%2}" "Simple Shell.app/Contents/MacOS/simple-shell" > /tmp/shots/$n.txt 2>&1 &
+            sleep $w; screencapture -x /tmp/shots/$n.png || true
             pkill -9 -f simple-shell || true; sleep 2; "Simple Shell.app/Contents/MacOS/simple-shell" --restore || true
           done
           ls -laR "$C/cache/apps" "$C/apps" > /tmp/shots/files.txt 2>&1 || true
-          cp "$C/crash.log" /tmp/shots/ || true
-          cargo test --lib 2>&1 | grep -E "^test result|FAILED|panicked" > /tmp/shots/tests.txt || true
+          cp "$C/crash.log" "$C/sealed.log" /tmp/shots/ || true
+          cargo test --lib 2>&1 | grep -A2 -E "^test result|FAILED|panicked|^error" > /tmp/shots/tests.txt || true
           cd /tmp/shots; sips -Z 1600 *.png || true
           git init -q -b try-${{ matrix.os }} .; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try-${{ matrix.os }}
