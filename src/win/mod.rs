@@ -1806,10 +1806,7 @@ impl Shell {
                     Some(d) => { let f = apps::frame(h); (f.left, d.r.1.min(f.top), f.right, f.bottom) }
                     None => { let f = apps::frame(h); (f.left, f.top, f.right, f.bottom) }
                 };
-                let lip = if st & WS_THICKFRAME.0 != 0 {
-                    let d = GetDpiForWindow(h).max(96);
-                    GetSystemMetricsForDpi(SM_CXSIZEFRAME, d) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, d)
-                } else { 0 };
+                let lip = desk::lip(h);
                 // a game or a film in full screen behind the window in front stays as it is
                 let whole = o.left <= 0 && o.top <= 0 && o.right >= self.px.0 && o.bottom >= self.px.1 && o.left > -self.px.0;
                 let store = apps::class(h) == "ApplicationFrameWindow" && !(o.left < 0 && o.right > self.px.0);
