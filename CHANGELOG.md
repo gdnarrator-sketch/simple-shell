@@ -23,7 +23,7 @@ The first test build on the way to PearlOS 27. Things can break or look unfinish
 - Simple Shell Defender notices new scheduled tasks that give orders to Windows by themselves
 - **A new update page**, and a picture of its own for every version
 - iSender's own pictures can change without a new version
-- Solved: windows with a title bar of their own, like Wayfarer, Steam and Discord, could end up under the bar at the top or behind the Dock
+- Solved: maximized windows, such as Wayfarer, Edge or Discord, could end up under the bar at the top and behind the Dock, because Windows took their room back
 - The places in Windows 7's Start menu, like Computer and Documents, and the folders in Windows 11's have a right-click menu now
 - Solved: with administrator rights for everything, some programs opened from Simple Shell stopped with “unable to start correctly”
 
