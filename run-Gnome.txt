@@ -1,0 +1,4 @@
+bar 1 known to Explorer: 1
+bar 1 asked for (0, 0, 1024, 32) and got RECT { left: 0, top: 0, right: 1024, bottom: 32 }
+free area was 0,0 1024,768 and is RECT { left: 0, top: 32, right: 1024, bottom: 768 } now, next look in 1 s
+free area was 0,0 1024,768 and is RECT { left: 0, top: 32, right: 1024, bottom: 768 } now, next look in 2 s

@@ -1,0 +1,5 @@
+bar 1 known to Explorer: 1
+bar 1 asked for (0, 0, 1024, 24) and got RECT { left: 0, top: 0, right: 1024, bottom: 24 }
+bar 3 known to Explorer: 1
+bar 3 asked for (0, 691, 1024, 768) and got RECT { left: 0, top: 691, right: 1024, bottom: 768 }
+bar 3 asked for (0, 692, 1024, 768) and got RECT { left: 0, top: 692, right: 1024, bottom: 768 }

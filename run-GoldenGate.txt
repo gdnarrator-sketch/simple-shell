@@ -1,0 +1,7 @@
+bar 1 known to Explorer: 1
+bar 1 asked for (0, 0, 1024, 30) and got RECT { left: 0, top: 0, right: 1024, bottom: 30 }
+bar 3 known to Explorer: 1
+bar 3 asked for (0, 686, 1024, 768) and got RECT { left: 0, top: 686, right: 1024, bottom: 768 }
+free area was 0,0 1024,768 and is RECT { left: 0, top: 30, right: 1024, bottom: 686 } now, next look in 1 s
+settings runs in its box
+bar 3 asked for (0, 687, 1024, 768) and got RECT { left: 0, top: 687, right: 1024, bottom: 768 }

@@ -1,0 +1,24 @@
+screen 1024x768
+free area 0,32 to 1024,768
+free area 0,32 to 1024,768
+free area 0,32 to 1024,768
+free area 0,32 to 1024,768
+as it opened: 10,42 to 1014,758 maximized False
+maximized while Windows forgot, area 0,32 to 1024,768: -8,24 to 1032,776 maximized True
+after 2 s, area 0,32 to 1024,768: -8,24 to 1032,776 maximized True
+after 4 s, area 0,32 to 1024,768: -8,24 to 1032,776 maximized True
+after 6 s, area 0,32 to 1024,768: -8,24 to 1032,776 maximized True
+after 8 s, area 0,32 to 1024,768: -8,24 to 1032,776 maximized True
+after 10 s, area 0,32 to 1024,768: -8,24 to 1032,776 maximized True
+after 12 s, area 0,32 to 1024,768: -8,24 to 1032,776 maximized True
+as big as the screen, not maximized: 0,0 to 1024,768 maximized False
+left alone lower down: 100,90 to 800,590 maximized False
+full screen: 0,0 to 1024,768 maximized False
+back: 100,90 to 800,590 maximized False
+maximized again: -8,24 to 1032,776 maximized True
+Notepad maximized, area 0,32 to 1024,768: -8,24 to 1032,776 maximized True
+free area after quitting 0,0 to 1024,720
+GoldenGate memory 24 MB
+Tahoe memory 25 MB
+BigSur memory 24 MB
+sealed.log:
