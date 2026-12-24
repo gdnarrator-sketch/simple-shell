@@ -83,3 +83,4 @@ jobs:
         run: |
           cd shots; git init -q -b try-windows-latest; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try-windows-latest
+# round 3
