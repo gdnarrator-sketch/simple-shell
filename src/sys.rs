@@ -25,29 +25,34 @@ impl App {
         Pin { key: self.key.clone(), name: self.name.clone(), path: self.path.clone() }
     }
 }
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Net {
     pub ssid: String,
     pub bars: u8,
     pub secure: bool,
     pub connected: bool,
 }
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Wifi {
     pub on: bool,
     pub ssid: String,
     pub bars: u8,
     pub nets: Vec<Net>,
 }
-#[derive(Clone, Default)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Media {
     pub title: String,
     pub artist: String,
     pub app: String,
     pub playing: bool,
+    #[serde(skip)]
     pub art: Option<Arc<Pixmap>>,
     /// Where the song was, in seconds, when that was read, and how long it is. 0 when the player doesn't say
     pub pos: f32,
+    #[serde(skip)]
     pub read: Option<std::time::Instant>,
     pub len: f32,
     pub seek: bool,
@@ -67,14 +72,16 @@ pub struct Note {
     pub body: String,
     pub time: String,
 }
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Drive {
     pub root: String,
     pub name: String,
     pub total: u64,
     pub free: u64,
 }
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Host {
     pub computer: String,
     pub user: String,
@@ -83,7 +90,8 @@ pub struct Host {
     pub os: String,
     pub screen: String,
 }
-#[derive(Clone, Default)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Sys {
     pub volume: f32,
     pub muted: bool,
@@ -95,32 +103,45 @@ pub struct Sys {
     pub battery: Option<(u8, bool)>,
     pub online: bool,
     pub media: Option<Media>,
+    #[serde(skip)]
     pub notes: Vec<Note>,
     pub notes_ok: bool,
+    #[serde(skip)]
     pub windows: Vec<Win>,
+    #[serde(skip)]
     pub apps: Arc<Vec<App>>,
+    // numbers of windows stay outside of our sealed apps, which count with fewer digits
+    #[serde(skip)]
     pub active: isize,
     pub active_app: String,
+    #[serde(skip)]
     pub active_menu: Vec<Item>,
     pub cpu: f32,
     pub mem: f32,
     pub drives: Vec<Drive>,
     pub host: Host,
     pub trash: u32,
+    #[serde(skip)]
     pub cpu_hist: Vec<f32>,
+    #[serde(skip)]
     pub mem_hist: Vec<f32>,
     pub cores: u32,
+    #[serde(skip)]
     pub procs: Vec<Proc>,
     pub plugins: Vec<crate::plugins::Info>,
+    #[serde(skip)]
     pub plug: Vec<crate::plugins::Out>,
     pub update: Update,
     pub shield: Shield,
+    #[serde(skip)]
     pub plug_hits: (String, Vec<crate::plugins::Hit>),
+    #[serde(skip)]
     pub tray: Vec<TrayIcon>,
     pub perf: Perf,
     pub wayfarer: Wayfarer,
     pub starts: Vec<StartApp>,
     /// Windows kept in front
+    #[serde(skip)]
     pub on_top: Vec<isize>,
     /// Messages waiting in iSender
     pub unread: u32,
@@ -138,16 +159,18 @@ impl PartialEq for TrayIcon {
         self.id == o.id && self.tip == o.tip && self.hidden == o.hidden && self.icon.as_ref().map(Arc::as_ptr) == o.icon.as_ref().map(Arc::as_ptr)
     }
 }
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum TrayAct {
     Click,
     Double,
     Menu,
 }
 /// The performance page: which tweaks are on, and what this computer is.
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Perf {
     pub read: bool,
+    #[serde(with = "names")]
     pub on: Vec<(&'static str, bool)>,
     pub busy: bool,
     pub ram_gb: f32,
@@ -164,7 +187,8 @@ impl Perf {
         self.on.iter().any(|x| x.0 == id && x.1)
     }
 }
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Wayfarer {
     /// Where it is installed, if it is
     pub path: Option<String>,
@@ -188,7 +212,8 @@ pub struct Boxed {
     pub sha: String,
 }
 /// A file that needs a decision.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Doubt {
     pub path: String,
     pub name: String,
@@ -197,8 +222,20 @@ pub struct Doubt {
     /// Can be repaired rather than taken away
     pub changed: bool,
 }
+/// A downloaded program that nobody has signed, about to open for the first time.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Stranger {
+    pub path: String,
+    pub name: String,
+    pub sha: String,
+    /// The website it came from, where that is known
+    pub from: String,
+    pub size: u64,
+}
 /// Where Simple Shell Defender stands.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Shield {
     pub boxed: Vec<Boxed>,
     /// Waiting for a decision
@@ -220,7 +257,7 @@ pub struct Shield {
     pub trusted: Vec<String>,
 }
 /// What can be asked of Simple Shell Defender.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Guard {
     Refresh,
     /// These files and folders, or the usual places when empty
@@ -234,6 +271,8 @@ pub enum Guard {
     /// fingerprint, name
     Keep(String, String),
     OpenAnyway(String, String),
+    /// Opens a program nobody has signed; it isn't asked about again: path, fingerprint
+    Meet(String, String),
     /// Opens an app that may change the system: program, arguments, folder, and whether to ask again next time
     Trust(String, String, String, bool),
     Distrust(String),
@@ -244,7 +283,7 @@ pub enum Guard {
     Starts,
     Seen,
 }
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum UpState {
     #[default]
     Idle,
@@ -255,7 +294,8 @@ pub enum UpState {
     Failed(String),
 }
 /// Where updates stand, for Simple Shell itself and for Windows.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Update {
     pub state: UpState,
     pub version: String,
@@ -281,7 +321,7 @@ pub struct Proc {
     pub mine: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Tile {
     Left,
     Right,
@@ -294,7 +334,7 @@ pub enum Tile {
     Bl,
     Br,
 }
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Popup {
     Menu(String, Vec<Item>, (f32, f32, bool)),
     Control,
@@ -309,8 +349,9 @@ pub enum Popup {
     Alert(String, String, String, Box<Cmd>),
     /// The same with a third way: title, body, confirm label, action, other label, other action
     Choice(String, String, String, Box<Cmd>, String, Box<Cmd>),
+    Stranger(Box<Stranger>),
 }
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Cmd {
     Volume(f32),
     Mute(bool),
@@ -377,7 +418,8 @@ pub enum Cmd {
     Picture(String),
     IconReset(String),
     /// Asks for a folder and matches its pictures to apps by name
-    IconFolder,
+    /// Asks for an icon pack: a .zip, or a folder when false
+    IconPack(bool),
     /// Opens the Theme Maker, with a theme of theirs or nothing
     Maker(String),
     /// Asks for a theme file and opens it there
@@ -419,7 +461,7 @@ pub enum Cmd {
     QuitNow,
     Tray(u32, TrayAct, (i32, i32)),
     /// Turns performance tweaks on or off, by id
-    PerfSet(Vec<(&'static str, bool)>),
+    PerfSet(#[serde(with = "names")] Vec<(&'static str, bool)>),
     PerfRead,
     /// Installs an edition of Wayfarer: "firefox" or "chromium"
     WayfarerGet(String),
@@ -444,7 +486,7 @@ pub enum Cmd {
     /// The command line new terminal tabs start
     TermShell(String),
     /// Cleans these kinds of leftovers
-    Clean(Vec<&'static str>),
+    Clean(#[serde(with = "words")] Vec<&'static str>),
     /// Reads what opens by itself at sign-in, and turns one of them on or off
     Starts,
     StartSet(String, bool),
@@ -461,9 +503,51 @@ pub enum Cmd {
     Channel(bool),
 }
 
+/// A change to the settings, behind a menu entry. Entries made by one of our sealed apps are only known by number
+/// out here; the app makes the change itself when it gets the number back.
+#[allow(unpredictable_function_pointer_comparisons)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Set {
+    Here(fn(&mut Config)),
+    There(u32),
+}
+impl serde::Serialize for Set {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u32(match self { Set::Here(f) => *f as usize as u32, Set::There(n) => *n })
+    }
+}
+impl<'de> serde::Deserialize<'de> for Set {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Set, D::Error> {
+        u32::deserialize(d).map(Set::There)
+    }
+}
+/// The names of switches are part of the program; ones that come in from elsewhere are looked up among them.
+fn known(s: &str) -> Option<&'static str> {
+    crate::perf::ALL.iter().map(|t| t.id).chain(crate::clean::ALL.iter().map(|t| t.id)).find(|x| *x == s)
+}
+mod names {
+    use serde::{Deserialize, Serialize};
+    pub fn serialize<S: serde::Serializer>(v: &Vec<(&'static str, bool)>, s: S) -> Result<S::Ok, S::Error> {
+        v.serialize(s)
+    }
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<(&'static str, bool)>, D::Error> {
+        Ok(Vec::<(String, bool)>::deserialize(d)?.into_iter().filter_map(|(n, b)| Some((super::known(&n)?, b))).collect())
+    }
+}
+mod words {
+    use serde::{Deserialize, Serialize};
+    pub fn serialize<S: serde::Serializer>(v: &Vec<&'static str>, s: S) -> Result<S::Ok, S::Error> {
+        v.serialize(s)
+    }
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<&'static str>, D::Error> {
+        Ok(Vec::<String>::deserialize(d)?.iter().filter_map(|n| super::known(n)).collect())
+    }
+}
+
 /// A menu entry.
 #[allow(unpredictable_function_pointer_comparisons)]
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Item {
     pub label: String,
     pub icon: String,
@@ -474,7 +558,7 @@ pub struct Item {
     pub head: bool,
     pub sub: Vec<Item>,
     pub cmd: Option<Box<Cmd>>,
-    pub set: Option<fn(&mut Config)>,
+    pub set: Option<Set>,
 }
 impl Item {
     pub fn new(l: &str, c: Cmd) -> Item {
@@ -493,7 +577,7 @@ impl Item {
         Item { label: l.into(), sub: s, ..Default::default() }
     }
     pub fn set(l: &str, f: fn(&mut Config)) -> Item {
-        Item { label: l.into(), set: Some(f), ..Default::default() }
+        Item { label: l.into(), set: Some(Set::Here(f)), ..Default::default() }
     }
     pub fn k(mut self, k: &str) -> Item {
         self.keys = k.into();
@@ -514,7 +598,8 @@ impl Item {
 }
 
 /// Something that opens by itself at sign-in.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct StartApp {
     pub id: String,
     pub name: String,
@@ -525,5 +610,5 @@ pub struct StartApp {
 }
 /// The apps that come with Simple Shell, besides the file manager, Settings and System Monitor.
 /// What comes with Simple Shell and is always as new as Simple Shell itself.
-pub const CORE: &[&str] = &["finder", "settings", "isender", "maps", "terminal", "sysmon", "space", "maker", "docs"];
-pub const APPS: &[(&str, &str)] = &[("terminal", "Terminal"), ("maps", "Maps"), ("space", "Disk Map"), ("isender", "iSender")];
+pub const CORE: &[&str] = &["finder", "settings", "isender", "maps", "terminal", "sysmon", "space", "maker", "docs", "calc", "themestore"];
+pub const APPS: &[(&str, &str)] = &[("terminal", "Terminal"), ("maps", "Maps"), ("space", "Disk Map"), ("isender", "iSender"), ("calc", "Calculator"), ("themestore", "Theme Store")];

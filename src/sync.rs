@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 /// What stays on its own PC: files, sizes, what Windows is told, and everything about safety.
 const HERE: &[&str] = &[
-    "wallpaper", "look_walls", "wall_each", "icons", "photos", "dock_pins", "pins_seeded", "pins_core", "titlebar_exclude", "launch_at_login", "setup_done", "pc_name", "term_shell", "lite", "lite_auto", "live", "live_fps", "live_battery", "game_mode", "game_priority", "game_power", "game_quiet", "own_tray", "close_explorer", "ctrl_q", "wayfarer_asked",
-    "boot_lock", "lock_image", "update_repo", "update_auto", "update_test", "seen_version", "came_from", "news", "guard_on", "guard_startup", "guard_apps", "guard_online", "mac_hide_dock", "mac_app_menus", "mac_keep_clear", "plugins", "mods", "custom", "before", "over", "mod_tweak", "mod_wallpaper", "sync", "awake", "focus", "silent", "font", "emoji_font", "region",
+    "desktop_places", "widgets", "wallpaper", "look_walls", "wall_each", "icons", "photos", "dock_pins", "pins_seeded", "pins_core", "titlebar_exclude", "launch_at_login", "setup_done", "pc_name", "term_shell", "lite", "lite_auto", "live", "live_fps", "live_battery", "game_mode", "game_priority", "game_power", "game_quiet", "own_tray", "close_explorer", "ctrl_q", "wayfarer_asked",
+    "boot_lock", "lock_image", "update_repo", "update_auto", "update_test", "seen_version", "came_from", "news", "guard_on", "guard_startup", "guard_apps", "guard_unsigned", "guard_online", "mac_hide_dock", "mac_app_menus", "mac_keep_clear", "plugins", "mods", "custom", "before", "over", "mod_tweak", "mod_wallpaper", "sync", "awake", "focus", "silent", "font", "emoji_font", "region",
 ];
 /// What is shared, as text.
 pub fn share(c: &Config) -> String {
@@ -43,6 +43,9 @@ struct State {
 static S: Mutex<Option<State>> = Mutex::new(None);
 /// Another PC has settings and nobody has said yet whose count.
 pub fn asks() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return crate::guest::ask("two", "").is_some();
+    #[cfg(not(target_arch = "wasm32"))]
     S.lock().unwrap().as_ref().is_some_and(|s| s.on && s.sent.is_empty())
 }
 /// Once a second. True when the settings have changed because of another PC.
@@ -124,6 +127,8 @@ pub fn choose(c: &mut Config, theirs: bool) {
 }
 /// Forgets the agreement, when the account leaves this PC.
 pub fn forget() {
+    #[cfg(target_arch = "wasm32")]
+    crate::guest::ask("unsync", "");
     *S.lock().unwrap() = None;
     let _ = std::fs::remove_file(crate::config::dir().join("synced.json"));
 }

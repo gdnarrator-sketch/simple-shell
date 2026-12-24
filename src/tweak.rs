@@ -127,23 +127,23 @@ impl Tweak {
                 "bar_height" if th.bar_h > 0. => th.bar_h = v,
                 "taskbar_height" if th.panel_h > 0. => th.panel_h = v,
                 "glass" => {
-                    for g in [&mut th.glass_dock, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_side, &mut th.glass_bar] {
+                    for g in [&mut th.glass_dock, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_control, &mut th.glass_side, &mut th.glass_bar] {
                         g.tint = Col(g.tint.0, g.tint.1, g.tint.2, (v * 255.) as u8)
                     }
                 }
                 "blur" => th.blur = v.max(1.),
                 "bend" => {
-                    for g in [&mut th.glass_dock, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_side] {
+                    for g in [&mut th.glass_dock, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_control, &mut th.glass_side] {
                         g.lens = v
                     }
                 }
                 "shine" => {
-                    for g in [&mut th.glass_dock, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_side] {
+                    for g in [&mut th.glass_dock, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_control, &mut th.glass_side] {
                         g.rim = v
                     }
                 }
                 "saturation" => {
-                    for g in [&mut th.glass_dock, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_side, &mut th.glass_bar] {
+                    for g in [&mut th.glass_dock, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_control, &mut th.glass_side, &mut th.glass_bar] {
                         g.sat = v
                     }
                 }
@@ -179,7 +179,8 @@ impl Tweak {
                 "topbar" => tint(&mut th.glass_bar),
                 "menu" => {
                     tint(&mut th.glass_menu);
-                    tint(&mut th.glass_module)
+                    tint(&mut th.glass_module);
+                    tint(&mut th.glass_control)
                 }
                 "control" => {
                     th.ctl = c;

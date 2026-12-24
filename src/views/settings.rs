@@ -5,12 +5,13 @@ use crate::gfx::*;
 use crate::sys::*;
 use crate::theme::ACCENTS;
 use crate::ui::*;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 #[path = "extra.rs"]
 pub mod extra;
 #[path = "security.rs"]
 mod security;
 #[path = "gallery.rs"]
-mod gallery;
+pub mod gallery;
 #[path = "maker.rs"]
 pub mod maker;
 #[path = "general.rs"]
@@ -34,6 +35,7 @@ pub const PANES: &[(&str, &str, u32)] = &[
     ("Desktop & Dock", "dock", 0x1c1c1e),
     ("Displays", "sun", 0x0a9aff),
     ("Wallpaper", "image", 0x32ade6),
+    ("Widgets", "layout-dashboard", 0xff9500),
     ("Notifications", "bell", 0xff3b30),
     ("Sound", "volume-2", 0xff2d55),
     ("Focus", "moon", 0x5e5ce6),
@@ -69,6 +71,8 @@ pub struct Settings {
     /// Showing the category page, in the styles that have one
     home: bool,
     searching: bool,
+    /// What is typed to find a city for the weather
+    town: String,
     /// Wallpaper lists shown in full, by number
     open: u8,
     /// Color being mixed, with its hue, strength and brightness
@@ -184,6 +188,8 @@ impl Form {
 }
 /// Where a form's controls start in the KDE layout.
 const COL: f32 = 0.40;
+/// All of a release's notes are shown, not only the first lines
+static MORE_NOTES: AtomicBool = AtomicBool::new(false);
 fn lab(ui: &mut Ui, q: R, t: &str, sub: &str) {
     let th = form(ui);
     let f = F(if th.fam == Fam::Win10 { 14. } else if th.fam == Fam::Gnome { 13.5 } else { 13. }, REG);
@@ -347,7 +353,7 @@ impl Settings {
         }
     }
     pub fn new(p: &str) -> Settings {
-        let mut s = Settings { pane: pane("Appearance"), search: String::new(), back: vec![], fwd: vec![], home: p.is_empty(), searching: false, open: 0, mixing: None, key: String::new(), asked: false, wipe: false, acc: super::account::Account::new(false) };
+        let mut s = Settings { pane: pane("Appearance"), search: String::new(), back: vec![], fwd: vec![], home: p.is_empty(), searching: false, town: String::new(), open: 0, mixing: None, key: String::new(), asked: false, wipe: false, acc: super::account::Account::new(false) };
         s.show(p);
         s.back.clear();
         s
@@ -449,7 +455,7 @@ impl Settings {
         let early = sq.is_empty() && matches!(th.look, Look::Ventura | Look::Sonoma);
         let mut rows = rows;
         if early {
-            const FIRST: [&str; 17] = ["Wi-Fi", "Bluetooth", "Network", "Notifications", "Sound", "Focus", "General", "Appearance", "Themes", "Customize", "Mods", "Control Center", "Privacy & Security", "Desktop & Dock", "Displays", "Wallpaper", "Battery"];
+            const FIRST: [&str; 18] = ["Wi-Fi", "Bluetooth", "Network", "Notifications", "Sound", "Focus", "General", "Appearance", "Themes", "Customize", "Mods", "Control Center", "Privacy & Security", "Desktop & Dock", "Displays", "Wallpaper", "Widgets", "Battery"];
             rows.sort_by_key(|i| FIRST.iter().position(|n| *n == PANES[*i].0).unwrap_or(FIRST.len()));
         }
         let gap = |i: usize| if sq.is_empty() && (matches!(PANES[i].0, "General" | "Notifications" | "Finder" | "Plugins") || early && PANES[i].0 == "Desktop & Dock") { th.side_gap } else { 0. };
@@ -1061,6 +1067,7 @@ impl Settings {
                 c.reduce_motion = sw(ui, g, "Reduce motion", if th.fam == Fam::Mac { "Turns off magnification easing, bounces and the genie effect" } else { "Turns off sliding, fading and window effects" }, c.reduce_motion);
             }
             "Wallpaper" => self.wallpapers(ui, f, &mut c),
+            "Widgets" => self.widgets(ui, f, &mut c),
             "Desktop & Dock" => {
                 if th.fam.panel() {
                     self.style_options(ui, f, &mut c)
@@ -1083,17 +1090,23 @@ impl Settings {
                 self.takeover(ui, f, &mut c);
                 if crate::plat::mac() {
                     f.head(ui, "This Mac");
-                    let g = f.group(ui, &[46.; 5]);
+                    let g = f.group(ui, &[46.; 6]);
                     c.mac_hide_dock = sw(ui, g[0], "Hide the Mac's own Dock", "It comes back when Simple Shell quits", c.mac_hide_dock);
                     c.mac_app_menus = sw(ui, g[1], "Show the front app's menus", "Needs Accessibility permission", c.mac_app_menus);
                     c.mac_keep_clear = sw(ui, g[2], "Keep filled windows clear of the shell", "Shortens windows that would sit under the Dock or taskbar", c.mac_keep_clear);
                     c.own_desktop = sw(ui, g[3], "Use Simple Shell's desktop", "Draws the wallpaper, icons and desktop menu itself", c.own_desktop);
                     c.hide_desktop_icons = sw(ui, g[4], "Hide desktop icons", "Leaves the desktop clear; the files stay in Desktop", c.hide_desktop_icons);
+                    {
+                        let l = super::desktop::left(&c, th.fam == Fam::Mac);
+                        if sw(ui, g[5], "Desktop icons on the left", "Drag icons to put them anywhere", l) != l {
+                            c.desktop_left = Some(!l)
+                        }
+                    }
                     ui.cx.cfg = c;
                     return;
                 }
                 f.head(ui, "Windows");
-                let g = f.group(ui, &[46.; 6]);
+                let g = f.group(ui, &[46.; 7]);
                 c.mac_titlebars = sw(ui, g[0], "Restyle window title bars", "For apps that use the standard Windows title bar", c.mac_titlebars);
                 c.skin_menus = sw(ui, g[1], "Restyle Windows menus", "Right-click and drop-down menus take on this theme", c.skin_menus);
                 lab(ui, g[2], "Classic menus in File Explorer", "Lets Explorer's right-click menu be restyled. Applies at next sign-in");
@@ -1104,6 +1117,12 @@ impl Settings {
                 }
                 c.own_desktop = sw(ui, g[3], "Use Simple Shell's desktop", "Draws the icons and the desktop menu itself", c.own_desktop);
                 c.hide_desktop_icons = sw(ui, g[4], "Hide desktop icons", "Leaves the desktop clear; the files stay in Desktop", c.hide_desktop_icons);
+                {
+                        let l = super::desktop::left(&c, th.fam == Fam::Mac);
+                        if sw(ui, g[6], "Desktop icons on the left", "Drag icons to put them anywhere", l) != l {
+                            c.desktop_left = Some(!l)
+                        }
+                    }
                 c.pause_in_games = sw(ui, g[5], "Step aside in full-screen apps", "Hides the shell and stops effects during games and video", c.pause_in_games);
             }
             "Control Center" => {
@@ -1373,35 +1392,62 @@ impl Settings {
             }
             "Software Update" => {
                 let u = ui.cx.sys.update.clone();
-                f.head(ui, "Simple Shell");
-                let g = f.group(ui, &[58., 40., 46., 46.]);
+                let v = crate::update::pretty(crate::update::VERSION);
+                let have = u.state == UpState::Available;
+                let going = u.state == UpState::Working;
+                // the new version while there is one, else the one that runs
+                let shown = if (have || going) && !u.version.is_empty() { u.version.as_str() } else { crate::update::VERSION };
+                let (t, b) = match &u.state {
+                    UpState::Idle => (format!("Version {v}"), if c.update_repo.trim().is_empty() { "Enter a repository below to get updates".into() } else { "Not checked yet".to_string() }),
+                    UpState::Checking => ("Checking for updates…".into(), format!("You have version {v}")),
+                    UpState::Current => ("Simple Shell is up to date".into(), format!("Version {v}  ·  Checked {}", u.checked)),
+                    UpState::Available => (format!("Simple Shell {}", crate::update::pretty(&u.version)), format!("{}  ·  You have {v}", crate::plat::size_str(u.size))),
+                    UpState::Working => (format!("Simple Shell {}", crate::update::pretty(shown)), if u.msg.is_empty() { "Installing…".into() } else { u.msg.clone() }),
+                    UpState::Failed(e) => ("The update didn't work".into(), e.clone()),
+                };
+                // what is new, without the marks GitHub's text has
+                let all = MORE_NOTES.load(Relaxed);
+                let notes: Vec<String> = if have || going { u.notes.lines().map(|l| l.trim().trim_start_matches('#').trim().replace("**", "").replace('`', "")).filter(|l| !l.is_empty()).map(|l| if let Some(l) = l.strip_prefix("- ").or(l.strip_prefix("* ")) { format!("•  {l}") } else { l }).flat_map(|l| wrap(&l, F(12.5, REG), f.w - 44., 6)).collect() } else { vec![] };
+                let n = if all { notes.len().min(60) } else { notes.len().min(4) };
+                let g = f.group(ui, &[108. + if n > 0 { n as f32 * 18. + 12. + if notes.len() > 4 { 24. } else { 0. } } else { 0. }])[0];
+                super::verlogo::draw(ui.c, shown, r(g.x + 4., g.y + 16., 76., 76.));
+                let (tx, tw) = (g.x + 98., g.w - 98.);
+                let bw = 112.;
+                let y = g.y + 33.;
+                ui.c.text(r(tx, y, tw - bw - 10., 22.), &fit(&t, F(16., BOLD), tw - bw - 12., false), F(16., BOLD), th.text, Al::L);
+                if going {
+                    let bar = r(tx, y + 27., tw - 6., 6.);
+                    ui.c.rr(bar, 3., th.text.a(0.14));
+                    let k = ui.anim(hid("uppct", 0), u.pct.clamp(0.02, 1.), 8.);
+                    ui.c.rr(r(bar.x, bar.y, (bar.w * k).max(6.), 6.), 3., th.accent);
+                    ui.c.text(r(tx, y + 36., tw, 17.), &b, F(12., REG), th.text2, Al::L);
+                } else {
+                    ui.c.para(r(tx, y + 23., tw - bw - 12., 16.), &b, F(12., REG), th.text2, 16., 2, Al::L);
+                    let idle = u.state != UpState::Checking && !c.update_repo.trim().is_empty();
+                    if ui.button(hid("upd", 0), r(g.right() - bw, y + 8., bw, 28.), if have { "Update Now" } else { "Check Now" }, have) && idle {
+                        ui.cx.send(if have { Cmd::UpdateInstall } else { Cmd::UpdateCheck })
+                    }
+                }
+                if n > 0 {
+                    let y = g.y + 108.;
+                    ui.c.rect(r(g.x, y - 4., g.w, 0.7), th.sep);
+                    for (i, l) in notes[..n].iter().enumerate() {
+                        ui.c.text(r(g.x + 4., y + 4. + i as f32 * 18., g.w - 8., 18.), l, F(12.5, REG), th.text, Al::L);
+                    }
+                    if notes.len() > 4 {
+                        let q = r(g.x + 4., y + 6. + n as f32 * 18., 110., 18.);
+                        let e = ui.click(hid("upmore", 0), q);
+                        ui.c.text(q, if all { "Show less" } else { "More…" }, F(12.5, MED), th.accent.a(if e.hover { 0.7 } else { 1. }), Al::L);
+                        if e.clicked {
+                            MORE_NOTES.store(!all, Relaxed)
+                        }
+                    }
+                }
+                let g = f.group(ui, &[46., 40.]);
+                c.update_auto = sw(ui, g[0], "Check every 5 minutes", "Asks before it installs anything, and uses almost nothing", c.update_auto);
                 lab(ui, g[1], "What's new in this version", "");
                 if ui.button(hid("newsb", 0), r(g[1].right() - 90., g[1].cy() - 12., 90., 24.), "Show…", false) {
                     ui.cx.send(Cmd::Show(crate::sys::Popup::News))
-                }
-                let g = [g[0], g[2], g[3]];
-                let v = crate::update::pretty(crate::update::VERSION);
-                let (t, b) = match &u.state {
-                    UpState::Idle => (format!("Version {v}"), if c.update_repo.trim().is_empty() { "Enter a repository below to get updates".into() } else { "Not checked yet".to_string() }),
-                    UpState::Checking => (format!("Version {v}"), "Checking for updates…".into()),
-                    UpState::Current => (format!("Version {v} is up to date"), format!("Checked {}", u.checked)),
-                    UpState::Available => (format!("Version {} is available", crate::update::pretty(&u.version)), format!("You have {v}. Download size {}", crate::plat::size_str(u.size))),
-                    UpState::Working => ("Installing…".into(), u.msg.clone()),
-                    UpState::Failed(e) => (format!("Version {v}"), e.clone()),
-                };
-                ui.c.text(r(g[0].x, g[0].cy() - 19., g[0].w - 130., 19.), &t, F(14., SEMI), th.text, Al::L);
-                ui.c.text(r(g[0].x, g[0].cy() + 1., g[0].w - 130., 17.), &b, F(12., REG), th.text2, Al::L);
-                let have = u.state == UpState::Available;
-                let idle = !matches!(u.state, UpState::Checking | UpState::Working) && !c.update_repo.trim().is_empty();
-                if ui.button(hid("upd", 0), r(g[0].right() - 120., g[0].cy() - 13., 120., 26.), if have { "Update Now" } else { "Check Now" }, have) && idle {
-                    ui.cx.send(if have { Cmd::UpdateInstall } else { Cmd::UpdateCheck })
-                }
-                c.update_auto = sw(ui, g[1], "Check every 5 minutes", "Asks before it installs anything, and uses almost nothing", c.update_auto);
-                lab(ui, g[2], "GitHub repository", "owner/name");
-                let q = r(g[2].right() - 230., g[2].cy() - 14., 230., 28.);
-                ui.c.rr(q, th.ctl_r.min(7.), th.ctl);
-                if ui.field(hid("repo", 0), q, &mut c.update_repo, "owner/name", F(13., REG), true).0 {
-                    ui.cx.sys.update.state = UpState::Idle
                 }
                 f.head(ui, "Simple Shell Core Apps");
                 let rows = CORE.len().div_ceil(2);
@@ -1425,13 +1471,13 @@ impl Settings {
                         ui.cx.send(Cmd::Channel(false))
                     }
                 }
-                if have && !u.notes.is_empty() {
-                    f.head(ui, "What's new");
-                    let l = wrap(&u.notes, F(12.5, REG), f.w - 30., 14);
-                    let g = f.group(ui, &[24. + l.len() as f32 * 18.])[0];
-                    for (i, t) in l.iter().enumerate() {
-                        ui.c.text(r(g.x, g.y + 12. + i as f32 * 18., g.w, 18.), t, F(12.5, REG), th.text, Al::L);
-                    }
+                f.head(ui, "Where updates come from");
+                let g = f.group(ui, &[46.])[0];
+                lab(ui, g, "GitHub repository", "owner/name");
+                let q = r(g.right() - 230., g.cy() - 14., 230., 28.);
+                ui.c.rr(q, th.ctl_r.min(7.), th.ctl);
+                if ui.field(hid("repo", 0), q, &mut c.update_repo, "owner/name", F(13., REG), true).0 {
+                    ui.cx.sys.update.state = UpState::Idle
                 }
                 if crate::plat::mac() {
                     f.head(ui, "macOS");

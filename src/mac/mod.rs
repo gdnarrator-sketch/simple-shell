@@ -90,16 +90,19 @@ enum V {
     Sysmon(sysmon::Sysmon),
     Terminal(terminal::Terminal),
     Maps(maps::Maps),
+    Sse(Box<sse::Sse>),
     Space(space::Space),
-    Sender(Box<sender::Sender>),
+    Sender(Box<crate::sealed::Window>),
+    Store(Box<store::Store>),
     Menu(menu::Menu),
     Control(control::Control),
     Notify(notify::Notify),
     Spot(spotlight::Spotlight),
     Launch(launchpad::Launchpad),
     Alert(window::Alert),
+    Stranger(stranger::Asks),
     Finder(finder::Finder),
-    Settings(settings::Settings),
+    Settings(crate::sealed::Panel),
     About(window::About),
     News(news::News),
     Diag(diag::Diag),
@@ -109,13 +112,13 @@ enum V {
 impl V {
     /// Transient surfaces that close on an outside click.
     fn popup(&self) -> bool {
-        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_))
+        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_))
     }
     fn window(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
+        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_))
     }
     fn sizes(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
+        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_))
     }
     fn strip(&self) -> bool {
         matches!(self, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_))
@@ -141,6 +144,7 @@ impl V {
             V::Spot(s) => s.bounds(cx),
             V::Launch(l) => l.bounds(cx),
             V::Alert(a) => a.bounds(cx),
+            V::Stranger(a) => a.bounds(cx),
             V::Setup(_) | V::Boot(_) | V::Desktop(_) => r(0., 0., cx.screen.0, cx.screen.1),
             V::Panel(_) => panel::Panel::bounds(cx),
             V::Start(s) => s.bounds(cx),
@@ -158,6 +162,7 @@ impl V {
             V::Maps(_) => ("maps", "Maps"),
             V::Space(_) => ("space", "Disk Map"),
             V::Sender(_) => ("isender", "iSender"),
+            V::Store(_) => ("themestore", "Theme Store"),
             V::Docs(_) => ("docs", "Documentation"),
             V::Maker(_) => ("maker", "Theme Maker"),
             _ => ("about", "Simple Shell"),
@@ -288,6 +293,15 @@ impl Shell {
     }
     /// A picture someone chose has been read.
     fn pictured(&mut self, t: String, r: Result<String, String>) {
+        if let (true, Ok(p)) = (t.starts_with("store:"), &r) {
+            for x in &mut self.panes {
+                if let V::Store(s) = &mut x.v {
+                    s.picked(p);
+                    x.s.dirty = true
+                }
+            }
+            return;
+        }
         if let (Some(to), Ok(p)) = (t.strip_prefix("isender:"), &r) {
             use crate::sender::engine::Do;
             let file = std::path::PathBuf::from(p);
@@ -329,12 +343,25 @@ impl Shell {
             return self.activate(id);
         }
         let e = self.isender();
-        let (w, h) = sender::Sender::SIZE;
-        self.window(V::Sender(Box::new(sender::Sender::new(e, to))), "iSender", w, h)
+        let (w, h) = crate::sealed::Window::SIZE;
+        self.window(V::Sender(Box::new(crate::sealed::Window::new(e, to))), "iSender", w, h)
+    }
+    fn store(&mut self, to: &str) {
+        if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Store(_)) && !p.dying) {
+            if let V::Store(s) = &mut self.panes[n].v {
+                s.go(to)
+            }
+            self.panes[n].s.dirty = true;
+            let id = self.panes[n].s.id();
+            return self.activate(id);
+        }
+        let e = self.isender();
+        let (w, h) = store::Store::SIZE;
+        self.window(V::Store(Box::new(store::Store::new(e, to))), "Theme Store", w, h)
     }
     /// Something changed in iSender, and maybe somebody wrote.
     fn letter(&mut self, n: Option<crate::sender::engine::Note>) {
-        self.dirty(|v| matches!(v, V::Sender(_) | V::Settings(_) | V::Setup(_)));
+        self.dirty(|v| matches!(v, V::Sender(_) | V::Store(_) | V::Settings(_) | V::Setup(_)));
         let u = crate::sender::get().map_or(0, |e| e.view.lock().unwrap().unread());
         if self.cx.sys.unread != u {
             self.cx.sys.unread = u;
@@ -631,6 +658,7 @@ impl Shell {
                 return;
             }
             Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: None }),
+            Popup::Stranger(s) => V::Stranger(stranger::Asks::new(*s)),
             Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: Some((t, *c)) }),
             Popup::MissionControl => return,
         };
@@ -669,6 +697,15 @@ impl Shell {
         }
         q
     }
+    /// The window of an .sse app. One that is open already comes to the front.
+    fn sse(&mut self, id: &str, name: &str, size: (f32, f32)) {
+        if let Some(n) = self.panes.iter().position(|p| matches!(&p.v, V::Sse(v) if v.id == id) && !p.dying) {
+            let id = self.panes[n].s.id();
+            return self.focus(id);
+        }
+        let (w, h) = sse::Sse::size(&self.cx.th, size);
+        self.window(V::Sse(Box::new(sse::Sse::new(id))), name, w, h)
+    }
     fn window(&mut self, v: V, title: &str, w: f32, h: f32) {
         let s = self.cx.scale;
         let a = self.area();
@@ -687,12 +724,15 @@ impl Shell {
         let mut v: Vec<Win> = vec![];
         let mut key = 0;
         for p in self.panes.iter().filter(|p| p.v.window() && !p.dying) {
-            let (k, app) = p.v.who();
+            let (k, app) = match &p.v {
+                V::Sse(v) => (v.id.as_str(), v.info.name.as_str()),
+                v => v.who(),
+            };
             let title = if let V::Finder(f) = &p.v { f.title().to_string() } else { self.cx.th.app_name(k).to_string() };
             if p.s.i.focused {
                 key = p.s.id()
             }
-            v.push(Win { id: p.s.id(), title: if k == "docs" { app.into() } else { title }, key: k.into(), exe: String::new(), app: app.into(), min: p.mini, rect: (0, 0, 0, 0) })
+            v.push(Win { id: p.s.id(), title: if k == "docs" || matches!(p.v, V::Sse(_)) { app.into() } else { title }, key: k.into(), exe: String::new(), app: app.into(), min: p.mini, rect: (0, 0, 0, 0) })
         }
         let popup = self.popup_open();
         v.extend(self.others.iter().cloned());
@@ -885,7 +925,7 @@ impl Shell {
                 } else {
                     let (w, h) = settings::Settings::size(&self.cx.th);
                     let t = self.cx.th.app_name("settings");
-                    self.window(V::Settings(settings::Settings::new(&p)), t, w, h)
+                    self.window(V::Settings(crate::sealed::Panel::new(&p)), t, w, h)
                 }
             }
             Cmd::Maker(t) => {
@@ -941,13 +981,40 @@ impl Shell {
                 } else if k == "space" {
                     let (w, h) = space::Space::SIZE;
                     self.window(V::Space(space::Space::new(&a)), "Disk Map", w, h)
+                } else if k == "widget" {
+                    let rows = widgets::rows(self.cx.screen.1 - self.cx.th.bar_h - self.cx.th.panel_h - 80.);
+                    widgets::toggle(&mut self.cx.cfg.widgets, &a, rows)
                 } else if k == "isender" {
                     self.chat(&a)
+                } else if k == "themestore" {
+                    self.store(&a)
                 } else if k == "maps" {
                     let (w, h) = maps::Maps::SIZE;
                     self.window(V::Maps(maps::Maps::new(&a)), "Maps", w, h)
+                } else if k == "sse-add" {
+                    let p = match crate::sse::question(&a) {
+                        Ok((t, b, y)) => Popup::Alert(t, b, y, Box::new(Cmd::App("sse-put".into(), a))),
+                        Err(e) => Popup::Alert("This app can't be added".into(), e, "OK".into(), Box::new(Cmd::Dismiss)),
+                    };
+                    self.exec(Cmd::Show(p), 0)
+                } else if k == "sse-put" {
+                    match std::fs::read(&a).map_err(|e| e.to_string()).and_then(|b| crate::sse::install(&b)) {
+                        Ok(i) => {
+                            Arc::make_mut(&mut self.cx.sys.apps).retain(|a| !a.key.starts_with("sse:"));
+                            Arc::make_mut(&mut self.cx.sys.apps).extend(crate::sse::added());
+                            self.exec(Cmd::App(format!("sse:{}", i.id), String::new()), 0)
+                        }
+                        Err(e) => self.exec(Cmd::Show(Popup::Alert("This app can't be added".into(), e, "OK".into(), Box::new(Cmd::Dismiss))), 0),
+                    }
+                } else if k == "calc" {
+                    self.sse(&k, "Calculator", (430., 430.))
+                } else if k.starts_with("sse:") {
+                    let i = crate::sse::added_one(&k).unwrap_or_default();
+                    self.sse(&k, &i.name, i.size)
                 }
             }
+            Cmd::Open(p) if p.to_lowercase().ends_with(".sse") => self.exec(Cmd::App("sse-add".into(), p), 0),
+            Cmd::Launch(k, _) if k.starts_with("sse:") => self.exec(Cmd::App(k, String::new()), 0),
             Cmd::Account => drop(self.isender()),
             Cmd::AccountOut => {
                 self.isender().send(crate::sender::engine::Do::SignOut);
@@ -1081,16 +1148,16 @@ impl Shell {
                 if let Some(p) = shellio::pick(crate::pictures::ENDINGS) {
                     let (tx, now) = (self.tx.clone(), self.wall_now(&t));
                     std::thread::spawn(move || {
-                        let r = if t.starts_with("isender:") { Ok(p.clone()) } else { crate::pictures::take(&t, std::path::Path::new(&p), &now) };
+                        let r = if t.starts_with("isender:") || t.starts_with("store:") { Ok(p.clone()) } else { crate::pictures::take(&t, std::path::Path::new(&p), &now) };
                         tx.send(Upd::Pic(t, r))
                     });
                 }
             }
             Cmd::IconReset(k) => drop(self.cx.cfg.icons.remove(&k)),
-            Cmd::IconFolder => {
-                if let Some(p) = shellio::pick(&[]) {
-                    let (tx, l) = (self.tx.clone(), crate::pictures::names(&self.cx));
-                    std::thread::spawn(move || tx.send(Upd::Pics(crate::pictures::matches(std::path::Path::new(&p), &l))));
+            Cmd::IconPack(zip) => {
+                if let Some(p) = shellio::pick(if zip { &["zip"] } else { &[] }) {
+                    let (tx, l, look) = (self.tx.clone(), crate::pictures::names(&self.cx), self.cx.cfg.look.name());
+                    std::thread::spawn(move || tx.send(Upd::Pics(crate::pictures::matches(std::path::Path::new(&p), &l, look))));
                 }
             }
             Cmd::FinderAct(a) => {
@@ -1213,7 +1280,8 @@ impl Shell {
                 }
             }
             // these belong to Windows
-            Cmd::ConfigChanged | Cmd::WinUpdCheck | Cmd::WinUpdInstall | Cmd::LockImage(_) | Cmd::EarlyStart(_) | Cmd::ClassicMenus(_) | Cmd::Bluetooth(_) | Cmd::DismissNote(_) | Cmd::ClearNotes => {
+            Cmd::ConfigChanged => self.dirty(|v| matches!(v, V::Settings(_))),
+            Cmd::WinUpdCheck | Cmd::WinUpdInstall | Cmd::LockImage(_) | Cmd::EarlyStart(_) | Cmd::ClassicMenus(_) | Cmd::Bluetooth(_) | Cmd::DismissNote(_) | Cmd::ClearNotes => {
                 if matches!(c, Cmd::ClearNotes) {
                     self.local.clear()
                 }
@@ -1231,7 +1299,7 @@ impl Shell {
     }
     /// Hides or quits an app of someone else's, or closes ours.
     fn each_app(&mut self, k: &str, what: &str) {
-        for id in self.panes.iter().filter(|p| p.v.window() && p.v.who().0 == k).map(|p| p.s.id()).collect::<Vec<_>>() {
+        for id in self.panes.iter().filter(|p| p.v.window() && if let V::Sse(v) = &p.v { v.id == k } else { p.v.who().0 == k }).map(|p| p.s.id()).collect::<Vec<_>>() {
             if what == "hide" { self.minimize(id) } else { self.close(id) }
         }
         let Some(pid) = self.others.iter().find(|w| w.key == k).and_then(|w| sysinfo::spot(w.id)).map(|s| s.pid) else { return };
@@ -1295,6 +1363,7 @@ impl Shell {
             V::Spot(v) => v.draw(&mut ui),
             V::Launch(v) => v.draw(&mut ui),
             V::Alert(v) => v.draw(&mut ui),
+            V::Stranger(v) => v.draw(&mut ui),
             V::Panel(v) => v.draw(&mut ui),
             V::Desktop(v) => v.draw(&mut ui),
             V::Setup(v) => v.draw(&mut ui),
@@ -1306,8 +1375,10 @@ impl Shell {
             V::Sysmon(v) => act = v.draw(&mut ui, w, h),
             V::Terminal(v) => act = v.draw(&mut ui, w, h),
             V::Maps(v) => act = v.draw(&mut ui, w, h),
+            V::Sse(v) => act = v.draw(&mut ui, w, h),
             V::Space(v) => act = v.draw(&mut ui, w, h),
             V::Sender(v) => act = v.draw(&mut ui, w, h),
+            V::Store(v) => act = v.draw(&mut ui, w, h),
             V::Finder(v) => act = v.draw(&mut ui, w, h),
             V::Settings(v) => act = v.draw(&mut ui, w, h),
             V::About(v) => act = v.draw(&mut ui, w, h),
@@ -1327,6 +1398,10 @@ impl Shell {
         if matches!(&p.v, V::Toast(t) if t.done) {
             p.dying = true;
             p.fade = 0.
+        }
+        let wants = if let V::Sse(v) = &mut p.v { std::mem::take(&mut v.wants) } else { vec![] };
+        for e in wants {
+            self.update(Upd::PlugDo(e))
         }
         for c in std::mem::take(&mut self.cx.cmds) {
             self.exec(c, id)
@@ -1364,7 +1439,8 @@ impl Shell {
                 (What::Move, Grip::Size(h, ed, q, c0)) => {
                     let (h, ed, mut q, c0) = (*h, *ed, *q, *c0);
                     let (dx, dy) = (c.0 - c0.0, c.1 - c0.1);
-                    let (mw, mh) = (((560. + 2. * M) * s) as i32, ((320. + 2. * M) * s) as i32);
+                    let least = if let V::Sse(v) = &self.panes[n].v { sse::Sse::size(&self.cx.th, v.info.min) } else { (560., 320.) };
+                    let (mw, mh) = (((least.0 + 2. * M) * s) as i32, ((least.1 + 2. * M) * s) as i32);
                     if ed & 1 != 0 { q.0 = (q.0 + dx).min(q.2 - mw) }
                     if ed & 2 != 0 { q.2 = (q.2 + dx).max(q.0 + mw) }
                     if ed & 4 != 0 { q.1 = (q.1 + dy).min(q.3 - mh) }
@@ -1522,7 +1598,7 @@ impl Shell {
             }
             Upd::Audio(_) => {}
             Upd::Outputs(o) => set!(outputs, o, V::Settings(_)),
-            Upd::Battery(b) => set!(battery, b, V::Bar(_) | V::Panel(_) | V::Settings(_) | V::Notify(_)),
+            Upd::Battery(b) => set!(battery, b, V::Desktop(_) | V::Bar(_) | V::Panel(_) | V::Settings(_) | V::Notify(_)),
             Upd::Media(m) => {
                 self.cx.sys.media = m;
                 self.dirty(|v| matches!(v, V::Control(_) | V::Island(_)))
@@ -1991,7 +2067,8 @@ impl Shell {
                 }
                 self.poll_mods();
                 for p in &mut self.panes {
-                    match &p.v {
+                    match &mut p.v {
+                        V::Sse(v) => p.s.dirty |= v.fresh(),
                         V::Terminal(t) => p.s.dirty |= t.fresh(),
                         V::Maps(m) => p.s.dirty |= m.fresh(),
                         _ => {}
@@ -2275,8 +2352,16 @@ fn shell(demo: Option<(Look, &str)>) {
     }
     if sh.cx.cfg.setup_done {
         desk::set_dark(sh.cx.th.dark);
+        crate::sealed::begin();
         if crate::sender::known() {
             sh.isender();
+        }
+        // SS_OPEN=maps opens one of our apps right away, for tests and pictures
+        if std::env::var_os("SS_OPEN").is_some() {
+            crate::sealed::peek()
+        }
+        for a in std::env::var("SS_OPEN").iter().flat_map(|a| a.split(',')) {
+            sh.exec(if a == "settings" { Cmd::Settings("Desktop & Dock".into()) } else if a.ends_with(".sse") { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
         }
     }
     sh.run(&rx, None);
@@ -2346,6 +2431,10 @@ fn guard() {
 }
 pub fn main() {
     let a: Vec<String> = std::env::args().collect();
+    if let Some(c) = crate::sse::chore(&a) {
+        std::process::exit(c)
+    }
+    crate::sse::ASIDE.store(true, std::sync::atomic::Ordering::Relaxed);
     match a.get(1).map(|s| s.as_str()) {
         Some("--restore") => desk::restore(),
         Some("--shell") => shell(None),

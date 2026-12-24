@@ -215,10 +215,12 @@ fn num(v: &Value, dark: bool) -> Option<f32> {
 fn glass(v: &Value, dark: bool, t: f32) -> Option<Glass> {
     let n = |k: &str, d: f32| v.get(k).and_then(|v| num(v, dark)).unwrap_or(d);
     let c = side(v.get("color")?, dark).as_str().and_then(crate::tweak::hex)?;
+    let end = v.get("full_color").and_then(|f| crate::tweak::hex(side(f, dark).as_str()?));
     let (a, lens, rim, sat, frost, side) = (n("alpha", 1.), n("lens", 0.), n("rim", 0.), n("sat", 1.2), n("frost", 1.), n("side", 0.));
     Some(match v.get("full").and_then(|v| num(v, dark)) {
         // squared, so the lower half of the slider is properly see-through
-        Some(full) => Glass { tint: c.a(a + (full - a) * t * t), lens: lens * (1. - 0.35 * t), rim, sat: sat - 0.1 * t, frost: (frost + (1. - frost) * t * t).min(1.), side },
+        // and it may turn into another color on the way
+        Some(full) => Glass { tint: end.map_or(c, |f| c.mix(f, t)).a(a + (full - a) * t * t), lens, rim, sat: sat - 0.1 * t, frost: (frost + (1. - frost) * t * t).min(1.), side },
         None => Glass { tint: c.a(a), lens, rim, sat, frost, side },
     })
 }
@@ -263,7 +265,7 @@ settings! {
         menu_pad menu_row menu_text menu_icon side_w side_row side_gap side_sel_r side_in side_icon side_search_r pane_r toolbar_h
         dock_r dock_top dock_bot dock_side dock_gap dock_edge dock_sep blur shadow_blur era win_tint;
     colors: accent text text2 text3 win win_alt toolbar pane pane_line sep ctl ctl_hi group hover sel_dim shadow light_1 light_2 light_3;
-    glass: glass_side glass_dock glass_bar glass_menu glass_module;
+    glass: glass_side glass_dock glass_bar glass_menu glass_module glass_control;
     on_off: liquid prefs_grid side_icons_accent glass_slider menu_icons icon_glass
 }
 /// Fills a theme from a look's settings. `clear` is the Liquid Glass slider, for the looks that have one.
@@ -274,9 +276,14 @@ pub fn fill(th: &mut Theme, look: Look, dark: bool, clear: f32, theirs: Option<&
     if let Some(v) = all.get("text") {
         put(th, "text", v, dark, t);
     }
+    let mut control = false;
     for (k, v) in all {
+        control |= k == "glass_control" && theirs.is_none_or(|t| t.contains_key(k) || !t.contains_key("glass_module"));
         let known = put(th, k, v, dark, t);
         debug_assert!(known, "{look:?} has a setting nobody knows: {k}")
+    }
+    if !control {
+        th.glass_control = th.glass_module
     }
 }
 #[cfg(test)]

@@ -13,10 +13,11 @@ use std::sync::Arc;
 pub fn sample(cfg: Config, w: f32, h: f32, s: f32) -> (Cx, Pixmap) {
     use_fonts(&cfg);
     let th = Theme::new(&cfg);
-    let wall = match cfg.wallpaper.as_deref().and_then(|k| wallpaper::built_in(k, th.dark)) {
+    let own = std::env::var("SS_BG").ok().and_then(|p| Pixmap::load_png(p).ok()).filter(|p| p.width() == (w * s) as u32 && p.height() == (h * s) as u32);
+    let wall = if let Some(p) = own { p } else { match cfg.wallpaper.as_deref().and_then(|k| wallpaper::built_in(k, th.dark)) {
         Some((id, d)) => wallpaper::draw(id, d, (w * s) as u32, (h * s) as u32),
         None => wallpaper::render(cfg.look, th.dark, (w * s) as u32, (h * s) as u32),
-    };
+    } };
     let bd = Backdrop::new(&Arc::new(wall.clone()), 0., 0., th.blur * s);
     let mut sys = Sys { volume: 0.62, audio: true, brightness: Some(0.8), battery: Some((84, false)), online: true, bluetooth: Some(true), cpu: 0.23, mem: 0.58, notes_ok: true, trash: 3, ..Default::default() };
     sys.wifi = Some(Wifi { on: true, ssid: "Home".into(), bars: 3, nets: vec![Net { ssid: "Home".into(), bars: 3, secure: true, connected: true }, Net { ssid: "Cafe Guest".into(), bars: 2, secure: false, connected: false }] });
@@ -82,6 +83,27 @@ pub fn frames(cx: &mut Cx, b: R, screen: Option<(f32, f32)>, i: &mut Input, mut 
 }
 fn put(d: &mut Pixmap, p: &Pixmap, x: f32, y: f32) {
     d.draw_pixmap(x.round() as i32, y.round() as i32, p.as_ref(), &Default::default(), Default::default(), None);
+}
+/// A piece of glass over a checkerboard, as a photo of a real one shows it: `preview optics <out.png> [look] [radius]`.
+fn optics(a: &[String]) {
+    use tiny_skia::{ColorU8, Pixmap};
+    let (w, h) = (900u32, 172u32);
+    let mut p = Pixmap::new(w, h).unwrap();
+    for (i, q) in p.pixels_mut().iter_mut().enumerate() {
+        let (x, y) = (i as i32 % w as i32, i as i32 / w as i32);
+        let v = if ((x - 4).div_euclid(6) + (y - 2).div_euclid(6)).rem_euclid(2) == 0 { 235 } else { 20 };
+        *q = ColorU8::from_rgba(v, v, v, 255).premultiply();
+    }
+    let look = a.get(3).and_then(|l| Look::ALL.iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(l))).copied().unwrap_or(Look::GoldenGate);
+    let th = Theme::new(&Config { look, mode: Mode::Light, ..Default::default() });
+    let bg = std::sync::Arc::new(p);
+    let bd = Backdrop::new(&bg, 0., 0., th.blur * 2.);
+    let mut c = Canvas::new(w, h, 2.);
+    c.image(&bg, r(0., 0., w as f32 / 2., h as f32 / 2.), 1.);
+    let rad = a.get(4).and_then(|x| x.parse().ok()).unwrap_or(20.);
+    let g = if a.len() > 5 { Glass { tint: Col(151, 151, 151, 64), sat: 1., frost: 0., lens: 1., rim: 1., side: 1., ..th.glass_dock } } else { th.glass_dock };
+    c.glass(r(7.2 / 2., 9.6 / 2., 420., 153. / 2.), rad, &bd, g);
+    c.px.save_png(&a[2]).unwrap();
 }
 /// Frame times per view with the pointer moving: `preview bench <width> <height> <scale>` in device pixels.
 fn bench(pw: f32, ph: f32, s: f32) {
@@ -411,6 +433,16 @@ fn film(out: &str, only: &str) {
 }
 fn main() {
     let a: Vec<String> = std::env::args().collect();
+    if let Some(c) = simple_shell::sse::chore(&a) {
+        std::process::exit(c)
+    }
+    if a.get(1).map_or(false, |x| x == "live") {
+        let g = |i: usize, d: f32| a.get(i).and_then(|v| v.parse().ok()).unwrap_or(d);
+        return simple_shell::live::still(g(3, 0.) as usize, g(4, 21.), g(5, 1600.) as u32, g(6, 900.) as u32).save_png(&a[2]).unwrap();
+    }
+    if a.get(1).map_or(false, |x| x == "optics") {
+        return optics(&a);
+    }
     if a.get(1).map_or(false, |x| x == "bench") {
         let g = |i: usize, d: f32| a.get(i).and_then(|x| x.parse().ok()).unwrap_or(d);
         return bench(g(2, 2560.), g(3, 1440.), g(4, 1.));
@@ -428,8 +460,8 @@ fn main() {
     let (w, h) = (1440., 900.);
     for look in Look::ALL.iter().copied() {
         for mode in [Mode::Light, Mode::Dark] {
-            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg"] {
-                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
+            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg", "calc", "calc2", "stranger", "install", "cc", "desk", "store"] {
+                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg" | "calc" | "calc2" | "stranger" | "install" | "cc" | "desk" | "store") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
                     continue;
                 }
                 let name = format!("{:?}-{:?}-{scene}", look, mode).to_lowercase();
@@ -484,6 +516,15 @@ fn main() {
                     let (dw, dh) = settings::Settings::size(&cx.th);
                     let mut v = settings::Settings::new(match scene { "perf" => "Performance", "wayf" => "Wayfarer", _ => "Wallpaper" });
                     if let Ok(p) = std::env::var("SS_PAGE") { v.show(&p) }
+                    if let Some(s) = std::env::var_os("SS_SEALED") {
+                        *simple_shell::sealed::TRY.lock().unwrap() = Some(s).filter(|p| p.len() > 1).map(Into::into);
+                        assert!(simple_shell::sealed::wait(1));
+                        let mut v = simple_shell::sealed::Sealed::open(1, None, &std::env::var("SS_PAGE").unwrap_or("Wallpaper".into())).unwrap();
+                        let p = frames(&mut cx, r(0., 0., dw + 92., dh + 92.), Some((60., 40.)), &mut Input { focused: true, ..Default::default() }, |u| { let t = std::time::Instant::now(); v.draw(u, dw + 92., dh + 92.).unwrap(); eprint!("{:.1} ", t.elapsed().as_secs_f32() * 1000.) });
+                        p.save_png(format!("{out}/{name}.png")).unwrap();
+                        eprintln!();
+                        continue;
+                    }
                     let p = frames(&mut cx, r(0., 0., dw + 92., dh + 92.), Some((60., 40.)), &mut Input { focused: true, ..Default::default() }, |u| { v.draw(u, dw + 92., dh + 92.); });
                     p.save_png(format!("{out}/{name}.png")).unwrap();
                     println!("{name}");
@@ -614,6 +655,22 @@ fn main() {
                         { let g = e.view.lock().unwrap(); v.show(&what, &g) }
                         let (sw, sh) = sender::Sender::SIZE;
                         if what == "wall" { v.party(r(450., 120., 700., 500.)) }
+                        let sealed = std::env::var_os("SS_SEALED");
+                        *simple_shell::sealed::TRY.lock().unwrap() = sealed.clone().filter(|p| p.len() > 1).map(Into::into);
+                        if sealed.is_some() && simple_shell::sealed::wait(0) {
+                            let mut v = simple_shell::sealed::Sealed::open(0, Some(e.clone()), match what.as_str() { "town" => "town:0", "town2" => "town:2", x => x }).unwrap();
+                            for _ in 0..2 { win(&mut cx, &mut d, 150., 20., sw + 128., sh + 128., &mut |u| { let t = std::time::Instant::now(); v.draw(u, sw + 128., sh + 128.).unwrap(); eprint!("{:.1} ", t.elapsed().as_secs_f32() * 1000.) }); }
+                            eprintln!()
+                        } else {
+                        for _ in 0..2 { win(&mut cx, &mut d, 150., 20., sw + 128., sh + 128., &mut |u| { let t = std::time::Instant::now(); v.draw(u, sw + 128., sh + 128.); if std::env::var_os("SS_TIME").is_some() { eprint!("{:.1} ", t.elapsed().as_secs_f32() * 1000.) } }); }
+                        }
+                    }
+                    "store" => {
+                        let what = std::env::var("SS_SD").unwrap_or_default();
+                        let e = simple_shell::sender::pretend(offers(if what == "guest" { "guest" } else { "" }));
+                        let mut v = store::Store::new(e.clone(), &what);
+                        { let g = e.view.lock().unwrap(); v.show(&what, &g) }
+                        let (sw, sh) = store::Store::SIZE;
                         for _ in 0..2 { win(&mut cx, &mut d, 150., 20., sw + 128., sh + 128., &mut |u| { v.draw(u, sw + 128., sh + 128.); }); }
                     }
                     "term" => {
@@ -632,6 +689,18 @@ fn main() {
                         for _ in 0..2 {
                             win(&mut cx, &mut d, 160., 30., 1148., 788., &mut |u| { v.draw(u, 1148., 788.); });
                             std::thread::sleep(std::time::Duration::from_millis(1500))
+                        }
+                    }
+                    "calc" | "calc2" => {
+                        let mut v = sse::Sse::new("calc");
+                        while !v.fresh() { std::thread::sleep(std::time::Duration::from_millis(5)) }
+                        let (vw, vh) = sse::Sse::size(&cx.th, v.info.size);
+                        let (vw, vh) = if scene == "calc2" { (280. + 128., vh + 148.) } else { (vw + 128., vh + 128.) };
+                        let mut i = Input { focused: true, text: "12.5*3+0.1/7=".into(), ..Default::default() };
+                        for _ in 0..2 {
+                            let p = frames(&mut cx, r(0., 0., vw, vh), Some((420., 120.)), &mut i, |u| { v.draw(u, vw, vh); });
+                            put(&mut d, &p, 420. * cx.scale, 120. * cx.scale);
+                            i = Input { focused: true, inside: true, mouse: (164., 330.), ..Default::default() }
                         }
                     }
                     "docs" => {
@@ -717,6 +786,11 @@ fn main() {
                             log: vec![("6:41 PM".into(), "Quarantined “invoice.pdf.exe”".into())],
                             ..Default::default()
                         };
+                        if let Ok(w) = std::env::var("SS_UP") {
+                            cx.cfg.update_repo = "gdnarrator-sketch/simple-shell".into();
+                            cx.sys.update = Update { state: if w == "now" { UpState::Current } else if w == "go" { UpState::Working } else { UpState::Available }, version: w.clone(), size: 25_300_000, pct: 0.62, msg: "Downloading, 15.7 of 25.3 MB".into(), checked: "today at 9:41".into(), notes: "**Apps of a new kind**\n- `.sse` apps run in a sealed box and open at once\n- A calculator, the first of them\n\n**Faster**\n- The Dock draws more than twice as fast\n- Less memory\n- One more".into(), ..Default::default() };
+                            if w == "go" { cx.sys.update.version = "0.8.0".into() }
+                        }
                         let mut st = settings::Settings::new(if scene == "guard" { "Security" } else { "Software Update" });
                         let (w, h) = settings::Settings::size(&cx.th);
                         let (w, h) = (w + 128., h + 128. + 200.);
@@ -727,6 +801,18 @@ fn main() {
                         let b = t.bounds(&cx);
                         pop(&mut cx, &mut d, b, &mut idle, &mut |u| t.draw(u));
                     }
+                    "install" => {
+                        for (n, step) in [install::Step::Ask, install::Step::Busy(0.6, "Copying".into())].into_iter().enumerate() {
+                            let mut v = install::Install { step, desktop: true, have: None };
+                            let (w, h) = (install::SIZE.0 + 128., install::SIZE.1 + 128.);
+                            win(&mut cx, &mut d, 100. + n as f32 * 520., 120., w, h, &mut |u| { v.draw(u, w, h); });
+                        }
+                    }
+                    "stranger" => {
+                        let mut a = stranger::Asks::new(Stranger { name: "PaintBuddy-Setup.exe".into(), from: "paintbuddy.example".into(), size: 18_400_000, ..Default::default() });
+                        let b = a.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| a.draw(u));
+                    }
                     "warn" => {
                         let mut a = window::Alert { title: "“invoice.pdf.exe” looks unsafe".into(), body: "Pretends to be a .pdf file, but opening it runs a program. If you don't know where it came from, put it in quarantine. You can bring it back at any time.".into(), ok: "Quarantine".into(), cmd: Cmd::Dismiss, also: Some(("Open Anyway".into(), Cmd::Dismiss)) };
                         let b = a.bounds(&cx);
@@ -736,6 +822,18 @@ fn main() {
                         let mut t = notify::Toast::update("0.5.2");
                         let b = t.bounds(&cx);
                         pop(&mut cx, &mut d, b, &mut idle, &mut |u| t.draw(u));
+                    }
+                    "desk" => {
+                        let l = if cx.th.fam == Fam::Mac { 4 } else { 3 };
+                        for k in widgets::KINDS { widgets::toggle(&mut cx.cfg.widgets, k.0, l) }
+                        cx.cfg.sticky = "Buy milk. Call Sam about Friday.".into();
+                        let mut v = desktop::Desktop::default();
+                        pop(&mut cx, &mut d, r(0., 0., w, h), &mut idle, &mut |u| v.draw(u));
+                    }
+                    "cc" => {
+                        let mut c = control::Control::default();
+                        let b = c.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| c.draw(u));
                     }
                     "panels" => {
                         let mut c = control::Control::default();
@@ -859,6 +957,26 @@ fn islands(cx: &mut Cx, d: &mut Pixmap, notch: bool, pop: &dyn Fn(&mut Cx, &mut 
 }
 
 /// Made-up people and what they say, for pictures.
+/// Things other people might share, for pictures of the Theme Store.
+fn offers(what: &str) -> simple_shell::sender::engine::View {
+    use base64::Engine as _;
+    use simple_shell::sender::shop::{Offer, Sort};
+    let mut v = letters("chat");
+    v.town.owner = v.me.key.clone();
+    if what == "guest" {
+        v.phase = simple_shell::sender::engine::Phase::New
+    }
+    let j = |p: tiny_skia::Pixmap| base64::engine::general_purpose::STANDARD.encode(simple_shell::pictures::to_jpeg(&p, 60).unwrap());
+    let l = [(Sort::Wallpaper, "Quiet Harbor", "Noor", j(wallpaper::draw(wallpaper::LAND[2].0.id, true, 480, 300)), true), (Sort::Live, "Paint Trails", "Jonas", j(simple_shell::live::still(8, 40., 480, 300)), true), (Sort::Live, "Slow Orbit", "Ida", j(simple_shell::live::still(6, 90., 480, 300)), false), (Sort::Wallpaper, "Ridge at Dawn", "Mika", j(wallpaper::draw(wallpaper::LAND[4].0.id, false, 480, 300)), true)];
+    for (i, (sort, name, by, pic, ok)) in l.into_iter().enumerate() {
+        let sha = format!("{i:064x}").replace('0', "a");
+        if ok {
+            v.shop.said.entry(sha.clone()).or_default().insert(v.me.key.clone(), (1, true));
+        }
+        v.shop.all.push(Offer { sort, name: name.into(), by: by.into(), about: "Made on a rainy Sunday. Looks best with a dark theme and the Dock hidden.".into(), sha, size: 6_300_000 + i * 900_000, oled: i > 0, pic, from: format!("{i:064x}"), at: 100 - i as i64 })
+    }
+    v
+}
 fn letters(what: &str) -> simple_shell::sender::engine::View {
     use simple_shell::sender::{crypt::{hex, sha}, engine::*, town::{Report, TeamList}};
     let k = |n: &str| hex(&sha(n.as_bytes()));
@@ -888,6 +1006,7 @@ fn letters(what: &str) -> simple_shell::sender::engine::View {
     r[1].fate = Fate::Failed;
     v.flags.insert(r[2].id.clone(), false);
     v.chats.push(Chat { id: all(&["Rico"]), with: vec![k("Rico")], msgs: r, ..Default::default() });
+    if what == "guest" { v.phase = Phase::New; v.me = Default::default(); v.chats.clear() }
     v.relays = [("wss://isender-relay.example.workers.dev", true), ("wss://relay.damus.io", true), ("wss://nos.lol", true), ("wss://offchain.pub", false)].map(|x| (x.0.to_string(), x.1)).to_vec();
     v.town.owner = me.clone();
     v.town.list = TeamList { admins: vec![maya.clone()], team: vec![j.clone()] };

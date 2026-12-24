@@ -1020,7 +1020,12 @@ pub(super) fn own_icons(ui: &mut Ui, f: &mut Form, c: &mut Config, maker: bool) 
     lab(ui, g[1], "Click an icon to change it", &format!("Opens {}", crate::pictures::HINT));
     if maker {
         lab(ui, g[2], "They travel with the theme", "Other apps: change them from their menu in the Dock or taskbar")
-    } else if act(ui, g[2], "A whole folder at once", "Pictures named after apps, such as “Discord.png”, are matched for you", "Choose…") {
-        ui.cx.send(Cmd::IconFolder)
+    } else {
+        if act(ui, g[2], "Use an icon pack", "Pictures named after apps are matched to yours", "Folder…") {
+            ui.cx.send(Cmd::IconPack(false))
+        }
+        if ui.button(hid("ic-zip", 0), r(g[2].right() - 158., g[2].cy() - 12., 74., 24.), "Zip File…", false) {
+            ui.cx.send(Cmd::IconPack(true))
+        }
     }
 }

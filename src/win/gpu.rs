@@ -19,7 +19,7 @@ cbuffer P : register(b0) {
     float4 tint;
     float sat; float frost; float2 at;
     float4 clearMap; float4 blurMap;
-    float side; float3 rest;
+    float side; float soft; float minds; float rest;
 };
 Texture2D clearTex : register(t0);
 Texture2D blurTex : register(t1);
@@ -43,40 +43,36 @@ float4 ps(float4 pos : SV_Position) : SV_Target {
     float2 s = px + off;
     float ta = tint.a, tk = ta, add = 0, shade = 0;
     float3 col, glow = 1;
-    bool edge = half_.x - abs(p.x) < bevel || half_.y - abs(p.y) < bevel;
+    float m = max(bevel, rad);
+    bool edge = half_.x - abs(p.x) < m || half_.y - abs(p.y) < m;
     float d = edge ? -sdf(p) : bevel;
     if (d < bevel) {
-        const float e = 0.75;
-        float2 n = float2(sdf(p + float2(e, 0)) - sdf(p - float2(e, 0)), sdf(p + float2(0, e)) - sdf(p - float2(0, e)));
-        n /= max(length(n), 1e-4);
-        float t = saturate(d / bevel), u = 1 - t;
-        float h = pow(max(1 - u * u * u * u, 1e-4), 0.25);
-        float m = min(u * u * u / (h * h * h), 12);
-        float ci = 1 / sqrt(1 + m * m), si = m * ci;
-        float st = si / 1.5, ct = sqrt(1 - st * st);
-        float q = (h * 0.7 + 0.3) * depth * min((si * ct - ci * st) / (ci * ct + si * st), 1.6);
-        float3 cl = float3(clearAt(s - n * q * 0.93).r, clearAt(s - n * q).g, clearAt(s - n * q * 1.08).b);
-        col = frosted(cl, s - n * q, frost * (0.55 + 0.45 * t));
-        tk = ta * (0.55 + 0.45 * t);
+        float2 e = abs(p) - half_ + soft, a = max(e, 0);
+        float2 n = (e.x > 0 || e.y > 0) ? a / max(length(a), 1e-4) : (e.x > e.y ? float2(1, 0) : float2(0, 1));
+        n *= float2(p.x < 0 ? -1 : 1, p.y < 0 ? -1 : 1);
+        float u = 1 - saturate(d / bevel);
+        float2 at2 = s - n * depth * (1 - sqrt(max(1 - u * u, 0)));
+        col = frosted(clearAt(at2), at2, frost);
         glow = 1 + (nearAt(s + n * 9 * k) - 1) * 0.46;
-        float ln = saturate(1 - max(d - 0.55 * k, 0) / (0.7 * k));
         float lit = abs(n.y);
         lit = lit * lit * (3 - 2 * lit);
-        add = rim * ln * ((n.y < 0 ? 0.70 : 0.58) * lit + 0.46 * (1 - lit) * (1 - side));
-        float g = (d - 3.2 * k) / (3.6 * k);
-        shade = rim * (lens * exp(-g * g) * 0.058 + ln * 0.60 * (1 - lit) * side);
+        float e2 = max(d, 0) / k, l2 = dot(n, float2(0.77, 0.64));
+        float fresh = lit * (0.31 * saturate(1.25 - e2) + 0.165 * exp(-e2 / 2.2)) + (1 - lit) * 0.02;
+        float first = (0.50 + 0.50 * l2 * l2) * (0.20 * saturate(1.6 - e2) + 0.13 * exp(-e2 / 2.6));
+        add = rim * lerp(first, fresh, side);
+        shade = rim * saturate(1 - max(e2 - 0.35, 0) / 0.3) * 0.52 * (1 - lit) * side;
     } else {
         col = frosted(clearAt(s), s, frost);
     }
     const float3 w = float3(0.299, 0.587, 0.114);
     float l = dot(col, w);
-    if (rim > 0) {
+    if (rim > 0 && minds > 0) {
         float clash = dot(tint.rgb, w) > 0.5 ? 1 - l : l;
         tk = min(tk + (1 - tk) * 0.42 * max(clash - 0.45, 0), 1);
     }
     float3 v = l + (col - l) * sat;
     v = lerp(v, tint.rgb, tk) * (1 - shade);
-    return float4(saturate(v + (glow - v) * add), 1);
+    return float4(saturate(v + glow * add), 1);
 }
 "#;
 
@@ -342,7 +338,7 @@ impl Gpu {
             p.sat, p.frost, x as f32, y as f32,
             bd.x, bd.y, 1. / (f.0.width() as f32 * f.1), 1. / (f.0.height() as f32 * f.1),
             bd.x, bd.y, 1. / (bd.w as f32 * bd.ds), 1. / (bd.h as f32 * bd.ds),
-            p.side, 0., 0., 0.,
+            p.side, p.soft, p.minds as u8 as f32, 0.,
         ]);
         unsafe {
             let x = &self.ctx;
@@ -377,6 +373,8 @@ mod tests {
     /// The card and the processor must agree, or panels would change look between machines.
     #[test]
     fn the_card_draws_the_same_glass() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        SOFT.store(false, std::sync::atomic::Ordering::Relaxed);
         let n = match Gpu::new() {
             Ok(n) => n,
             Err(e) => {
@@ -405,7 +403,7 @@ mod tests {
         // steady work calls the card back
         for _ in 0..200 {
             took(12.);
-            glass(&bd, &Lens { cx: 100., cy: 100., hw: 90., hh: 90., rad: 20., k: 1., bevel: 20., depth: 30., off: (0., 0.), tint: [255., 255., 255., 0.2], lens: 1., rim: 1., sat: 1., frost: 0., side: 0. }, 10, 10, 180, 180);
+            glass(&bd, &Lens { cx: 100., cy: 100., hw: 90., hh: 90., rad: 20., k: 1., bevel: 20., depth: 30., off: (0., 0.), tint: [255., 255., 255., 0.2], lens: 1., rim: 1., sat: 1., frost: 0., side: 0., soft: 0., minds: false }, 10, 10, 180, 180);
             if GPU.with(|g| matches!(g.borrow().state, State::On(_))) { break }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }

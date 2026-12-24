@@ -4,7 +4,7 @@
 //! network or other programs. They return data, which the shell draws. Anything with an
 //! outside effect needs a permission that is shown before the plugin is switched on.
 use rhai::{Array, Dynamic, Engine, Map, Scope, AST};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 static BUNDLED: include_dir::Dir = include_dir::include_dir!("$CARGO_MANIFEST_DIR/assets/plugins");
 pub const PERMISSIONS: [(&str, &str); 4] = [("notify", "show notifications"), ("open", "open web links when you click its menu"), ("clipboard", "copy text to the clipboard when you click its menu"), ("search", "see what you type in search")];
 
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Info {
     pub id: String,

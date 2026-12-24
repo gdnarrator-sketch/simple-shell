@@ -294,6 +294,51 @@ pub fn room() -> Option<bool> {
     let a = KEEP.lock().unwrap().area?;
     Some(work_area() == a)
 }
+/// The room we ask for, whether or not Windows has caught up.
+pub fn wanted() -> Option<RECT> {
+    KEEP.lock().unwrap().area
+}
+type Box4 = (i32, i32, i32, i32);
+/// Where a window has to go so that our bars don't cover it. None if it is fine where it is.
+/// `lip` is how far a maximized window's frame hangs over the edges; `big` tells that it is maximized.
+/// The Dock may cover a window somebody put there, but not one that fills the screen.
+pub fn clear(r: Box4, screen: (i32, i32), a: Box4, big: bool, lip: i32) -> Option<Box4> {
+    let (cx, cy) = ((r.0 + r.2) / 2, (r.1 + r.3) / 2);
+    if cx < 0 || cy < 0 || cx >= screen.0 || cy >= screen.1 {
+        return None; // on another screen, which has no bars of ours
+    }
+    if big {
+        let over = r.0 < a.0 - lip - 2 || r.1 < a.1 - lip - 2 || r.2 > a.2 + lip + 2 || r.3 > a.3 + lip + 2;
+        return over.then_some((a.0 - lip, a.1 - lip, a.2 + lip, a.3 + lip));
+    }
+    if a.1 <= 0 || r.1 >= a.1 || r.1 < -a.1 - 40 {
+        return None; // no bar up there, below it, or pushed out of the way on purpose
+    }
+    let h = r.3 - r.1;
+    // as tall as the screen: it takes the room there is
+    let bottom = if r.3 >= a.3 { a.3 } else { a.1 + h };
+    Some((r.0, a.1, r.2, bottom))
+}
+#[cfg(test)]
+mod clear_tests {
+    use super::clear;
+    const S: (i32, i32) = (1920, 1080);
+    const A: (i32, i32, i32, i32) = (0, 32, 1920, 1000);
+    #[test]
+    fn windows_stay_clear_of_the_bars() {
+        // maximized while Windows had forgotten about our bars
+        assert_eq!(clear((-8, -8, 1928, 1088), S, A, true, 8), Some((-8, 24, 1928, 1008)));
+        assert_eq!(clear((-8, 24, 1928, 1008), S, A, true, 8), None);
+        // a program without a frame that maximizes to the free area by itself
+        assert_eq!(clear((0, 32, 1920, 1000), S, A, true, 0), None);
+        // opened at the very top, and as big as the whole screen
+        assert_eq!(clear((100, 0, 900, 600), S, A, false, 0), Some((100, 32, 900, 632)));
+        assert_eq!(clear((0, 0, 1920, 1080), S, A, false, 0), Some((0, 32, 1920, 1000)));
+        // fine as they are: lower down, reaching under the Dock, on the screen beside this one
+        assert_eq!(clear((100, 40, 900, 1060), S, A, false, 0), None);
+        assert_eq!(clear((1920, 0, 3840, 1080), S, A, true, 8), None);
+    }
+}
 /// Asks for it from the beginning.
 pub fn room_again() {
     EDGES.lock().unwrap().set(None);

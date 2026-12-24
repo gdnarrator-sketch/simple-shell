@@ -4,7 +4,11 @@ The details behind the [README](../README.md). Everything here is about Windows 
 
 ## Run
 
-Run `simple-shell.exe`. The first run covers the screen in white or black, matching Windows' light or
+Run `Simple-Shell-Setup.exe`. It puts Simple Shell into `%LOCALAPPDATA%\Programs\Simple Shell`, adds it to
+the Start menu, and leaves a shortcut on your desktop. No administrator rights are needed. After that the
+downloaded file can go. The `.zip` holds the same program without that step.
+
+The first run covers the screen in white or black, matching Windows' light or
 dark mode, and walks through setup. Picking a style restyles setup itself. Skip setup is on the first
 page. Styles can be changed later in Settings > Themes.
 
@@ -116,7 +120,7 @@ Open it from the Dock, the apps list or **Settings > Simple Account**. Type what
 
 **Younger people.** iSender is for people of 13 and older. Your birthday stays on your PC. If you are under 18, you can't be found by name, pictures from strangers are covered, and messages that aren't okay for your age are hidden until you decide. That happens on your PC; nothing is sent anywhere to be judged. The word lists are in English, and no filter catches everything. If somebody makes you uncomfortable, tell an adult you trust. In the US, the [CyberTipline](https://report.cybertip.org) helps too.
 
-**The community** belongs to this project. Its owner is named in `community.json`, appoints administrators and the team, and they can remove messages, mute and ban there. They can't read private messages; a report shows them only what was reported.
+**The community** can be read without an account. It belongs to this project. Its owner is named in `community.json`, appoints administrators and the team, and they can remove messages, mute and ban there. They can't read private messages; a report shows them only what was reported.
 
 ## Simple account
 
@@ -125,6 +129,12 @@ The same account as iSender's. **Settings > Simple Account > Same look and setti
 ## Theme Maker
 
 **Settings > Themes > Make a Theme**. Start from any look and change what you like; the picture beside it follows. **Share** writes a `.sstheme` file with your icons and wallpapers in it. A theme can't run anything or see anything. The whole list of what can be changed is in [`assets/docs/theme-maker.md`](../assets/docs/theme-maker.md).
+
+## Theme Store
+
+Themes, wallpapers and live wallpapers by other people, in one window. Getting them takes no account; sharing takes an iSender account. **Everything is looked at by somebody of our team before anybody else can see it**, and what you get is compared with the fingerprint they signed. Files travel over iSender's own relay and not over the public ones. Themes are settings and pictures, wallpapers are written again as plain pictures on your PC, and videos are played by Windows' own player. Pictures and videos lose their place, date and camera before they leave your PC.
+
+Themes can have 8 MB, wallpapers 16 MB and videos 24 MB.
 
 ## Disk Map and cleaning up
 
@@ -164,8 +174,21 @@ classic menus, which can then be redrawn.
 
 ## Wallpapers
 
-HEIC, JPEG, PNG and WebP. A HEIC holding several pictures uses its main one in light mode and its
+**Dynamic Wallpapers** are art and change with light and dark mode; Big Sur and everything after it start with one.
+**Landscape** has the real places, by day and by night, and is what Catalina and everything before it start with.
+
+Your own can be HEIC, JPEG, PNG, WebP and more. A HEIC holding several pictures uses its main one in light mode and its
 darkest in dark mode; it does not follow the time of day.
+
+**Live wallpapers** are drawn by the graphics card and stop while an app covers the screen, a game runs, or the
+PC is on battery. Three of them are mostly black, for OLED screens. **Add Video** takes an MP4 or MOV; H.264
+works on every PC. Windows N editions need Microsoft's free Media Feature Pack for videos. On a Mac, live
+wallpapers aren't there yet.
+
+## Widgets
+
+Right-click the desktop and choose **Widgets**. Drag them where you like, right-click one to take it away.
+The weather comes from [Open-Meteo](https://open-meteo.com), and only for the city you pick.
 
 ## Mods, plugins and customizing
 

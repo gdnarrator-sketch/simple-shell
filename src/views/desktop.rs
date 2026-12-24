@@ -21,6 +21,23 @@ pub struct Desktop {
     sel: BTreeSet<String>,
     band: bool,
     loaded: bool,
+    widgets: super::widgets::Widgets,
+    /// Icons being moved: where the pointer took hold, and whether it has gone far enough to mean it
+    drag: Option<((f32, f32), bool)>,
+}
+/// Whether icons begin on the left.
+pub fn left(c: &crate::config::Config, mac: bool) -> bool {
+    c.desktop_left.unwrap_or(!mac)
+}
+/// A cell for everything: the ones that were put somewhere stay there, the rest fill up what is free, in order.
+fn cells(v: &[Icon], places: &std::collections::BTreeMap<String, (u16, u16)>, rows: usize) -> Vec<(usize, usize)> {
+    let mut taken = std::collections::HashSet::new();
+    let own: Vec<Option<(usize, usize)>> = v.iter().map(|e| {
+        let p = places.get(&e.path).map(|p| (p.0 as usize, p.1 as usize)).filter(|p| p.1 < rows)?;
+        taken.insert(p).then_some(p)
+    }).collect();
+    let mut free = (0..).map(|i| (i / rows, i % rows));
+    own.into_iter().map(|p| p.unwrap_or_else(|| free.find(|c| !taken.contains(c)).unwrap())).collect()
 }
 fn roots() -> Vec<String> {
     let mut v: Vec<String> = plat::known("Desktop").into_iter().collect();
@@ -84,18 +101,65 @@ impl Desktop {
         } else {
             v.clear()
         }
-        let (cw, ch, ic) = if mac { (104., 108., 64.) } else { (86., 92., 48.) };
-        let rows = ((area.h - 20. - if mac { 70. } else { 0. }) / ch).floor().max(1.) as usize;
+        let (mut cw, mut ch, mut ic) = if mac { (104f32, 108f32, 64f32) } else { (86., 92., 48.) };
+        let tall = |ch: f32| ((area.h - 20. - if mac { 70. } else { 0. }) / ch).floor().max(1.) as usize;
+        // a full desktop gets smaller icons, so none of them ends up beside the screen
+        for _ in 0..6 {
+            if v.len().div_ceil(tall(ch)) as f32 * cw <= sw - 20. {
+                break;
+            }
+            (cw, ch, ic) = (cw * 0.9, ch * 0.92, ic * 0.88)
+        }
+        let rows = tall(ch);
+        let left = left(&ui.cx.cfg, mac);
+        let cols = ((sw - 20.) / cw).floor().max(1.) as usize;
+        let at = cells(&v, &ui.cx.cfg.desktop_places, rows);
+        let spot = |c: (usize, usize)| r(if left { 8. + c.0 as f32 * cw } else { sw - 14. - (c.0 + 1) as f32 * cw }, area.y + 12. + c.1 as f32 * ch, cw, ch);
+        // ---- moving them
+        let by = match &mut self.drag {
+            Some((from, far)) => {
+                let d = (ui.i.mouse.0 - from.0, ui.i.mouse.1 - from.1);
+                *far |= d.0.hypot(d.1) > 6.;
+                if *far { d } else { (0., 0.) }
+            }
+            None => (0., 0.),
+        };
+        if let Some((_, far)) = self.drag.filter(|_| !ui.i.down) {
+            self.drag = None;
+            if far {
+                let moved: Vec<bool> = v.iter().map(|e| self.sel.contains(&e.path)).collect();
+                let mut taken: std::collections::HashSet<(usize, usize)> = at.iter().zip(&moved).filter(|x| !x.1).map(|x| *x.0).collect();
+                let mut new = at.clone();
+                for (i, _) in moved.iter().enumerate().filter(|m| *m.1) {
+                    let b = spot(at[i]).off(by.0, by.1);
+                    let c = if left { (b.x - 8.) / cw } else { (sw - 14. - b.x) / cw - 1. };
+                    let want = (c.round().clamp(0., cols as f32 - 1.) as i32, ((b.y - area.y - 12.) / ch).round().clamp(0., rows as f32 - 1.) as i32);
+                    // the closest cell nobody is in
+                    let c = (0..cols).flat_map(|c| (0..rows).map(move |r| (c, r))).filter(|c| !taken.contains(c)).min_by_key(|c| (c.0 as i32 - want.0).pow(2) + (c.1 as i32 - want.1).pow(2)).unwrap_or(at[i]);
+                    taken.insert(c);
+                    new[i] = c
+                }
+                // from now on every one stays where it is
+                ui.cx.cfg.desktop_places = v.iter().zip(&new).map(|(e, c)| (e.path.clone(), (c.0 as u16, c.1 as u16))).collect()
+            }
+        }
+        let far = self.drag.is_some_and(|d| d.1);
+        ui.m.animating |= far;
         let m = ui.i.mouse;
         let band = {
             let p = ui.m.press_at;
             r(p.0.min(m.0), p.1.min(m.1), (p.0 - m.0).abs(), (p.1 - m.1).abs())
         };
-        let mut hit = false;
+        // they stand at the side where the icons don't begin
+        let mut hit = self.widgets.draw(ui, area, left);
+        if hit && ui.i.right {
+            return;
+        }
         for (i, e) in v.iter().enumerate() {
-            let c = i / rows;
-            let x = if mac { sw - 14. - (c + 1) as f32 * cw } else { 8. + c as f32 * cw };
-            let b = r(x, area.y + 12. + (i % rows) as f32 * ch, cw, ch);
+            let mut b = spot(at[i]);
+            if far && self.sel.contains(&e.path) {
+                b = b.off(by.0, by.1)
+            }
             if b.right() < 0. || b.x > sw {
                 continue;
             }
@@ -111,6 +175,9 @@ impl Desktop {
                     self.sel.clear()
                 }
                 self.sel.insert(e.path.clone());
+                if resp.down {
+                    self.drag = Some((ui.i.mouse, false))
+                }
             }
             let on = self.sel.contains(&e.path);
             let q = R::center(b.cx(), b.y + 8. + ic / 2., ic, ic);
@@ -147,7 +214,7 @@ impl Desktop {
                 }
                 ui.c.text(l.inset(-2.), t, f, Col::WHITE, Al::C);
             }
-            if resp.dbl {
+            if resp.dbl && !far {
                 ui.cx.send(if e.dir { Cmd::Finder(e.path.clone()) } else { Cmd::Open(e.path.clone()) })
             }
             if resp.right {
@@ -215,9 +282,15 @@ impl Desktop {
             }
             None => {
                 let d = plat::known("Desktop").unwrap_or_default();
+                let on_left = left(&ui.cx.cfg, th.fam == Fam::Mac);
                 vec![
                     ic(Item::new("New Folder", Cmd::MakeFolder(d.clone())), "folder-plus"),
                     ic(Item::new("Paste", Cmd::PasteInto(d.clone())), "clipboard"),
+                    Item::sep(),
+                    ic(Item::set(if ui.cx.cfg.hide_desktop_icons { "Show Desktop Icons" } else { "Hide Desktop Icons" }, |c| c.hide_desktop_icons = !c.hide_desktop_icons), "eye"),
+                    ic(Item::set(if on_left { "Icons on the Right" } else { "Icons on the Left" }, if on_left { |c| c.desktop_left = Some(false) } else { |c| c.desktop_left = Some(true) }), "layout-grid"),
+                    ic(Item::set("Clean Up", |c| c.desktop_places.clear()).dis(ui.cx.cfg.desktop_places.is_empty()), "wand-sparkles"),
+                    ic(Item::new("Widgets…", Cmd::Settings("Widgets".into())), "layout-dashboard"),
                     Item::sep(),
                     ic(Item::new("Change Wallpaper…", Cmd::Settings("Wallpaper".into())), "image"),
                     ic(Item::new("Change Theme…", Cmd::Settings("Themes".into())), "palette"),
@@ -225,12 +298,69 @@ impl Desktop {
                     Item::sep(),
                     ic(Item::new("Open Terminal Here", Cmd::Launch("term:".into(), d)), "terminal"),
                     ic(Item::new("System Monitor", Cmd::SysMon), "activity"),
-                    Item::sep(),
-                    ic(Item::set(if ui.cx.cfg.hide_desktop_icons { "Show Desktop Icons" } else { "Hide Desktop Icons" }, |c| c.hide_desktop_icons = !c.hide_desktop_icons), "eye"),
                 ]
             }
         };
         let (x, y) = (ui.i.mouse.0 * ui.c.s, ui.i.mouse.1 * ui.c.s);
         ui.cx.send(Cmd::Show(Popup::Menu("desktop".into(), m, (x, y, false))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{Config, Mode};
+    use crate::looks::Look;
+    use std::sync::Arc;
+    fn run(cx: &mut Cx, d: &mut Desktop, m: &mut Mem, steps: &[((f32, f32), bool)]) {
+        let mut c = Canvas::new(1440, 900, 1.);
+        let mut was = false;
+        for (at, down) in steps {
+            let i = Input { focused: true, inside: true, mouse: *at, down: *down, pressed: *down && !was, released: !*down && was, ..Default::default() };
+            was = *down;
+            let bd = cx.wall.clone();
+            let mut u = Ui::new(&mut c, &i, m, cx, 0.02, bd);
+            d.draw(&mut u);
+            u.finish()
+        }
+    }
+    #[test]
+    fn icons_go_where_they_are_put() {
+        for look in [Look::Tahoe, Look::Win10] {
+            let cfg = Config { look, mode: Mode::Light, widgets: vec![], ..Default::default() };
+            let th = crate::theme::Theme::new(&cfg);
+            let wall = Backdrop::new(&Arc::new(Pixmap::new(300, 200).unwrap()), 0., 0., 1.);
+            let mut cx = Cx { cfg, th, sys: Default::default(), cmds: vec![], icons: crate::icons::IconStore::new(|| {}), wall, walls: Default::default(), screen: (1440., 900.), scale: 1., picture: None, runner: None, mods: Default::default() };
+            let mac = look == Look::Tahoe;
+            assert_eq!(left(&cx.cfg, mac), !mac);
+            cx.cfg.desktop_left = Some(true);
+            cx.cfg.hide_desktop_icons = false;
+            let mut d = Desktop { files: (0..5).map(|i| Icon { name: format!("f{i}.txt"), path: format!("/f{i}.txt"), dir: false, app: String::new() }).collect(), loaded: true, ..Default::default() };
+            let mut m = Mem::default();
+            let (cw, ch) = if mac { (104., 108.) } else { (86., 92.) };
+            let top = cx.th.bar_h + 12.;
+            // the first file, dragged to the fifth column and third row
+            let first = if mac { 0. } else { 1. };
+            let from = (8. + cw / 2., top + first * ch + 40.);
+            let to = (from.0 + 4. * cw + 9., from.1 + (2. - first) * ch - 7.);
+            run(&mut cx, &mut d, &mut m, &[(from, false), (from, true), ((from.0 + 90., from.1 + 40.), true), (to, true), (to, false)]);
+            assert_eq!(cx.cfg.desktop_places["/f0.txt"], (4, 2), "{look:?}");
+            // the others stayed, and nothing opened
+            assert_eq!(cx.cfg.desktop_places["/f1.txt"], (0, first as u16 + 1));
+            assert!(cx.cmds.is_empty());
+            // a new file takes the first free cell
+            d.files.push(Icon { name: "new".into(), path: "/new".into(), dir: true, app: String::new() });
+            let at = cells(&d.files, &cx.cfg.desktop_places, 7);
+            assert_eq!(at[5], (0, 0));
+            // a click without moving changes nothing
+            let old = cx.cfg.desktop_places.clone();
+            run(&mut cx, &mut d, &mut m, &[(to, false), (to, true), ((to.0 + 2., to.1), true), ((to.0 + 2., to.1), false)]);
+            assert_eq!(cx.cfg.desktop_places, old)
+        }
+        // everything has a cell of its own, whatever is saved
+        let v: Vec<Icon> = (0..200).map(|i| Icon { name: i.to_string(), path: i.to_string(), dir: false, app: String::new() }).collect();
+        let p = (0..90).map(|i| (i.to_string(), ((i % 7) as u16, (i % 5) as u16))).collect();
+        let at = cells(&v, &p, 8);
+        assert_eq!(at.iter().collect::<std::collections::HashSet<_>>().len(), 200)
     }
 }

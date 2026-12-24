@@ -2,8 +2,13 @@
 
 /// True on a Mac. SS_MAC=1 pretends, so its screens can be drawn and tested anywhere.
 pub fn mac() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return crate::guest::MAC.with(|m| m.get());
+    #[cfg(not(target_arch = "wasm32"))]
+    {
     static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *M.get_or_init(|| cfg!(target_os = "macos") || std::env::var_os("SS_MAC").is_some())
+    }
 }
 /// Wording for the system underneath.
 pub fn os(s: &str) -> String {
@@ -26,13 +31,23 @@ pub fn ask(url: &str, max: usize) -> Option<Vec<u8>> {
         None
     }
 }
-/// The graphics card drawing the glass, when one is.
+/// The first picture of a video, or why there is none.
+pub fn frame(p: &std::path::Path) -> Result<crate::gfx::Pixmap, String> {
+    #[cfg(windows)]
+    return crate::win::film::frame(p);
+    #[cfg(not(windows))]
+    {
+        let _ = p;
+        crate::gfx::Pixmap::new(320, 180).ok_or_else(String::new)
+    }
+}
 /// The person's Downloads folder.
 pub fn downloads() -> Option<std::path::PathBuf> {
     let h = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
     let d = std::path::PathBuf::from(h).join("Downloads");
     d.is_dir().then_some(d)
 }
+/// The graphics card drawing the glass, when one is.
 pub fn glass_card() -> Option<String> {
     #[cfg(windows)]
     return crate::win::gpu::name();
@@ -79,9 +94,15 @@ mod other {
         None
     }
     pub fn clip_text() -> Option<String> {
+        #[cfg(target_arch = "wasm32")]
+        return crate::guest::ask_text("paste", "");
+        #[cfg(not(target_arch = "wasm32"))]
         None
     }
-    pub fn set_clip_text(_s: &str) {}
+    pub fn set_clip_text(_s: &str) {
+        #[cfg(target_arch = "wasm32")]
+        crate::guest::ask("copy", _s);
+    }
     pub fn is_hidden(p: &std::fs::DirEntry) -> bool {
         p.file_name().to_string_lossy().starts_with('.')
     }

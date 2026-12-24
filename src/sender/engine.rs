@@ -2,12 +2,13 @@
 //! The window only looks at `View` and sends `Do`.
 use super::crypt::*;
 use super::guard::{self, Band};
+use super::shop::{self, Offer, Shop};
 use super::town::{self, ModList, Report, Role, Town};
 use super::wire::{In, Relay, RELAYS};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -21,7 +22,7 @@ const READ: u32 = 1516;
 const FLAG: u32 = 1517;
 const REPORT: u32 = 1519;
 const CLEAR: u32 = 1520;
-const APP: u32 = 30078;
+pub const APP: u32 = 30078;
 /// What 0.7.0 wrote into a public profile.
 const ABOUT: &str = "On iSender, the messenger of Simple Shell";
 /// Bytes of a picture that fit through every relay with both envelopes around them.
@@ -52,7 +53,7 @@ pub fn number(key: &str) -> String {
     let h = sha(key.as_bytes());
     format!("{:04}", u32::from_be_bytes(h[..4].try_into().unwrap()) % 10_000)
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum Fate {
     #[default]
     Sending,
@@ -60,7 +61,8 @@ pub enum Fate {
     Read,
     Failed,
 }
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Msg {
     pub id: String,
     pub from: String,
@@ -76,7 +78,8 @@ pub struct Msg {
     /// Written in iSender's own name. Counts only for people on the team
     pub official: bool,
 }
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Chat {
     pub id: String,
     /// Everybody but me
@@ -99,7 +102,7 @@ impl Chat {
         self.msgs.last().map_or(0, |m| m.at)
     }
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum Phase {
     /// Nobody has an account on this computer yet
     #[default]
@@ -109,7 +112,8 @@ pub enum Phase {
     Ready,
 }
 /// Everything the window shows.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct View {
     pub phase: Phase,
     pub me: Person,
@@ -135,7 +139,10 @@ pub struct View {
     /// What we wrote that has to be reviewed before we can write again
     pub held: Vec<String>,
     pub town: Town,
+    #[serde(skip)]
+    pub shop: Shop,
     /// Settings another computer of ours has left, and when
+    #[serde(skip)]
     pub cloud: Option<(i64, String)>,
     /// Something slow is going on
     pub busy: Option<String>,
@@ -144,7 +151,9 @@ pub struct View {
     pub codes: Option<(Vec<String>, String)>,
     pub ticks: u64,
     /// To open the pictures of the conversations
+    #[serde(skip)]
     pub store: Key,
+    #[serde(skip)]
     pub dir: PathBuf,
 }
 impl View {
@@ -189,7 +198,7 @@ impl View {
         self.chats.iter().filter(|c| !c.muted && !c.request).map(|c| c.unread).sum()
     }
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Do {
     /// A new account: name, a password if they want one, and year and month of birth
     Join(String, String, (i32, u32)),
@@ -217,6 +226,8 @@ pub enum Do {
     Owner(String),
     Relays(Vec<String>),
     Releases(Vec<(String, String, i64)>),
+    /// A picture of iSender's own has changed
+    Redraw,
     /// Leaves our settings for our other computers
     Leave(String),
     /// Back into an account from elsewhere: name with number, and the password or a backup code
@@ -249,6 +260,18 @@ pub enum Do {
     CodesSeen,
     Findable(bool),
     Receipts(bool),
+    /// Looks into the Theme Store, or away from it
+    Shop(bool),
+    ShopGet(Box<Offer>),
+    ShopStop,
+    /// Shares a file. Its size and fingerprint are filled in here
+    ShopGive(Box<Offer>, PathBuf),
+    /// The team lets something in, or keeps it out
+    ShopSay(String, bool),
+    /// Takes one's own back
+    ShopTake(String),
+    /// What the store had to say has been read
+    ShopSeen,
     SignOut,
     Quit,
 }
@@ -340,6 +363,9 @@ impl Engine {
         Engine { view, tx, run: Mutex::new(run) }
     }
     pub fn send(&self, d: Do) {
+        #[cfg(target_arch = "wasm32")]
+        return crate::guest::send(d);
+        #[cfg(not(target_arch = "wasm32"))]
         let _ = self.tx.send((String::new(), In::Ask(Box::new(d))));
     }
 }
@@ -417,11 +443,19 @@ struct Work {
     /// When we last wrote in the community, and last asked for news
     paced: Option<Instant>,
     asked_news: Instant,
+    /// Pieces of a file on their way to the store: waiting, and sent but not yet confirmed
+    giving: Option<(VecDeque<Event>, HashSet<String>, usize)>,
+    /// How often a batch was asked for
+    begged: u8,
+    /// The offers that were asked for by name
+    shown: Vec<String>,
+    /// The team's word has come in, so it is known what to ask for
+    ripe: bool,
 }
 impl Work {
     fn new(o: Options, view: Arc<Mutex<View>>, wake: Box<dyn Fn(Option<Note>) + Send>) -> Work {
         let (to, from) = channel();
-        Work { o, view, wake, sec: [0; 32], store: [0; 32], pool: vec![], from, to, seen: Default::default(), early: vec![], going: Default::default(), dropped: Default::default(), parts: Default::default(), asked: Default::default(), porch: Default::default(), log: None, synced: 0, looking: None, opening: None, changed: false, quiet: false, paced: None, asked_news: Instant::now() }
+        Work { o, view, wake, sec: [0; 32], store: [0; 32], pool: vec![], from, to, seen: Default::default(), early: vec![], going: Default::default(), dropped: Default::default(), parts: Default::default(), asked: Default::default(), porch: Default::default(), log: None, synced: 0, looking: None, opening: None, changed: false, quiet: false, paced: None, asked_news: Instant::now(), giving: None, begged: 0, shown: vec![], ripe: false }
     }
     fn edit<T>(&mut self, f: impl FnOnce(&mut View) -> T) -> T {
         self.changed = true;
@@ -445,6 +479,7 @@ impl Work {
         let _ = std::fs::create_dir_all(&self.o.dir);
         if let Ok(b) = std::fs::read(self.o.dir.join("community.json")) {
             self.more(town::read_relays(&b));
+            super::pics::keep(&self.o.dir, &town::read_pictures(&b))
         }
         let Some(k) = crate::vault::get(self.o.vault).and_then(|b| serde_json::from_slice::<Kept>(&b).ok()) else { return };
         let me = Person { key: k.public.clone(), name: k.name.clone(), relays: vec![], band: 0, ours: true };
@@ -1074,6 +1109,148 @@ impl Work {
             self.line(&u).listen("team", f.clone())
         }
     }
+    /// The store lives on iSender's own relay; the public ones have no room for files.
+    fn shop_lines(&self) -> Vec<String> {
+        let l: Vec<String> = self.o.relays.iter().filter(|u| u.contains("isender-relay")).cloned().collect();
+        if l.is_empty() { self.o.relays.iter().take(1).cloned().collect() } else { l }
+    }
+    fn shop_open(&mut self, on: bool) {
+        self.edit(|v| v.shop.open = on);
+        self.shown.clear();
+        let (team, me, staff) = self.read(|v| {
+            let mut t = vec![v.town.owner.clone()];
+            t.extend(v.town.list.admins.iter().chain(&v.town.list.team).cloned());
+            t.retain(|k| k.len() == 64);
+            t.truncate(60);
+            (t, v.me.key.clone(), v.phase == Phase::Ready && v.town.role(&v.me.key) >= Role::Team)
+        });
+        let mut ask = vec![];
+        if !team.is_empty() {
+            ask.push(json!({ "kinds": [APP], "authors": team, "#t": [shop::OK], "limit": 400 }))
+        }
+        if me.len() == 64 {
+            ask.push(json!({ "kinds": [APP], "authors": [me], "#t": [shop::LIST], "limit": 60 }))
+        }
+        if staff {
+            ask.push(json!({ "kinds": [APP], "#t": [shop::LIST], "limit": 100 }))
+        }
+        if on && ask.is_empty() {
+            return;
+        }
+        for u in self.shop_lines() {
+            let r = self.line(&u);
+            if on {
+                r.listen("shop", ask.clone().into())
+            } else {
+                r.hush("shop");
+                r.hush("shop-in")
+            }
+        }
+        if on {
+            self.shop_in()
+        }
+    }
+    /// The offers the team has let in, by name. Whatever nobody has looked at isn't even asked for.
+    fn shop_in(&mut self) {
+        let mut l = self.read(|v| {
+            let mut l: Vec<(i64, String)> = v.shop.said.iter().filter(|(k, _)| v.shop.fine(k, |k| v.town.role(k) >= Role::Team) == Some(true)).map(|(k, s)| (s.values().map(|x| x.0).max().unwrap_or(0), format!("simple-store-{}", &k[..20]))).collect();
+            l.sort_by_key(|x| std::cmp::Reverse(x.0));
+            l.truncate(300);
+            l.into_iter().map(|x| x.1).collect::<Vec<_>>()
+        });
+        l.sort();
+        if l.is_empty() || l == self.shown {
+            return;
+        }
+        let ask: Vec<serde_json::Value> = l.chunks(60).map(|c| json!({ "kinds": [APP], "#d": c })).collect();
+        self.shown = l;
+        for u in self.shop_lines() {
+            self.line(&u).listen("shop-in", ask.clone().into())
+        }
+    }
+    fn shop_say(&mut self, e: Event) {
+        let urls = self.shop_lines();
+        for u in &urls {
+            self.line(u).say(&e)
+        }
+        self.going.insert(e.id.clone(), Going { msg: String::new(), event: e, urls, tries: 0, since: Instant::now() });
+    }
+    /// Asks for the first pieces that are still missing.
+    fn shop_ask(&mut self) {
+        let Some((from, sha, b)) = self.edit(|v| v.shop.coming.as_mut().map(|c| {
+            c.batch = (0..c.offer.pieces()).find(|i| !c.got.contains_key(i)).unwrap_or(0) / shop::BATCH;
+            c.since = now();
+            (c.offer.from.clone(), c.offer.sha.clone(), c.batch)
+        })) else { return };
+        for u in self.shop_lines() {
+            self.line(&u).listen("shop-piece", json!({ "kinds": [APP], "authors": [from], "#x": [format!("{sha}-{b}")] }))
+        }
+    }
+    fn shop_piece(&mut self, e: Event) {
+        let was = self.read(|v| v.shop.coming.as_ref().map(|c| c.got.len()));
+        match self.edit(|v| v.shop.piece(&e)) {
+            Some(Ok((o, d))) => {
+                self.shop_lines().iter().for_each(|u| self.line(u).hush("shop-piece"));
+                let dir = self.o.dir.join("store");
+                let _ = std::fs::create_dir_all(&dir);
+                let p = dir.join(format!("{}.{}", &o.sha[..20], match o.sort { shop::Sort::Theme => "sstheme", shop::Sort::Wallpaper => "img", shop::Sort::Live => "mp4" }));
+                let ok = std::fs::write(&p, d).is_ok();
+                self.edit(|v| if ok { drop(v.shop.here.insert(o.sha, p)) } else { v.shop.note = "It couldn't be saved. There may be no room left.".into() })
+            }
+            Some(Err(t)) => self.edit(|v| v.shop.note = t.into()),
+            None => {
+                let c = self.read(|v| v.shop.coming.as_ref().map(|c| (c.got.len(), c.batch, (0..c.offer.pieces()).find(|i| !c.got.contains_key(i)).unwrap_or(0) / shop::BATCH)));
+                if let Some((n, asked, next)) = c {
+                    if Some(n) != was {
+                        self.begged = 0
+                    }
+                    if next != asked {
+                        self.shop_ask()
+                    }
+                }
+            }
+        }
+    }
+    fn shop_give(&mut self, mut o: Offer, f: &std::path::Path) -> Result<(), String> {
+        let n = std::fs::metadata(f).map_or(0, |m| m.len() as usize);
+        o.size = n;
+        o.sha = "0".repeat(64);
+        if let Some(e) = o.wrong() {
+            return Err(e.into());
+        }
+        let d = std::fs::read(f).map_err(|_| "That file can't be read.")?;
+        if !o.sort.fits(&d) {
+            return Err(match o.sort { shop::Sort::Theme => "That isn't a theme file.", shop::Sort::Wallpaper => "Use a PNG, JPEG, WebP or HEIC picture.", shop::Sort::Live => "Use an MP4 video." }.into());
+        }
+        o.sha = hex(&sha(&d));
+        o.size = d.len();
+        let l = shop::notes(&self.sec, &o, &d).ok_or("It couldn't be signed.")?;
+        let n = l.len();
+        self.edit(|v| (v.shop.going, v.shop.note) = (Some((0, n)), String::new()));
+        self.giving = Some((l.into(), HashSet::new(), n));
+        self.shop_push();
+        Ok(())
+    }
+    /// A few pieces at a time, and the offer itself only when all of them are there.
+    fn shop_push(&mut self) {
+        let Some((l, out, n)) = &mut self.giving else { return };
+        let mut now_ = vec![];
+        while out.len() < 3 && !l.is_empty() && (l.len() > 1 || out.is_empty()) {
+            let e = l.pop_front().unwrap();
+            out.insert(e.id.clone());
+            now_.push(e)
+        }
+        let (left, n) = (l.len() + out.len(), *n);
+        self.edit(|v| v.shop.going = (left > 0).then_some((n - left, n)));
+        if left == 0 {
+            self.giving = None;
+            return self.edit(|v| v.shop.note = "Shared. It shows up for everybody once the team has looked at it.".into());
+        }
+        for e in now_ {
+            self.edit(|v| v.shop.hear(&e));
+            self.shop_say(e)
+        }
+    }
     fn town_open(&mut self, on: bool) {
         self.edit(|v| v.town.open = on);
         let c: Vec<String> = (0..town::CHANNELS.len()).map(town::channel).collect();
@@ -1281,11 +1458,27 @@ impl Work {
             In::Event(sub, e) if sub.starts_with("who-") => drop(self.learn(&e)),
             In::Event(sub, e) if sub == "town" => self.town_hears(e),
             In::Event(sub, e) if sub == "team" => {
-                let was = self.read(|v| v.town.deciders());
-                if self.edit(|v| v.town.rule(&e)) && self.read(|v| v.town.deciders()) != was {
-                    self.town_rules()
+                let was = self.read(|v| (v.town.deciders(), v.town.list.clone()));
+                if self.edit(|v| v.town.rule(&e)) {
+                    let (d, l) = self.read(|v| (v.town.deciders(), v.town.list.clone()));
+                    if d != was.0 {
+                        self.town_rules()
+                    }
+                    if l != was.1 && self.read(|v| v.shop.open) {
+                        self.shop_open(true)
+                    }
                 }
             }
+            In::Event(sub, e) if sub == "shop" || sub == "shop-in" => {
+                if self.edit(|v| v.shop.hear(&e)) && self.ripe {
+                    self.shop_in()
+                }
+            }
+            In::Caught(sub) if sub == "shop" => {
+                self.ripe = true;
+                self.shop_in()
+            }
+            In::Event(sub, e) if sub == "shop-piece" => self.shop_piece(e),
             In::Event(sub, e) if sub.starts_with("pic-") => {
                 if e.kind == PART && e.true_() {
                     self.part(&e)
@@ -1342,6 +1535,14 @@ impl Work {
                 }
             }
             In::Taken(id, ok, why) => {
+                if self.giving.as_mut().is_some_and(|g| g.1.remove(&id)) {
+                    if ok || why.starts_with("duplicate") {
+                        self.shop_push()
+                    } else {
+                        self.giving = None;
+                        self.edit(|v| (v.shop.going, v.shop.note) = (None, "The store didn't take it. Please try again later.".into()))
+                    }
+                }
                 // "I have that one already" is as good as yes
                 if ok || why.starts_with("duplicate") {
                     if let Some(g) = self.going.remove(&id) {
@@ -1519,7 +1720,66 @@ impl Work {
                     return self.act(Do::Block(k, true));
                 }
             }
-            Do::Town(on) => self.town_open(on),
+            Do::Shop(on) => {
+                if on && self.read(|v| v.phase != Phase::Ready) {
+                    if let Some(b) = std::fs::read(self.o.dir.join("community.json")).ok().and_then(|b| town::read_owner(&b)) {
+                        self.edit(|v| v.town.owner = b)
+                    }
+                    self.town_rules();
+                    self.news()
+                }
+                self.shop_open(on)
+            }
+            Do::ShopGet(o) => {
+                let team = self.read(|v| v.shop.fine(&o.sha, |k| v.town.role(k) >= Role::Team) == Some(true) || v.town.role(&v.me.key) >= Role::Team && v.phase == Phase::Ready);
+                if team && o.wrong().is_none() {
+                    self.begged = 0;
+                    self.edit(|v| (v.shop.coming, v.shop.note) = (Some(shop::Coming { offer: *o, since: now(), ..Default::default() }), String::new()));
+                    self.shop_ask()
+                }
+            }
+            Do::ShopStop => {
+                self.edit(|v| v.shop.coming = None);
+                self.shop_lines().iter().for_each(|u| self.line(u).hush("shop-piece"))
+            }
+            Do::ShopGive(o, f) => {
+                if !self.free() {
+                    let t = self.edit(|v| v.error.take()).unwrap_or_default();
+                    self.edit(|v| v.shop.note = t)
+                } else if self.read(|v| v.phase == Phase::Ready) && self.giving.is_none() {
+                    if let Err(e) = self.shop_give(*o, &f) {
+                        self.edit(|v| (v.shop.going, v.shop.note) = (None, e))
+                    }
+                }
+            }
+            Do::ShopSay(k, ok) => {
+                let s = self.sec;
+                if self.read(|v| v.phase == Phase::Ready && v.town.role(&v.me.key) >= Role::Team) {
+                    if let Some(e) = shop::verdict(&s, &k, ok) {
+                        self.edit(|v| v.shop.hear(&e));
+                        self.shop_say(e)
+                    }
+                }
+            }
+            Do::ShopSeen => self.edit(|v| v.shop.note.clear()),
+            Do::ShopTake(k) => {
+                let s = self.sec;
+                if let Some(e) = shop::gone(&s, &k).filter(|_| self.read(|v| v.phase == Phase::Ready && v.shop.all.iter().any(|o| o.sha == k && o.from == v.me.key))) {
+                    self.edit(|v| v.shop.hear(&e));
+                    self.shop_say(e)
+                }
+            }
+            Do::Town(on) => {
+                // whoever has no account, or hasn't opened it yet, may still look around
+                if on && self.read(|v| v.phase != Phase::Ready) {
+                    if let Some(b) = std::fs::read(self.o.dir.join("community.json")).ok().and_then(|b| town::read_owner(&b)) {
+                        self.edit(|v| v.town.owner = b)
+                    }
+                    self.town_rules();
+                    self.news()
+                }
+                self.town_open(on)
+            }
             Do::Post { chan, text, reply, file } => {
                 if self.free() {
                     self.town_post(chan, text, reply, file)
@@ -1591,7 +1851,8 @@ impl Work {
             }
             Do::Relays(l) => {
                 let new = self.more(l);
-                if !new.is_empty() && self.read(|v| v.phase == Phase::Ready) {
+                let ready = self.read(|v| v.phase == Phase::Ready);
+                if !new.is_empty() && (ready || self.read(|v| v.town.open)) {
                     for u in &new {
                         self.line(u);
                     }
@@ -1599,10 +1860,13 @@ impl Work {
                     if self.read(|v| v.town.open) {
                         self.town_open(true)
                     }
-                    self.announce()
+                    if ready {
+                        self.announce()
+                    }
                 }
             }
             Do::Releases(l) => self.edit(|v| v.town.releases(l)),
+            Do::Redraw => self.edit(|_| ()),
             Do::Leave(t) => {
                 let s = self.sec;
                 if let Some(e) = unhex(&self.me()).and_then(|p| shared(&s, &p)).and_then(|k| lock(&k, &t)).and_then(|c| Event::signed(&s, APP, now(), vec![vec!["d".into(), "simple-settings".into()]], c)) {
@@ -1895,6 +2159,18 @@ impl Work {
                     if let Some(k) = town::read_owner(&b) {
                         ask(Do::Owner(k))
                     }
+                    let l = town::read_pictures(&b);
+                    super::pics::keep(&dir, &l);
+                    for (k, file, sum) in l {
+                        if super::pics::has(&k, &sum) {
+                            continue;
+                        }
+                        if let Some(d) = f(&format!("https://raw.githubusercontent.com/gdnarrator-sketch/simple-shell/main/community/{file}")) {
+                            if super::pics::put(&dir, &k, &sum, &d) {
+                                ask(Do::Redraw)
+                            }
+                        }
+                    }
                 }
             }
             if let Some(b) = f("https://api.github.com/repos/gdnarrator-sketch/simple-shell/releases?per_page=20") {
@@ -1904,6 +2180,14 @@ impl Work {
     }
     /// Once a second: what takes too long, what is forgotten, which lines aren't needed.
     fn minute(&mut self) {
+        if self.read(|v| v.shop.coming.as_ref().is_some_and(|c| c.since + 8 < now())) {
+            self.begged += 1;
+            if self.begged > 5 {
+                self.edit(|v| (v.shop.coming, v.shop.note) = (None, "It didn't arrive. Check your connection and try again.".into()))
+            } else {
+                self.shop_ask()
+            }
+        }
         if self.asked_news.elapsed() > Duration::from_secs(6 * 3600) && self.read(|v| v.phase == Phase::Ready) {
             self.news()
         }
@@ -1974,6 +2258,9 @@ pub fn default_relays() -> Vec<String> {
 impl View {
     /// A picture of a conversation, once all of it is here.
     pub fn picture(&self, name: &str) -> Option<Vec<u8>> {
+        #[cfg(target_arch = "wasm32")]
+        return crate::guest::ask("picture", name);
+        #[cfg(not(target_arch = "wasm32"))]
         good_pic(name).then(|| std::fs::read(self.dir.join("pictures").join(name)).ok()).flatten().and_then(|b| unseal(&self.store, &b))
     }
 }
@@ -2212,6 +2499,48 @@ mod tests {
         let name = m.pic.unwrap().0;
         b.until("all of it", |v| v.picture(&name).map(|b| println!("{} bytes", b.len())));
         println!("{:?}", a.until("status", |v| Some(v.relays.clone())));
+    }
+    #[test]
+    fn the_store_shows_what_the_team_has_seen() {
+        let (r, _) = small::start();
+        let relays = [r];
+        for k in ["so", "sm", "sg"] {
+            crate::vault::drop(k)
+        }
+        let (own, maker, guest) = (desk(&at("so"), "so", &relays), desk(&at("sm"), "sm", &relays), desk(&at("sg"), "sg", &relays));
+        let (o, m) = (own.join("Boss", ""), maker.join("Ann", ""));
+        for d in [&own, &maker, &guest] {
+            d.do_(Do::Owner(o.key.clone()));
+            d.do_(Do::Shop(true))
+        }
+        let mut b = b"\x89PNG".to_vec();
+        b.extend((0..1_700_000u32).map(|i| (i.wrapping_mul(2654435761) >> 24) as u8));
+        let f = std::env::temp_dir().join(format!("ss-store-{}.png", std::process::id()));
+        std::fs::write(&f, &b).unwrap();
+        let of = Offer { sort: shop::Sort::Wallpaper, name: "Noise".into(), by: "Ann".into(), ..Default::default() };
+        maker.do_(Do::ShopGive(Box::new(Offer { name: "send nudes".into(), ..of.clone() }), f.clone()));
+        maker.until("a bad name", |v| (!v.shop.note.is_empty()).then_some(()));
+        maker.do_(Do::ShopGive(Box::new(of), f.clone()));
+        let got = own.until("the offer", |v| v.shop.all.first().cloned());
+        assert_eq!((got.from.as_str(), got.size), (m.key.as_str(), b.len()));
+        let team = |v: &View, s: &str| v.shop.fine(s, |k| v.town.role(k) >= Role::Team);
+        assert_eq!(team(&guest.e.view.lock().unwrap(), &got.sha), None);
+        // nobody can get it, or let it in, before the team has
+        guest.do_(Do::ShopGet(Box::new(got.clone())));
+        maker.do_(Do::ShopSay(got.sha.clone(), true));
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(guest.e.view.lock().unwrap().shop.coming.is_none() && team(&guest.e.view.lock().unwrap(), &got.sha).is_none());
+        assert!(guest.e.view.lock().unwrap().shop.all.is_empty(), "it isn't even sent");
+        own.do_(Do::ShopSay(got.sha.clone(), true));
+        guest.until("the team's yes", |v| (team(v, &got.sha) == Some(true) && !v.shop.all.is_empty()).then_some(()));
+        guest.do_(Do::ShopGet(Box::new(got.clone())));
+        let p = guest.until("the file", |v| v.shop.here.get(&got.sha).cloned());
+        assert!(std::fs::read(&p).unwrap() == b);
+        maker.until("done", |v| v.shop.going.is_none().then_some(()));
+        std::thread::sleep(Duration::from_millis(1100));
+        maker.do_(Do::ShopTake(got.sha.clone()));
+        guest.until("it gone", |v| v.shop.all.is_empty().then_some(()));
+        let _ = std::fs::remove_file(f);
     }
     #[test]
     fn younger_people_are_safe_and_the_community_works() {

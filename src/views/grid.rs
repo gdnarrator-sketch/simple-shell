@@ -4,7 +4,7 @@ use super::*;
 
 /// The rows of the grid. What isn't named here goes into the last one.
 const ROWS: [&[&str]; 4] = [
-    &["Appearance", "Wallpaper", "Desktop & Dock", "Control Center", "Themes", "Customize", "Finder", "Lock Screen"],
+    &["Appearance", "Wallpaper", "Widgets", "Desktop & Dock", "Control Center", "Themes", "Customize", "Finder", "Lock Screen"],
     &["Notifications", "Focus", "Wi-Fi", "Bluetooth", "Network", "Displays", "Sound", "Battery"],
     &["Keyboard", "Mods", "Plugins", "Wayfarer", "Performance", "Security", "Privacy & Security", "General"],
     // these lived inside no other page yet

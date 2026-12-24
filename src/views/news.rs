@@ -1,38 +1,29 @@
 //! What's New: a small box that opens once after an update, dressed as the look you use.
 use super::window::{bar, begin, end, lights_at};
-use crate::config::{Fam, Look};
+use crate::config::Fam;
 use crate::gfx::*;
 use crate::sys::Cmd;
 use crate::theme::Theme;
 use crate::ui::*;
 
-/// The looks this version brings along.
-const LOOKS: [Look; 9] = [Look::Monterey, Look::BigSur, Look::Catalina, Look::Mojave, Look::HighSierra, Look::Sierra, Look::ElCapitan, Look::Yosemite, Look::Mavericks];
-/// The rest of it, one short line each.
-const REST: [(&str, &str); 7] = [
-    ("app-window", "UI Overhauls"),
-    ("message-circle", "iSender and Simple Accounts"),
-    ("paintbrush", "Theme Maker"),
-    ("refresh-cw", "Convert File on Right-Click"),
-    ("hard-drive", "Disk Map and Clean Up"),
-    ("moon-star", "Always On Display and Dynamic Island"),
-    ("wrench", "Bug Fixes"),
-];
-/// For people who already have 0.7.
-const SMALL: [(&str, &str); 6] = [
-    ("stethoscope", "Run Diagnostics, in Our Menu"),
-    ("keyboard", "Ctrl+Q Quits the App in Front"),
-    ("shield-check", "No More Spam in iSender"),
-    ("message-circle", "Write as iSender, for the Team"),
-    ("app-window", "Our Apps and Wayfarer in the Dock"),
+/// What this version brings, one short line each.
+const NEW: [(&str, &str); 8] = [
+    ("palette", "Theme Store"),
+    ("droplet", "Liquid Glass Like the Real One"),
+    ("film", "Your Videos as Wallpapers"),
+    ("moon-star", "Live Wallpapers for OLED"),
+    ("layout-dashboard", "Widgets on the Desktop"),
+    ("sliders-horizontal", "A New Control Center"),
+    ("box", "Apps of a New Kind, .sse"),
     ("wrench", "Bug Fixes"),
 ];
 /// What is new for whoever comes from this version.
 fn rows(from: &str) -> Vec<(&'static str, String)> {
-    if from.starts_with("0.7.") {
-        return SMALL.iter().map(|x| (x.0, x.1.to_string())).collect();
+    let mut v: Vec<_> = NEW.iter().map(|x| (x.0, x.1.to_string())).collect();
+    if !from.starts_with("0.7.") {
+        v.insert(0, ("message-circle", "iSender and Theme Maker, from 0.7".into()))
     }
-    std::iter::once(("palette", format!("{} Themes Added to macOS", LOOKS.len()))).chain(REST.iter().map(|x| (x.0, x.1.to_string()))).collect()
+    v
 }
 const PAGE: &str = "https://github.com/gdnarrator-sketch/simple-shell/blob/main/CHANGELOG.md";
 const HERO: f32 = 124.;
@@ -110,9 +101,8 @@ mod tests {
     use super::*;
     #[test]
     fn every_line_has_its_picture() {
-        for (i, _) in REST.iter().chain(&SMALL) {
+        for (i, _) in NEW.iter().chain(&[("message-circle", "")]) {
             assert!(crate::gfx::has_sym(i), "{i}")
         }
-        assert!(LOOKS.iter().all(|l| Look::ALL.contains(l)));
     }
 }

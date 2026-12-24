@@ -369,6 +369,34 @@ pub fn ending(name: &str) -> String {
 pub fn runs(name: &str) -> bool {
     RUNS.contains(&ending(name).as_str())
 }
+/// Reads the note Windows keeps beside a downloaded file: whether it came from the internet, and from which site.
+pub fn origin(zone: &str) -> Option<String> {
+    let get = |k: &str| zone.lines().find_map(|l| l.trim().strip_prefix(k)).unwrap_or("").trim();
+    if get("ZoneId=").parse::<u32>().unwrap_or(0) < 3 {
+        return None;
+    }
+    // the page it was on says more than the server that sent it
+    let host = |u: &str| {
+        let h = u.strip_prefix("https://").or(u.strip_prefix("http://"))?.split(['/', '?', '#']).next()?;
+        let h = h.rsplit('@').next()?.split(':').next()?.trim_start_matches("www.").to_lowercase();
+        (h.contains('.') && h.len() < 80 && h.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')).then_some(h)
+    };
+    Some(host(get("ReferrerUrl=")).or(host(get("HostUrl="))).unwrap_or_default())
+}
+/// Programs that carry out whatever they are told, so it says little that they are signed.
+pub fn obeys(name: &str) -> bool {
+    let n = name.to_lowercase();
+    matches!(n.rsplit(['\\', '/']).next().unwrap_or("").trim_end_matches(".exe"), "powershell" | "pwsh" | "cmd" | "wscript" | "cscript" | "mshta" | "rundll32" | "regsvr32" | "msbuild" | "installutil" | "certutil" | "bitsadmin" | "curl" | "python" | "pythonw" | "node" | "autohotkey" | "forfiles" | "wmic")
+}
+/// The program and its arguments in a scheduled task, as Windows writes one down.
+pub fn task(xml: &str) -> Option<(String, String)> {
+    let get = |k: &str| {
+        let a = xml.find(&format!("<{k}>"))? + k.len() + 2;
+        let b = a + xml[a..].find(&format!("</{k}>"))?;
+        Some(xml[a..b].trim().replace("&quot;", "\"").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"))
+    };
+    Some((get("Command")?.trim_matches('"').to_string(), get("Arguments").unwrap_or_default()))
+}
 /// Whether a new file is worth a look at all.
 pub fn matters(name: &str) -> bool {
     let e = ending(name);
@@ -599,6 +627,17 @@ fn stir(d: &mut [u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn where_from() {
+        let z = |s: &str| origin(&format!("[ZoneTransfer]\r\n{s}"));
+        assert_eq!(z("ZoneId=3\r\nReferrerUrl=https://www.example.com/get?x=1\r\nHostUrl=https://cdn.example.net/a.exe").as_deref(), Some("example.com"));
+        assert_eq!(z("ZoneId=3\r\nHostUrl=https://user@GitHub.com:443/a.exe").as_deref(), Some("github.com"));
+        assert_eq!(z("ZoneId=3\r\nHostUrl=about:internet").as_deref(), Some(""));
+        assert_eq!((z("ZoneId=2"), z(""), origin("")), (None, None, None));
+        assert!(obeys("C:\\Windows\\System32\\WScript.exe") && obeys("cmd") && !obeys("C:\\Apps\\Paint.exe"));
+        assert_eq!(task("<Exec><Command>\"C:\\a b.exe\"</Command><Arguments>/x &amp; &quot;y&quot;</Arguments></Exec>"), Some(("C:\\a b.exe".into(), "/x & \"y\"".into())));
+        assert_eq!((task("<Exec><Command>calc.exe</Command></Exec>"), task("<Task></Task>")), (Some(("calc.exe".into(), String::new())), None));
+    }
     fn named(n: &str) -> Facts {
         Facts { name: n.into(), ..Default::default() }
     }

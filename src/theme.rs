@@ -60,6 +60,8 @@ pub struct Theme {
     pub glass_bar: Glass,
     pub glass_menu: Glass,
     pub glass_module: Glass,
+    /// The pieces of Control Center, which float over anything
+    pub glass_control: Glass,
     /// Corners of the Dock, as part of its height
     pub dock_r: f32,
     /// Room above, below and beside the icons, and between them, as parts of an icon
@@ -157,7 +159,7 @@ impl Theme {
             pane: n, pane_line: n, pane_r: z, toolbar_h: z,
             text: n, text2: n, text3: n, win: n, win_alt: n, toolbar: n, sep: n, ctl: n, ctl_hi: n, group: n, hover: n, sel_dim: n,
             side_icons_accent: true, shadow: n, shadow_blur: z, blur: z,
-            glass_side: g, glass_dock: g, glass_bar: g, glass_menu: g, glass_module: g,
+            glass_side: g, glass_dock: g, glass_bar: g, glass_menu: g, glass_module: g, glass_control: g,
             dock_r: z, dock_top: z, dock_bot: z, dock_side: z, dock_gap: z, dock_edge: z, dock_sep: z,
             era: z, prefs_grid: false, win_tint: z, tinted: None,
             glass_slider: false, over_pic: false, icon_glass: false, icon_tint: n, icon_shade: None,
@@ -206,12 +208,16 @@ impl Theme {
         if !self.liquid || self.dark || luma > 0.60 || c.glass > 0.6 {
             return None;
         }
+        Some(self.controls(c))
+    }
+    /// White on clear glass, whatever mode is on, the way Control Center always is.
+    pub fn controls(&self, c: &Config) -> Theme {
         let d = Theme::new(&Config { mode: crate::config::Mode::Dark, ..c.clone() });
         let mut t = self.clone();
         (t.text, t.text2, t.text3, t.sep, t.ctl, t.hover, t.group) = (Col::WHITE.a(0.96), Col::WHITE.a(0.72), Col::WHITE.a(0.46), d.sep, d.ctl, d.hover, d.group);
-        t.glass_module = Glass { tint: Col::BLACK.a(0.07), ..self.glass_module };
+        t.glass_module = self.glass_control;
         t.over_pic = true;
-        Some(t)
+        t
     }
     pub fn new(c: &Config) -> Theme {
         let (look, dark) = (c.look, c.dark());
@@ -279,7 +285,7 @@ impl Theme {
         if c.lite {
             // flat and opaque: nothing to blur, nothing to blend
             let base = if dark { rgb(0x1a1a1d) } else { Col::WHITE };
-            for g in [&mut th.glass_side, &mut th.glass_dock, &mut th.glass_bar, &mut th.glass_menu, &mut th.glass_module] {
+            for g in [&mut th.glass_side, &mut th.glass_dock, &mut th.glass_bar, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_control] {
                 let t = g.tint;
                 *g = Glass { tint: base.mix(Col(t.0, t.1, t.2, 255), (t.3 as f32 / 255.).max(0.5)), lens: 0., rim: 0., sat: 1., frost: 1., side: 0. };
             }

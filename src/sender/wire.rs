@@ -307,7 +307,7 @@ pub mod small {
                                 match a[0].as_str().unwrap() {
                                     "EVENT" => {
                                         let e: Event = serde_json::from_value(a[1].clone()).unwrap();
-                                        let ok = e.true_() && t.len() < 65536;
+                                        let ok = e.true_() && t.len() < 140_000;
                                         let _ = tx.send(json!(["OK", e.id, ok, if ok { "" } else { "invalid: too large or badly signed" }]).to_string());
                                         if !ok {
                                             continue;

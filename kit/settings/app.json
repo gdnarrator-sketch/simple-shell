@@ -1,0 +1,10 @@
+{
+  "id": "simple.settings",
+  "name": "Settings",
+  "version": "1.0",
+  "author": "Simple Shell",
+  "about": "Everything you can change.",
+  "size": [720, 620],
+  "min": [560, 420],
+  "asks": []
+}

@@ -476,6 +476,35 @@ pub fn app_right(ui: &mut Ui, a: &App) {
     let l = app_menu(ui.cx, a);
     ui.cx.send(Cmd::Show(Popup::Menu("start".into(), l, (at.0, at.1, false))))
 }
+/// What a right click offers on a place in a Start menu: a folder, the computer, or a page of ours.
+pub fn place_menu(c: &Cmd) -> Vec<Item> {
+    let mut v = vec![Item::new("Open", c.clone())];
+    let mac = crate::plat::mac();
+    match c {
+        Cmd::Finder(p) if p == "computer:" && !mac => {
+            v.push(Item::sep());
+            v.push(Item::new("Manage…", Cmd::Open("compmgmt.msc".into())));
+            v.push(Item::new("Disk Management…", Cmd::Open("diskmgmt.msc".into())));
+            v.push(Item::new("Device Manager…", Cmd::Open("devmgmt.msc".into())));
+            v.push(Item::sep());
+            v.push(Item::new("Properties", Cmd::Uri("ms-settings:about".into())))
+        }
+        Cmd::Finder(p) if !p.is_empty() && !p.ends_with(':') => {
+            if let Some(up) = std::path::Path::new(p).parent().filter(|u| !u.as_os_str().is_empty()) {
+                v.push(Item::new("Show in Enclosing Folder", Cmd::Finder(up.to_string_lossy().into_owned())))
+            }
+            v.push(Item::sep());
+            v.push(Item::new("Open in Terminal", Cmd::Launch("term:".into(), p.clone())));
+            v.push(Item::new("Copy as Path", Cmd::CopyText(p.clone())))
+        }
+        _ => {}
+    }
+    v
+}
+pub fn place_right(ui: &mut Ui, c: &Cmd) {
+    let at = ui.to_screen(ui.i.mouse.0, ui.i.mouse.1);
+    ui.cx.send(Cmd::Show(Popup::Menu("start".into(), place_menu(c), (at.0, at.1, false))))
+}
 pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
     let mut v = vec![];
     if it.kind == Kind::Trash {
@@ -539,4 +568,69 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
         v.push(Item::new("Quit", Cmd::QuitApp(it.key.clone())));
     }
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{Config, Mode};
+    use std::sync::atomic::Ordering::Relaxed;
+    use std::sync::Arc;
+    /// The quick way of drawing glass and shadows gives the same picture as the long way, in every look.
+    #[test]
+    fn same_as_ever() {
+        let (w, h) = (900., 500.);
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        SOFT.store(true, Relaxed);
+        let mut wall = Pixmap::new(1125, 625).unwrap();
+        for (i, p) in wall.data_mut().chunks_exact_mut(4).enumerate() {
+            let (x, y) = (i % 1125, i / 1125);
+            p.copy_from_slice(&[(x / 5) as u8, (y / 3 + if (x / 40 + y / 40) % 2 == 0 { 30 } else { 0 }) as u8, (200 - x / 8) as u8, 255])
+        }
+        let wall = Arc::new(wall);
+        for look in crate::looks::Look::ALL.iter().copied().filter(|l| !crate::theme::Theme::new(&Config { look: *l, ..Default::default() }).fam.panel()) {
+            for mode in [Mode::Light, Mode::Dark] {
+                let cfg = Config { look, mode, dock_pins: (0..5).map(|i| Pin { key: format!("p{i}"), name: format!("App {i}"), path: String::new() }).collect(), ..Default::default() };
+                let th = crate::theme::Theme::new(&cfg);
+                let bd = Backdrop::new(&wall, 0., 0., th.blur * 1.25);
+                let mut cx = Cx { cfg, th, sys: Default::default(), cmds: vec![], icons: crate::icons::IconStore::new(|| {}), wall: bd.clone(), walls: Default::default(), screen: (w, h), scale: 1.25, picture: None, runner: None, mods: Default::default() };
+                let b = Dock::bounds(&cx);
+                let new = || {
+                    let (dw, dh) = ((b.w * 1.25) as u32, (b.h * 1.25) as u32);
+                    let mut c = Canvas::recording(dw, dh, 1.25);
+                    c.origin(b.x, b.y);
+                    c
+                };
+                let (mut c, mut m, mut d) = (new(), Mem::default(), Dock::default());
+                let (mut o, mut m2, mut d2) = (new(), Mem::default(), Dock::default());
+                // the first round only fills the store of icons: glass mirrors what was drawn before
+                for n in 0..28 {
+                    let i = Input { inside: true, focused: true, mouse: (200. + 41. * (n % 14) as f32, h - 30.), ..Default::default() };
+                    let mut go = |c: &mut Canvas, m: &mut Mem, d: &mut Dock| {
+                        c.clear();
+                        let mut u = Ui::new(c, &i, m, &mut cx, 0.02, bd.clone());
+                        d.draw(&mut u);
+                        u.finish()
+                    };
+                    go(&mut c, &mut m, &mut d);
+                    c.flush();
+                    SLOW.store(true, Relaxed);
+                    go(&mut o, &mut m2, &mut d2);
+                    o.flush();
+                    SLOW.store(false, Relaxed);
+                    if n < 14 {
+                        continue;
+                    }
+                    let far = c.px.data().iter().zip(o.px.data()).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+                    if n < 14 {
+                        continue;
+                    }
+                    let at: Vec<_> = c.px.data().iter().zip(o.px.data()).enumerate().filter(|x| x.1 .0.abs_diff(*x.1 .1) > 2).map(|x| (x.0 / 4 % c.px.width() as usize, x.0 / 4 / c.px.width() as usize, *x.1 .0, *x.1 .1)).collect();
+                    // processors round differently: a handful of values may be a little off
+                    assert!(far <= 2 || at.len() <= 12 && far <= 20, "{look:?} {mode:?} picture {n} of {}x{}: {far} at {} places, {:?} set {}", c.px.width(), c.px.height(), at.len(), &at[..at.len().min(12)], crate::icons::SET.load(Relaxed))
+                }
+            }
+        }
+        SOFT.store(false, Relaxed)
+    }
 }

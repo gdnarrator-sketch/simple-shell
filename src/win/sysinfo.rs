@@ -268,7 +268,7 @@ fn notes() -> Result<Vec<Note>> {
     o.truncate(40);
     Ok(o)
 }
-fn reg_str(root: HKEY, k: &str, v: &str) -> Option<String> {
+pub fn reg_str(root: HKEY, k: &str, v: &str) -> Option<String> {
     unsafe {
         let mut b = [0u16; 256];
         let mut n = 512u32;

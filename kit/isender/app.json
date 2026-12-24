@@ -1,0 +1,10 @@
+{
+  "id": "simple.isender",
+  "name": "iSender",
+  "version": "1.0",
+  "author": "Simple Shell",
+  "about": "Private messages without anybody's server, and the community of Simple Shell.",
+  "size": [980, 660],
+  "min": [560, 420],
+  "asks": []
+}

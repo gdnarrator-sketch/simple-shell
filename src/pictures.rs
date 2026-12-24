@@ -111,6 +111,7 @@ pub fn with_dark(now: &str, dark: &Path) -> Result<String, String> {
 pub fn take(target: &str, file: &Path, now: &str) -> Result<String, String> {
     let t = target.strip_prefix("mk-").unwrap_or(target);
     match t {
+        "film" => crate::film::add(file, &file.file_stem().unwrap_or_default().to_string_lossy()),
         "wall" => wall_in(file),
         "wall-dark" => with_dark(now, file),
         _ => icon_in(file),
@@ -118,6 +119,9 @@ pub fn take(target: &str, file: &Path, now: &str) -> Result<String, String> {
 }
 /// Puts it into the settings.
 pub fn put(target: &str, name: String, c: &mut crate::config::Config) {
+    if target == "film" {
+        return c.live = Some(name);
+    }
     match target.strip_prefix("icon:") {
         Some(app) => drop(c.icons.insert(app.into(), name)),
         None => {
@@ -128,30 +132,100 @@ pub fn put(target: &str, name: String, c: &mut crate::config::Config) {
 }
 /// Apps by name, for matching a folder of icons.
 pub fn names(cx: &crate::ui::Cx) -> Vec<(String, String)> {
-    let mut v: Vec<(String, String)> = [("finder", "finder"), ("explorer", "finder"), ("file explorer", "finder"), ("files", "finder"), ("launchpad", "apps"), ("apps", "apps"), ("start", "apps"), ("settings", "settings"), ("system settings", "settings"), ("trash", "trash"), ("recycle bin", "trash"), ("bin", "trash"), ("system monitor", "sysmon"), ("simple shell", "logo"), ("logo", "logo"), ("terminal", "terminal"), ("maps", "maps"), ("isender", "isender"), ("messages", "isender")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+    let mut v: Vec<(String, String)> = [("finder", "finder"), ("explorer", "finder"), ("file explorer", "finder"), ("files", "finder"), ("launchpad", "apps"), ("apps", "apps"), ("start", "apps"), ("settings", "settings"), ("system settings", "settings"), ("trash", "trash"), ("recycle bin", "trash"), ("bin", "trash"), ("system monitor", "sysmon"), ("simple shell", "logo"), ("logo", "logo"), ("terminal", "terminal"), ("maps", "maps"), ("isender", "isender"), ("messages", "isender"), ("activity monitor", "sysmon"), ("trash empty", "trash"), ("trashempty", "trash"), ("trash full", "trash-full"), ("trashfull", "trash-full"), ("folder default", "folder"), ("folder", "folder"), ("theme store", "themestore")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
     v.extend(cx.cfg.dock_pins.iter().map(|p| (p.name.to_lowercase(), p.key.clone())));
     v.extend(cx.sys.apps.iter().map(|p| (p.name.to_lowercase(), p.key.clone())));
     v
 }
-/// The pictures of a folder that carry an app's name, made into icons.
-pub fn matches(dir: &Path, names: &[(String, String)]) -> Vec<(String, String)> {
-    let plain = |s: &str| s.to_lowercase().replace(['-', '_', '.'], " ").split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut v: Vec<(String, String)> = vec![];
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten().take(3000) {
-        let p = e.path();
-        let end = p.extension().map_or(String::new(), |e| e.to_string_lossy().to_lowercase());
-        let Some(stem) = p.file_stem().map(|s| plain(&s.to_string_lossy())) else { continue };
-        if !ENDINGS.contains(&end.as_str()) {
-            continue;
+/// How a name is compared: small letters and single spaces, without "@2x" and the like.
+fn plain(s: &str) -> String {
+    let s = s.to_lowercase();
+    let s = s.split_once('@').map_or(s.as_str(), |x| x.0).to_string();
+    s.replace(['-', '_', '.'], " ").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+/// The same name without its maker, its year and its version: "Microsoft Word 2024" is "word".
+fn bare(s: &str) -> String {
+    let p = plain(s);
+    let mut v: Vec<&str> = p.split(' ').collect();
+    while v.len() > 1 && matches!(v[0], "microsoft" | "google" | "adobe" | "apple" | "mozilla" | "jetbrains" | "ms") {
+        v.remove(0);
+    }
+    while v.len() > 1 && (v[v.len() - 1].chars().all(|c| c.is_ascii_digit()) || matches!(v[v.len() - 1], "app" | "desktop" | "x64" | "64 bit" | "beta")) {
+        v.pop();
+    }
+    v.concat()
+}
+/// The pictures in an icon pack that carry an app's name, made into icons. A pack is a folder or a .zip, with folders
+/// in it or without; when one of those is named after the look in use, it comes first.
+pub fn matches(pack: &Path, names: &[(String, String)], look: &str) -> Vec<(String, String)> {
+    use std::io::Read;
+    let zipped = pack.is_file();
+    let mut l: Vec<(String, u64)> = vec![];
+    let mut zip = None;
+    if zipped {
+        let Ok(b) = std::fs::read(pack) else { return vec![] };
+        if b.len() > 512 << 20 || crate::bomb::found(&b).is_some() {
+            return vec![];
         }
-        let mut made = None;
-        for (_, k) in names.iter().filter(|n| plain(&n.0) == stem) {
-            if v.iter().any(|x| x.0 == *k) {
+        let Ok(mut z) = zip::ZipArchive::new(std::io::Cursor::new(b)) else { return vec![] };
+        for i in 0..z.len().min(8000) {
+            if let Some(n) = z.by_index_raw(i).ok().and_then(|f| Some(f.name().ok()?.replace('\\', "/"))) {
+                l.push((n, i as u64))
+            }
+        }
+        zip = Some(z)
+    } else {
+        let mut dirs = vec![(pack.to_path_buf(), String::new(), 0)];
+        while let Some((d, at, deep)) = dirs.pop() {
+            for e in std::fs::read_dir(d).into_iter().flatten().flatten().take(3000) {
+                let n = format!("{at}{}", e.file_name().to_string_lossy());
+                match e.file_type() {
+                    Ok(t) if t.is_dir() && deep < 4 && dirs.len() < 200 => dirs.push((e.path(), format!("{n}/"), deep + 1)),
+                    Ok(t) if t.is_file() && l.len() < 8000 => l.push((n, 0)),
+                    _ => {}
+                }
+            }
+        }
+    }
+    let look = plain(look);
+    // where it is, how well it fits, and which one it is
+    let mut l: Vec<(bool, usize, String, u64)> = l.into_iter().filter_map(|(n, i)| {
+        let (dir, file) = n.rsplit_once('/').unwrap_or(("", &n));
+        let end = file.rsplit_once('.')?.1.to_lowercase();
+        // what a Mac leaves behind in archives, and the little pictures meant for a menu bar
+        let no = file.starts_with('.') || n.starts_with("__MACOSX") || dir.to_lowercase().split('/').any(|d| matches!(d, "menubar" | "menu bar" | "tray" | "symbolic"));
+        (!no && ENDINGS.contains(&end.as_str())).then(|| (!dir.split('/').any(|d| plain(d) == look), dir.len(), n.clone(), i))
+    }).collect();
+    l.sort();
+    let mut v: Vec<(String, String)> = vec![];
+    let mut made = std::collections::HashMap::<String, Option<String>>::new();
+    for exact in [true, false] {
+        for (app, key) in names {
+            if v.iter().any(|x| x.0 == *key) {
                 continue;
             }
-            made = made.or_else(|| icon_in(&p).ok());
-            if let Some(n) = &made {
-                v.push((k.clone(), n.clone()))
+            let want = if exact { plain(app) } else { bare(app) };
+            for (.., n, i) in &l {
+                let file = n.rsplit('/').next().unwrap_or(n);
+                let stem = file.rsplit_once('.').map_or(file, |x| x.0);
+                if (if exact { plain(stem) } else { bare(stem) }) != want {
+                    continue;
+                }
+                let one = made.entry(n.clone()).or_insert_with(|| {
+                    let b = match &mut zip {
+                        Some(z) => {
+                            let mut b = vec![];
+                            z.by_index(*i as usize).ok()?.take(MOST).read_to_end(&mut b).ok()?;
+                            b
+                        }
+                        None => read(&pack.join(n)).ok()?,
+                    };
+                    icon_of(&b).ok()
+                });
+                if let Some(p) = one {
+                    v.push((key.clone(), p.clone()));
+                    break;
+                }
             }
         }
     }
@@ -216,6 +290,29 @@ pub fn tidy(c: &crate::config::Config) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn icon_packs() {
+        use std::io::Write;
+        assert_eq!((bare("Microsoft Word 2024"), bare("Google_Chrome"), bare("7-Zip"), plain("trashfull@2x")), ("word".into(), "chrome".into(), "7zip".into(), "trashfull".into()));
+        let png = |v: u8| {
+            let mut p = Pixmap::new(32, 32).unwrap();
+            p.fill(tiny_skia::Color::from_rgba8(v, v, v, 255));
+            p.encode_png().unwrap()
+        };
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+        let o = zip::write::SimpleFileOptions::default();
+        for (n, v) in [("p/sequoia/Finder.png", 10), ("p/tahoe/Finder.png", 20), ("p/tahoe/google chrome.png", 30), ("p/menubar/discord.png", 40), ("__MACOSX/p/tahoe/._Discord.png", 50), ("p/tahoe/Word.png", 60), ("p/tahoe/trashfull@2x.png", 70)] {
+            z.start_file(n, o).unwrap();
+            z.write_all(&png(v)).unwrap()
+        }
+        let f = std::env::temp_dir().join(format!("ss-pack-{}.zip", std::process::id()));
+        std::fs::write(&f, z.finish().unwrap().into_inner()).unwrap();
+        let names: Vec<(String, String)> = [("finder", "finder"), ("google chrome", "c"), ("discord", "d"), ("microsoft word", "w"), ("trashfull", "trash-full")].map(|(a, b)| (a.into(), b.into())).into();
+        let m = matches(&f, &names, "Tahoe");
+        assert_eq!(m.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["finder", "c", "trash-full", "w"]);
+        assert_eq!(m[0].1, icon_of(&png(20)).unwrap());
+        let _ = std::fs::remove_file(f);
+    }
     #[test]
     fn every_kind_opens() {
         let mut im = image::RgbaImage::new(40, 30);

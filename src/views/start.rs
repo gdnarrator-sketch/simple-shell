@@ -416,6 +416,9 @@ impl Start {
                     ui.cx.icons.file(ui.c, "", n, true, R::center(b.x + 30., b.cy(), 30., 30.), th.accent);
                     ui.c.text(r(b.x + 56., b.y + 7., b.w - 60., 18.), n, F(12.5, SEMI), th.text, Al::L);
                     ui.c.text(r(b.x + 56., b.y + 25., b.w - 60., 16.), s, F(12., REG), th.text2, Al::L);
+                    if resp.right {
+                        super::dock::place_right(ui, &Cmd::Finder(crate::plat::known(n).unwrap_or_default()))
+                    }
                     if resp.clicked {
                         let p = crate::plat::known(n).unwrap_or_default();
                         ui.cx.send(Cmd::Dismiss);
@@ -509,6 +512,9 @@ impl Start {
             }
             ui.c.text_at(b.x + 12., b.cy() + 6., &t, F(13.5, if i == 0 { SEMI } else { REG }), Col::BLACK.a(0.45));
             ui.c.text_at(b.x + 12., b.cy() + 5., &t, F(13.5, if i == 0 { SEMI } else { REG }), Col::WHITE);
+            if resp.right {
+                super::dock::place_right(ui, &c)
+            }
             if resp.clicked {
                 ui.cx.send(Cmd::Dismiss);
                 ui.cx.send(c)

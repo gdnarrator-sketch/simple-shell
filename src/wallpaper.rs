@@ -1,5 +1,5 @@
-//! The built-in wallpapers: California landscapes kept as HEIC files with a day and a night picture,
-//! and scenes drawn by code. All of them are our own.
+//! The built-in wallpapers: a piece of art and a landscape for the places the Mac looks are named after, kept as
+//! HEIC files with a light and a dark picture, and scenes drawn by code. All of them are our own.
 use crate::config::Look;
 use crate::gfx::Pixmap;
 
@@ -448,6 +448,52 @@ fn ribbons(x: f32, y: f32, px: f32, dk: bool) -> V {
     c
 }
 
+/// Little drawings from the days of sixteen dots by sixteen, for people who like it plain.
+static DOTS: [[&str; 16]; 10] = [
+    // a pearl with googly eyes that sweeps
+    ["......####......", "....##....##....", "...#........#...", "..#..##..##..#..", "..#.#..##..#.#..", ".#..#.###.##..#.", ".#...##..##...#.", ".#............#.", ".#..#......#..#.", "..#..######..#..", "..#..........#..", "...#........#...", "#...##....##...#", ".###..####..###.", "..#..#....#..#..", ".#..#......#..#."],
+    ["................", "....#...#.......", ".....#...#......", "....#...#.......", "................", ".############...", ".#..........###.", ".#..........#..#", ".#..........#..#", ".#..........#..#", ".#..........###.", ".#..........#...", "..#........#....", "...########.....", "................", "##############.."],
+    ["................", "................", "......####......", ".....#....#.....", "....#......###..", "..###.........#.", ".#.............#", "#..............#", "#..............#", ".#............#.", "..############..", "................", "...#...#...#....", "..#...#...#.....", "................", "................"],
+    ["................", "................", "......#####.....", "....##.....#...#", "...#........#.##", "..#..#.......##.", ".#...........#..", "#............#..", ".#...........#..", "..#..........##.", "...#........#.##", "....##.....#...#", "......#####.....", "................", "................", "................"],
+    [".......##.......", ".......##.......", "......#..#......", "......#..#......", ".....#....#.....", "######....######", ".#............#.", "..#..........#..", "...#........#...", "....#......#....", "....#..##..#....", "...#..#..#..#...", "...#.#....#.#...", "..#.#......#.#..", "..##........##..", "................"],
+    ["................", "..............##", "............##.#", "..........##..#.", "........##...#..", "......##....#...", "....##..#...#...", "..##...#...#....", "##....#....#....", ".##..#....#.....", "...##.....#.....", "....#.#..#......", "....##.#.#......", "....#...##......", "................", "................"],
+    ["................", "....####........", "..##....#.......", ".#.....#........", ".#....#.........", "#....#..........", "#....#..........", "#....#.........#", "#.....#.......#.", "#......##...##..", ".#.......###..#.", ".#............#.", "..##........##..", "....########....", "................", "................"],
+    ["................", "..####..........", ".#....#.........", "#..##..#........", "#.#..#..########", "#..##..#.......#", ".#....#..#.#.##.", "..####....#.#...", "................", "................", "................", "................", "................", "................", "................", "................"],
+    ["............###.", "..........##..#.", "........##....#.", ".......#.....#..", "......#...#..#..", ".....#...#...#..", ".....#..#...#...", ".....#.#...#....", "......#...#.....", ".....#.###......", "....#...........", "...#............", "..#.............", ".#..............", "................", "................"],
+    ["................", "....##..........", "..##..##........", ".#......#.......", "#........#......", "#..####...#....#", ".##....#...####.", "........#.......", "....##..........", "..##..##........", ".#......#.......", "#........#......", "#..####...#....#", ".##....#...####.", "........#.......", "................"],
+];
+fn pixels(x: f32, y: f32, px: f32, dk: bool) -> V {
+    let (ground, ink) = if dk { (hex(0x232326), hex(0x8b8b92)) } else { (hex(0xecebe8), hex(0x55555c)) };
+    let dot = 0.0068; // one dot
+    // rows leaning to the right, every other one moved half a step along
+    let (u, v) = (x * 0.970 + y * 0.242, y * 0.970 - x * 0.242);
+    let step = 0.176;
+    let j = (v / step).floor();
+    let sh = if j as i32 & 1 == 0 { 0. } else { step * 0.5 };
+    let i = ((u + sh) / step).floor();
+    let (a, b) = ((u + sh) / step - i, v / step - j);
+    let (ii, jj) = (i as i32, j as i32);
+    let k = (ii * 3 + jj * 7).rem_euclid(DOTS.len() as i32) as usize;
+    // turned back upright inside of its cell
+    let (cx, cy) = ((a - 0.5) * step, (b - 0.5) * step);
+    let t = (hash(ii, jj) - 0.5) * 0.34 - 0.244;
+    let (c, s) = (t.cos(), t.sin());
+    let (gx, gy) = ((cx * c - cy * s) / dot + 8., (cx * s + cy * c) / dot + 8.);
+    let at = |p: i32, q: i32| (0..16).contains(&p) && (0..16).contains(&q) && DOTS[k][q as usize].as_bytes()[p as usize] == b'#';
+    // how much of this pixel is ink, soft by one pixel at the edges of the dots
+    let e = (px / dot).clamp(0.02, 1.) * 0.5;
+    let mut ink_on = 0.;
+    let part = |g: f32, p: i32| ((g + e).min(p as f32 + 1.) - (g - e).max(p as f32)).max(0.) / (2. * e);
+    for q in (gy - e).floor() as i32..=(gy + e).floor() as i32 {
+        for p in (gx - e).floor() as i32..=(gx + e).floor() as i32 {
+            if at(p, q) {
+                ink_on += part(gx, p) * part(gy, q)
+            }
+        }
+    }
+    mix(ground, ink, ink_on)
+}
+
 pub struct Pic {
     pub id: &'static str,
     pub name: &'static str,
@@ -456,10 +502,20 @@ pub struct Pic {
 }
 macro_rules! land {
     ($id:literal, $name:literal, $place:literal) => {
-        (Pic { id: $id, name: $name, place: $place }, include_bytes!(concat!("../assets/wallpapers/", $id, ".heic")), [include_bytes!(concat!("../assets/wallpapers/", $id, "-day.jpg")), include_bytes!(concat!("../assets/wallpapers/", $id, "-night.jpg"))])
+        (Pic { id: $id, name: $name, place: $place }, crate::gfx::outside!(concat!("../assets/wallpapers/", $id, ".heic")), [crate::gfx::outside!(concat!("../assets/wallpapers/", $id, "-day.jpg")), crate::gfx::outside!(concat!("../assets/wallpapers/", $id, "-night.jpg"))])
     };
 }
-/// Landscapes: the place a look is named after, the file, and small copies for lists
+/// Art: one piece for each of the places, abstract, and what a look starts with
+pub static ART: &[(Pic, &[u8], [&[u8]; 2])] = &[
+    land!("art-golden-gate", "Golden Gate", ""),
+    land!("art-tahoe", "Tahoe", ""),
+    land!("art-sequoia", "Sequoia", ""),
+    land!("art-sonoma", "Sonoma", ""),
+    land!("art-ventura", "Ventura", ""),
+    land!("art-monterey", "Monterey", ""),
+    land!("art-big-sur", "Big Sur", ""),
+];
+/// Landscapes: the real place a look is named after, the file, and small copies for lists
 pub static LAND: &[(Pic, &[u8], [&[u8]; 2])] = &[
     land!("golden-gate", "Golden Gate", "San Francisco"),
     land!("lake-tahoe", "Lake Tahoe", "Sierra Nevada"),
@@ -478,6 +534,7 @@ pub static LAND: &[(Pic, &[u8], [&[u8]; 2])] = &[
 ];
 type Scene = fn(f32, f32, f32, bool) -> V;
 pub static DRAWN: &[(Pic, Scene)] = &[
+    (Pic { id: "dots", name: "Sixteen Dots", place: "" }, pixels),
     (Pic { id: "span", name: "Span", place: "" }, golden),
     (Pic { id: "still-water", name: "Still Water", place: "" }, tahoe),
     (Pic { id: "shafts", name: "Shafts", place: "" }, sequoia),
@@ -492,7 +549,7 @@ pub static DRAWN: &[(Pic, Scene)] = &[
     (Pic { id: "ribbons", name: "Ribbons", place: "" }, ribbons),
 ];
 pub fn find(id: &str) -> Option<&'static Pic> {
-    LAND.iter().map(|l| &l.0).chain(DRAWN.iter().map(|d| &d.0)).find(|p| p.id == id)
+    ART.iter().chain(LAND).map(|l| &l.0).chain(DRAWN.iter().map(|d| &d.0)).find(|p| p.id == id)
 }
 /// What a saved wallpaper means: a built-in picture and whether it is the dark one. None for a file.
 /// "Tahoe:dark" is a look's own picture, "scene:silk" follows light and dark mode, "scene:silk:dark" doesn't.
@@ -525,7 +582,15 @@ pub fn render(look: Look, dark: bool, w: u32, h: u32) -> Pixmap {
     draw(look.scene(), dark, w, h)
 }
 pub fn draw(id: &str, dark: bool, w: u32, h: u32) -> Pixmap {
-    let Some(l) = LAND.iter().find(|l| l.0.id == id) else { return code(DRAWN.iter().find(|d| d.0.id == id).map_or(silk, |d| d.1), dark, w, h) };
+    // the pictures stay outside of our sealed apps, and there is only one copy of them
+    #[cfg(target_arch = "wasm32")]
+    return crate::guest::pixels("scene", &format!("{id} {dark} {w} {h}")).unwrap_or_else(|| Pixmap::new(w.max(1), h.max(1)).unwrap());
+    #[cfg(not(target_arch = "wasm32"))]
+    paint(id, dark, w, h)
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn paint(id: &str, dark: bool, w: u32, h: u32) -> Pixmap {
+    let Some(l) = ART.iter().chain(LAND).find(|l| l.0.id == id) else { return code(DRAWN.iter().find(|d| d.0.id == id).map_or(silk, |d| d.1), dark, w, h) };
     // small ones come from the small copy, which reads in a moment
     let small = w <= 640;
     let p = if small { crate::gfx::decode(l.2[dark as usize], 640) } else { crate::heic::load(l.1, dark) };
@@ -575,7 +640,7 @@ mod tests {
         for l in Look::ALL {
             assert!(find(l.scene()).is_some(), "{l:?}");
         }
-        assert_eq!(built_in("Tahoe:dark", false), Some(("lake-tahoe", true)));
+        assert_eq!(built_in("Tahoe:dark", false), Some(("art-tahoe", true)));
         assert_eq!(built_in("scene:silk", true), Some(("silk", true)));
         assert_eq!(built_in("scene:silk:light", true), Some(("silk", false)));
         assert_eq!(built_in("C:\\Pictures\\a.png", true), None);
@@ -583,7 +648,7 @@ mod tests {
     }
     #[test]
     fn landscapes_open_by_day_and_by_night() {
-        for l in LAND {
+        for l in ART.iter().chain(LAND) {
             let (a, b) = (draw(l.0.id, false, 960, 540), draw(l.0.id, true, 960, 540));
             let m = |p: &Pixmap| p.data().iter().step_by(97).map(|v| *v as f32).sum::<f32>();
             assert!(m(&a) > m(&b) * 1.2, "{}: the night picture should be darker", l.0.id);

@@ -59,7 +59,7 @@ impl Settings {
     pub(super) fn letters(&mut self, ui: &mut Ui, f: &mut Form, c: &mut Config) {
         use crate::fonts;
         f.head(ui, "Letters and Emoji");
-        let busy = fonts::BUSY.lock().unwrap().clone();
+        let busy = fonts::busy();
         if busy.is_some() {
             ui.m.blink = true
         }

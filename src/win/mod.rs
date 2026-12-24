@@ -1,4 +1,5 @@
 //! The Windows front end: owns every surface, routes input, and carries out commands.
+mod install;
 mod apart;
 mod silent;
 mod wobble;
@@ -6,6 +7,7 @@ pub mod apps;
 pub mod desk;
 pub mod fx;
 pub mod gpu;
+pub mod film;
 pub mod live;
 pub mod perf;
 pub mod shellio;
@@ -221,8 +223,10 @@ enum V {
     Sysmon(sysmon::Sysmon),
     Terminal(terminal::Terminal),
     Maps(maps::Maps),
+    Sse(Box<sse::Sse>),
     Space(space::Space),
-    Sender(Box<sender::Sender>),
+    Sender(Box<crate::sealed::Window>),
+    Store(Box<store::Store>),
     Menu(menu::Menu),
     Control(control::Control),
     Notify(notify::Notify),
@@ -230,10 +234,11 @@ enum V {
     Launch(launchpad::Launchpad),
     Switch(switcher::Switcher),
     Alert(window::Alert),
+    Stranger(stranger::Asks),
     Mission(fx::Mission),
     Genie(fx::Genie),
     Finder(finder::Finder),
-    Settings(settings::Settings),
+    Settings(crate::sealed::Panel),
     About(window::About),
     News(news::News),
     Diag(diag::Diag),
@@ -243,14 +248,14 @@ enum V {
 impl V {
     /// Transient surfaces that close on an outside click.
     fn popup(&self) -> bool {
-        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_))
+        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_) | V::Stranger(_))
     }
     fn window(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
+        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_))
     }
     /// Can be resized and zoomed
     fn sizes(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Space(_) | V::Sender(_) | V::Maker(_))
+        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_))
     }
     fn bounds(&self, cx: &Cx) -> Option<R> {
         Some(match self {
@@ -265,6 +270,7 @@ impl V {
             V::Launch(l) => l.bounds(cx),
             V::Switch(s) => s.bounds(cx),
             V::Alert(a) => a.bounds(cx),
+            V::Stranger(a) => a.bounds(cx),
             V::Mission(_) | V::Setup(_) | V::Boot(_) | V::Desktop(_) => r(0., 0., cx.screen.0, cx.screen.1),
             V::Panel(_) => panel::Panel::bounds(cx),
             V::Start(s) => s.bounds(cx),
@@ -395,6 +401,15 @@ impl Shell {
     }
     /// A picture someone chose has been read.
     fn pictured(&mut self, t: String, r: std::result::Result<String, String>) {
+        if let (true, Ok(p)) = (t.starts_with("store:"), &r) {
+            for x in &mut self.panes {
+                if let V::Store(s) = &mut x.v {
+                    s.picked(p);
+                    x.s.dirty = true
+                }
+            }
+            return;
+        }
         if let (Some(to), Ok(p)) = (t.strip_prefix("isender:"), &r) {
             use crate::sender::engine::Do;
             let file = std::path::PathBuf::from(p);
@@ -421,6 +436,18 @@ impl Shell {
             Err(e) => self.exec(Cmd::Show(Popup::Alert("This picture can't be used".into(), e, "OK".into(), Box::new(Cmd::Dismiss))), 0),
         }
     }
+    /// The window of an .sse app. One that is open already comes to the front.
+    fn sse(&mut self, id: &str, name: &str, size: (f32, f32), class: PCWSTR) {
+        if let Some(n) = self.panes.iter().position(|p| matches!(&p.v, V::Sse(v) if v.id == id) && !p.dying) {
+            let id = self.panes[n].s.hwnd.0 as isize;
+            return self.activate(id);
+        }
+        let (w, h) = sse::Sse::size(&self.cx.th, size);
+        self.window(V::Sse(Box::new(sse::Sse::new(id))), class, name, w, h);
+        if let Some(p) = self.panes.last() {
+            crate::sse::OPEN.lock().unwrap().insert(p.s.hwnd.0 as isize, (id.into(), name.into()));
+        }
+    }
     /// iSender's engine, started when it is needed.
     fn isender(&mut self) -> Arc<crate::sender::engine::Engine> {
         let tx = self.tx.clone();
@@ -436,12 +463,25 @@ impl Shell {
             return self.activate(id);
         }
         let e = self.isender();
-        let (w, h) = sender::Sender::SIZE;
-        self.window(V::Sender(Box::new(sender::Sender::new(e, to))), w!("SimpleShell.isender"), "iSender", w, h)
+        let (w, h) = crate::sealed::Window::SIZE;
+        self.window(V::Sender(Box::new(crate::sealed::Window::new(e, to))), w!("SimpleShell.isender"), "iSender", w, h)
+    }
+    fn store(&mut self, to: &str) {
+        if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Store(_)) && !p.dying) {
+            if let V::Store(s) = &mut self.panes[n].v {
+                s.go(to)
+            }
+            self.panes[n].s.dirty = true;
+            let id = self.panes[n].s.hwnd.0 as isize;
+            return self.activate(id);
+        }
+        let e = self.isender();
+        let (w, h) = store::Store::SIZE;
+        self.window(V::Store(Box::new(store::Store::new(e, to))), w!("SimpleShell.themestore"), "Theme Store", w, h)
     }
     /// Something changed in iSender, and maybe somebody wrote.
     fn letter(&mut self, n: Option<crate::sender::engine::Note>) {
-        self.dirty(|v| matches!(v, V::Sender(_) | V::Settings(_) | V::Setup(_)));
+        self.dirty(|v| matches!(v, V::Sender(_) | V::Store(_) | V::Settings(_) | V::Setup(_)));
         let u = crate::sender::get().map_or(0, |e| e.view.lock().unwrap().unread());
         if self.cx.sys.unread != u {
             self.cx.sys.unread = u;
@@ -687,7 +727,7 @@ impl Shell {
     fn panel(&mut self, v: V) -> Option<isize> {
         let s = self.cx.scale;
         let b = v.bounds(&self.cx)?;
-        let focus = matches!(v, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_));
+        let focus = matches!(v, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_));
         let opaque = matches!(v, V::Mission(_));
         let ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | if focus { WINDOW_EX_STYLE(0) } else { WS_EX_NOACTIVATE } | if matches!(v, V::Skin(_) | V::Hud(_)) { WS_EX_TRANSPARENT } else { WINDOW_EX_STYLE(0) };
         let q = ((b.x * s) as i32, (b.y * s) as i32, (b.w * s).ceil() as i32, (b.h * s).ceil() as i32);
@@ -750,7 +790,7 @@ impl Shell {
         for p in &mut self.panes {
             if p.v.popup() && !p.dying {
                 p.dying = true;
-                focus |= matches!(p.v, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_));
+                focus |= matches!(p.v, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_));
                 if matches!(p.v, V::Menu(_)) {
                     p.fade = p.fade.min(0.6)
                 }
@@ -844,6 +884,7 @@ impl Shell {
                 return;
             }
             Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: None }),
+            Popup::Stranger(s) => V::Stranger(stranger::Asks::new(*s)),
             Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: Some((t, *c)) }),
         };
         self.catch(true);
@@ -1061,7 +1102,7 @@ impl Shell {
                     self.activate(id)
                 } else {
                     let (w, h) = settings::Settings::size(&self.cx.th);
-                    self.window(V::Settings(settings::Settings::new(&p)), w!("SimpleShell.settings"), self.cx.th.app_name("settings"), w, h)
+                    self.window(V::Settings(crate::sealed::Panel::new(&p)), w!("SimpleShell.settings"), self.cx.th.app_name("settings"), w, h)
                 }
             }
             Cmd::Activate(id) => self.activate(id),
@@ -1081,7 +1122,7 @@ impl Shell {
                 let l: Vec<&Win> = self.cx.sys.windows.iter().filter(|w| !w.min).collect();
                 match l.iter().find(|w| w.id == self.cx.sys.active).or(l.first()).map(|w| w.key.clone()) {
                     Some(k) => self.exec(Cmd::QuitApp(k), 0),
-                    None if self.panes.iter().any(|p| matches!(p.v, V::Alert(_)) && !p.dying) => {}
+                    None if self.panes.iter().any(|p| matches!(p.v, V::Alert(_) | V::Stranger(_)) && !p.dying) => {}
                     None => self.popup(menubar::leave_question()),
                 }
             }
@@ -1144,18 +1185,19 @@ impl Shell {
             Cmd::Picture(t) => {
                 let (tx, now) = (self.tx.clone(), self.wall_now(&t));
                 std::thread::spawn(move || {
-                    if let Some(p) = pick("Pictures", &endings()) {
-                        let r = if t.starts_with("isender:") { Ok(p.clone()) } else { crate::pictures::take(&t, std::path::Path::new(&p), &now) };
+                    let film = t == "store:live" || t == "film";
+                    if let Some(p) = if film { pick("Videos", &crate::film::ENDINGS.iter().map(|e| format!("*.{e}")).collect::<Vec<_>>().join(";")) } else { pick("Pictures", &endings()) } {
+                        let r = if t.starts_with("isender:") || t.starts_with("store:") { Ok(p.clone()) } else { crate::pictures::take(&t, std::path::Path::new(&p), &now) };
                         tx.send(Upd::Pic(t, r))
                     }
                 });
             }
             Cmd::IconReset(k) => drop(self.cx.cfg.icons.remove(&k)),
-            Cmd::IconFolder => {
-                let (tx, l) = (self.tx.clone(), crate::pictures::names(&self.cx));
+            Cmd::IconPack(zip) => {
+                let (tx, l, look) = (self.tx.clone(), crate::pictures::names(&self.cx), self.cx.cfg.look.name());
                 std::thread::spawn(move || {
-                    if let Some(p) = pick_folder() {
-                        tx.send(Upd::Pics(crate::pictures::matches(std::path::Path::new(&p), &l)))
+                    if let Some(p) = if zip { pick("Icon packs", "*.zip") } else { pick_folder() } {
+                        tx.send(Upd::Pics(crate::pictures::matches(std::path::Path::new(&p), &l, look)))
                     }
                 });
             }
@@ -1243,7 +1285,12 @@ impl Shell {
                         let (w, h) = terminal::Terminal::SIZE;
                         self.window(V::Terminal(terminal::Terminal::new(&a)), w!("SimpleShell.terminal"), "Terminal", w, h)
                     }
+                    "widget" => {
+                        let rows = widgets::rows(self.cx.screen.1 - self.cx.th.bar_h - self.cx.th.panel_h - 80.);
+                        widgets::toggle(&mut self.cx.cfg.widgets, &a, rows)
+                    }
                     "isender" => self.chat(&a),
+                    "themestore" => self.store(&a),
                     "space" => {
                         let (w, h) = space::Space::SIZE;
                         self.window(V::Space(space::Space::new(&a)), w!("SimpleShell.space"), "Disk Map", w, h)
@@ -1252,9 +1299,28 @@ impl Shell {
                         let (w, h) = maps::Maps::SIZE;
                         self.window(V::Maps(maps::Maps::new(&a)), w!("SimpleShell.maps"), "Maps", w, h)
                     }
+                    "sse-add" => match crate::sse::question(&a) {
+                        Ok((t, b, y)) => self.popup(Popup::Alert(t, b, y, Box::new(Cmd::App("sse-put".into(), a)))),
+                        Err(e) => self.popup(Popup::Alert("This app can't be added".into(), e, "OK".into(), Box::new(Cmd::Dismiss))),
+                    },
+                    "sse-put" => match std::fs::read(&a).map_err(|e| e.to_string()).and_then(|b| crate::sse::install(&b)) {
+                        Ok(i) => {
+                            Arc::make_mut(&mut self.cx.sys.apps).retain(|a| !a.key.starts_with("sse:"));
+                            Arc::make_mut(&mut self.cx.sys.apps).extend(crate::sse::added());
+                            self.exec(Cmd::App(format!("sse:{}", i.id), String::new()), 0)
+                        }
+                        Err(e) => self.popup(Popup::Alert("This app can't be added".into(), e, "OK".into(), Box::new(Cmd::Dismiss))),
+                    },
+                    "calc" => self.sse(&k, "Calculator", (430., 430.), w!("SimpleShell.calc")),
+                    k if k.starts_with("sse:") => {
+                        let i = crate::sse::added_one(k).unwrap_or_default();
+                        self.sse(k, &i.name, i.size, w!("SimpleShell.sse"))
+                    }
                     _ => {}
                 }
             }
+            Cmd::Open(p) if p.to_lowercase().ends_with(".sse") => self.exec(Cmd::App("sse-add".into(), p), 0),
+            Cmd::Launch(k, _) if k.starts_with("sse:") => self.exec(Cmd::App(k, String::new()), 0),
             Cmd::Account => drop(self.isender()),
             Cmd::AccountOut => {
                 self.isender().send(crate::sender::engine::Do::SignOut);
@@ -1501,7 +1567,7 @@ impl Shell {
                 }
                 Err(e) => self.popup(Popup::Alert("The plugin wasn't created".into(), e, "OK".into(), Box::new(Cmd::Dismiss))),
             },
-            Cmd::ConfigChanged => {}
+            Cmd::ConfigChanged => self.dirty(|v| matches!(v, V::Settings(_))),
             c => {
                 let _ = self.work.send(c);
             }
@@ -1573,6 +1639,7 @@ impl Shell {
             V::Launch(v) => v.draw(&mut ui),
             V::Switch(v) => v.draw(&mut ui),
             V::Alert(v) => v.draw(&mut ui),
+            V::Stranger(v) => v.draw(&mut ui),
             V::Mission(v) => v.draw(&mut ui),
             V::Panel(v) => v.draw(&mut ui),
             V::Desktop(v) => v.draw(&mut ui),
@@ -1585,8 +1652,10 @@ impl Shell {
             V::Sysmon(v) => act = v.draw(&mut ui, w, h),
             V::Terminal(v) => act = v.draw(&mut ui, w, h),
             V::Maps(v) => act = v.draw(&mut ui, w, h),
+            V::Sse(v) => act = v.draw(&mut ui, w, h),
             V::Space(v) => act = v.draw(&mut ui, w, h),
             V::Sender(v) => act = v.draw(&mut ui, w, h),
+            V::Store(v) => act = v.draw(&mut ui, w, h),
             V::Finder(v) => act = v.draw(&mut ui, w, h),
             V::Settings(v) => act = v.draw(&mut ui, w, h),
             V::About(v) => act = v.draw(&mut ui, w, h),
@@ -1621,6 +1690,10 @@ impl Shell {
                     let _ = SetWindowTextW(p.s.hwnd, &HSTRING::from(f.title()));
                 }
             }
+        }
+        let wants = if let V::Sse(v) = &mut p.v { std::mem::take(&mut v.wants) } else { vec![] };
+        for e in wants {
+            self.update(Upd::PlugDo(e))
         }
         for c in std::mem::take(&mut self.cx.cmds) {
             self.exec(c, id)
@@ -1706,25 +1779,52 @@ impl Shell {
             _ => {}
         }
     }
-    /// Title bars never hide behind the menu bar.
+    /// No window hides behind our bars, whoever draws its title bar. Windows keeps maximized ones clear by itself, but
+    /// not those that were maximized in a moment when it had forgotten about the bars.
     fn below_bar(&mut self, decos: &[Deco]) {
-        if self.full || unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } < 0 {
+        if self.full || self.setup || self.peek || self.cx.th.stock || unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } < 0 {
             return;
         }
-        let bar = (self.cx.th.bar_h * self.cx.scale) as i32;
-        self.nudged.retain(|k, _| decos.iter().any(|d| d.id == *k));
-        for d in decos {
-            let h = hw(d.id);
-            // only the primary monitor has a bar
-            let on = d.r.0 < self.px.0 && d.r.2 > 0 && d.r.1 > -bar * 2 && d.r.1 < bar;
-            // a window that insists on its place is asked once, not every second
-            if on && self.nudged.get(&d.id) != Some(&d.r) && unsafe { !IsZoomed(h).as_bool() } {
-                self.nudged.insert(d.id, d.r);
-                let mut q = RECT::default();
-                unsafe {
-                    let _ = GetWindowRect(h, &mut q);
-                    let _ = SetWindowPos(h, None, q.left, q.top + bar - d.r.1, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        let Some(a) = desk::wanted() else { return };
+        let wins: Vec<isize> = self.cx.sys.windows.iter().filter(|w| !w.min).map(|w| w.id).filter(|id| self.find(*id).is_none()).collect();
+        self.nudged.retain(|k, _| wins.contains(k));
+        for id in wins {
+            let h = hw(id);
+            unsafe {
+                if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || IsHungAppWindow(h).as_bool() {
+                    continue;
                 }
+                let big = IsZoomed(h).as_bool();
+                let mut o = RECT::default();
+                if GetWindowRect(h, &mut o).is_err() {
+                    continue;
+                }
+                let st = GetWindowLongW(h, GWL_STYLE) as u32;
+                // what we look at: all of a maximized window, otherwise what can be seen of it, with the bar we draw on top
+                let f = match decos.iter().find(|d| d.id == id) {
+                    _ if big => (o.left, o.top, o.right, o.bottom),
+                    Some(d) => { let f = apps::frame(h); (f.left, d.r.1.min(f.top), f.right, f.bottom) }
+                    None => { let f = apps::frame(h); (f.left, f.top, f.right, f.bottom) }
+                };
+                let lip = if st & WS_THICKFRAME.0 != 0 {
+                    let d = GetDpiForWindow(h).max(96);
+                    GetSystemMetricsForDpi(SM_CXSIZEFRAME, d) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, d)
+                } else { 0 };
+                // a game or a film in full screen behind the window in front stays as it is
+                let whole = o.left <= 0 && o.top <= 0 && o.right >= self.px.0 && o.bottom >= self.px.1 && o.left > -self.px.0;
+                let store = apps::class(h) == "ApplicationFrameWindow" && !(o.left < 0 && o.right > self.px.0);
+                if whole && (lip == 0 || store) {
+                    continue;
+                }
+                let Some(q) = desk::clear(f, self.px, (a.left, a.top, a.right, a.bottom), big, lip) else { continue };
+                // a window that insists on its place is asked once, not every second
+                if self.nudged.get(&id) == Some(&f) {
+                    continue;
+                }
+                self.nudged.insert(id, f);
+                let (x, y, w, t) = (o.left + q.0 - f.0, o.top + q.1 - f.1, (o.right - o.left) + (q.2 - q.0) - (f.2 - f.0), (o.bottom - o.top) + (q.3 - q.1) - (f.3 - f.1));
+                let fixed = !big && st & WS_THICKFRAME.0 == 0;
+                let _ = SetWindowPos(h, None, x, y, w, t, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS | if fixed { SWP_NOSIZE } else { Default::default() });
             }
         }
     }
@@ -1850,8 +1950,9 @@ impl Shell {
                 (WM_MOUSEMOVE, Grip::Size(h, ed, r0, c0)) => {
                     let (h, ed, r0, c0) = (*h, *ed, *r0, *c0);
                     let (dx, dy) = (c.0 - c0.0, c.1 - c0.1);
-                    let min = ((560. + 2. * M) * s) as i32;
-                    let minh = ((320. + 2. * M) * s) as i32;
+                    let least = self.find(h).and_then(|n| if let V::Sse(v) = &self.panes[n].v { Some(sse::Sse::size(&self.cx.th, v.info.min)) } else { None }).unwrap_or((560., 320.));
+                    let min = ((least.0 + 2. * M) * s) as i32;
+                    let minh = ((least.1 + 2. * M) * s) as i32;
                     let mut q = r0;
                     if ed & 1 != 0 { q.left = (q.left + dx).min(q.right - min) }
                     if ed & 2 != 0 { q.right = (q.right + dx).max(q.left + min) }
@@ -1995,7 +2096,7 @@ impl Shell {
                 // clicking another app closes Spotlight and friends
                 // (activation can bounce once while the panel is first shown)
                 // a question waits for its answer whatever happens around it
-                if !i.focused && p.v.popup() && !matches!(p.v, V::Alert(_)) && !p.dying && p.s.m.age > 0.3 {
+                if !i.focused && p.v.popup() && !matches!(p.v, V::Alert(_) | V::Stranger(_)) && !p.dying && p.s.m.age > 0.3 {
                     return self.dismiss();
                 }
             }
@@ -2043,7 +2144,7 @@ impl Shell {
             }
             Upd::Audio(_) => {}
             Upd::Outputs(o) => set!(outputs, o, V::Settings(_)),
-            Upd::Battery(b) => set!(battery, b, V::Bar(_) | V::Panel(_) | V::Settings(_) | V::Notify(_)),
+            Upd::Battery(b) => set!(battery, b, V::Desktop(_) | V::Bar(_) | V::Panel(_) | V::Settings(_) | V::Notify(_)),
             Upd::Load(c, m) => {
                 self.cx.sys.cpu = c;
                 self.cx.sys.mem = m;
@@ -2493,8 +2594,8 @@ impl Shell {
         desk::keep(Some(q))
     }
     fn wallpaper(&mut self) {
-        let live = self.cx.cfg.live.as_deref().and_then(crate::live::index).filter(|_| !self.cx.cfg.lite && self.cx.cfg.mod_wallpaper.is_none());
-        let key = if self.cx.th.stock { "stock".to_string() } else if let Some(n) = live { format!("live|{n}") } else { wall_id(&self.cx.cfg, self.cx.th.dark) };
+        let live = self.cx.cfg.live.as_deref().and_then(live::what).filter(|_| !self.cx.cfg.lite && self.cx.cfg.mod_wallpaper.is_none());
+        let key = if self.cx.th.stock { "stock".to_string() } else if let Some(n) = live { match n { live::What::Scene(n) => format!("live|{n}"), _ => self.cx.cfg.live.clone().unwrap_or_default() } } else { wall_id(&self.cx.cfg, self.cx.th.dark) };
         if key == self.wall_key {
             return;
         }
@@ -2512,6 +2613,13 @@ impl Shell {
                     p
                 });
                 desk::set_wallpaper(&f.to_string_lossy());
+                return tx.send(Upd::Wall(key, p));
+            }
+            if key.starts_with("film:") {
+                let Some(p) = crate::film::picture(&key, w, h) else { return };
+                if let Some(f) = crate::film::still(&key) {
+                    desk::set_wallpaper(&f.to_string_lossy())
+                }
                 return tx.send(Upd::Wall(key, p));
             }
             if key == "stock" {
@@ -2667,13 +2775,13 @@ impl Shell {
     /// The moving wallpaper runs only where someone can see it.
     fn show_live(&self) {
         let c = &self.cx.cfg;
-        let scene = c.live.as_deref().and_then(crate::live::index).filter(|_| !c.lite && !self.cx.th.stock && !self.setup && c.own_desktop && c.mod_wallpaper.is_none());
+        let scene = c.live.as_deref().and_then(live::what).filter(|_| !c.lite && !self.cx.th.stock && !self.setup && c.own_desktop && c.mod_wallpaper.is_none());
         let on_battery = self.cx.sys.battery.map_or(false, |b| !b.1);
         let covered = {
             let a = desk::work_area();
             self.cx.sys.windows.iter().any(|w| !w.min && w.rect.0 <= a.left + 8 && w.rect.1 <= a.top + 40 && w.rect.2 >= a.right - 8 && w.rect.3 >= a.bottom - 8)
         };
-        let still = covered || (on_battery && !c.live_battery) || self.panes.iter().any(|p| matches!(p.v, V::Boot(_)));
+        let still = covered || c.live_fps == 0 || (on_battery && !c.live_battery) || self.panes.iter().any(|p| matches!(p.v, V::Boot(_)));
         live::want(live::Want { scene: scene.filter(|_| !self.full), fps: c.live_fps, still })
     }
     fn reload_mods(&self) {
@@ -2929,6 +3037,7 @@ impl Shell {
         wobble::SOFT.store((c.wobble * 100.) as u32, Relaxed);
         silent::set(c.silent);
         shield::STARTUP.store(c.guard_on && c.guard_startup, Relaxed);
+        shield::UNSIGNED.store(c.guard_unsigned, Relaxed);
         shield::ONLINE.store(c.guard_on && c.guard_online, Relaxed)
     }
     /// Nothing has moved for a while: hand memory back until something does.
@@ -2936,6 +3045,7 @@ impl Shell {
         self.rested = true;
         gpu::rest();
         self.cx.icons.rest();
+        crate::gfx::forget_glass();
         unsafe {
             use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
             let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
@@ -3010,7 +3120,8 @@ impl Shell {
             }
             self.poll_mods();
             for p in &mut self.panes {
-                match &p.v {
+                match &mut p.v {
+                    V::Sse(v) => p.s.dirty |= v.fresh(),
                     V::Terminal(t) => p.s.dirty |= t.fresh(),
                     V::Maps(m) => p.s.dirty |= m.fresh(),
                     _ => {}
@@ -3217,7 +3328,7 @@ fn plugin_thread(tx: Tx, rx: mpsc::Receiver<PMsg>) {
 fn classes() {
     unsafe {
         let inst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
-        for n in [w!("SimpleShell.panel"), w!("SimpleShell.finder"), w!("SimpleShell.settings"), w!("SimpleShell.about"), w!("SimpleShell.news"), w!("SimpleShell.diag"), w!("SimpleShell.catch"), w!("SimpleShell.sysmon"), w!("SimpleShell.desktop"), w!("SimpleShell.docs"), w!("SimpleShell.terminal"), w!("SimpleShell.maps"), w!("SimpleShell.maker"), w!("SimpleShell.space"), w!("SimpleShell.isender")] {
+        for n in [w!("SimpleShell.panel"), w!("SimpleShell.finder"), w!("SimpleShell.settings"), w!("SimpleShell.about"), w!("SimpleShell.news"), w!("SimpleShell.diag"), w!("SimpleShell.catch"), w!("SimpleShell.sysmon"), w!("SimpleShell.desktop"), w!("SimpleShell.docs"), w!("SimpleShell.terminal"), w!("SimpleShell.maps"), w!("SimpleShell.maker"), w!("SimpleShell.space"), w!("SimpleShell.isender"), w!("SimpleShell.themestore"), w!("SimpleShell.calc"), w!("SimpleShell.sse")] {
             RegisterClassExW(&WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 style: CS_DBLCLKS,
@@ -3362,8 +3473,13 @@ fn shell() {
     sh.takeover();
     sh.hold();
     if sh.cx.cfg.setup_done {
-        std::thread::spawn(startup::register);
+        std::thread::spawn(|| {
+            shellio::com();
+            startup::register();
+            install::once()
+        });
         sh.noises();
+        crate::sealed::begin();
         if crate::sender::known() {
             sh.isender();
         }
@@ -3389,8 +3505,9 @@ fn shell() {
     watch::keyboard();
     // SS_OPEN=maps opens one of our apps right away, for tests and pictures
     if let Ok(a) = std::env::var("SS_OPEN") {
+        crate::sealed::peek();
         for a in a.split(',') {
-            sh.exec(if a == "diagnostics" { Cmd::Diagnose } else { Cmd::Launch(a.into(), String::new()) }, 0)
+            sh.exec(if a == "settings" { Cmd::Settings("Desktop & Dock".into()) } else if a == "diagnostics" { Cmd::Diagnose } else if a.contains('\\') { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
         }
     }
     sh.run(rx);
@@ -3481,6 +3598,10 @@ fn guard() {
 }
 pub fn main() {
     let a: Vec<String> = std::env::args().collect();
+    if let Some(c) = crate::sse::chore(&a) {
+        std::process::exit(c)
+    }
+    crate::sse::ASIDE.store(true, std::sync::atomic::Ordering::Relaxed);
     match a.get(1).map(|s| s.as_str()) {
         Some("--restore") => {
             shellio::com();
@@ -3491,6 +3612,7 @@ pub fn main() {
         Some("--tweak") => std::process::exit(perf::helper(&a[2..])),
         Some("--repair-app") => std::process::exit(std::env::args().nth(2).map_or(1, |p| shield::helper(&p))),
         Some("--uninstall") => startup::asked(),
+        Some("--install") => std::process::exit(install::quiet()),
         Some("--clean") => std::process::exit(crate::clean::helper(&a[2..])),
         Some("--install-windows-updates") => std::process::exit(update::helper()),
         Some("--sign-in-task") => std::process::exit(update::early_helper(a.get(2).map_or(false, |x| x == "on"), a.get(3).map_or("", |x| x))),
@@ -3499,6 +3621,11 @@ pub fn main() {
                 skin::demo()
             }
             shell()
+        }
+        _ if install::due() => {
+            if install::show() {
+                guard()
+            }
         }
         _ => guard(),
     }

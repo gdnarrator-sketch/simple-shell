@@ -143,9 +143,20 @@ pub struct Fonts {
 }
 /// Stands for the emoji font among the faces.
 const EMOJI: u8 = 255;
-static INTER: &[u8] = include_bytes!("../assets/InterVariable.ttf");
-static SCRIPT: &[u8] = include_bytes!("../assets/Script.ttf");
-static MONOFACE: &[u8] = include_bytes!("../assets/Mono.ttf");
+/// Large files stay outside of our sealed apps, which never need them: the shell draws and measures for them.
+macro_rules! outside {
+    ($($f:tt)+) => {{
+        #[cfg(target_arch = "wasm32")]
+        let b: &[u8] = &[];
+        #[cfg(not(target_arch = "wasm32"))]
+        let b: &[u8] = include_bytes!($($f)+);
+        b
+    }};
+}
+pub(crate) use outside;
+static INTER: &[u8] = outside!("../assets/InterVariable.ttf");
+static SCRIPT: &[u8] = outside!("../assets/Script.ttf");
+static MONOFACE: &[u8] = outside!("../assets/Mono.ttf");
 /// Handwritten face used by the setup greeting
 pub const HAND: u16 = 1;
 /// Every letter equally wide: 0.6 of the size
@@ -431,6 +442,9 @@ impl Fonts {
 thread_local! { static FONTS: RefCell<Fonts> = RefCell::new(Fonts::new()); }
 
 pub fn measure(s: &str, f: F) -> f32 {
+    #[cfg(target_arch = "wasm32")]
+    return crate::guest::measure(s, f);
+    #[cfg(not(target_arch = "wasm32"))]
     FONTS.with(|x| x.borrow_mut().shape(s, f).1)
 }
 /// Shorten with an ellipsis so the string fits `w`.
@@ -508,7 +522,6 @@ fn small(p: &Rc<Pixmap>, px: u32) -> Rc<Pixmap> {
 }
 static ICONS: include_dir::Dir = include_dir::include_dir!("$CARGO_MANIFEST_DIR/assets/icons");
 /// Whether there is a symbol by that name
-#[cfg(test)]
 pub fn has_sym(n: &str) -> bool {
     ICONS.get_file(format!("{n}.svg")).is_some()
 }
@@ -725,17 +738,23 @@ pub struct Glass {
     /// How the sides of the rim look: 0 = as bright as the top, 1 = a thin dark line
     pub side: f32,
 }
+impl Glass {
+    /// Whether it leans towards its own color where the picture behind would make its text hard to read.
+    /// Smoky glass with white on it is dark enough by itself.
+    fn minds(&self) -> bool {
+        self.tint.luma() > 0.5 || self.tint.3 > 115
+    }
+}
 /// How much weaker the slight blur is.
-const MID: f32 = 0.20;
+const MID: f32 = 0.13;
 
 /// One piece of glass, measured in device pixels.
 ///
-/// Liquid Glass is a slab with a convex, squircle-profile bevel. Inside the bevel the surface
-/// tilts outwards, and Snell's law decides how far a view ray lands from where it entered: the
-/// edge gathers in whatever lies around it, split slightly into colors, while the flat middle
-/// is nearly clear. Light falls from above: it catches the top edge and, after crossing the
-/// slab, the bottom one, in the colors of what is around. The sides stay thin and, on newer
-/// glass, dark.
+/// The numbers come from a photo of real Liquid Glass over a checkerboard. The middle shows what is
+/// behind it as it is. In a band along the edge the surface curves down like a quarter circle, and there
+/// the glass shows what lies further inside: a little at first, and up to 32 points further at the very
+/// edge, so the picture folds back on itself. Colors stay together. Light falls from above and draws a
+/// thin bright line along the top and, a little stronger, the bottom; the sides end in a thin dark one.
 #[derive(Clone, Copy, Debug)]
 pub struct Lens {
     pub cx: f32,
@@ -743,6 +762,8 @@ pub struct Lens {
     pub hw: f32,
     pub hh: f32,
     pub rad: f32,
+    /// Corners bend light as if they were half as round again, so nothing creases on their diagonal
+    pub soft: f32,
     pub k: f32,
     pub bevel: f32,
     pub depth: f32,
@@ -754,15 +775,17 @@ pub struct Lens {
     pub sat: f32,
     pub frost: f32,
     pub side: f32,
+    pub minds: bool,
 }
 impl Lens {
     fn new(bd: &Backdrop, o: R, rad: f32, k: f32, g: Glass, off: (f32, f32)) -> Lens {
         let (hw, hh) = (o.w / 2., o.h / 2.);
         let small = hw.min(hh);
         // Fine detail behind, such as a page of text, would tangle with what is written on the
-        // glass. Then the middle turns frosty by itself, and stays clear over a calm picture.
+        // glass. Then the middle turns frosty by itself, and stays clear over a calm picture. The Dock,
+        // which carries only icons, is always clear.
         let mut busy = 0.;
-        if g.lens > 0. && g.frost < 1. && bd.full.is_some() {
+        if g.lens > 0. && g.frost > 0.15 && g.frost < 1. && g.minds() && bd.full.is_some() {
             let (nx, ny) = (24, 12);
             for i in 0..nx * ny {
                 let x = o.x + off.0 + o.w * ((i % nx) as f32 + 0.5) / nx as f32;
@@ -770,7 +793,8 @@ impl Lens {
                 let (a, b) = (bd.clear(x, y), bd.sample(x, y));
                 busy += (0..3).map(|c| (a[c] - b[c]).abs()).sum::<f32>() / 765.;
             }
-            busy = ((busy / (nx * ny) as f32 - 0.03) / 0.07).clamp(0., 1.);
+            // in steps, so glass that only grows keeps its look
+            busy = (((busy / (nx * ny) as f32 - 0.03) / 0.07).clamp(0., 1.) * 24.).round() / 24.;
         }
         Lens {
             cx: o.x + hw,
@@ -778,9 +802,10 @@ impl Lens {
             hw,
             hh,
             rad: rad.min(small),
+            soft: (rad * 1.5).min(small),
             k,
-            bevel: (small * 0.55).min(15. * k).max(1.),
-            depth: (small * 1.05).min(36. * k) * g.lens,
+            bevel: (small * 0.62).min(13.6 * k).max(1.),
+            depth: (small * 1.05).min(32.6 * k) * g.lens,
             off,
             tint: [g.tint.0 as f32, g.tint.1 as f32, g.tint.2 as f32, { let a = g.tint.3 as f32 / 255.; a + (1. - a) * 0.40 * busy }],
             lens: g.lens,
@@ -788,6 +813,7 @@ impl Lens {
             sat: g.sat,
             frost: g.frost + (1. - g.frost) * busy,
             side: g.side,
+            minds: g.minds() && g.frost > 0.15,
         }
     }
     /// The surface at distance `d` inside the edge, where it leans towards `n`.
@@ -797,41 +823,27 @@ impl Lens {
         if d >= self.bevel {
             return Bend { n, q: 0., w: self.frost, tk: ta, add: 0., shade: 0. };
         }
-        let t = (d / self.bevel).clamp(0., 1.);
-        let u = 1. - t;
-        // height (1 - u^4)^(1/4) and its slope
-        let h = (1. - u * u * u * u).max(1e-4).powf(0.25);
-        let m = (u * u * u / (h * h * h)).min(12.);
-        // sine and cosine of the ray's angle in air, then in glass, then the tangent of their difference
-        let ci = 1. / (1. + m * m).sqrt();
-        let si = m * ci;
-        let st = si / 1.5;
-        let ct = (1. - st * st).sqrt();
-        let q = (h * 0.7 + 0.3) * self.depth * ((si * ct - ci * st) / (ci * ct + si * st)).min(1.6);
-        let line = (1. - (d - 0.55 * k).max(0.) / (0.7 * k)).clamp(0., 1.);
+        let u = 1. - (d / self.bevel).clamp(0., 1.);
+        let q = self.depth * (1. - (1. - u * u).max(0.).sqrt());
         // how far this bit of rim looks up or down
         let lit = n.1.abs();
         let lit = lit * lit * (3. - 2. * lit);
-        let glint = if n.1 < 0. { 0.70 } else { 0.58 };
-        // and a faint occlusion just inside, which gives the slab its thickness
-        let s = (d - 3.2 * k) / (3.6 * k);
-        Bend {
-            n,
-            q,
-            // the bevel is clearer than the body
-            w: self.frost * (0.55 + 0.45 * t),
-            tk: ta * (0.55 + 0.45 * t),
-            add: self.rim * line * (glint * lit + 0.46 * (1. - lit) * (1. - self.side)),
-            shade: self.rim * (self.lens * (-s * s).exp() * 0.058 + line * 0.60 * (1. - lit) * self.side),
-        }
+        let e = d.max(0.) / k;
+        // the newer glass: a line a point wide where it faces up or down, and light that seeps in behind it
+        let new = lit * (0.31 * (1.25 - e).clamp(0., 1.) + 0.165 * (-e / 2.2).exp()) + (1. - lit) * 0.02;
+        // the first one is lit from the upper left, all the way around, and softer
+        let l = n.0 * 0.77 + n.1 * 0.64;
+        let old = (0.50 + 0.50 * l * l) * (0.20 * (1.6 - e).clamp(0., 1.) + 0.13 * (-e / 2.6).exp());
+        let edge = (1. - (e - 0.35).max(0.) / 0.3).clamp(0., 1.);
+        Bend { n, q, w: self.frost, tk: ta, add: self.rim * (old + (new - old) * self.side), shade: self.rim * edge * 0.52 * (1. - lit) * self.side }
     }
     /// How far from the middle the top and bottom edges are straight, so whole rows bend alike.
     fn straight(&self) -> f32 {
-        self.hw - self.rad.max(self.bevel) - 2.
+        self.hw - self.soft.max(self.bevel) - 2.
     }
     fn at(&self, x: f32, y: f32) -> Bend {
         let (px, py) = (x - self.cx, y - self.cy);
-        let edge = (self.lens > 0. || self.rim > 0.) && (self.hw - px.abs() < self.bevel || self.hh - py.abs() < self.bevel);
+        let edge = (self.lens > 0. || self.rim > 0.) && { let m = self.bevel.max(self.rad); self.hw - px.abs() < m || self.hh - py.abs() < m };
         let d = if edge { -sdf(px, py, self.hw, self.hh, self.rad) } else { self.bevel };
         if d >= self.bevel {
             return self.bend(d, (0., 0.));
@@ -839,25 +851,22 @@ impl Lens {
         if px.abs() < self.straight() {
             return self.bend(d, (0., py.signum()));
         }
-        let e = 0.75;
-        let f = |x, y| sdf(x, y, self.hw, self.hh, self.rad);
-        let (nx, ny) = (f(px + e, py) - f(px - e, py), f(px, py + e) - f(px, py - e));
-        let l = (nx * nx + ny * ny).sqrt().max(1e-4);
-        self.bend(d, (nx / l, ny / l))
+        let (cx, cy) = (px.abs() - self.hw + self.soft, py.abs() - self.hh + self.soft);
+        let n = match (cx.max(0.), cy.max(0.)) {
+            (0., 0.) => if cx > cy { (1., 0.) } else { (0., 1.) },
+            (x, y) => {
+                let l = (x * x + y * y).sqrt();
+                (x / l, y / l)
+            }
+        };
+        self.bend(d, (n.0 * px.signum(), n.1 * py.signum()))
     }
     /// The color at a canvas pixel. `GLASS` in `win/gpu.rs` is `at` and `mix` together.
     fn mix(&self, bd: &Backdrop, b: &Bend, x: f32, y: f32) -> [f32; 3] {
         let (sx, sy) = (x + self.off.0, y + self.off.1);
         let (nx, ny) = b.n;
         let q = b.q;
-        let mut c = if b.w >= 0.5 {
-            bd.near(sx - nx * q, sy - ny * q)
-        } else if q > 0.4 {
-            // red bends least, blue most
-            [bd.clear(sx - nx * q * 0.93, sy - ny * q * 0.93)[0], bd.clear(sx - nx * q, sy - ny * q)[1], bd.clear(sx - nx * q * 1.08, sy - ny * q * 1.08)[2]]
-        } else {
-            bd.clear(sx - nx * q, sy - ny * q)
-        };
+        let mut c = if b.w >= 0.5 { bd.near(sx - nx * q, sy - ny * q) } else { bd.clear(sx - nx * q, sy - ny * q) };
         if b.w > 0.002 {
             let (f, t) = if b.w < 0.5 { (bd.near(sx - nx * q, sy - ny * q), b.w * 2.) } else { (bd.sample(sx - nx * q, sy - ny * q), b.w * 2. - 1.) };
             for i in 0..3 {
@@ -867,7 +876,7 @@ impl Lens {
         let l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
         let mut tk = b.tk;
         // Keep content legible: glass leans further towards its tint when the backdrop fights it
-        if self.rim > 0. {
+        if self.rim > 0. && self.minds {
             let bright = self.tint[0] * 0.299 + self.tint[1] * 0.587 + self.tint[2] * 0.114 > 127.5;
             let clash = if bright { 1. - l / 255. } else { l / 255. };
             tk = (tk + (1. - tk) * 0.42 * (clash - 0.45).max(0.)).min(1.);
@@ -877,8 +886,8 @@ impl Lens {
         for i in 0..3 {
             let v = l + (c[i] - l) * self.sat;
             let v = v + (self.tint[i] - v) * tk;
-            let v = v * (1. - b.shade);
-            c[i] = (v + (glow[i] - v) * b.add).clamp(0., 255.);
+            // light comes on top of what is there
+            c[i] = (v * (1. - b.shade) + glow[i] * b.add).clamp(0., 255.);
         }
         c
     }
@@ -1344,8 +1353,25 @@ impl Canvas {
         bands(&mut data[(y0 * pw) as usize..(y1 * pw) as usize], pw as usize, (x1 - x0) as usize / 3, |row, data| {
             let y = y0 + row as i32;
             let py = y as f32 + 0.5 - cy;
+            // along the straight edges a row has one color
+            let (qa, qb) = (py.abs() - hh + rad, (py - dy).abs() - hh + srad);
+            let flat = (hw - rad + qa.min(0.)).min(hw - srad + qb.min(0.)) - 1.;
+            let (fa, fb) = ((cx - flat).ceil() as i32, (cx + flat).floor() as i32);
             let mut x = x0;
             while x < x1 {
+                if x == fa.max(x0) && fb - x > 8 && !SLOW.load(std::sync::atomic::Ordering::Relaxed) {
+                    let inside = (rad - qa.max(0.) - qa.min(0.) + 0.5).clamp(0., 1.);
+                    if inside < 1. {
+                        let t = (((qb - srad) / sg / 2.6 + 1.) * 128.).clamp(0., 256.);
+                        let a = lut[t as usize] * (col.3 as f32 / 255.) * (1. - inside);
+                        let end = fb.min(x1);
+                        if a > 0.002 {
+                            fill_over(&mut data[x as usize..end as usize], col, a)
+                        }
+                        x = end;
+                        continue;
+                    }
+                }
                 let px = x as f32 + 0.5 - cx;
                 // skip the solid interior quickly
                 if py.abs() < hh - rad.max(1.) && px.abs() < hw - 1. {
@@ -1394,8 +1420,34 @@ impl Canvas {
             mask.fill_path(&q, FillRule::Winding, true, Transform::identity());
         }
         let md = mask.data();
+        let strips = STRIPS.with(|s| s.take());
+        let mut strips = strips;
+        let slab = p.lens > 0. || p.rim > 0.;
+        let span = if slab { p.straight() } else { p.hw - 1. };
+        // the straight part that can be seen, in pixels of this canvas
+        let (sa, sb) = (((p.cx - span).ceil() as i32 + 1).max(bx0), ((p.cx + span).floor() as i32 - 1).min(bx1));
+        let whole = by0 == o.y.floor() as i32 && by1 == o.bottom().ceil() as i32 && !SLOW.load(std::sync::atomic::Ordering::Relaxed);
+        let to = p.off.0.floor() as i32;
+        let strip = if whole && sb - sa > 160 {
+            let mut k = 0x9E37_79B9u64 ^ bd.id;
+            for v in [p.k, p.rad, p.bevel, p.depth, p.tint[0], p.tint[1], p.tint[2], p.tint[3], p.lens, p.rim, p.sat, p.frost, p.side, p.hh, p.cy + p.off.1, by0 as f32 + p.off.1, p.off.0 - to as f32] {
+                k = (k.rotate_left(5) ^ v.to_bits() as u64).wrapping_mul(0x517c_c1b7_2722_0a95)
+            }
+            strips.get(k, mh as usize, sa + to, sb + to, |a, b, px, w, at| {
+                bands(px, w, (b - a) as usize, |row, px| {
+                    let y = (by0 + row as i32) as f32 + 0.5;
+                    let bend = p.at(p.cx, y);
+                    for (i, d) in px[at..at + (b - a) as usize].iter_mut().enumerate() {
+                        let c = p.mix(bd, &bend, (a - to + i as i32) as f32 + 0.5, y);
+                        *d = [(c[0] + 0.5) as u8, (c[1] + 0.5) as u8, (c[2] + 0.5) as u8, 255]
+                    }
+                })
+            })
+        } else {
+            None
+        };
         #[cfg(windows)]
-        let gpu = if p.lens > 0. || p.rim > 0. { crate::win::gpu::glass(bd, &p, bx0, by0, mw, mh) } else { None };
+        let gpu = if slab && strip.is_none() && !SOFT.load(std::sync::atomic::Ordering::Relaxed) { crate::win::gpu::glass(bd, &p, bx0, by0, mw, mh) } else { None };
         #[cfg(not(windows))]
         let gpu: Option<Vec<u32>> = None;
         let gpu = gpu.as_deref();
@@ -1406,7 +1458,8 @@ impl Canvas {
             let y = (by0 + row as i32) as f32 + 0.5;
             // along the straight part of an edge every pixel of a row bends the same way
             let span = p.straight();
-            let same = (gpu.is_none() && span > 0.).then(|| p.at(p.cx, y));
+            let ready = strip.map(|s| &s.px[row * (s.room.1 - s.room.0) as usize..][..(s.room.1 - s.room.0) as usize]);
+            let same = (gpu.is_none() && ready.is_none() && span > 0.).then(|| p.at(p.cx, y));
             for i in 0..mw as usize {
                 let at = row * mw as usize + i;
                 let cov = md[at];
@@ -1414,6 +1467,11 @@ impl Canvas {
                     continue;
                 }
                 let x = bx0 as usize + i;
+                if let Some(s) = ready.filter(|_| x as i32 >= sa && (x as i32) < sb) {
+                    let v = s[(x as i32 + to - strip.unwrap().room.0) as usize];
+                    data[x] = if cov == 255 { PremultipliedColorU8::from_rgba(v[0], v[1], v[2], 255).unwrap() } else { over(data[x], Col(v[0], v[1], v[2], 255), cov as f32 / 255.) };
+                    continue;
+                }
                 let c = match gpu {
                     Some(g) => {
                         let v = g[at].to_le_bytes();
@@ -1432,12 +1490,38 @@ impl Canvas {
                 data[x] = over(data[x], c, cov as f32 / 255.);
             }
         });
+        STRIPS.with(|s| s.replace(strips));
         #[cfg(windows)]
         if let Some(t) = t0 {
             crate::win::gpu::took(t.elapsed().as_secs_f32() * 1000.)
         }
     }
 
+    /// What lies behind, slightly blurred, fading in from the left and out at the bottom over `fade` points.
+    pub fn veil(&mut self, q: R, bd: &Arc<Backdrop>, fade: f32) {
+        if self.rec.is_some() {
+            return self.log(Op::Veil(q, bd.clone(), fade));
+        }
+        let o = self.d(q);
+        let (pw, ph) = (self.px.width() as i32, self.px.height() as i32);
+        let (x0, y0, x1, y1) = ((o.x as i32).max(0), (o.y as i32).max(0), (o.right() as i32).min(pw), (o.bottom() as i32).min(ph));
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let (sx, sy, f) = (self.screen.0 + self.ox, self.screen.1 + self.oy, fade * self.s);
+        let ease = |v: f32| { let t = v.clamp(0., 1.); t * t * (3. - 2. * t) };
+        bands(&mut self.px.pixels_mut()[(y0 * pw) as usize..(y1 * pw) as usize], pw as usize, (x1 - x0) as usize, |row, data| {
+            let y = (y0 + row as i32) as f32 + 0.5;
+            let down = ease((o.bottom() - y) / f);
+            for x in x0..x1 {
+                let a = down * ease((x as f32 + 0.5 - o.x) / f);
+                if a > 0.004 {
+                    let c = bd.near(x as f32 + 0.5 + sx, y + sy);
+                    data[x as usize] = over(data[x as usize], Col(c[0] as u8, c[1] as u8, c[2] as u8, 255), a)
+                }
+            }
+        })
+    }
     /// Redirects drawing into an offscreen layer clipped to `q`.
     pub fn push(&mut self, q: R, alpha: f32) {
         if self.rec.is_some() {
@@ -1503,7 +1587,7 @@ impl Canvas {
 }
 
 /// Runs `f(row, pixels)` for every row, on several cores when there is enough to do.
-fn bands(data: &mut [PremultipliedColorU8], stride: usize, w: usize, f: impl Fn(usize, &mut [PremultipliedColorU8]) + Sync) {
+fn bands<T: Send>(data: &mut [T], stride: usize, w: usize, f: impl Fn(usize, &mut [T]) + Sync) {
     use std::sync::OnceLock;
     static N: OnceLock<usize> = OnceLock::new();
     let rows = data.len() / stride;
@@ -1529,6 +1613,96 @@ fn bands(data: &mut [PremultipliedColorU8], stride: usize, w: usize, f: impl Fn(
         }
         work()
     });
+}
+/// `over` for many pixels in a row.
+fn fill_over(row: &mut [PremultipliedColorU8], c: Col, a: f32) {
+    // shadows mostly fall on nothing, and then all of the row comes out alike
+    let (mut from, mut to) = (row[0], over(row[0], c, a));
+    for p in row {
+        if *p != from {
+            (from, to) = (*p, over(*p, c, a))
+        }
+        *p = to
+    }
+}
+/// Leaves the graphics card out of it, which rounds colors a little differently.
+/// Tests that change what all painters share wait for each other.
+#[cfg(test)]
+pub static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub static SOFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Draws everything the long way round, to compare with.
+pub static SLOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Colors of glass along its straight part. They depend on what is behind and on the height, not on how wide the
+/// glass is, so a Dock that grows and shrinks under the pointer only has to work out its ends.
+struct Strip {
+    key: u64,
+    h: usize,
+    /// Columns there is room for, and those that are filled, in pixels of the screen
+    room: (i32, i32),
+    have: (i32, i32),
+    px: Vec<[u8; 4]>,
+}
+#[derive(Default)]
+struct Strips {
+    l: Vec<Strip>,
+    /// Asked for once so far. Only what comes again is worth keeping.
+    seen: Vec<u64>,
+}
+thread_local! { static STRIPS: RefCell<Strips> = RefCell::default(); }
+/// Gives back the memory while nothing moves.
+pub fn forget_glass() {
+    STRIPS.with(|s| *s.borrow_mut() = Strips::default())
+}
+impl Strips {
+    /// Makes sure columns `a..b` are there, asking `make(columns, room to write to, its width)` for what is missing.
+    fn get(&mut self, key: u64, h: usize, a: i32, b: i32, mut make: impl FnMut(i32, i32, &mut [[u8; 4]], usize, usize)) -> Option<&Strip> {
+        let n = match self.l.iter().position(|s| s.key == key) {
+            Some(n) => n,
+            None => {
+                if !self.seen.contains(&key) {
+                    if self.seen.len() > 15 {
+                        self.seen.remove(0);
+                    }
+                    self.seen.push(key);
+                    return None;
+                }
+                if self.l.len() > 3 {
+                    self.l.remove(0);
+                }
+                self.l.push(Strip { key, h, room: (a, a), have: (a, a), px: vec![] });
+                self.l.len() - 1
+            }
+        };
+        let s = &mut self.l[n];
+        if a < s.room.0 || b > s.room.1 {
+            let to = (a.min(s.room.0) - 64, b.max(s.room.1) + 64);
+            let (w, old) = ((to.1 - to.0) as usize, (s.room.1 - s.room.0) as usize);
+            let mut px = vec![[0; 4]; w * h];
+            if old > 0 {
+                let o = (s.room.0 - to.0) as usize;
+                for (n, l) in px.chunks_exact_mut(w).zip(s.px.chunks_exact(old)) {
+                    n[o..o + old].copy_from_slice(l)
+                }
+            }
+            (s.px, s.room) = (px, to)
+        }
+        let (w, r0) = ((s.room.1 - s.room.0) as usize, s.room.0);
+        if s.have.0 >= s.have.1 {
+            s.have = (a, a)
+        }
+        // a few more than needed, since the next picture will want them
+        if a < s.have.0 {
+            let c = (a - 12).max(r0);
+            make(c, s.have.0, &mut s.px, w, (c - r0) as usize);
+            s.have.0 = c
+        }
+        if b > s.have.1 {
+            let c = (b + 12).min(s.room.1);
+            make(s.have.1, c, &mut s.px, w, (s.have.1 - r0) as usize);
+            s.have.1 = c
+        }
+        Some(s)
+    }
 }
 #[inline]
 fn over(d: PremultipliedColorU8, c: Col, a: f32) -> PremultipliedColorU8 {

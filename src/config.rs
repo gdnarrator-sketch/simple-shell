@@ -28,6 +28,14 @@ pub struct Pin {
     pub path: String,
 }
 
+/// Something on the desktop, by its place on the grid there.
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Widget {
+    pub kind: String,
+    pub col: i32,
+    pub row: i32,
+}
 /// Where the taskbar or panel is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum PanelPos {
@@ -124,6 +132,17 @@ pub struct Config {
     pub titlebar_exclude: Vec<String>,
     pub mac_shortcuts: bool,
     pub hide_desktop_icons: bool,
+    /// Where the icons on the desktop begin: true for the left. None follows the look
+    pub desktop_left: Option<bool>,
+    /// Icons somebody has put somewhere: column from that side, and row
+    pub desktop_places: std::collections::BTreeMap<String, (u16, u16)>,
+    pub widgets: Vec<Widget>,
+    /// The place the weather is shown for: its name, and where it is
+    pub city: String,
+    pub city_at: (f32, f32),
+    pub fahrenheit: bool,
+    /// What is on the sticky note
+    pub sticky: String,
     pub pause_in_games: bool,
     pub reduce_motion: bool,
     pub focus: bool,
@@ -221,6 +240,8 @@ pub struct Config {
     pub guard_startup: bool,
     /// Opened apps get no administrator rights without a yes
     pub guard_apps: bool,
+    /// Ask before a downloaded program that nobody has signed opens for the first time
+    pub guard_unsigned: bool,
     /// Ask VirusTotal about new programs, with the person's own key
     pub guard_online: bool,
     // ---- on a Mac
@@ -305,7 +326,14 @@ impl Default for Config {
             mac_titlebars: true,
             titlebar_exclude: vec![],
             mac_shortcuts: true,
+            widgets: vec![],
+            city: String::new(),
+            city_at: (0., 0.),
+            fahrenheit: true,
+            sticky: String::new(),
             hide_desktop_icons: false,
+            desktop_left: None,
+            desktop_places: Default::default(),
             pause_in_games: true,
             reduce_motion: false,
             focus: false,
@@ -375,6 +403,7 @@ impl Default for Config {
             guard_on: true,
             guard_startup: true,
             guard_apps: true,
+            guard_unsigned: true,
             guard_online: false,
             mac_hide_dock: true,
             mac_app_menus: true,
@@ -391,6 +420,13 @@ impl Default for Config {
     }
 }
 pub fn dir() -> PathBuf {
+    #[cfg(target_arch = "wasm32")]
+    return crate::guest::ask_text("home", "").unwrap_or_default().into();
+    #[cfg(not(target_arch = "wasm32"))]
+    here()
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn here() -> PathBuf {
     #[cfg(target_os = "macos")]
     if let Ok(h) = std::env::var("HOME") {
         let p = PathBuf::from(h).join("Library/Application Support/SimpleShell");
@@ -491,7 +527,7 @@ impl Config {
             Mode::Dark => true,
             Mode::Auto => {
                 use chrono::Timelike;
-                let h = chrono::Local::now().hour();
+                let h = crate::clock::now().hour();
                 !(7..19).contains(&h)
             }
         }

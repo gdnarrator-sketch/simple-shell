@@ -1,4 +1,4 @@
-{ "based_on": "ventura", "name": "Monterey", "version": "12", "blurb": "macOS 12", "traits": "System Preferences as a grid, everything tinted by the wallpaper", "scene": "monterey",
+{ "based_on": "ventura", "name": "Monterey", "version": "12", "blurb": "macOS 12", "traits": "System Preferences as a grid, everything tinted by the wallpaper", "scene": "art-monterey",
   "prefs_grid": true, "win_tint": 0.07,
   "win": ["#ffffff", "#1f1b22"], "pane": ["#f1eff1", "#231f26"], "toolbar": ["#f8f5f8", "#2e2a32"], "win_alt": ["#e9e6e9", "#2a262d"],
   "glass_side": { "color": ["#e6e3e7", "#2a262d"], "alpha": [0.92, 0.84], "sat": 1.6 },

@@ -1,2 +1,2 @@
-{ "based_on": "sequoia", "name": "Sonoma", "version": "14", "blurb": "macOS 14", "traits": "Like Sequoia, with lighter menus and bar", "scene": "sonoma",
+{ "based_on": "sequoia", "name": "Sonoma", "version": "14", "blurb": "macOS 14", "traits": "Like Sequoia, with lighter menus and bar", "scene": "art-sonoma",
   "glass_bar": { "alpha": [0.62, 0.42] }, "glass_menu": { "color": ["#ebeae9", "#29292c"], "alpha": [0.74, 0.76] } }

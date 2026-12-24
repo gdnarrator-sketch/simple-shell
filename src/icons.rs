@@ -112,7 +112,28 @@ fn art_for(name: &str) -> Option<&'static str> {
     ART.iter().find(|t| t.0 == n).map(|t| t.1)
 }
 
+/// How icons are to look, as far as a window may change it for a moment while it draws.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Outfit {
+    pub fam: Fam,
+    pub own: bool,
+    pub glass: bool,
+    pub tint: Col,
+    pub shade: Option<bool>,
+    pub set: u8,
+}
 impl IconStore {
+    pub fn dress(&self) -> Outfit {
+        Outfit { fam: self.fam, own: self.own, glass: self.glass, tint: self.tint, shade: self.shade, set: set() }
+    }
+    pub fn put_on(&mut self, d: Outfit) {
+        (self.fam, self.own) = (d.fam, d.own);
+        if (self.glass, self.tint, self.shade) != (d.glass, d.tint, d.shade) {
+            (self.glass, self.tint, self.shade) = (d.glass, d.tint, d.shade);
+            self.masters.clear()
+        }
+        SET.store(d.set, std::sync::atomic::Ordering::Relaxed)
+    }
     /// Takes on the icon shapes of a style.
     pub fn suit(&mut self, th: &crate::theme::Theme) {
         self.fam = th.fam;
@@ -131,11 +152,11 @@ impl IconStore {
         let (rt, rx) = mpsc::channel();
         let jr = Arc::new(Mutex::new(jr));
         let wake = Arc::new(wake);
-        for _ in 0..3 {
+        for _ in 0..if cfg!(target_arch = "wasm32") { 0 } else { 3 } {
             let (jr, rt, wake) = (jr.clone(), rt.clone(), wake.clone());
             std::thread::spawn(move || loop {
                 let Ok(p) = jr.lock().unwrap().recv() else { break };
-                let img = if let Some(f) = p.strip_prefix("own:") { crate::pictures::path(f).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("thumb:") { thumb(f) } else { plat::icon(&p, 256) };
+                let img = if p.starts_with("ours:") { crate::sender::pics::file(&p).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(k) = p.strip_prefix("app:") { added(k).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("own:") { crate::pictures::path(f).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("thumb:") { thumb(f) } else { plat::icon(&p, 256) };
                 let img = img.and_then(|i| pack(&i));
                 if rt.send((p, img)).is_err() {
                     break;
@@ -159,6 +180,17 @@ impl IconStore {
         any
     }
     pub fn raw(&mut self, path: &str) -> Option<Rc<Pixmap>> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            if self.raw.len() > 400 {
+                self.raw.clear()
+            }
+            if !self.raw.contains_key(path) {
+                let p = crate::guest::pixels("raw", path)?;
+                self.raw.insert(path.to_string(), pack(&p).map(Rc::new));
+                self.open.put(path.to_string(), Rc::new(p));
+            }
+        }
         if let Some(p) = self.open.get(&path.to_string()) {
             return Some(p);
         }
@@ -200,6 +232,11 @@ impl IconStore {
 
     /// Draws an app icon. `key` is a built-in name or an app id, `path` is where Windows finds the icon.
     pub fn app(&mut self, c: &mut Canvas, key: &str, name: &str, path: &str, q: R, op: f32, st: IconStyle, dark: bool) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = path;
+            return crate::guest::log(crate::record::Op::App(key.into(), name.into(), q, op, st, dark, self.dress()));
+        }
         // tinted and clear icons are a Mac idea
         let st = if self.fam == Fam::Mac { st } else { IconStyle::Default };
         let need = (q.w * c.s).ceil() as u32;
@@ -208,7 +245,8 @@ impl IconStore {
         let art = if matches!(self.fam, Fam::Win10 | Fam::Win7) && !self.own { None } else { art_for(name) };
         let builtin = matches!(key, "finder" | "apps" | "settings" | "sysmon" | "trash" | "trash-full" | "folder" | "about" | "docs" | "maker") || art.is_some() || (path.is_empty() && tiles::known(key));
         let own = self.mine.get(key).or_else(|| self.mine.get(art?)).or_else(|| self.mine.get(match key { "trash-full" => "trash", "about" => "logo", _ => return None }));
-        if let Some(k) = own.map(|n| format!("own:{n}")) {
+        let added = || if key.starts_with("ours:") { Some(key.to_string()) } else { key.starts_with("sse:").then(|| format!("app:{key}")) };
+        if let Some(k) = own.map(|n| format!("own:{n}")).or_else(added) {
             let mk = (k.clone(), px, 0, false);
             if let Some(m) = self.masters.get(&mk) {
                 return c.image(&m, q, op);
@@ -261,6 +299,13 @@ impl IconStore {
     }
     /// File-type artwork for Finder.
     pub fn file(&mut self, c: &mut Canvas, path: &str, name: &str, dir: bool, q: R, accent: Col) {
+        #[cfg(target_arch = "wasm32")]
+        return crate::guest::log(crate::record::Op::File(path.into(), name.into(), dir, q, accent));
+        #[cfg(not(target_arch = "wasm32"))]
+        self.file_here(c, path, name, dir, q, accent)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn file_here(&mut self, c: &mut Canvas, path: &str, name: &str, dir: bool, q: R, accent: Col) {
         let ext = if dir { String::new() } else { name.rsplit_once('.').map(|x| x.1.to_lowercase()).unwrap_or_default() };
         if !dir && is_image(&ext) {
             if let Some(t) = self.thumb(path) {
@@ -314,6 +359,16 @@ fn unpack(b: &[u8]) -> Option<Pixmap> {
     let mut p = Pixmap::new(n(0)?, n(4)?)?;
     std::io::Read::read_exact(&mut flate2::read::DeflateDecoder::new(&b[8..]), p.data_mut()).ok()?;
     Some(p)
+}
+/// The picture of an app somebody added.
+fn added(k: &str) -> Option<std::path::PathBuf> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return crate::sse::picture(k);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = k;
+        None
+    }
 }
 fn thumb(p: &str) -> Option<Pixmap> {
     if std::fs::metadata(p).ok()?.len() > 60 << 20 {

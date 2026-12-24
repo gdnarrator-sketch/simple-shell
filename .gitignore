@@ -1,2 +1,5 @@
 target/
 preview/
+assets/private/
+relay/node_modules/
+relay/.wrangler/

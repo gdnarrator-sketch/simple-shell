@@ -7,7 +7,7 @@ use crate::theme::Theme;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Key {
     Up,
     Down,
@@ -26,7 +26,8 @@ pub enum Key {
     /// Ctrl (acting as Command) plus a letter
     Cmd(char),
 }
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Input {
     pub mouse: (f32, f32),
     pub inside: bool,
@@ -807,7 +808,7 @@ impl<'a> Ui<'a> {
         if foc && !self.m.sel_all {
             let before: String = ch[..self.m.caret.min(ch.len())].iter().collect();
             let x = t.x + measure(&before, f).min(t.w - 2.);
-            if chrono::Local::now().timestamp_millis() / 530 % 2 == 0 {
+            if crate::clock::millis() / 530 % 2 == 0 {
                 self.c.rect(r(x, q.cy() - f.0 * 0.62, 1.5, f.0 * 1.24), th.accent);
             }
             self.m.blink = true;

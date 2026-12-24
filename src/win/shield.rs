@@ -5,7 +5,7 @@ use super::{Tx, Upd};
 use crate::config::dir;
 use crate::shield::{self, Facts, Finding};
 use crate::cure;
-use crate::sys::{Boxed, Cmd, Doubt, Guard, Popup, Shield};
+use crate::sys::{Boxed, Cmd, Doubt, Guard, Popup, Shield, Stranger};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -30,6 +30,7 @@ const WHOLE: u64 = 300 << 20;
 pub static ON: AtomicBool = AtomicBool::new(true);
 pub static STARTUP: AtomicBool = AtomicBool::new(true);
 pub static ONLINE: AtomicBool = AtomicBool::new(false);
+pub static UNSIGNED: AtomicBool = AtomicBool::new(true);
 /// A game or film fills the screen: everything that can wait does.
 pub static CALM: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -56,6 +57,10 @@ struct Memory {
     checked: u64,
     /// Apps that may change the system without a question
     trusted: Vec<String>,
+    /// Fingerprints of unsigned programs that were opened once
+    met: HashSet<String>,
+    /// Scheduled tasks have been learned
+    tasks: bool,
 }
 static MEMORY: Mutex<Option<Memory>> = Mutex::new(None);
 fn remember<T>(f: impl FnOnce(&mut Memory) -> T) -> T {
@@ -262,7 +267,35 @@ pub fn gate(p: &str) -> bool {
         }
         return false;
     }
+    // nothing is wrong with it, but nobody vouches for it either
+    if let Some(from) = web_note(&p) {
+        if !h.is_empty() && !remember(|m| m.met.contains(&h)) && signer(&p).is_none() {
+            if UNSIGNED.load(Relaxed) {
+                if let Some(t) = OUT.get() {
+                    let size = std::fs::metadata(&p).map_or(0, |m| m.len());
+                    t.send(Upd::Pop(Popup::Stranger(Box::new(Stranger { path: p.to_string_lossy().into(), name: label(&p), sha: h, from, size }))))
+                }
+                return false;
+            }
+            meet(&p, h)
+        }
+    }
     true
+}
+/// The site a file was downloaded from, empty where only that it was downloaded is known.
+fn web_note(p: &Path) -> Option<String> {
+    let b = std::fs::read(format!("{}:Zone.Identifier", p.display())).ok()?;
+    shield::origin(&String::from_utf8_lossy(&b[..b.len().min(8192)]))
+}
+/// The person said yes. The program is remembered by its fingerprint, and Windows doesn't have to ask the same again:
+/// its note goes, as with “Unblock” in a file's properties. A changed file has another fingerprint and is asked about.
+fn meet(p: &Path, h: String) {
+    let same = std::fs::read(p).map_or(false, |d| sha(&d[..d.len().min(WHOLE as usize)]) == h);
+    if same {
+        remember(|m| m.met.insert(h));
+        keep();
+        let _ = std::fs::remove_file(format!("{}:Zone.Identifier", p.display()));
+    }
 }
 /// Opens an app apart from the system where that is possible. False leaves it to Windows.
 pub fn apart(p: &str) -> bool {
@@ -614,6 +647,61 @@ fn starts() -> Vec<(String, String, String)> {
     }
     l
 }
+/// Scheduled tasks, apart from Windows' own.
+fn tasks() -> Vec<(String, String, String)> {
+    use windows::Win32::System::Com::*;
+    use windows::Win32::System::TaskScheduler::*;
+    use windows::Win32::System::Variant::VARIANT;
+    com();
+    fn go(f: &ITaskFolder, deep: u32, l: &mut Vec<(String, String, String)>) {
+        unsafe {
+            if let Ok(c) = f.GetTasks(TASK_ENUM_HIDDEN.0) {
+                for i in 1..=c.Count().unwrap_or(0).min(300) {
+                    let Ok(t) = c.get_Item(&VARIANT::from(i)) else { continue };
+                    let (Ok(path), Ok(name), Ok(xml)) = (t.Path(), t.Name(), t.Xml()) else { continue };
+                    if let Some((e, a)) = shield::task(&xml.to_string()) {
+                        l.push((format!("task|{path}|{e}|{a}"), name.to_string(), format!("\"{}\" {a}", super::apart::expand(&e))))
+                    }
+                }
+            }
+            if deep < 3 {
+                if let Ok(c) = f.GetFolders(0) {
+                    for i in 1..=c.Count().unwrap_or(0).min(60) {
+                        if let Ok(d) = c.get_Item(&VARIANT::from(i)) {
+                            if !d.Path().is_ok_and(|p| p.to_string().starts_with("\\Microsoft")) {
+                                go(&d, deep + 1, l)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut l = vec![];
+    unsafe {
+        let v = VARIANT::default();
+        if let Ok(s) = CoCreateInstance::<_, ITaskService>(&TaskScheduler, None, CLSCTX_INPROC_SERVER) {
+            if s.Connect(&v, &v, &v, &v).is_ok() {
+                if let Ok(f) = s.GetFolder(&BSTR::from("\\")) {
+                    go(&f, 0, &mut l)
+                }
+            }
+        }
+    }
+    l
+}
+/// Takes a task away. Those made by an administrator stay, and are left to Settings.
+fn drop_task(path: &str) -> bool {
+    use windows::Win32::System::Com::*;
+    use windows::Win32::System::TaskScheduler::*;
+    use windows::Win32::System::Variant::VARIANT;
+    com();
+    unsafe {
+        let v = VARIANT::default();
+        let Ok(s) = CoCreateInstance::<_, ITaskService>(&TaskScheduler, None, CLSCTX_INPROC_SERVER) else { return false };
+        s.Connect(&v, &v, &v, &v).is_ok() && s.GetFolder(&BSTR::from("\\")).and_then(|f| f.DeleteTask(&BSTR::from(path.trim_start_matches('\\')), 0)).is_ok()
+    }
+}
 /// The program at the front of a command line.
 pub fn program(c: &str) -> PathBuf {
     let c = c.trim();
@@ -626,7 +714,16 @@ pub fn program(c: &str) -> PathBuf {
     }
 }
 fn watch_starts() {
-    let now = starts();
+    let mut now = starts();
+    // asking Windows for its tasks takes longer, so that happens once a minute
+    static TASKS: Mutex<Option<(Instant, Vec<(String, String, String)>)>> = Mutex::new(None);
+    {
+        let mut t = TASKS.lock().unwrap_or_else(|e| e.into_inner());
+        if t.as_ref().is_none_or(|t| t.0.elapsed() > Duration::from_secs(60)) {
+            *t = Some((Instant::now(), tasks()))
+        }
+        now.extend(t.as_ref().unwrap().1.iter().cloned())
+    }
     let ids: Vec<String> = now.iter().map(|s| s.0.clone()).collect();
     let old = remember(|m| std::mem::replace(&mut m.starts, ids.clone()));
     if old == ids {
@@ -634,7 +731,13 @@ fn watch_starts() {
     }
     keep();
     if old.is_empty() {
+        remember(|m| m.tasks = true);
+        keep();
         return; // the first look only learns what is normal here
+    }
+    let learned = remember(|m| std::mem::replace(&mut m.tasks, true));
+    if !learned {
+        keep()
     }
     let me = std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
     for (id, name, cmd) in now {
@@ -648,6 +751,16 @@ fn watch_starts() {
             away(&p, &f);
             continue;
         }
+        if id.starts_with("task|") {
+            // updaters of all kinds make tasks. Only one that hides who is behind it is worth a question.
+            if !learned || !f.odd() && !shield::obeys(&p.to_string_lossy()) && (guarded(&p) || signer(&p).is_some()) {
+                continue;
+            }
+            note(format!("Asked about the task “{name}”"));
+            let why = if f.odd() { reasons(&f) } else if shield::obeys(&p.to_string_lossy()) { format!("It gives orders to {} by itself: {}", label(&p), cmd.chars().take(160).collect::<String>()) } else { format!("It starts {} by itself, and nobody has signed that.", label(&p)) };
+            ask(format!("A new task was added: “{name}”"), why, ("Allow", Guard::Seen), ("Remove", Guard::DropStart(id)));
+            continue;
+        }
         note(format!("“{name}” added itself to start-up"));
         let why = if f.odd() { reasons(&f) } else { format!("{} will start with Windows.", label(&p)) };
         ask(format!("“{name}” wants to start with your PC"), why, ("Allow", Guard::Seen), if id.starts_with("pc|") { ("Settings…", Guard::Starts) } else { ("Remove", Guard::DropStart(id)) })
@@ -659,6 +772,7 @@ fn drop_start(id: &str) -> bool {
     unsafe {
         match p[..] {
             ["me", k, n, _] if k.starts_with("Software\\") => RegDeleteKeyValueW(HKEY_CURRENT_USER, &hs(k), &hs(n)).is_ok(),
+            ["task", t, ..] => drop_task(t),
             ["file", f, ..] if startup_folder().map_or(false, |d| Path::new(f).parent() == Some(&d)) => {
                 super::shellio::trash(vec![f.to_string()]);
                 true
@@ -926,6 +1040,13 @@ fn act(g: Guard) {
                 t.send(Upd::Do(Cmd::Open(p)))
             }
         }
+        Guard::Meet(p, h) => {
+            meet(Path::new(&p), h);
+            note(format!("You opened “{}”, which nobody has signed", label(Path::new(&p))));
+            if let Some(t) = OUT.get() {
+                t.send(Upd::Do(Cmd::Open(p)))
+            }
+        }
         Guard::Trust(e, a, d, always) => {
             let w = super::apart::Way { exe: e.clone().into(), args: a, dir: d };
             let n = label(&w.exe);
@@ -970,6 +1091,8 @@ fn act(g: Guard) {
             if drop_start(&id) {
                 note("Removed something from start-up".into());
                 remember(|m| m.starts.retain(|s| *s != id))
+            } else if id.starts_with("task|") {
+                say("The task is still there".into(), "It was made by an administrator. Open Task Scheduler as administrator to remove it.".into())
             }
         }
         Guard::Scan(l) => scan(l),

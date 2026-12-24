@@ -243,6 +243,7 @@ pub fn installed() -> Vec<App> {
         }
     }
     v.extend(crate::sys::APPS.iter().map(|(k, n)| App { key: (*k).into(), name: (*n).into(), ..Default::default() }));
+    v.extend(crate::sse::added());
     v.sort_by_key(|a| a.name.to_lowercase());
     v
 }

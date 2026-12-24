@@ -1,5 +1,32 @@
 # What's new
 
+## 0.75 alpha 1
+
+The first test build on the way to PearlOS 27. Things can break or look unfinished.
+
+- **Apps of a new kind: `.sse`.** They run in a sealed box where they can't see your files, the internet or other apps, take on whichever look you use, and open at once. Double-click one to add it. Before it is added you see who says they made it and what it may do
+- **Calculator**, the first of them, with a history that stays
+- **iSender and Settings are `.sse` apps now.** They look and feel the same, but run in the sealed box: the key to your account stays outside of iSender's window, and pictures people send you are opened inside of it. If a box ever fails, the window goes on without it
+- **The download is a setup now.** Open it once and Simple Shell is in your Start menu and on your desktop, without a folder to dig in
+- **The Theme Store**: themes, wallpapers and live wallpapers by other people, free, and without an account. Somebody of our team looks at each one before it shows up. Share your own from the same window
+- **Liquid Glass, measured again.** Its edges now bend like the real one's, compared pixel by pixel with pictures of a real Dock and of the Control Centers of Tahoe and Golden Gate, which each have their own glass. It is a little faster than before
+- **Control Center** in the new glass, with the sizes and sliders of the real one
+- **Art for every place**: Golden Gate, Tahoe, Sequoia, Sonoma, Ventura, Monterey and Big Sur each start with an abstract wallpaper of their own now, painted by us, with a light and a dark picture in one HEIC. The landscapes of the real places are one row below in Settings > Wallpaper. Sixteen Dots is new too, for people who like it plain
+- **Your own videos as live wallpapers**, and four new ones by us: Liquid Color, and three for OLED screens, Event Horizon, Deep Space and Night Bloom
+- **Widgets** on the desktop: clock, calendar, weather, forecast, battery, this PC, music and a note
+- **A new setup**, closer to a Mac's. It can also put our startup and lock screens in place
+- **Read iSender's community without an account**
+- **Your desktop, your order**: drag icons anywhere, let them begin on the left or on the right, and tidy them up again from the right-click menu. If there are many, they get a little smaller so that all of them fit. Hiding them is in the same menu
+- **Icon packs**: pick a .zip or a folder, and its pictures are matched to your apps
+- **The Dock draws more than twice as fast** while icons grow and shrink under the pointer. It looks exactly as before, in every look and theme
+- **Our own question for unsigned downloads.** Before a downloaded program that nobody has signed opens for the first time, you see where it came from and what the check found. Each program is asked about once, and “Don't show ever again” turns it off. Harmful ones are always stopped
+- Simple Shell Defender notices new scheduled tasks that give orders to Windows by themselves
+- **A new update page**, and a picture of its own for every version
+- iSender's own pictures can change without a new version
+- Solved: windows with a title bar of their own, like Wayfarer, Steam and Discord, could end up under the bar at the top or behind the Dock
+- The places in Windows 7's Start menu, like Computer and Documents, and the folders in Windows 11's have a right-click menu now
+- Solved: with administrator rights for everything, some programs opened from Simple Shell stopped with “unable to start correctly”
+
 ## 0.7.1
 
 A quick one, because of spam, with a few things on top.

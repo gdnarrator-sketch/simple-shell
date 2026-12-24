@@ -24,7 +24,7 @@ fn take(p: PWSTR) -> Option<String> {
 /// Everything in the Start menu, Store apps included.
 /// The apps that come with Simple Shell.
 pub fn own() -> Vec<App> {
-    crate::sys::APPS.iter().map(|(k, n)| App { key: (*k).into(), name: (*n).into(), ..Default::default() }).collect()
+    crate::sys::APPS.iter().map(|(k, n)| App { key: (*k).into(), name: (*n).into(), ..Default::default() }).chain(crate::sse::added()).collect()
 }
 pub fn installed() -> Vec<App> {
     com();
@@ -233,7 +233,8 @@ pub fn windows(id: &mut Ident, apps: &[App], margin: i32) -> Vec<Win> {
             // the small box after an update counts as the About window: neither has a place in the Dock
             let k = if matches!(k, "news" | "diag") { "about" } else { k };
             r = RECT { left: r.left + margin, top: r.top + margin, right: r.right - margin, bottom: r.bottom - margin };
-            (k.to_string(), String::new(), match k { "finder" => "Finder", "settings" => "System Settings", "sysmon" => "System Monitor", "docs" => "Documentation", "maker" => "Theme Maker", k => crate::sys::APPS.iter().find(|a| a.0 == k).map_or("Simple Shell", |a| a.1) }.to_string())
+            let one = if k == "sse" { crate::sse::OPEN.lock().unwrap().get(&(h.0 as isize)).cloned() } else { None };
+            if let Some((k, n)) = one { (k, String::new(), n) } else { (k.to_string(), String::new(), match k { "finder" => "Finder", "settings" => "System Settings", "sysmon" => "System Monitor", "docs" => "Documentation", "maker" => "Theme Maker", k => crate::sys::APPS.iter().find(|a| a.0 == k).map_or("Simple Shell", |a| a.1) }.to_string()) }
         } else {
             let mut pid = 0;
             unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };

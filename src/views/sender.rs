@@ -9,7 +9,6 @@ use crate::sender::town::{Role, CHANNELS};
 use crate::sys::*;
 use crate::theme::*;
 use crate::ui::*;
-use chrono::TimeZone;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
@@ -37,7 +36,7 @@ impl Born {
     pub fn read(&self) -> Result<(i32, u32), &'static str> {
         let m = self.month.trim().to_lowercase();
         let m = m.parse::<u32>().ok().filter(|m| (1..=12).contains(m)).or_else(|| (m.chars().count() >= 3).then(|| MONTHS.iter().position(|x| x.to_lowercase().starts_with(&m)).map(|i| i as u32 + 1)).flatten());
-        let y = self.year.trim().parse::<i32>().ok().filter(|y| (1900..=chrono::Datelike::year(&chrono::Local::now())).contains(y));
+        let y = self.year.trim().parse::<i32>().ok().filter(|y| (1900..=chrono::Datelike::year(&crate::clock::now())).contains(y));
         match (m, y) {
             (Some(m), Some(y)) => Ok((y, m)),
             _ => Err("Please type the month and the year you were born."),
@@ -122,6 +121,10 @@ pub struct Sender {
     seen: (String, usize),
     town: bool,
     fresh: bool,
+    /// Looking around the community without an account
+    guest: bool,
+    /// Messages of the community that are fine for anybody, by id
+    mild: HashMap<String, bool>,
     /// The message that has just come, and how far it has slid in
     new: Option<(String, f32)>,
     bits: Vec<Bit>,
@@ -191,13 +194,13 @@ fn faces(ui: &mut Ui, v: &View, c: &Chat, q: R) {
     }
 }
 fn clock(ui: &Ui, at: i64) -> String {
-    let t = chrono::Local.timestamp_opt(at, 0).single().unwrap_or_default();
+    let t = crate::clock::at(at);
     t.format(if ui.cx.cfg.clock_24h { "%H:%M" } else { "%-I:%M %p" }).to_string()
 }
 /// "Today", "Yesterday", a weekday, or the date.
 fn day(at: i64) -> String {
-    let t = chrono::Local.timestamp_opt(at, 0).single().unwrap_or_default();
-    match (chrono::Local::now().date_naive() - t.date_naive()).num_days() {
+    let t = crate::clock::at(at);
+    match (crate::clock::now().date() - t.date()).num_days() {
         ..=0 => "Today".into(),
         1 => "Yesterday".into(),
         2..=6 => t.format("%A").to_string(),
@@ -345,7 +348,7 @@ fn area(ui: &mut Ui, id: u64, q: R, s: &mut String, hint: &str, f: F, lh: f32) -
             ui.c.rr(r(b.x, b.y, measure(&t, f), lh), 2., th.accent.a(0.32))
         }
         ui.c.text_at(b.x, b.cy() + f.0 * 0.364, &t, f, th.text);
-        if on && !ui.m.sel_all && line_at(caret, &lines) == i && chrono::Local::now().timestamp_millis() / 530 % 2 == 0 {
+        if on && !ui.m.sel_all && line_at(caret, &lines) == i && crate::clock::millis() / 530 % 2 == 0 {
             let x = b.x + measure(&ch[l.0..caret.min(l.1)].iter().collect::<String>(), f);
             ui.c.rect(r(x, b.y + 1.5, 1.5, lh - 3.), th.accent)
         }
@@ -360,7 +363,7 @@ impl Sender {
     pub const SIZE: (f32, f32) = (980., 660.);
     pub fn new(e: Arc<Engine>, what: &str) -> Sender {
         let mut s = Sender {
-            e, page: Page::Chats, chat: None, chan: 2, signin: false, name: String::new(), born: Default::default(), secret: false, pass: String::new(), who: String::new(), said: None, find: String::new(), ask: String::new(), asked: String::new(), idle: 0., picked: vec![], drafts: Default::default(), reply: None, pop: None,
+            e, page: Page::Chats, chat: None, chan: 2, signin: false, guest: false, mild: Default::default(), name: String::new(), born: Default::default(), secret: false, pass: String::new(), who: String::new(), said: None, find: String::new(), ask: String::new(), asked: String::new(), idle: 0., picked: vec![], drafts: Default::default(), reply: None, pop: None,
             sheet: None, text: String::new(), lay: Default::default(), pics: Default::default(), more: 120, low: Default::default(), seen: Default::default(), town: false, fresh: true, new: None, bits: vec![],
         };
         s.go(what);
@@ -395,6 +398,10 @@ impl Sender {
             "report" => self.sheet = v.chats.first().map(|c| Sheet::Report(c.with[0].clone())),
             "emoji" => self.sheet = Some(Sheet::Emoji),
             "signin" => self.signin = true,
+            "guest" => {
+                self.guest = true;
+                self.page = Page::Town(self.chan)
+            }
             "pop" => self.pop = v.chats.first().and_then(|c| c.msgs.iter().rev().find(|m| m.from == v.me.key)).map(|m| Pop { msg: m.clone(), chan: None, at: (700., 300.), all: false }),
             _ => {}
         }
@@ -402,6 +409,10 @@ impl Sender {
     /// Whether this conversation is being looked at, so it needs no notification.
     pub fn watching(&self, c: &str) -> bool {
         self.page == Page::Chats && self.chat.as_deref() == Some(c)
+    }
+    /// The conversation that is open.
+    pub fn watched(&self) -> Option<String> {
+        self.chat.clone().filter(|_| self.page == Page::Chats)
     }
     fn err(&mut self, s: &str) {
         self.said = Some((s.into(), 7.))
@@ -415,7 +426,8 @@ impl Sender {
         }
         let v: &View = &g;
         // the community is listened to only while somebody looks at it
-        let town = v.phase == Phase::Ready && matches!(self.page, Page::Town(_));
+        self.guest &= v.phase != Phase::Ready;
+        let town = (v.phase == Phase::Ready || self.guest) && matches!(self.page, Page::Town(_));
         if town != self.town {
             self.town = town;
             self.e.send(Do::Town(town))
@@ -429,6 +441,7 @@ impl Sender {
         let top = r(q.x, q.y, q.w, 52.);
         match v.phase {
             Phase::Ready => self.main(ui, q, v),
+            _ if self.guest => self.main(ui, q, v),
             p => self.welcome(ui, q, v, p),
         }
         if over {
@@ -488,7 +501,8 @@ impl Sender {
         let w = 340.;
         let x = q.cx() - w / 2.;
         let (st, dk) = (ui.cx.cfg.icon_style, th.dark);
-        let logo = |ui: &mut Ui, y: f32| ui.cx.icons.app(ui.c, "isender", "iSender", "", R::center(q.cx(), y, 84., 84.), 1., st, dk);
+        let hello = crate::sender::pics::key("welcome").unwrap_or("isender".into());
+        let logo = |ui: &mut Ui, y: f32| ui.cx.icons.app(ui.c, &hello, "iSender", "", R::center(q.cx(), y, 84., 84.), 1., st, dk);
         if self.fresh {
             self.fresh = false;
             if self.name.is_empty() {
@@ -569,6 +583,10 @@ impl Sender {
         }
         if text_link(ui, hid("sd-l", 0), q.cx(), y + 72., "I already have an account") {
             self.signin = true
+        }
+        if text_link(ui, hid("sd-g", 0), q.cx(), y + 98., "Just look around the community") {
+            self.guest = true;
+            self.page = Page::Town(self.chan)
         }
     }
     fn ask_born(&mut self, ui: &mut Ui, q: R) {
@@ -662,7 +680,7 @@ impl Sender {
         if lr == 0. {
             ui.c.text(r(s.x + 16., y, 150., 52.), "iSender", F(15., BOLD), th.text, Al::L);
         }
-        if ui.tool(hid("sd-new", 0), r(s.right() - 40., y + 12., 28., 28.), "square-pen", self.page == Page::New, false).clicked {
+        if !self.guest && ui.tool(hid("sd-new", 0), r(s.right() - 40., y + 12., 28., 28.), "square-pen", self.page == Page::New, false).clicked {
             (self.page, self.pop) = (Page::New, None);
             self.picked.clear();
             ui.m.focus = hid("sd-to", 0)
@@ -671,6 +689,8 @@ impl Sender {
         let g = r(s.x + 12., y + 54., s.w - 24., 28.);
         if let Some(i) = ui.segmented(hid("sd-tab", 0), g, &["Chats", "Community"], town as usize, false) {
             self.page = if i == 0 { Page::Chats } else { Page::Town(self.chan) };
+            // conversations need an account
+            self.guest &= i == 1;
             self.fresh = true
         }
         let foot = 56.;
@@ -688,6 +708,12 @@ impl Sender {
         // ---- myself
         let b = r(s.x, s.bottom() - foot, s.w, foot);
         ui.c.rect(r(b.x + 12., b.y, b.w - 24., 0.7), th.sep);
+        if self.guest {
+            if ui.button(hid("sd-gj", 0), r(b.x + 14., b.y + 12., b.w - 28., 32.), "Create an Account", true) {
+                (self.guest, self.page, self.fresh) = (false, Page::Chats, true)
+            }
+            return;
+        }
         face(ui, &v.me.key, &v.me.name, r(b.x + 14., b.y + 11., 34., 34.));
         let up = v.relays.iter().any(|r| r.1) || v.relays.is_empty() && v.ticks == 0;
         ui.c.circle(b.x + 45., b.y + 42., 5.5, th.win);
@@ -1241,6 +1267,9 @@ impl Sender {
     }
     fn save(&mut self, v: &View, m: &Msg) {
         let Some((n, b)) = m.pic.as_ref().and_then(|p| Some((p.0.clone(), v.picture(&p.0)?))) else { return self.err("The picture isn't here yet.") };
+        #[cfg(target_arch = "wasm32")]
+        let ok = b.len() > 0 && crate::guest::ask("save", &n).is_some();
+        #[cfg(not(target_arch = "wasm32"))]
         let ok = crate::plat::downloads().map(|d| d.join(format!("iSender {}.jpg", &n[..8]))).is_some_and(|p| std::fs::write(p, b).is_ok());
         self.err(if ok { "Saved to your Downloads folder." } else { "The picture couldn't be saved." })
     }
@@ -1409,7 +1438,7 @@ impl Sender {
         let w = ui.c.text(r(t.x + 48., t.y, 200., 52.), name, F(15., SEMI), th.text, Al::L);
         ui.c.text(r(t.x + 62. + w, t.y, right - t.x - 80. - w, 52.), what, F(12.3, REG), th.text2, Al::L);
         let me = v.town.role(&v.me.key);
-        let can = !team || me >= Role::Team;
+        let can = !self.guest && (!team || me >= Role::Team);
         let f = F(14., REG);
         let key = format!("#{i}");
         let mut draft = self.drafts.remove(&key).unwrap_or_default();
@@ -1445,7 +1474,7 @@ impl Sender {
                 ui.cx.send(Cmd::Picture(format!("isender:town:{i}")))
             }
         } else {
-            ui.c.text(b, "Only the team writes here. Your reactions are welcome.", F(12.5, REG), th.text2, Al::C);
+            ui.c.text(b, if self.guest { "You're looking around. With an account you can write and react." } else { "Only the team writes here. Your reactions are welcome." }, F(12.5, REG), th.text2, Al::C);
         }
         if !draft.is_empty() {
             self.drafts.insert(key, draft);
@@ -1453,7 +1482,14 @@ impl Sender {
     }
     fn posts(&mut self, ui: &mut Ui, b: R, v: &View, chan: usize) {
         let th = ui.cx.th.clone();
-        let l: Vec<&Msg> = v.town.posts[chan].iter().filter(|m| !v.blocked.contains(&m.from)).collect();
+        let guest = self.guest;
+        if guest {
+            // we don't know how old a guest is, so they see what is fine for everybody
+            for m in &v.town.posts[chan] {
+                self.mild.entry(m.id.clone()).or_insert_with(|| guard::weigh(&m.text) == 0);
+            }
+        }
+        let l: Vec<&Msg> = v.town.posts[chan].iter().filter(|m| !v.blocked.contains(&m.from) && (!guest || self.mild[&m.id] && !v.town.banned(&m.from))).collect();
         let l = &l[l.len().saturating_sub(self.more)..];
         let w = b.w - 92.;
         let staff = v.town.role(&v.me.key) >= Role::Team;
@@ -1533,11 +1569,11 @@ impl Sender {
                 let fq = r(b.x + 20., y, 38., 38.);
                 if ours {
                     let (st, dk) = (ui.cx.cfg.icon_style, th.dark);
-                    ui.cx.icons.app(ui.c, "isender", "iSender", "", fq, 1., st, dk)
+                    ui.cx.icons.app(ui.c, &crate::sender::pics::key("profile").unwrap_or("isender".into()), "iSender", "", fq, 1., st, dk)
                 } else {
                     face(ui, &m.from, &name, fq)
                 }
-                if !m.from.is_empty() && (!ours || staff) && ui.click(hid(&m.id, 951), fq).clicked {
+                if !guest && !m.from.is_empty() && (!ours || staff) && ui.click(hid(&m.id, 951), fq).clicked {
                     self.sheet = Some(Sheet::Person(m.from.clone()))
                 }
                 let nw = ui.c.text(r(x, y, 260., 18.), &name, F(13.8, SEMI), th.text, Al::L);
@@ -1582,15 +1618,19 @@ impl Sender {
                 if let Some((n, pw, ph)) = &m.pic {
                     let (pw, ph) = pic_size(*pw, *ph, 420.);
                     let q = r(x, y + 3., pw, ph);
-                    match self.pic(v, n) {
+                    match if guest { None } else { self.pic(v, n) } {
                         Some(p) => ui.c.cover(&p, q, 10f32.min(th.win_r)),
+                        None if guest => {
+                            ui.c.rr(q, 10f32.min(th.win_r), th.ctl);
+                            ui.c.text(q, "Pictures are for people with an account", F(12., REG), th.text2, Al::C);
+                        }
                         None => {
                             ui.c.rr(q, 10f32.min(th.win_r), th.ctl);
                             ui.c.sym_w("image", q.cx(), q.cy(), 26., th.text3, 1.6);
                             ui.m.blink = true
                         }
                     }
-                    if ui.click(hid(&m.id, 952), q).clicked {
+                    if ui.click(hid(&m.id, 952), q).clicked && !guest {
                         self.sheet = Some(Sheet::Pic(n.clone()))
                     }
                     y += ph + 6.
@@ -1612,11 +1652,14 @@ impl Sender {
                         ui.c.stroke(g, 12f32.min(th.ctl_r + 4.), 1., th.accent)
                     }
                     ui.c.text(g, &t, F(12.5, MED), th.text, Al::C);
-                    if ui.click(hid(&m.id, 960 + j), g).clicked {
+                    if ui.click(hid(&m.id, 960 + j), g).clicked && !guest {
                         self.e.send(Do::Like { chan, id: m.id.clone(), with: s.to_string() })
                     }
                     x += w + 6.
                 }
+            }
+            if guest {
+                continue;
             }
             if resp.right || resp.dbl {
                 self.pop = Some(Pop { msg: (*m).clone(), chan: Some(chan), at: ui.i.mouse, all: false })

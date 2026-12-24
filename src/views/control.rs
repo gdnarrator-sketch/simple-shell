@@ -144,7 +144,12 @@ impl Control {
     }
     pub fn draw(&mut self, ui: &mut Ui) {
         let b = self.bounds(ui.cx);
-        let k = ui.over_glass(b);
+        let k = if ui.cx.th.liquid && !ui.cx.cfg.lite {
+            let t = ui.cx.th.controls(&ui.cx.cfg);
+            std::mem::replace(&mut ui.cx.th, t)
+        } else {
+            ui.over_glass(b)
+        };
         self.draw_in(ui);
         ui.cx.th = k
     }
@@ -165,7 +170,13 @@ impl Control {
     }
     fn module(&self, ui: &mut Ui, q: R, rad: f32) {
         let th = ui.cx.th.clone();
-        if th.liquid {
+        if th.liquid && th.over_pic {
+            // the newer pieces barely cast a shadow, the first ones do
+            let k = 0.46 - 0.30 * th.glass_module.side;
+            ui.c.shadow(q, rad, 26., 5., Col::BLACK.a(k));
+            let bd = ui.bd.clone();
+            ui.c.glass(q, rad, &bd, th.glass_module)
+        } else if th.liquid {
             ui.panel(q, rad, th.glass_module);
         } else {
             ui.c.rr(q, rad, if th.dark { Col::WHITE.a(0.09) } else if th.fam == crate::config::Fam::Mac { Col::WHITE.a(0.50) } else { Col::BLACK.a(0.055) });
@@ -178,7 +189,7 @@ impl Control {
         let q = R::center(cx, cy, d, d);
         let resp = ui.click(id, q);
         // over a picture the circles are white and the symbols carry the color
-        ui.c.circle(cx, cy, d / 2., th.text.a(0.14).mix(if th.over_pic { Col::WHITE } else { col }, t));
+        ui.c.circle(cx, cy, d / 2., th.text.a(if th.over_pic { 0.22 } else { 0.14 }).mix(if th.over_pic { Col::WHITE } else { col }, t));
         if resp.held {
             ui.c.circle(cx, cy, d / 2., Col::BLACK.a(0.15))
         }
@@ -200,10 +211,11 @@ impl Control {
             *v = n
         }
         if th.liquid {
-            let t = r(q.x + 26., q.cy() - 3., q.w - 52., 6.);
-            let t = r(t.x, q.cy() - 2., t.w, 4.);
-            ui.c.rr(t, 2., th.text.a(0.20));
-            ui.c.rr(r(t.x, t.y, (t.w * *v).max(4.), 4.), 2., if th.dark || th.over_pic { Col::WHITE.a(0.95) } else { th.accent });
+            // twice as thick on the first glass
+            let k = if th.glass_module.side > 0.5 { 4. } else { 8. };
+            let t = r(q.x + 24., q.cy() - k / 2., q.w - 48., k);
+            ui.c.rr(t, k / 2., th.text.a(0.24));
+            ui.c.rr(r(t.x, t.y, (t.w * *v).max(k), k), k / 2., if th.dark || th.over_pic { Col::WHITE.a(0.95) } else { th.accent });
             // the thumb shows itself when it can be used
             let a = ui.anim(hid("knob", id as usize), (resp.hover || ui.m.active == id) as u8 as f32, 18.);
             if a > 0.01 {
@@ -232,7 +244,7 @@ impl Control {
         let mut row = |ui: &mut Ui, me: &Self, id: &str, label: &str, v: Option<f32>, sym: &str| -> Option<f32> {
             let q = r(x, y, w, mh);
             me.module(ui, q, rad);
-            ui.c.text(r(q.x + if th.liquid { 16. } else { 11. }, q.y + 5., 200., 18.), label, F(13., if th.liquid { SEMI } else { REG }), th.text, Al::L);
+            ui.c.text(r(q.x + if th.liquid { 16. } else { 11. }, q.y + if th.liquid { 9. } else { 5. }, 200., 18.), label, F(13., if th.liquid { SEMI } else { REG }), th.text, Al::L);
             let m = if th.liquid { 14. } else { 10. };
             let s = r(q.x + m, q.y + if th.liquid { 32. } else { 28. }, q.w - 2. * m, if th.liquid { 18. } else { 21. });
             y += mh + 10.;
@@ -336,16 +348,20 @@ impl Control {
         let g = 12.;
         let u = (q.w - 3. * g) / 4.;
         let two = u * 2. + g;
+        if th.over_pic {
+            let (b, bd) = (self.bounds(ui.cx), ui.bd.clone());
+            ui.c.veil(r(b.x, b.y, b.w, (388. + Self::tail(ui.cx, self.edit) + 30.).min(b.h)), &bd, 56.)
+        }
         let cell = |c: usize, rw: usize, w: f32, h: f32| r(q.x + c as f32 * (u + g), q.y + rw as f32 * (u + g), w, h);
         let blue = th.accent;
         for (i, (sym, n, s, on, c)) in Self::conn(ui).into_iter().enumerate() {
             let b = cell(0, i, two, u);
             self.module(ui, b, u / 2.);
-            if self.dot(ui, hid(n, 0), b.x + u / 2., b.cy(), 42., sym, on, blue) {
+            if self.dot(ui, hid(n, 0), b.x + u / 2., b.cy(), 36., sym, on, blue) {
                 Self::toggle_conn(ui, i, c)
             }
-            ui.c.text(r(b.x + 59., b.cy() - 17., b.w - 68., 17.), n, F(12.5, SEMI), th.text, Al::L);
-            ui.c.text(r(b.x + 59., b.cy(), b.w - 68., 16.), &s, F(11.5, REG), th.text2, Al::L);
+            ui.c.text(r(b.x + 57., b.cy() - 17., b.w - 66., 17.), n, F(13., SEMI), th.text, Al::L);
+            ui.c.text(r(b.x + 57., b.cy(), b.w - 66., 16.), &s, F(12., REG), th.text2, Al::L);
         }
         let b = cell(2, 0, two, two);
         self.module(ui, b, 26.);
@@ -353,10 +369,10 @@ impl Control {
         let b = cell(0, 2, two, u);
         self.module(ui, b, u / 2.);
         let f = ui.cx.cfg.quiet();
-        if self.dot(ui, hid("focus", 0), b.x + u / 2., b.cy(), 42., "*moon", f, rgb(0x5e5ce6)) {
+        if self.dot(ui, hid("focus", 0), b.x + u / 2., b.cy(), 36., "*moon", f, rgb(0x5e5ce6)) {
             ui.cx.cfg.hush()
         }
-        ui.c.text(r(b.x + 59., b.cy() - 9., b.w - 68., 17.), if ui.cx.cfg.silent { "Silent" } else { "Focus" }, F(12.5, SEMI), th.text, Al::L);
+        ui.c.text(r(b.x + 57., b.cy() - 9., b.w - 66., 17.), if ui.cx.cfg.silent { "Silent" } else { "Focus" }, F(13., SEMI), th.text, Al::L);
         let round = |ui: &mut Ui, me: &Self, c: usize, rw: f32, sym: &str, on: bool| -> bool {
             let b = r(q.x + c as f32 * (u + g), rw, u, u);
             me.module(ui, b, u / 2.);

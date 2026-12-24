@@ -95,7 +95,7 @@ impl Menu {
         let mut open: Option<(usize, usize, R)> = None;
         let mut truncate: Option<usize> = None;
         let mut fire: Option<(usize, usize)> = None;
-        let mut act: Option<(Option<Cmd>, Option<fn(&mut crate::config::Config)>)> = None;
+        let mut act: Option<(Option<Cmd>, Option<Set>)> = None;
         // Dragging from the menu bar onto an item and releasing selects it, as on the Mac.
         if self.levels.iter().any(|l| l.q.has(ui.i.mouse)) {
             self.armed = true;
@@ -274,7 +274,17 @@ impl Menu {
             self.flash = None;
             ui.cx.send(Cmd::Dismiss);
             if let Some(s) = s {
-                s(&mut ui.cx.cfg)
+                match s {
+                    Set::Here(f) => f(&mut ui.cx.cfg),
+                    // it belongs to a window in its box, which makes the change itself
+                    #[cfg(not(target_arch = "wasm32"))]
+                    Set::There(n) => {
+                        crate::sealed::LATER.lock().unwrap().push(n);
+                        ui.cx.cmds.push(Cmd::ConfigChanged)
+                    }
+                    #[cfg(target_arch = "wasm32")]
+                    Set::There(_) => {}
+                }
             }
             if let Some(c) = c {
                 ui.cx.send(c)

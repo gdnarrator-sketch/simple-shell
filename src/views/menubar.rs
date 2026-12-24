@@ -2,7 +2,6 @@ use crate::config::Fam;
 use crate::gfx::*;
 use crate::sys::*;
 use crate::ui::*;
-use chrono::Local;
 
 #[derive(Default)]
 pub struct MenuBar {
@@ -347,7 +346,7 @@ impl MenuBar {
             x += wd;
         }
         // ---- right: status items, laid out from the edge
-        let now = Local::now();
+        let now = crate::clock::now();
         let c = ui.cx.cfg.clone();
         let mut fmt = String::new();
         if c.clock_date {
@@ -558,7 +557,7 @@ impl MenuBar {
         ui.c.circle(q.x + 50., h / 2., 3.6, ink.a(0.5));
         ui.c.circle(q.x + 62., h / 2., 3.6, ink.a(0.5));
         // clock
-        let now = Local::now();
+        let now = crate::clock::now();
         let t = now.format(&format!("{}{}", if c.clock_date { "%b %-d  " } else { "" }, match (c.clock_24h, c.clock_seconds) { (true, false) => "%H:%M", (true, true) => "%H:%M:%S", (false, false) => "%-I:%M %p", _ => "%-I:%M:%S %p" })).to_string();
         let f = F(13.5, BOLD);
         let cw = measure(&t, f) + 28.;

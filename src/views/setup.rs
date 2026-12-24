@@ -48,6 +48,8 @@ pub struct Setup {
     /// 0 Firefox edition, 1 Chromium edition, 2 neither
     pick: usize,
     tune: bool,
+    /// Our startup and lock screen in place of Windows'
+    screens: bool,
     acc: super::account::Account,
 }
 impl Setup {
@@ -63,7 +65,7 @@ impl Setup {
         }
         let region = REGIONS.iter().position(|r| r.1 == geo).unwrap_or(39);
         cx.cfg.clock_24h = REGIONS[region].2;
-        Setup { step: HELLO, t: 0., picked: false, find: String::new(), region, sent: false, dir: 1., solo: false, pick: 0, tune: true, acc: super::account::Account::new(true) }
+        Setup { step: HELLO, t: 0., picked: false, find: String::new(), region, sent: false, dir: 1., solo: false, pick: 0, tune: true, screens: true, acc: super::account::Account::new(true) }
     }
     /// One page for people who have just updated: would they like Wayfarer?
     pub fn browser(cx: &mut Cx) -> Setup {
@@ -132,7 +134,10 @@ impl Setup {
     // ---------------------------------------------------------------- greeting
 
     fn hello(&mut self, ui: &mut Ui, f: R) {
-        let th = ui.cx.th.clone();
+        self.backdrop(ui, f, Fam::Mac);
+        let mut th = ui.cx.th.clone();
+        (th.text, th.text2) = (Col::WHITE, Col::WHITE.a(0.82));
+        ui.cx.th.text = Col::WHITE;
         let len = 2.7;
         let n = (self.t / len) as usize % WORDS.len();
         let t = self.t % len;
@@ -240,10 +245,12 @@ impl Setup {
     fn backdrop(&self, ui: &mut Ui, f: R, fam: Fam) {
         let th = ui.cx.th.clone();
         match fam {
-            Fam::Mac | Fam::Gnome => {
-                if fam == Fam::Gnome {
-                    ui.c.rect(f, th.win_alt)
-                }
+            Fam::Gnome => ui.c.rect(f, th.win_alt),
+            // as a new Mac greets: the picture out of focus, and a window in the middle of it
+            Fam::Mac => {
+                let p = Self::big(ui, 320, 200);
+                ui.c.cover(&p, f, 0.);
+                ui.c.rect(f, if th.dark { Col::BLACK.a(0.22) } else { Col::WHITE.a(0.12) })
             }
             Fam::Win10 if th.eleven => {
                 let p = super::boot::pic(ui);
@@ -257,19 +264,28 @@ impl Setup {
                 ui.c.circle(f.right() * 0.95, f.y + 40., f.w * 0.22, Col::WHITE.a(0.03));
             }
             Fam::Plasma | Fam::Win7 => {
-                let k = format!("big-{}-{}", th.look.name(), th.dark);
-                let p = match ui.cx.walls.get(&k) {
-                    Some(p) => p.clone(),
-                    None => {
-                        let p = std::sync::Arc::new(crate::wallpaper::render(th.look, th.dark, 1280, 800));
-                        ui.cx.walls.retain(|k, _| !k.starts_with("big-"));
-                        ui.cx.walls.insert(k, p.clone());
-                        p
-                    }
-                };
+                let p = Self::big(ui, 1280, 800);
                 ui.c.cover(&p, f, 0.);
             }
         }
+    }
+    /// The look's picture. A small one is blurred, for behind the Mac's window.
+    fn big(ui: &mut Ui, w: u32, h: u32) -> std::sync::Arc<Pixmap> {
+        let (look, dark) = (ui.cx.th.look, ui.cx.th.dark);
+        let k = format!("big-{}-{dark}-{w}", look.name());
+        if let Some(p) = ui.cx.walls.get(&k) {
+            return p.clone();
+        }
+        let mut p = std::sync::Arc::new(crate::wallpaper::render(look, dark, w, h));
+        if w < 600 {
+            let bd = Backdrop::new(&p, 0., 0., 7.);
+            let mut c = Canvas::new(w, h, 1.);
+            c.glass(r(0., 0., w as f32, h as f32), 0., &bd, Glass { tint: Col::CLEAR, lens: 0., rim: 0., sat: 1.25, frost: 1., side: 0. });
+            p = std::sync::Arc::new(c.px)
+        }
+        ui.cx.walls.retain(|k, _| !k.starts_with("big-"));
+        ui.cx.walls.insert(k, p.clone());
+        p
     }
     /// Colours for text placed straight on the backdrop.
     fn ink(ui: &Ui, fam: Fam) -> Theme {
@@ -308,16 +324,33 @@ impl Setup {
         let c;
         match fam {
             Fam::Mac => {
-                let top = (f.h * 0.09).clamp(28., 96.);
-                ui.c.text(r(f.x + sx, top, f.w, 44.), title, F(34., BOLD), ui.cx.th.text.a(1. - slide), Al::C);
-                ui.c.text(r(f.x + sx, top + 48., f.w, 24.), sub, F(16., REG), ui.cx.th.text2.a(1. - slide), Al::C);
-                let w = (f.w - 80.).min(if self.step == THEME { 1180. } else { 780. });
-                c = r(f.cx() - w / 2., top + 96., w, f.h - top - 96. - 118.);
-                let y = f.bottom() - 84.;
-                if ui.button(hid("subk", 0), r(f.cx() - 130., y, 122., 40.), back, false) {
+                let th = ui.cx.th.clone();
+                let q = R::center(f.cx(), f.cy(), (f.w - 60.).min(if self.step == THEME { 1040. } else { 860. }), (f.h - 60.).min(680.));
+                let k = th.win_r.max(10.) + 8.;
+                ui.c.shadow(q, k, 60., 18., Col::BLACK.a(0.34));
+                ui.c.rr(q, k, th.win);
+                ui.c.stroke(q, k, 0.6, Col::BLACK.a(if th.dark { 0.6 } else { 0.10 }));
+                if th.dark {
+                    ui.c.stroke(q.inset(0.6), k - 0.6, 0.6, Col::WHITE.a(0.16))
+                }
+                // small screens do without the symbol
+                let tall = q.h > 600.;
+                let s = match self.step { REGION => "globe", THEME => "palette", LOOK => "contrast", NAME | ACCOUNT => "user", TUNE => "gauge", BROWSER => "compass", _ => "sliders-horizontal" };
+                let top = if tall {
+                    ui.c.sym_w(s, q.cx() + sx, q.y + 52., 44., th.accent.a(1. - slide), 1.5);
+                    q.y + 84.
+                } else {
+                    q.y + 22.
+                };
+                ui.c.text(r(q.x + sx, top, q.w, 36.), title, F(26., BOLD), th.text.a(1. - slide), Al::C);
+                ui.c.text(r(q.x + sx, top + 37., q.w, 22.), sub, F(13.5, REG), th.text2.a(1. - slide), Al::C);
+                let w = (q.w - 96.).min(if self.step == THEME { 940. } else { 700. });
+                let y = q.bottom() - 58.;
+                c = r(q.cx() - w / 2., top + 74., w, y - top - 90.);
+                if ui.button(hid("subk", 0), r(q.right() - 250., y, 104., 34.), back, false) {
                     act = -1
                 }
-                if ok_button(ui, r(f.cx() + 8., y, 122., 40.), if solo { yes } else { "Continue" }, ok) {
+                if ok_button(ui, r(q.right() - 134., y, 110., 34.), if solo { yes } else { "Continue" }, ok) {
                     act = 1
                 }
             }
@@ -501,6 +534,15 @@ impl Setup {
                 let adv = crate::perf::advice(&ui.cx.sys.perf.on);
                 if self.tune && !adv.is_empty() {
                     ui.cx.send(Cmd::PerfSet(adv))
+                }
+            }
+            if to == WORK {
+                (ui.cx.cfg.boot_screen, ui.cx.cfg.boot_lock) = (true, true);
+                if !crate::plat::mac() && self.screens {
+                    ui.cx.send(Cmd::LockImage(true));
+                    if ui.cx.cfg.launch_at_login {
+                        ui.cx.send(Cmd::EarlyStart(true))
+                    }
                 }
             }
             if act == 1 && self.step == THEME {
@@ -689,7 +731,7 @@ impl Setup {
         let w = c.w.min(600.);
         let x = c.cx() - w / 2.;
         let mac = crate::plat::mac();
-        let mut rows: [(&str, &str, &str, bool); 6] = [
+        let mut rows: Vec<(&str, &str, &str, bool)> = vec![
             ("app-window", "Restyle window title bars", "Standard Windows apps match your chosen style", g.mac_titlebars),
             ("menu", "Restyle right-click and drop-down menus", "Replaces classic Windows menus with matching ones", g.skin_menus),
             ("monitor", "Use Simple Shell's desktop", "Icons and desktop menu are drawn by the shell", g.own_desktop),
@@ -697,18 +739,22 @@ impl Setup {
             ("keyboard", "Shell keyboard shortcuts", "Windows key, Win+Space and Alt+Tab", g.mac_shortcuts),
             ("power", "Open when I sign in", "Starts for your account only", g.launch_at_login),
         ];
+        if !mac {
+            rows.push(("lock", "Its own startup and lock screen", "Covers Windows' from sign-in on, with your picture before that. Windows asks once", self.screens))
+        }
+        let n = rows.len() as f32;
         if mac {
             rows[0] = ("menu", "Show the front app's menus", "Needs Accessibility permission, which macOS will ask about", g.mac_app_menus);
             rows[1] = ("dock", "Hide the Mac's own Dock", "It comes back when Simple Shell quits", g.mac_hide_dock);
             rows[3] = ("app-window", "Keep windows clear of the shell", "Filled windows stop above the Dock or taskbar", g.mac_keep_clear);
             rows[4].2 = "Option+Space opens search";
         }
-        let rh = ((c.h - 6.) / 6.).min(60.);
+        let rh = ((c.h - 6.) / n).min(60.);
         let k = th.ctl_r.min(14.);
-        let box_ = r(x, c.y, w, rh * 6.);
+        let box_ = r(x, c.y, w, rh * n);
         ui.c.rr(box_, k, if th.group.3 == 255 { th.group } else { th.text.a(0.045) });
         ui.c.stroke(box_, k, 1., th.text.a(0.12));
-        let mut v = [false; 6];
+        let mut v = [false; 7];
         for (i, (s, t, d, on)) in rows.iter().enumerate() {
             let b = r(x + 16., c.y + i as f32 * rh, w - 32., rh);
             if i > 0 {
@@ -720,9 +766,9 @@ impl Setup {
             v[i] = ui.toggle(hid(t, 701), b.right(), b.cy(), *on) != *on;
         }
         if mac {
-            [g.mac_app_menus, g.mac_hide_dock, g.own_desktop, g.mac_keep_clear, g.mac_shortcuts, g.launch_at_login] = v;
+            [g.mac_app_menus, g.mac_hide_dock, g.own_desktop, g.mac_keep_clear, g.mac_shortcuts, g.launch_at_login, _] = v;
         } else {
-            [g.mac_titlebars, g.skin_menus, g.own_desktop, g.sysmon_hotkey, g.mac_shortcuts, g.launch_at_login] = v;
+            [g.mac_titlebars, g.skin_menus, g.own_desktop, g.sysmon_hotkey, g.mac_shortcuts, g.launch_at_login, self.screens] = v;
         }
         ui.cx.cfg = g;
     }
@@ -862,7 +908,7 @@ fn script(ui: &mut Ui, s: &str, cx: f32, cy: f32, size: f32, t: f32, fade: f32) 
     let w = measure(s, f);
     let (x, y) = (cx - w / 2., cy + size * 0.28);
     let n = 40;
-    let pal = [rgb(0xff5f8a), rgb(0xff9a3c), rgb(0x3fc98a), rgb(0x2f9bf5), rgb(0x8a5cf5)];
+    let pal = [Col::WHITE; 5];
     let pad = size * 0.18;
     let sw = (w + 2. * pad) / n as f32;
     let head = t * (n as f32 + 6.);
