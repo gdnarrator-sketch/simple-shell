@@ -6692,7 +6692,7 @@ index 60e1440..e902f7c 100644
  }
  /// The free one that belongs to a look. The others have theirs in the system or built in.
 diff --git a/src/gfx.rs b/src/gfx.rs
-index 46375b9..22dbd4f 100644
+index 46375b9..f7b1059 100644
 --- a/src/gfx.rs
 +++ b/src/gfx.rs
 @@ -143,9 +143,20 @@ pub struct Fonts {
@@ -7070,7 +7070,7 @@ index 46375b9..22dbd4f 100644
      use std::sync::OnceLock;
      static N: OnceLock<usize> = OnceLock::new();
      let rows = data.len() / stride;
-@@ -1530,6 +1614,93 @@ fn bands(data: &mut [PremultipliedColorU8], stride: usize, w: usize, f: impl Fn(
+@@ -1530,6 +1614,96 @@ fn bands(data: &mut [PremultipliedColorU8], stride: usize, w: usize, f: impl Fn(
          work()
      });
  }
@@ -7086,6 +7086,9 @@ index 46375b9..22dbd4f 100644
 +    }
 +}
 +/// Leaves the graphics card out of it, which rounds colors a little differently.
++/// Tests that change what all painters share wait for each other.
++#[cfg(test)]
++pub static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 +pub static SOFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 +/// Draws everything the long way round, to compare with.
 +pub static SLOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -8137,7 +8140,7 @@ index bfae031..cd9f0d6 100644
  #[cfg(test)]
  mod tests {
 diff --git a/src/mac/mod.rs b/src/mac/mod.rs
-index 6bde3cd..47ab4ef 100644
+index 6bde3cd..2df333f 100644
 --- a/src/mac/mod.rs
 +++ b/src/mac/mod.rs
 @@ -90,16 +90,19 @@ enum V {
@@ -8445,7 +8448,7 @@ index 6bde3cd..47ab4ef 100644
 +            crate::sealed::peek()
 +        }
 +        for a in std::env::var("SS_OPEN").iter().flat_map(|a| a.split(',')) {
-+            sh.exec(if a.ends_with(".sse") { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
++            sh.exec(if a == "settings" { Cmd::Settings("Desktop & Dock".into()) } else if a.ends_with(".sse") { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
 +        }
      }
      sh.run(&rx, None);
@@ -9084,10 +9087,10 @@ index 1e0d1a2..1d41a0c 100644
              if let Some(t) = t0 {
 diff --git a/src/sealed.rs b/src/sealed.rs
 new file mode 100644
-index 0000000..6cc4720
+index 0000000..f6c9153
 --- /dev/null
 +++ b/src/sealed.rs
-@@ -0,0 +1,670 @@
+@@ -0,0 +1,671 @@
 +//! Our own larger apps as `.sse` files. They run in the same sealed box as everybody else's, but draw their whole
 +//! window and speak to one part of the shell each: iSender's window to iSender's engine. The keys, the connection and
 +//! the files stay outside of the box.
@@ -9541,7 +9544,7 @@ index 0000000..6cc4720
 +fn may(c: &Cmd) -> bool {
 +    use Cmd::*;
 +    matches!(c, Account | AccountOut | Aod | App(..) | Backup | Bluetooth(_) | BootPreview | Brightness(_) | Channel(_) | ClassicMenus(_) | CopyText(_) | Dismiss | Docs(_) | DragWindow | EarlyStart(_) | FontGet(_) | Finder(_) | Guard(_) | IconPack(_) | IconReset(_) | LockImage(_) | Maker(_) | ModFolder | ModInstall | ModNew(_) | ModOff(_) | ModOn(_) | ModReload | ModRemove(_) | Mute(_) | Output(_) | PerfRead | PerfSet(_) | PickWallpaper | Picture(_) | PluginAct(..) | PluginFolder | PluginInstall | PluginNew | PluginReload | PluginRemove(_) | QuitShell | ResetAll | Restore | Settings(_) | SetupAgain | Show(_) | StartSet(..) | Starts | SyncPick(_) | SysMon | TermShell(_) | ThemeDelete(_) | ThemeOn(_) | ThemeOpen | Uninstall(_) | UpdateCheck | UpdateInstall | Volume(_) | WayfarerGet(_) | WayfarerOpen | Wifi(_) | WinUpdCheck | WinUpdInstall | Clean(_) | Launch(..))
-+        || matches!(c, Uri(u) if ["https://", "http://", "ms-", "windowsdefender:", "x-apple."].iter().any(|p| u.starts_with(p)))
++        || matches!(c, Uri(u) if ["https://", "http://", "ms-", "windowsdefender:", "mac:", "x-apple."].iter().any(|p| u.starts_with(p)))
 +}
 +/// Settings, in the same way.
 +pub struct Panel {
@@ -9666,6 +9669,7 @@ index 0000000..6cc4720
 +    #[test]
 +    fn settings_do_the_same_in_the_box() {
 +        use crate::views::settings::Settings;
++        let _alone = crate::gfx::ALONE.lock().unwrap_or_else(|e| e.into_inner());
 +        assert!(wait(1));
 +        let new = || {
 +            let cfg = crate::config::Config { setup_done: true, reduce_motion: true, ..Default::default() };
@@ -12701,10 +12705,10 @@ index 6426475..8168031 100644
 +    }
 +}
 diff --git a/src/views/dock.rs b/src/views/dock.rs
-index bcda473..af64761 100644
+index bcda473..e1f2388 100644
 --- a/src/views/dock.rs
 +++ b/src/views/dock.rs
-@@ -540,3 +540,64 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
+@@ -540,3 +540,66 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
      }
      v
  }
@@ -12719,6 +12723,7 @@ index bcda473..af64761 100644
 +    #[test]
 +    fn same_as_ever() {
 +        let (w, h) = (900., 500.);
++        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
 +        SOFT.store(true, Relaxed);
 +        let mut wall = Pixmap::new(1125, 625).unwrap();
 +        for (i, p) in wall.data_mut().chunks_exact_mut(4).enumerate() {
@@ -12767,6 +12772,7 @@ index bcda473..af64761 100644
 +                }
 +            }
 +        }
++        SOFT.store(false, Relaxed)
 +    }
 +}
 diff --git a/src/views/gallery.rs b/src/views/gallery.rs
@@ -15685,7 +15691,7 @@ index 01ca2e6..dfce860 100644
              unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
 diff --git a/src/win/film.rs b/src/win/film.rs
 new file mode 100644
-index 0000000..f8a3b7d
+index 0000000..4c6d5f0
 --- /dev/null
 +++ b/src/win/film.rs
 @@ -0,0 +1,202 @@
@@ -15882,9 +15888,9 @@ index 0000000..f8a3b7d
 +            f => f.unwrap(),
 +        };
 +        assert_eq!((f.width(), f.height()), (320, 180));
-+        // red on the left, blue on the right
-+        let (a, b) = (f.pixel(40, 90).unwrap(), f.pixel(280, 90).unwrap());
-+        assert!(a.red() > 180 && a.blue() < 90 && b.blue() > 180 && b.red() < 90, "{a:?} {b:?}");
++        // red on the left half, then green, then blue
++        let l: Vec<_> = [40, 120, 200, 280].map(|x| f.pixel(x, 90).unwrap()).map(|p| (p.red(), p.green(), p.blue())).into();
++        assert!(l[0].0 > 180 && l[0].2 < 90 && l[1].0 > 180 && l[2].1 > 180 && l[3].2 > 180 && l[3].0 < 90, "{l:?}");
 +        let r = super::super::live::play_test(&p);
 +        let _ = std::fs::remove_file(p);
 +        eprintln!("played: {r:?}");
@@ -15892,7 +15898,7 @@ index 0000000..f8a3b7d
 +    }
 +}
 diff --git a/src/win/gpu.rs b/src/win/gpu.rs
-index 50fc287..ddfa89d 100644
+index 50fc287..32907cd 100644
 --- a/src/win/gpu.rs
 +++ b/src/win/gpu.rs
 @@ -19,7 +19,7 @@ cbuffer P : register(b0) {
@@ -15969,7 +15975,15 @@ index 50fc287..ddfa89d 100644
          ]);
          unsafe {
              let x = &self.ctx;
-@@ -405,7 +401,7 @@ mod tests {
+@@ -377,6 +373,7 @@ mod tests {
+     /// The card and the processor must agree, or panels would change look between machines.
+     #[test]
+     fn the_card_draws_the_same_glass() {
++        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+         let n = match Gpu::new() {
+             Ok(n) => n,
+             Err(e) => {
+@@ -405,7 +402,7 @@ mod tests {
          // steady work calls the card back
          for _ in 0..200 {
              took(12.);
@@ -16526,7 +16540,7 @@ index 565dd0b..7c85372 100644
 +    }
 +}
 diff --git a/src/win/mod.rs b/src/win/mod.rs
-index eaa0ca8..99d06a1 100644
+index eaa0ca8..e5a99f9 100644
 --- a/src/win/mod.rs
 +++ b/src/win/mod.rs
 @@ -1,4 +1,5 @@
@@ -16937,7 +16951,7 @@ index eaa0ca8..99d06a1 100644
 +        crate::sealed::peek();
          for a in a.split(',') {
 -            sh.exec(if a == "diagnostics" { Cmd::Diagnose } else { Cmd::Launch(a.into(), String::new()) }, 0)
-+            sh.exec(if a == "diagnostics" { Cmd::Diagnose } else if a.contains('\\') { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
++            sh.exec(if a == "settings" { Cmd::Settings("Desktop & Dock".into()) } else if a == "diagnostics" { Cmd::Diagnose } else if a.contains('\\') { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
          }
      }
      sh.run(rx);
@@ -17211,31 +17225,30 @@ index d42662d..a49b295 100644
          let mut n = 512u32;
 diff --git a/tests/clip.mp4 b/tests/clip.mp4
 new file mode 100644
-index 0000000000000000000000000000000000000000..19871ff02e3e9dae012d21f5fab49fee3bfb650e
+index 0000000000000000000000000000000000000000..57be3ebf3404a87589a78859d31d1263692fe68d
 GIT binary patch
-literal 2168
-zcmchWUuYaf7{I@~q)ou0ZAqX)8b4`$k=|xz?|QUnN0OG(2o>ss6-C(2?at<w?7z%R
-zE_WqJP#+2w>61tbrB7O^NRfhKQSPBao=RTC7JR4_q@`f<So9$>dw1PS@xi|MF|+gA
-zZ@zy!-z)&2uiI&$k_ey(W(`zg^QKFqv_b)fE=5Vw1b{GVHayrOL-zqj)}a7q<g(=j
-zp4tSM&Mp5<iU7qmE%`hEyszi8oI?YKz33zB1G=vKhr9)o{CZ}-UwB#pz=Q~u&Li~V
-zX0eLXkr!|Pz{q?0+m8T13*Nq&d6pVpD0?xW8F-@4MotHwNM?ELg~Her9!5dz1Hf1_
-z%7PA-z2EEZO?Xlm8zW|a$D$0e%Y~~-*Fylfp|t8Z#MoRlO&jppB86$V4zmE+G*TEp
-z$(wGKSY>KaVq+N8TXwZF;IwCR696c0y2lDfJL8+b!;5oAJL6yM+P3|J<>6_7A=Ao{
-zkAD8-<1+==)>u1guK~c$l&iE?wkd0@u4V6hcVB^Q!XBlwv(E|vfJuO1!(&P-(-R{`
-zZ{~#3%6&>V+1op>v^v|{GcpM<<N&~P19OKtzGs+&zR$vAO1nv3=g=(xs4sfj+@JR%
-zk*!8v9=t1&7f7C_rkziu6m&1-D_`lv1l;TK%-I|Uoa9ZvN-SEnC?Nna>PsO2hQEzG
-zt^tZG+qZ3QF8_A?!H<93nf>mw1Gn+czCRzC&SDAOL<*$U3d%Aihp<cqJ?tOG63$w7
-zwKDbQspBU~6`VPJ4Bf;NE|&0ElD0$PYqSX|muzB}v4jn+)7sS3($bP;?s^jP*h=Kw
-zl*wW>bQEF<lT-&utZL};I(HdCDSSq&=!trmxbuwGNR1$mdDvEhkru6y7A;eZ1Y3+6
-zs21yyV3c60+Kif~BRxhfLTbb!1f!rOJSU5Zk#HoB=LEAW=r&{$amV<gmLd!T#cVv(
-zI^?;U5p)+KM$i-7JDbFU+4KOV=yRo=RLut|qx}F2sgwA=5}K84)D0=Pr&t-oB$?+8
-z!9Az1qo~5b6}f_7EVCSL5OHnl2x2W{$X($vg7t7w^0wn9QOZq4N(b6)@Oo%0-6U38
-z@*ozT6U16_<KRmk3B?F5iD0gwQ$}!Jw1ZeP`(PiPD2N$7h{_eQa2GYJ5R+DNb3{_8
-zhG~H7JSm@5%{z0Yk5OGqktLTtv&$C21ydX&R+ZpFY652~Z?WoOTu7A`DXU<RI+E)k
-zVbrP+<O__}Om|=f0DcwcJ}kbzZw!WS-CKe4U#Bp(@zdXr%ve4JyKj67#b4g)z&p=(
-zb$>nl<_9yr>@NN1gD2F5vs>RU_0&D>|KPj<03$Q26T{0R=ezi7;iba8F22^o(V5jZ
-z;6$g@G5_Yw>bui92P-+ZJ2{_Q*|jm5{mV0}pI^xN%H^EDzn1e_C+FMiIp4pV^W%*k
-zkIY<z(Z?_B$*R1#Ge^vk<T#z<sT|MbnC7^W<AoeAkGA^RuI1RtaeeRIBWL~rGa@}~
+literal 2178
+zcmd5*O>7%Q6n;+9ra&ZG2%?7&J)o$UdNX6YR%|*VKdMNjB9#M`Ku~wQGaIk6f1VjT
+zc0mvc4hV7Lz#+c$816;D0bwMnszRzNaR@~{v=>w^{2Y)F7o*wO*(Bn?3HY>c=bL$N
+zzV~+CEC8Tqx{0sj5MT`K=<B$^+b#{05(OCVg>l>lfFNu)1nk531AxifkOTW<*f)U#
+zPJo3h^6xMPFm~N2z6JoVo3%9O_@2O_`sD3BYdiP{d2=@TwKV*M6h;HUj108N6o$H~
+z)))(g&jA2Kaq!#E06+&``6k_&Z-_t*HK6SaIpP)<eIer&9*IEOnB0TVk30aFZilJp
+z-m*`K9p8*l(#BX=|5Qr_xWjW>+SCI8_*@%3YKV>5vQ68wXCHD4a1B-fQnScCah|u`
+zGI5I3p`?I;U+)ykr9GRD4+a3>@V2|0Tk1~@?!%L-OZ}-I4jq2`t%(JIaofqscdtLZ
+zm4k`Ktuq?{a5UjM8P;rTnywo)Jlx0bLTYeaoAlt*Dga;>V8ZfgZM1EOg<ZEcqm6bC
+ztj!L6A8Mno41E@}0OK71c;r8@X>Hs%t8@HY0I0Wwv6ttyP^P2B(|a#UD160}#P)I*
+zd4K0NKKF@<t>9CFr<?6zz<J*G%EX~%hY|t+M?57Zz{FRf;09pq&BKQVgY~;-fBN#r
+zJ1d`keCm6=^X$*R*tTLG-B?Ma<r1nQCG%LMl2*J5=5fU-luL6jT{!z<zJ!Yxm(h)d
+zbTN<1ancQ>XRts>F<&5sBIdDSOj4bjTVG#y>_v|Q9yzgEowHe-h6w}AW1JX2j&v1W
+zUgs_&sHDdz3Rw?gca701sS@N754u`1(xFw-p%_ZmkR8;mdMH@|6WwLhzH3S_>JU;T
+z4j~x&9Vu#7k6<Wkibt!G(K5OX6^FbQN=DHr83ev&1m`>R!ZnPb+YA{&A-T8`N0Jrj
+zDN51f+SC%g<|mAf1e!@L_B<`^Ceu)o3(blc#PJ$$NG@ulHHtd$U70Nqj8vM!^+RrK
+z8GdA>3b-o;BUlewig#;n946dqYvUWY!RvvIbmK@H#r;T%njaa(?FLWrP}+}Jm;P$Q
+zB#hvi?D~;mh0`Ni3;l@E)2Lk;Nw;NKiP*G?+Y?e!H|*KFwcYX=wR7ew55u}qGEJ^L
+zRwz0Io3=PcoHD^?VujO@cUZZC%|siSuoC)7O>yJLj5;NPyvb<QHV5p_|GRwuy@_`Q
+zgNc_HU}^gX<R0(bgOi`09O3@pk7quBF}ySnM?Sg%Io+*PDla@b_<H&R9Q)$8KD_$p
+zJUn#n+|8Rex8G=`4{L3wwliyex4mQkBljf$m|Wb%W53SYUvhGBb0MRbGrEz{s~PQQ
+w^xiJ*K}Iv(UZ&g2bbFa@FVpR1y1h(yGt>Q7>ODF-lHTQvZe;Z8^Zic$FQT#&>Hq)$
 
 literal 0
 HcmV?d00001
