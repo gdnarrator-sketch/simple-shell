@@ -1,5 +1,5 @@
 # Puts 0.75 together on a branch of its own, and tries its newest parts on real Windows.
-name: Put 0.75 together
+name: Try 0.75
 on:
   push:
     branches: [test-0.75]
@@ -7,19 +7,7 @@ on:
 permissions:
   contents: write
 jobs:
-  put:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: { path: parts }
-      - uses: actions/checkout@v4
-        with: { ref: main, path: src }
-      - run: |
-          cat parts/part-?? | tar -xJ -C src
-          cd src; git checkout -q -b v0.75; git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; git commit -qm "Simple Shell 0.75 alpha 1"; git push -q origin v0.75; git log --oneline | head -2; git rev-parse HEAD^{tree}
   windows:
-    needs: put
     runs-on: windows-latest
     env:
       SS_WORDS: ${{ secrets.SS_WORDS }}
@@ -27,7 +15,11 @@ jobs:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with: { ref: v0.75 }
-      - run: cargo build --release --bin simple-shell
+      - uses: actions/cache@v4
+        with: { path: target, key: win-2, restore-keys: win- }
+      - uses: actions/checkout@v4
+        with: { path: over }
+      - run: Copy-Item over/desk.rs, over/mod.rs src/win/; Remove-Item over -Recurse -Force; cargo build --release --bin simple-shell
       - shell: pwsh
         run: |
           New-Item -ItemType Directory -Force shots, "$env:APPDATA/SimpleShell" | Out-Null
@@ -58,31 +50,34 @@ jobs:
           }
           function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait }
           & {
+            $env:SS_LOG = "1"
             "screen $($b.Width)x$($b.Height)"
             Begin "" "Gnome"
             "free area $(Area)"
+            foreach ($i in 1..3) { Start-Sleep 3; "free area $(Area)" }
             Start-Process msedge "--no-first-run --user-data-dir=$env:TEMP\edge https://example.com"; Start-Sleep 12
             $h = (Get-Process msedge | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
             "as it opened: $(Rect $h)"
             [U.M]::ShowWindow($h, 9) | Out-Null; Start-Sleep 2; Forget; [U.M]::ShowWindow($h, 3) | Out-Null
             "maximized while Windows forgot, area $(Area): $(Rect $h)"
-            foreach ($i in 1..4) { Start-Sleep 2; "after $($i * 2) s, area $(Area): $(Rect $h)" }
+            foreach ($i in 1..6) { Start-Sleep 2; "after $($i * 2) s, area $(Area): $(Rect $h)" }
             Shot "1-maximized"
             [U.M]::ShowWindow($h, 9) | Out-Null; Start-Sleep 2; [U.M]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, $b.Width, $b.Height, 4) | Out-Null
             Start-Sleep 5; "as big as the screen, not maximized: $(Rect $h)"; Shot "2-big"
             [U.M]::SetWindowPos($h, [IntPtr]::Zero, 100, 90, 700, 500, 4) | Out-Null; Start-Sleep 4; "left alone lower down: $(Rect $h)"
             [U.M]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait("{F11}"); Start-Sleep 5; "full screen: $(Rect $h)"; Shot "3-full-screen"
             [Windows.Forms.SendKeys]::SendWait("{F11}"); Start-Sleep 3; "back: $(Rect $h)"
-            Stop-Process -Name msedge -Force
+            [U.M]::ShowWindow($h, 3) | Out-Null; Start-Sleep 3; "maximized again: $(Rect $h)"; Shot "3-again"
+            Start-Process notepad; Start-Sleep 5; $n = (Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
+            [U.M]::ShowWindow($n, 3) | Out-Null; Start-Sleep 3; "Notepad maximized, area $(Area): $(Rect $n)"
+            Stop-Process -Name msedge, notepad -Force
             Quit
+            "free area after quitting $(Area)"
             foreach ($l in "GoldenGate", "Tahoe", "BigSur") { Begin "" $l; Shot "4-$l"; $m = Get-Process -Id $script:p.Id; "$l memory $([int]($m.PrivateMemorySize64 / 1MB)) MB"; Quit }
             Begin "settings" "GoldenGate"; Start-Sleep 40; Quit; Begin "settings" "GoldenGate"; Shot "5-settings"; Quit
             "sealed.log:"; Get-Content "$d/sealed.log" -ErrorAction SilentlyContinue
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
           } *>&1 | Tee-Object shots/log.txt
-      - shell: pwsh
-        run: cargo test --release 2>&1 | Select-String "^test result|FAILED|panicked|^error" -Context 0,6 | Tee-Object shots/tests.txt
-        continue-on-error: true
       - if: always()
         shell: bash
         run: |
