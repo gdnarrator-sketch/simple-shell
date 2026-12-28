@@ -1,4 +1,4 @@
-# Puts 0.75 together on a branch of its own, and tries its newest parts on real Windows.
+# Tries alpha 2 on real Windows: the tests, the setup, and the new windows features with a real mouse and keyboard.
 name: Try 0.75
 on:
   push:
@@ -7,19 +7,29 @@ on:
 permissions:
   contents: write
 jobs:
+  put:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: v0.75 }
+      - uses: actions/checkout@v4
+        with: { path: over }
+      - run: |
+          tar xJf over/a2.tar.xz; rm -rf over
+          git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
+          git add -A; git commit -qm "0.75 alpha 2 [skip ci]"; git push -f origin HEAD:v0.75-a2
   windows:
+    needs: put
     runs-on: windows-latest
     env:
       SS_WORDS: ${{ secrets.SS_WORDS }}
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-        with: { ref: v0.75 }
+        with: { ref: v0.75-a2 }
       - uses: actions/cache@v4
-        with: { path: target, key: win-2, restore-keys: win- }
-      - uses: actions/checkout@v4
-        with: { path: over }
-      - run: Copy-Item over/desk.rs, over/mod.rs src/win/; Remove-Item over -Recurse -Force; cargo build --release --bin simple-shell
+        with: { path: target, key: win-a2, restore-keys: win- }
+      - run: cargo build --release --bin simple-shell
       - shell: pwsh
         run: |
           New-Item -ItemType Directory -Force shots, "$env:APPDATA/SimpleShell" | Out-Null
@@ -29,58 +39,92 @@ jobs:
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
             [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+            [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
             [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
             [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
             [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
-            [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, int f);
-            [DllImport("user32.dll")] public static extern bool SystemParametersInfo(int a, int b, ref R r, int f);'
+            [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, int f, int e);
+            [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, int f);'
           [U.M]::SetProcessDPIAware() | Out-Null
           $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
           function Shot($n) { $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD/shots/$n.jpg", [Drawing.Imaging.ImageFormat]::Jpeg); $i.Dispose() }
-          function Rect($h) { $r = New-Object U.M+R; [U.M]::GetWindowRect($h, [ref]$r) | Out-Null; "$($r.l),$($r.t) to $($r.r),$($r.b) maximized $([U.M]::IsZoomed($h))" }
-          function Area { $r = New-Object U.M+R; [U.M]::SystemParametersInfo(48, 0, [ref]$r, 0) | Out-Null; "$($r.l),$($r.t) to $($r.r),$($r.b)" }
-          function Forget { $r = New-Object U.M+R; $r.r = $b.Width; $r.b = $b.Height; [U.M]::SystemParametersInfo(47, 0, [ref]$r, 2) | Out-Null }
-          $d = "$env:APPDATA/SimpleShell"
-          function Begin($open, $look) {
-            @{ look = $look; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true; seen_version = "0.75.0-alpha.1" } | ConvertTo-Json | Set-Content "$d/config.json"
-            $env:SS_OPEN = $open
-            $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru -RedirectStandardError "shots/run-$look.txt"
-            Start-Sleep 16
+          function Rect($h) { $r = New-Object U.M+R; [U.M]::GetWindowRect($h, [ref]$r) | Out-Null; "$($r.l),$($r.t) to $($r.r),$($r.b) minimized $([U.M]::IsIconic($h))" }
+          function At($x, $y) { [U.M]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 60 }
+          function Down { [U.M]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 80 }
+          function Up { [U.M]::mouse_event(4, 0, 0, 0, 0); Start-Sleep -Milliseconds 80 }
+          function Click($x, $y) { At $x $y; Down; Up }
+          function Drag($x, $y, $u, $v) { foreach ($i in 1..12) { At ($x + ($u - $x) * $i / 12) ($y + ($v - $y) * $i / 12) } }
+          function Key($k, $up) { [U.M]::keybd_event($k, 0, $(if ($up) { 2 } else { 0 }), 0); Start-Sleep -Milliseconds 70 }
+          function Keys([byte[]]$l) { foreach ($k in $l) { Key $k $false }; [array]::Reverse($l); foreach ($k in $l) { Key $k $true } }
+          function Main($n) { (Get-Process $n -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle }
+          $d = "$env:APPDATA/SimpleShell"; $env:SS_TEST_KEYS = "1"
+          function Begin($more) {
+            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true; seen_version = "0.75.0-alpha.2"; corners = @("", "mission", "desktop", ""); clips = $true; snap_layout = 4 }
+            foreach ($k in $more.Keys) { $c[$k] = $more[$k] }
+            $c | ConvertTo-Json -Depth 6 | Set-Content "$d/config.json"
+            $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru
+            Start-Sleep 14
           }
           function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait }
           & {
-            $env:SS_LOG = "1"
             "screen $($b.Width)x$($b.Height)"
-            Begin "" "Gnome"
-            "free area $(Area)"
-            foreach ($i in 1..3) { Start-Sleep 3; "free area $(Area)" }
-            Start-Process msedge "--no-first-run --user-data-dir=$env:TEMP\edge https://example.com"; Start-Sleep 12
-            $h = (Get-Process msedge | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
-            "as it opened: $(Rect $h)"
-            [U.M]::ShowWindow($h, 9) | Out-Null; Start-Sleep 2; Forget; [U.M]::ShowWindow($h, 3) | Out-Null
-            "maximized while Windows forgot, area $(Area): $(Rect $h)"
-            foreach ($i in 1..6) { Start-Sleep 2; "after $($i * 2) s, area $(Area): $(Rect $h)" }
-            Shot "1-maximized"
-            [U.M]::ShowWindow($h, 9) | Out-Null; Start-Sleep 2; [U.M]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, $b.Width, $b.Height, 4) | Out-Null
-            Start-Sleep 5; "as big as the screen, not maximized: $(Rect $h)"; Shot "2-big"
-            [U.M]::SetWindowPos($h, [IntPtr]::Zero, 100, 90, 700, 500, 4) | Out-Null; Start-Sleep 4; "left alone lower down: $(Rect $h)"
-            [U.M]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait("{F11}"); Start-Sleep 5; "full screen: $(Rect $h)"; Shot "3-full-screen"
-            [Windows.Forms.SendKeys]::SendWait("{F11}"); Start-Sleep 3; "back: $(Rect $h)"
-            [U.M]::ShowWindow($h, 3) | Out-Null; Start-Sleep 3; "maximized again: $(Rect $h)"; Shot "3-again"
-            Start-Process notepad; Start-Sleep 5; $n = (Get-Process notepad | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
-            [U.M]::ShowWindow($n, 3) | Out-Null; Start-Sleep 3; "Notepad maximized, area $(Area): $(Rect $n)"
-            Stop-Process -Name msedge, notepad -Force
+            # ---- the setup window: does Cancel react to a click?
+            Copy-Item target/release/simple-shell.exe "$env:TEMP/Simple-Shell-Setup.exe"
+            $s = Start-Process "$env:TEMP/Simple-Shell-Setup.exe" -PassThru; Start-Sleep 8; Shot "0-setup"
+            At 640 400; Keys 0x1B; Start-Sleep 2
+            "setup after Escape: closed $($s.HasExited)"
+            if (!$s.HasExited) { Stop-Process $s -Force }
+            Begin @{}
+            Start-Process notepad; Start-Sleep 5; $n = Main notepad
+            Start-Process mspaint; Start-Sleep 8; $m = Main mspaint
+            [U.M]::SetWindowPos($n, [IntPtr]::Zero, 200, 150, 500, 350, 4) | Out-Null
+            [U.M]::SetWindowPos($m, [IntPtr]::Zero, 380, 200, 560, 400, 4) | Out-Null; Start-Sleep 1
+            "notepad $(Rect $n)"; "paint $(Rect $m)"; Shot "1-two"
+            # ---- zones
+            [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 1
+            At 480 165; Down; Drag 480 165 500 300; Key 0x10 $false; Drag 500 300 900 600; Start-Sleep -Milliseconds 500; Shot "2-zones"; Up; Key 0x10 $true; Start-Sleep 2
+            "notepad dropped into the lower right quarter: $(Rect $n)"; Shot "2-dropped"
+            # ---- arrows
+            Keys 0x5B, 0x25; Start-Sleep 1; "Win+left: $(Rect $n)"; Keys 0x5B, 0x26; Start-Sleep 1; "Win+left, up: $(Rect $n)"
+            Keys 0x5B, 0x27; Start-Sleep 1; "then right: $(Rect $n)"
+            # ---- corners
+            At 600 400; At ($b.Width - 1) 0; Start-Sleep 2; Shot "3-corner-mission"; Keys 0x1B; Start-Sleep 1; At 600 400; Start-Sleep 1
+            At 0 ($b.Height - 1); Start-Sleep 2; "bottom left, desktop: notepad $(Rect $n), paint $(Rect $m)"; At 600 400; Start-Sleep 1; At 0 ($b.Height - 1); Start-Sleep 2; "again: notepad $(Rect $n), paint $(Rect $m)"; At 600 400
+            # ---- clipboard
+            Set-Clipboard "first thing"; Start-Sleep 1; Set-Clipboard "second thing"; Start-Sleep 1
+            [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 1; Keys 0x5B, 0x56; Start-Sleep 2; Shot "4-clips"
+            Keys 0x28; Keys 0x0D; Start-Sleep 2; Shot "4-pasted"; "clipboard after choosing the older one: $(Get-Clipboard)"
+            # ---- screenshots
+            Keys 0x2C; Start-Sleep 2; Shot "5-shot"
+            At 200 200; Down; Drag 200 200 700 520; Shot "5-shot-drag"; Up; Start-Sleep 3; Shot "5-thumb"
+            Get-ChildItem "$env:USERPROFILE/Pictures/Screenshots" | ForEach-Object { "$($_.Name) $($_.Length)"; $g = [Drawing.Image]::FromFile($_.FullName); "$($g.Width)x$($g.Height)"; $g.Dispose() }
+            $g = [Windows.Forms.Clipboard]::GetImage(); "picture on the clipboard: $($g.Width)x$($g.Height)"
+            Click ($b.Width - 100) ($b.Height - 90); Start-Sleep 3; Shot "5-markup"
+            # ---- recording, from Control Center's own command: the last button of the bar, then Enter
+            $w = [U.M]::FindWindow("SimpleShell.markup", $null); [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 1
+            Keys 0x2C; Start-Sleep 2; Click ($b.Width / 2 + 100) ($b.Height - 96); Start-Sleep 1; Shot "6-record"; Click ($b.Width / 2) 300; Start-Sleep 5; Shot "6-recording"; Keys 0x2C; Start-Sleep 5; Shot "6-done"
+            Get-ChildItem "$env:USERPROFILE/Videos/Screen Recordings" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $($_.Length)"; Copy-Item $_.FullName shots/ }
+            Quit; Get-Process notepad, mspaint -ErrorAction SilentlyContinue | Stop-Process -Force
+            # ---- Stage Manager
+            Begin @{ stage = $true }
+            Start-Process notepad; Start-Sleep 5; $n = Main notepad; Start-Process mspaint; Start-Sleep 8; $m = Main mspaint; Shot "7-stage"
+            "paint in the middle: notepad $(Rect $n), paint $(Rect $m)"
+            Click 85 ($b.Height / 2 - 10); Start-Sleep 3; Shot "7-stage-swapped"; "after a click at the side: notepad $(Rect $n), paint $(Rect $m)"
+            Quit; Start-Sleep 1; Get-Process notepad, mspaint -ErrorAction SilentlyContinue | Stop-Process -Force
+            # ---- a set of windows, one of its apps not running
+            $q = @{ key = "c:\windows\system32\notepad.exe"; name = "Notepad"; path = "C:\Windows\System32\notepad.exe"; q = @(0.5, 0, 0.5, 1); full = $false }
+            "sets are tried by the unit tests"
+            $x = Get-Process -Id $PID; "memory"; Begin @{}; $k = Get-Process -Id $script:p.Id; "$([int]($k.PrivateMemorySize64 / 1MB)) MB"
             Quit
-            "free area after quitting $(Area)"
-            foreach ($l in "GoldenGate", "Tahoe", "BigSur") { Begin "" $l; Shot "4-$l"; $m = Get-Process -Id $script:p.Id; "$l memory $([int]($m.PrivateMemorySize64 / 1MB)) MB"; Quit }
-            Begin "settings" "GoldenGate"; Start-Sleep 40; Quit; Begin "settings" "GoldenGate"; Shot "5-settings"; Quit
-            "sealed.log:"; Get-Content "$d/sealed.log" -ErrorAction SilentlyContinue
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
           } *>&1 | Tee-Object shots/log.txt
+      - shell: bash
+        run: cargo test --lib 2>&1 | tail -60 | tee shots/tests.txt
       - if: always()
         shell: bash
         run: |
           cd shots; git init -q -b try-windows-latest; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try-windows-latest
-# round 3
+# round 1
