@@ -34,13 +34,21 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force shots, "$env:APPDATA/SimpleShell" | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          Add-Type -Name M -Namespace U -MemberDefinition '
+          Add-Type -Name M -Namespace U -ReferencedAssemblies System.Drawing, System.Drawing.Primitives -MemberDefinition '
             public struct R { public int l, t, r, b; }
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
             [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
             [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
             [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, int c);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int n);
+            [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(System.Drawing.Point p);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
             [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
             [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
             [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -70,74 +78,29 @@ jobs:
           function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait }
           & {
             "screen $($b.Width)x$($b.Height)"
-            # ---- the setup window: does Cancel react to a click?
-            Copy-Item target/release/simple-shell.exe "$env:TEMP/Simple-Shell-Setup.exe"
-            $s = Start-Process "$env:TEMP/Simple-Shell-Setup.exe" -PassThru; Start-Sleep 8; Shot "0-setup"
-            Click 669 419; Start-Sleep 1; Shot "0-setup-off"; Click 669 419; Start-Sleep 1
-            Click 717 194; Start-Sleep 2; "setup after a click on its cross: closed $($s.HasExited)"
-            if (!$s.HasExited) { Stop-Process $s -Force }
-            Begin @{}
+            function Cls($h) { $t = New-Object Text.StringBuilder 90; [U.M]::GetClassName($h, $t, 90) | Out-Null; "$t" }
+            function Order { $h = [U.M]::GetTopWindow([IntPtr]::Zero); $i = 0; while ($h -ne [IntPtr]::Zero -and $i -lt 16) { if ([U.M]::IsWindowVisible($h)) { $i++; "   $h $(Cls $h) $(Rect $h) topmost $(([U.M]::GetWindowLong($h, -20) -band 8) -ne 0)" }; $h = [U.M]::GetWindow($h, 2) } }
+            function Under($x, $y) { $h = [U.M]::WindowFromPoint((New-Object Drawing.Point $x, $y)); "under ${x},${y}: $h $(Cls $h), hit $([U.M]::SendMessage($h, 0x84, [IntPtr]::Zero, [IntPtr]($y * 65536 + $x)))" }
             Start-Process notepad; Start-Sleep 5; $n = Main notepad
-            Start-Process mspaint; Start-Sleep 8; $m = Main mspaint
-            [U.M]::SetWindowPos($n, [IntPtr]::Zero, 200, 150, 500, 350, 4) | Out-Null
-            [U.M]::SetWindowPos($m, [IntPtr]::Zero, 380, 200, 560, 400, 4) | Out-Null; Start-Sleep 1
-            "notepad $(Rect $n)"; "paint $(Rect $m)"; Shot "1-two"
-            # ---- zones
-            [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 1
-            At 480 165; Down; Drag 480 165 500 300; "while dragged: $(Rect $n)"; Key 0x10 $false; Drag 500 300 900 600; Start-Sleep -Milliseconds 500; Shot "2-zones"; Up; Key 0x10 $true; Start-Sleep 2
-            "notepad dropped into the lower right quarter: $(Rect $n)"; Shot "2-dropped"
-            # ---- arrows
-            Keys 0x5B, 0x25; Start-Sleep 1; "Win+left: $(Rect $n)"; Keys 0x5B, 0x26; Start-Sleep 1; "Win+left, up: $(Rect $n)"
-            Keys 0x5B, 0x27; Start-Sleep 1; "then right: $(Rect $n)"
-            # ---- corners
-            At 600 400; At ($b.Width - 1) 0; Start-Sleep 2; Shot "3-corner-mission"; Keys 0x1B; Start-Sleep 2; Shot "3-corner-left"; At 600 400; Start-Sleep 1
-            At 0 ($b.Height - 1); Start-Sleep 2; "bottom left, desktop: notepad $(Rect $n), paint $(Rect $m)"; At 600 400; Start-Sleep 1; At 0 ($b.Height - 1); Start-Sleep 2; "again: notepad $(Rect $n), paint $(Rect $m)"; At 600 400
-            # ---- clipboard
-            Set-Clipboard "first thing"; Start-Sleep 1; Set-Clipboard "second thing"; Start-Sleep 1
-            [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 1; Keys 0x5B, 0x56; Start-Sleep 2; Shot "4-clips"
-            Keys 0x28; Keys 0x0D; Start-Sleep 2; Shot "4-pasted"; "clipboard after choosing the older one: $(Get-Clipboard)"
-            # ---- screenshots
-            Keys 0x2C; Start-Sleep 2; Shot "5-shot"
-            At 200 200; Down; Drag 200 200 700 520; Shot "5-shot-drag"; Up; Start-Sleep 3; Shot "5-thumb"
-            Get-ChildItem "$env:USERPROFILE/Pictures/Screenshots" | ForEach-Object { "$($_.Name) $($_.Length)"; $g = [Drawing.Image]::FromFile($_.FullName); "$($g.Width)x$($g.Height)"; $g.Dispose() }
-            $g = [Windows.Forms.Clipboard]::GetImage(); "picture on the clipboard: $($g.Width)x$($g.Height)"
-            Click ($b.Width - 100) ($b.Height - 90); Start-Sleep 3; Shot "5-markup"
-            # ---- recording, from Control Center's own command: the last button of the bar, then Enter
-            $w = [U.M]::FindWindow("SimpleShell.markup", $null); [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 1
-            Keys 0x2C; Start-Sleep 2; Click ($b.Width / 2 + 100) ($b.Height - 96); Start-Sleep 1; Shot "6-record"; Click ($b.Width / 2) 300; Start-Sleep 5; Shot "6-recording"; Keys 0x2C; Start-Sleep 5; Shot "6-done"
-            Get-ChildItem "$env:USERPROFILE/Videos/Screen Recordings" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $($_.Length)"; Copy-Item $_.FullName shots/ }
-            Quit; Get-Process notepad, mspaint -ErrorAction SilentlyContinue | Stop-Process -Force
-            # ---- Stage Manager
-            Begin @{ stage = $true }
-            Start-Process notepad; Start-Sleep 5; $n = Main notepad; Start-Process mspaint; Start-Sleep 8; $m = Main mspaint; Shot "7-stage"
-            "paint in the middle: notepad $(Rect $n), paint $(Rect $m)"
-            Click 85 ($b.Height / 2 - 10); Start-Sleep 3; Shot "7-stage-swapped"; "after a click at the side: notepad $(Rect $n), paint $(Rect $m)"
-            Quit; Start-Sleep 1; Get-Process notepad, mspaint -ErrorAction SilentlyContinue | Stop-Process -Force
-            # ---- a version that doesn't start
-            New-Item -ItemType Directory -Force "$env:TEMP/ss" | Out-Null; Copy-Item target/release/simple-shell.exe "$env:TEMP/ss/simple-shell.exe"; Remove-Item Env:SS_OPEN -ErrorAction SilentlyContinue
-            $good = (Get-Item "$env:TEMP/ss/simple-shell.exe").Length
-            @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true; seen_version = "0.75.0-alpha.2" } | ConvertTo-Json | Set-Content "$d/config.json"
-            $w = Start-Process "$env:TEMP/ss/simple-shell.exe" -PassThru; Start-Sleep 14
-            Rename-Item "$env:TEMP/ss/simple-shell.exe" simple-shell.old.exe; Copy-Item C:/Windows/System32/where.exe "$env:TEMP/ss/simple-shell.exe"; "0.99.0" | Set-Content "$d/trying.txt"
-            Get-Process simple-shell* | Where-Object { $_.Id -ne $w.Id } | Stop-Process -Force; Start-Sleep 16; Shot "8-back"
-            "the good one is back: $((Get-Item "$env:TEMP/ss/simple-shell.exe").Length -eq $good), not offered again: $(Get-Content "$d/bad-version.txt" -ErrorAction SilentlyContinue), running $((Get-Process simple-shell* | Measure-Object).Count)"
-            Stop-Process $w -Force; Get-Process simple-shell* -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Process target/release/simple-shell.exe --restore -Wait
-            # ---- the setup, for real
-            $s = Start-Process "$env:TEMP/Simple-Shell-Setup.exe" -PassThru; Start-Sleep 8; Click 511 490; Start-Sleep 2; Shot "9-installing"; Start-Sleep 14; Shot "9-installed"
-            "installed: $(Test-Path "$env:LOCALAPPDATA/Programs/Simple Shell/simple-shell.exe")"
-            Get-Process simple-shell*, Simple-Shell-Setup -ErrorAction SilentlyContinue | Stop-Process -Force; Get-Process simple-shell* -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Process target/release/simple-shell.exe --restore -Wait
-            # ---- a set of windows, one of its apps not running
-            $q = @{ key = "c:\windows\system32\notepad.exe"; name = "Notepad"; path = "C:\Windows\System32\notepad.exe"; q = @(0.5, 0, 0.5, 1); full = $false }
-            "sets are tried by the unit tests"
-            $x = Get-Process -Id $PID; "memory"; Begin @{}; $k = Get-Process -Id $script:p.Id; "$([int]($k.PrivateMemorySize64 / 1MB)) MB"
+            [U.M]::SetWindowPos($n, [IntPtr]::Zero, 200, 150, 500, 350, 4) | Out-Null; [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 1
+            "without the shell"; Under 480 165; Down; Up; Drag 480 165 480 165; Down; Drag 480 165 600 300; "dragged: $(Rect $n)"; Up; Start-Sleep 1
+            Get-Process notepad | Stop-Process -Force
+            Begin @{}
+            Start-Process notepad; Start-Sleep 5; $n = Main notepad; Start-Process mspaint; Start-Sleep 8; $m = Main mspaint
+            [U.M]::SetWindowPos($n, [IntPtr]::Zero, 200, 150, 500, 350, 4) | Out-Null; [U.M]::SetWindowPos($m, [IntPtr]::Zero, 380, 200, 560, 400, 4) | Out-Null; Start-Sleep 1
+            "paint in front"; Order; Shot "1-paint"
+            [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 2; "notepad $n in front, foreground $([U.M]::GetForegroundWindow())"; Order; Shot "1-notepad"
+            Click 700 570; Start-Sleep 1; Click 300 300; Start-Sleep 2; "clicked into paint and back"; Order; Shot "1-clicked"
+            At 480 165; Under 480 165; Down; Start-Sleep -Milliseconds 300; Drag 480 165 500 300; "while dragged: $(Rect $n)"; Key 0x10 $false; Drag 500 300 900 600; Start-Sleep -Milliseconds 600; Shot "2-zones"; "over the zone: $(Rect $n)"; Up; Key 0x10 $true; Start-Sleep 2
+            "dropped into the lower right quarter: $(Rect $n)"; Shot "2-dropped"
+            # ---- a folder in the Dock by hand: one icon onto the next
+            At 380 727; Start-Sleep 1; Shot "3-dock"; Down; Drag 380 727 432 727; Start-Sleep 2; Shot "3-dock-over"; Up; Start-Sleep 2; Shot "3-dock-folder"; Get-Content "$d/config.json" | Select-String folder
             Quit
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
           } *>&1 | Tee-Object shots/log.txt
-      - shell: pwsh
-        run: cargo test --lib 2>&1 | Select-Object -Last 60 | Tee-Object shots/tests.txt
       - if: always()
         shell: bash
         run: |
           cd shots; git init -q -b try-windows-latest; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try-windows-latest
-# round 2
+# round 3
