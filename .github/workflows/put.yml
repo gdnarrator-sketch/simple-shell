@@ -78,9 +78,9 @@ jobs:
           function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait }
           & { try {
             "screen $($b.Width)x$($b.Height)"
-            function Cls($h) { $t = New-Object Text.StringBuilder 90; [U.M]::GetClassName($h, $t, 90) | Out-Null; "$t" }
-            function Order { $h = [U.M]::GetTopWindow([IntPtr]::Zero); $i = 0; while ($h -ne [IntPtr]::Zero -and $i -lt 16) { if ([U.M]::IsWindowVisible($h)) { $i++; "   $h $(Cls $h) $(Rect $h) topmost $(([U.M]::GetWindowLong($h, -20) -band 8) -ne 0)" }; $h = [U.M]::GetWindow($h, 2) } }
-            function Under($x, $y) { $h = [U.M]::WindowFromPoint(([long]$y * 4294967296 + $x)); "under ${x},${y}: $h $(Cls $h), hit $([U.M]::SendMessage($h, 0x84, [IntPtr]::Zero, [IntPtr]($y * 65536 + $x)))" }
+            function Kind($h) { $t = New-Object Text.StringBuilder 90; [U.M]::GetClassName($h, $t, 90) | Out-Null; "$t" }
+            function Order { $h = [U.M]::GetTopWindow([IntPtr]::Zero); $i = 0; while ($h -ne [IntPtr]::Zero -and $i -lt 16) { if ([U.M]::IsWindowVisible($h)) { $i++; "   $h $(Kind $h) $(Rect $h) topmost $(([U.M]::GetWindowLong($h, -20) -band 8) -ne 0)" }; $h = [U.M]::GetWindow($h, 2) } }
+            function Under($x, $y) { $h = [U.M]::WindowFromPoint(([long]$y * 4294967296 + $x)); "under ${x},${y}: $h $(Kind $h), hit $([U.M]::SendMessage($h, 0x84, [IntPtr]::Zero, [IntPtr]($y * 65536 + $x)))" }
             Start-Process notepad; Start-Sleep 5; $n = Main notepad
             [U.M]::SetWindowPos($n, [IntPtr]::Zero, 200, 150, 500, 350, 4) | Out-Null; [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 1
             "without the shell"; Under 480 165; Down; Up; Drag 480 165 480 165; Down; Drag 480 165 600 300; "dragged: $(Rect $n)"; Up; Start-Sleep 1
@@ -103,4 +103,4 @@ jobs:
         run: |
           cd shots; git init -q -b try-windows-latest; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try-windows-latest
-# round 4
+# round 5
