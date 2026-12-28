@@ -36,6 +36,8 @@ pub struct Input {
     pub released: bool,
     pub dbl: bool,
     pub right: bool,
+    /// The middle button, let go
+    pub middle: bool,
     pub wheel: f32,
     pub keys: Vec<Key>,
     pub text: String,
@@ -51,6 +53,7 @@ impl Input {
         self.released = false;
         self.dbl = false;
         self.right = false;
+        self.middle = false;
         self.wheel = 0.;
         self.keys.clear();
         self.text.clear();
@@ -154,6 +157,7 @@ pub struct Resp {
     pub clicked: bool,
     pub dbl: bool,
     pub right: bool,
+    pub middle: bool,
     pub down: bool,
 }
 pub fn hid(s: &str, n: usize) -> u64 {
@@ -212,6 +216,7 @@ impl<'a> Ui<'a> {
             clicked: over && self.i.released && self.m.active == id,
             dbl: hover && self.i.dbl,
             right: hover && self.i.right,
+            middle: hover && self.i.middle,
             down,
         }
     }

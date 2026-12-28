@@ -97,6 +97,7 @@ pub struct Sys {
     pub muted: bool,
     pub audio: bool,
     pub outputs: Vec<(String, String, bool)>,
+    pub voices: Vec<Voice>,
     pub brightness: Option<f32>,
     pub wifi: Option<Wifi>,
     pub bluetooth: Option<bool>,
@@ -146,6 +147,26 @@ pub struct Sys {
     /// Messages waiting in iSender
     pub unread: u32,
 }
+/// An app that plays sound, with a volume of its own.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Voice {
+    pub key: String,
+    pub name: String,
+    pub exe: String,
+    pub volume: f32,
+    pub muted: bool,
+}
+/// A switch somebody changed: its number, which one, what to, when, and whether that was taken back.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Change {
+    pub n: u32,
+    pub id: String,
+    pub to: bool,
+    pub at: i64,
+    pub back: bool,
+}
 /// An icon another app keeps in the tray.
 #[derive(Clone)]
 pub struct TrayIcon {
@@ -181,6 +202,8 @@ pub struct Perf {
     /// A full-screen game has the computer to itself right now
     pub gaming: bool,
     pub reboot: bool,
+    /// What was changed, the latest first
+    pub log: Vec<Change>,
 }
 impl Perf {
     pub fn is(&self, id: &str) -> bool {
@@ -321,7 +344,7 @@ pub struct Proc {
     pub mine: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Tile {
     Left,
     Right,
@@ -350,6 +373,10 @@ pub enum Popup {
     /// The same with a third way: title, body, confirm label, action, other label, other action
     Choice(String, String, String, Box<Cmd>, String, Box<Cmd>),
     Stranger(Box<Stranger>),
+    /// What was copied lately
+    Clips,
+    /// A folder in the Dock, above this point
+    Folder(String, (f32, f32)),
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Cmd {
@@ -501,6 +528,29 @@ pub enum Cmd {
     OnTop(isize, bool),
     /// Experimental builds on or off
     Channel(bool),
+    /// The volume of one app, and whether it is silent
+    AppVolume(String, f32),
+    AppMute(String, bool),
+    /// Something from the clipboard history: "paste", "copy", "pin", "drop" or "clear"
+    Clip(u32, String),
+    /// Puts a pin into another one's folder, making one if need be
+    PinInto(String, String),
+    /// Takes a pin out of a folder, back into the Dock
+    PinOut(String, String),
+    FolderName(String, String),
+    /// Remembers the windows as they are, brings them back, or forgets them
+    SetSave(String),
+    SetOpen(usize),
+    SetDrop(usize),
+    /// Stage Manager on or off
+    Stage(bool),
+    StageApp(String, bool),
+    /// The screenshot tool, or one kind right away: "area", "window", "screen", "record"; or a picture to draw on
+    Shot(String),
+    /// Takes back a change of a switch, or everything since then
+    Undo(u32, bool),
+    /// What a corner of the screen does
+    Corner(usize, String),
 }
 
 /// A change to the settings, behind a menu entry. Entries made by one of our sealed apps are only known by number

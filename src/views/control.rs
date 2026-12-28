@@ -23,6 +23,7 @@ const EXTRAS: &[Extra] = &[
     Extra("apps", "layout-grid", "Apps", false),
     Extra("mission", "layers", "Overview", false),
     Extra("desktop", "monitor", "Desktop", true),
+    Extra("stage", "panels-top-left", "Stage Mgr", true),
     Extra("isender", "message-circle", "iSender", false),
     Extra("terminal", "terminal", "Terminal", false),
     Extra("maps", "map", "Maps", false),
@@ -50,6 +51,7 @@ impl Extra {
             "wobbly" => c.wobbly,
             "icons" => !c.hide_desktop_icons,
             "dockhide" => c.dock_autohide,
+            "stage" => c.stage,
             _ => false,
         }
     }
@@ -64,7 +66,8 @@ impl Extra {
             "wobbly" => return c.wobbly = !c.wobbly,
             "icons" => return c.hide_desktop_icons = !c.hide_desktop_icons,
             "dockhide" => return c.dock_autohide = !c.dock_autohide,
-            "shot" => Cmd::Keys(vec![0x5B, 0x10, b'S']),
+            "shot" if crate::plat::mac() => Cmd::Keys(vec![0x5B, 0x10, b'S']),
+            "shot" => Cmd::Shot(String::new()),
             "calc" => Cmd::Uri("calculator:".into()),
             "lock" => Cmd::Lock,
             "settings" => Cmd::Settings("Control Center".into()),
@@ -79,8 +82,9 @@ impl Extra {
             "magnify" => win(0xBB),
             "dictate" => win(b'H'),
             "emoji" => win(0xBE),
-            "clips" => win(b'V'),
-            "record" => Cmd::Keys(vec![0x5B, 0x12, b'R']),
+            "clips" => Cmd::Show(Popup::Clips),
+            "record" => Cmd::Shot("record".into()),
+            "stage" => return c.stage = !c.stage,
             "access" => Cmd::Uri("ms-settings:easeofaccess".into()),
             "trash" => Cmd::Show(Popup::Alert("Are you sure you want to permanently erase the items in the Trash?".into(), "You can’t undo this action.".into(), "Empty Trash".into(), Box::new(Cmd::EmptyTrash))),
             "sleep" => Cmd::Sleep,
@@ -104,7 +108,7 @@ fn knobs(cx: &Cx) -> Vec<(String, Knob)> {
 }
 fn knob(cx: &Cx, k: &str) -> Option<Knob> {
     match k.strip_prefix("app:") {
-        Some(a) => cx.cfg.dock_pins.iter().find(|p| p.key == a).cloned().map(Knob::App),
+        Some(a) => cx.cfg.pins().find(|p| p.key == a).cloned().map(Knob::App),
         None => extra(k).map(Knob::Ours),
     }
 }
@@ -113,6 +117,8 @@ pub struct Control {
     /// Adding and removing buttons
     pub edit: bool,
     drag: Option<String>,
+    /// The volume of each app is shown
+    pub apps: bool,
 }
 /// How wide it is: the glass ones float free, the others sit in a sheet.
 fn wide(th: &crate::theme::Theme) -> f32 {
@@ -125,7 +131,7 @@ impl Control {
     /// How far the buttons and the line under them reach
     fn tail(cx: &Cx, edit: bool) -> f32 {
         let u = if cx.th.liquid { (293. - 36.) / 4. + 12. } else { 68. };
-        let left = if edit { EXTRAS.iter().filter(|e| extra(e.0).is_some()).count() + cx.cfg.dock_pins.len() - knobs(cx).len() } else { 0 };
+        let left = if edit { EXTRAS.iter().filter(|e| extra(e.0).is_some()).count() + cx.cfg.pins().count() - knobs(cx).len() } else { 0 };
         Self::rows(cx) as f32 * u + 34. + if edit { 36. + left.div_ceil(5) as f32 * 62. } else { 0. }
     }
     pub fn bounds(&self, cx: &Cx) -> R {
@@ -133,11 +139,16 @@ impl Control {
             return super::flyout::bounds(super::flyout::tray_rect(cx));
         }
         // room for editing, so the window needn't grow under the pointer
-        let h = (if cx.th.liquid { 388. } else { 384. } + Self::tail(cx, true)).min(cx.screen.1 - Self::top(cx) - 60.);
+        let h = (if cx.th.liquid { 388. } else { 384. } + Self::tail(cx, true).max(Self::tail(cx, false) + self.more(cx))).min(cx.screen.1 - Self::top(cx) - 60.);
         let y = Self::top(cx);
         let up = if cx.th.fam.panel() { 50. } else { y - cx.th.bar_h };
         let w = wide(&cx.th);
         r(cx.screen.0 - w - 12. - 50., y - up, w + 62., h + up + 56.)
+    }
+    /// What the volumes of single apps take
+    fn more(&self, cx: &Cx) -> f32 {
+        let n = cx.sys.voices.len().min(5);
+        if self.apps && n > 0 { n as f32 * 36. + 22. } else { 0. }
     }
     fn top(cx: &Cx) -> f32 {
         if cx.th.fam.panel() { cx.screen.1 - cx.th.panel_h - 456. } else { cx.th.bar_h + 7. }
@@ -223,8 +234,9 @@ impl Control {
                 ui.c.shadow(k, 8., 5., 1., Col::BLACK.a(0.35 * a));
                 ui.c.rr(k, 8., Col::WHITE.a(a));
             }
-            ui.c.sym_w(sym, q.x + 9., q.cy(), 15., th.text.a(0.75), 2.1);
-            ui.c.sym_w(if sym == "sun" { "*sun" } else { "volume-2" }, q.right() - 9., q.cy(), 17., th.text.a(0.75), 2.1);
+            let a = if th.over_pic { 0.95 } else { 0.75 };
+            ui.c.sym_w(if sym == "sun" { "*sun" } else { solid(sym) }, q.x + 9., q.cy(), 14.5, th.text.a(a), 2.4);
+            ui.c.sym_w(if sym == "sun" { "*sun" } else { "*volume-2" }, q.right() - 9., q.cy(), 18., th.text.a(a), 2.4);
         } else {
             let rad = q.h / 2.;
             ui.c.rr(q, rad, th.text.a(0.13));
@@ -238,7 +250,7 @@ impl Control {
         }
         ch
     }
-    fn sliders(&self, ui: &mut Ui, x: f32, mut y: f32, w: f32) -> f32 {
+    fn sliders(&mut self, ui: &mut Ui, x: f32, mut y: f32, w: f32) -> f32 {
         let th = ui.cx.th.clone();
         let (mh, rad) = (62., if th.liquid { 24. } else { th.module_r.min(16.) });
         let mut row = |ui: &mut Ui, me: &Self, id: &str, label: &str, v: Option<f32>, sym: &str| -> Option<f32> {
@@ -270,6 +282,25 @@ impl Control {
                 ui.cx.send(Cmd::Mute(false))
             }
             ui.cx.send(Cmd::Volume(v))
+        }
+        // ---- each app by itself, behind the arrow
+        let l: Vec<Voice> = if crate::plat::mac() { vec![] } else { s.voices.iter().take(5).cloned().collect() };
+        if l.is_empty() {
+            self.apps = false;
+            return y;
+        }
+        let b = R::center(x + w - if th.liquid { 20. } else { 16. }, y - mh - 10. + if th.liquid { 18. } else { 14. }, 24., 22.);
+        let resp = ui.click(hid("cc-apps", 0), b);
+        if resp.hover { ui.c.rr(b, 8., th.text.a(0.10)) }
+        ui.c.sym_w(if self.apps { "chevron-up" } else { "chevron-down" }, b.cx(), b.cy(), 13., th.text.a(0.8), 2.6);
+        if resp.clicked { self.apps = !self.apps }
+        if self.apps {
+            let q = r(x, y, w, l.len() as f32 * 36. + 12.);
+            self.module(ui, q, rad);
+            for (i, v) in l.iter().enumerate() {
+                super::settings::multi::voice(ui, r(q.x + 12., q.y + 6. + i as f32 * 36., q.w - 24., 36.), v, 104.)
+            }
+            y += q.h + 10.
         }
         y
     }
@@ -350,7 +381,7 @@ impl Control {
         let two = u * 2. + g;
         if th.over_pic {
             let (b, bd) = (self.bounds(ui.cx), ui.bd.clone());
-            ui.c.veil(r(b.x, b.y, b.w, (388. + Self::tail(ui.cx, self.edit) + 30.).min(b.h)), &bd, 56.)
+            ui.c.veil(r(b.x, b.y, b.w, (388. + Self::tail(ui.cx, self.edit) + self.more(ui.cx) + 30.).min(b.h)), &bd, 56.)
         }
         let cell = |c: usize, rw: usize, w: f32, h: f32| r(q.x + c as f32 * (u + g), q.y + rw as f32 * (u + g), w, h);
         let blue = th.accent;
@@ -383,7 +414,7 @@ impl Control {
             if resp.hover {
                 ui.c.circle(b.cx(), b.cy(), u / 2. - 1., th.text.a(0.06));
             }
-            ui.c.sym_w(sym, b.cx(), b.cy(), 24., if on { rgb(0x1c1c1e) } else { th.text.a(0.88) }, 1.9);
+            strong(ui, sym, b.cx(), b.cy(), 25., if on { rgb(0x1c1c1e) } else { th.text.a(0.94) });
             resp.clicked
         };
         let y2 = q.y + 2. * (u + g);
@@ -429,6 +460,7 @@ impl Control {
             }
             let ink = if !on { th.text.a(0.88) } else if glass { rgb(0x1c1c1e) } else { Col::WHITE };
             match k {
+                Knob::Ours(e) if glass => strong(ui, e.1, b.cx(), b.cy(), 24., if on { ink } else { th.text.a(0.94) }),
                 Knob::Ours(e) => ui.c.sym_w(e.1, b.cx(), b.cy(), 23., ink, 1.9),
                 Knob::App(p) => app(ui, p, R::center(b.cx(), b.cy(), 34., 34.)),
             }
@@ -485,7 +517,7 @@ impl Control {
         }
         // ---- what else there is
         let mut more: Vec<(String, Knob)> = EXTRAS.iter().filter_map(|e| extra(e.0)).map(|e| (e.0.to_string(), Knob::Ours(e))).collect();
-        more.extend(ui.cx.cfg.dock_pins.iter().map(|p| (format!("app:{}", p.key), Knob::App(p.clone()))));
+        more.extend(ui.cx.cfg.pins().map(|p| (format!("app:{}", p.key), Knob::App(p.clone()))));
         more.retain(|m| !ui.cx.cfg.controls.contains(&m.0));
         let p = r(q.x, y + 32., q.w, 0.);
         let n = more.len().div_ceil(5) as f32;
@@ -520,7 +552,7 @@ impl Control {
     }
     fn classic(&mut self, ui: &mut Ui, q: R) {
         let th = ui.cx.th.clone();
-        let p = r(q.x, q.y, q.w, 358. + Self::rows(ui.cx) as f32 * 68. + 30.);
+        let p = r(q.x, q.y, q.w, 358. + self.more(ui.cx) + Self::rows(ui.cx) as f32 * 68. + 30.);
         ui.panel(p, th.panel_r, th.glass_menu);
         let i = p.inset(10.);
         let half = (i.w - 10.) / 2.;
@@ -569,6 +601,28 @@ impl Control {
         self.media(ui, b, false);
         let fw = (i.w - 30.) / 4.;
         self.extras(ui, r(i.x, y + 70., i.w, 58.), fw, 10.)
+    }
+}
+/// Symbols on glass are heavier, and filled where that keeps them readable.
+fn strong(ui: &mut Ui, sym: &str, x: f32, y: f32, d: f32, ink: Col) {
+    if sym == "contrast" {
+        // one half full, the way a dial for light and dark looks
+        ui.c.ring(x, y, d * 0.40, d * 0.105, ink);
+        let v: Vec<(f32, f32)> = (0..=24).map(|i| { let t = (i as f32 / 24. - 0.5) * std::f32::consts::PI; (x + d * 0.29 * t.cos(), y + d * 0.29 * t.sin()) }).collect();
+        return ui.c.poly(&v, ink);
+    }
+    ui.c.sym_w(solid(sym), x, y, d, ink, 2.5)
+}
+fn solid(sym: &str) -> &str {
+    match sym {
+        "volume-1" => "*volume-1",
+        "volume-x" => "*volume-x",
+        "moon-star" => "*moon",
+        "bell-off" => "bell-off",
+        "music" => "*music",
+        "message-circle" => "*message-circle",
+        "leaf" => "*leaf",
+        s => s,
     }
 }
 fn app(ui: &mut Ui, p: &crate::config::Pin, q: R) {

@@ -251,6 +251,10 @@ pub fn app_menus(cx: &Cx) -> Vec<(String, Vec<Item>)> {
         Item::sep(),
         Item::new("Mission Control", Cmd::Show(Popup::MissionControl)).k("⊞⇥"),
     ];
+    if !crate::plat::mac() {
+        w.push(Item::new("Stage Manager", Cmd::Stage(!cx.cfg.stage)).on(cx.cfg.stage));
+        w.push(sets(cx))
+    }
     let mine: Vec<&Win> = s.windows.iter().filter(|x| x.app == app).collect();
     if !mine.is_empty() {
         w.push(Item::sep());
@@ -608,7 +612,7 @@ impl MenuBar {
         }
         ui.c.text(q, &t, f, ink, Al::C);
         // hot corner
-        if c.gnome_hot_corner && ui.i.inside && ui.i.mouse.0 < 1.5 && ui.i.mouse.1 < 1.5 {
+        if c.gnome_hot_corner && c.corners[0].is_empty() && ui.i.inside && ui.i.mouse.0 < 1.5 && ui.i.mouse.1 < 1.5 {
             if !self.corner && self.open.is_none() {
                 show = Some(Popup::Launchpad)
             }
@@ -649,4 +653,14 @@ pub fn battery(c: &mut Canvas, x: f32, cy: f32, p: u8, chg: bool, ink: Col) {
     if chg {
         c.sym_w("*zap", q.cx(), cy, 10.5, if ink.luma() > 0.5 { Col::WHITE } else { Col::BLACK }, 1.);
     }
+}
+/// Sets of windows to open, and the way to save another.
+pub fn sets(cx: &Cx) -> Item {
+    let mut l: Vec<Item> = cx.cfg.sets.iter().enumerate().map(|(i, s)| Item::new(&s.name, Cmd::SetOpen(i))).collect();
+    if !l.is_empty() {
+        l.push(Item::sep())
+    }
+    l.push(Item::new("Save Open Windows as a Set", Cmd::SetSave(String::new())).dis(cx.sys.windows.iter().all(|w| w.min)));
+    l.push(Item::new("Edit Sets…", Cmd::Settings("Windows & Hot Corners".into())));
+    Item::sub("Window Sets", l)
 }

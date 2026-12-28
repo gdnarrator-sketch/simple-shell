@@ -146,7 +146,7 @@ pub fn transfer(src: Vec<String>, dst: String, mv: bool) {
 }
 const CF_TEXT: u32 = 13;
 const CF_HDROP: u32 = 15;
-fn put_clip(items: Vec<(u32, Vec<u8>)>) {
+pub fn put_clip(items: Vec<(u32, Vec<u8>)>) {
     unsafe {
         if OpenClipboard(None).is_err() {
             return;
@@ -175,21 +175,38 @@ pub fn set_clip_text(s: &str) {
 pub fn clip_text() -> Option<String> {
     unsafe {
         OpenClipboard(None).ok()?;
-        let r = GetClipboardData(CF_TEXT).ok().and_then(|h| {
-            let g = HGLOBAL(h.0);
-            let p = GlobalLock(g) as *const u16;
-            if p.is_null() {
-                return None;
-            }
-            let n = GlobalSize(g) / 2;
-            let s = std::slice::from_raw_parts(p, n);
-            let e = s.iter().position(|c| *c == 0).unwrap_or(n);
-            let t = String::from_utf16_lossy(&s[..e]);
-            let _ = GlobalUnlock(g);
-            Some(t)
-        });
+        let r = paste_text_format();
         let _ = CloseClipboard();
         r
+    }
+}
+/// The text there, while the clipboard is open.
+pub unsafe fn paste_text_format() -> Option<String> {
+    unsafe {
+        let g = HGLOBAL(GetClipboardData(CF_TEXT).ok()?.0);
+        let p = GlobalLock(g) as *const u16;
+        if p.is_null() {
+            return None;
+        }
+        let n = GlobalSize(g) / 2;
+        let s = std::slice::from_raw_parts(p, n);
+        let e = s.iter().position(|c| *c == 0).unwrap_or(n);
+        let t = String::from_utf16_lossy(&s[..e]);
+        let _ = GlobalUnlock(g);
+        Some(t)
+    }
+}
+/// The files there, while the clipboard is open.
+pub unsafe fn files_open() -> Option<Vec<String>> {
+    unsafe {
+        let h = HDROP(GetClipboardData(CF_HDROP).ok()?.0);
+        let n = DragQueryFileW(h, u32::MAX, None);
+        Some((0..n).map(|i| {
+            let l = DragQueryFileW(h, i, None) as usize;
+            let mut b = vec![0u16; l + 1];
+            DragQueryFileW(h, i, Some(&mut b));
+            String::from_utf16_lossy(&b[..l])
+        }).collect())
     }
 }
 fn drop_effect() -> u32 {
@@ -210,17 +227,7 @@ pub fn clip_files(p: &[String], cut: bool) {
 pub fn paste_files() -> Option<(Vec<String>, bool)> {
     unsafe {
         OpenClipboard(None).ok()?;
-        let r = GetClipboardData(CF_HDROP).ok().map(|h| {
-            let h = HDROP(h.0);
-            let n = DragQueryFileW(h, u32::MAX, None);
-            let v = (0..n)
-                .map(|i| {
-                    let l = DragQueryFileW(h, i, None) as usize;
-                    let mut b = vec![0u16; l + 1];
-                    DragQueryFileW(h, i, Some(&mut b));
-                    String::from_utf16_lossy(&b[..l])
-                })
-                .collect::<Vec<_>>();
+        let r = files_open().map(|v| {
             let mv = GetClipboardData(drop_effect()).ok().map_or(false, |h| {
                 let g = HGLOBAL(h.0);
                 let p = GlobalLock(g) as *const u32;

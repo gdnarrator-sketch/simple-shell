@@ -22,6 +22,12 @@ pub static SKIN: AtomicBool = AtomicBool::new(true);
 pub static COMBOS: AtomicBool = AtomicBool::new(true);
 /// Ctrl+Q quits the app in front
 pub static CTRLQ: AtomicBool = AtomicBool::new(true);
+/// Somebody wants to know when a window is dragged
+pub static GRABS: AtomicBool = AtomicBool::new(false);
+/// All windows are shown side by side: Escape goes back
+pub static MISSION: AtomicBool = AtomicBool::new(false);
+/// Print Screen is ours
+pub static SHOTS: AtomicBool = AtomicBool::new(false);
 pub static OSD: AtomicBool = AtomicBool::new(true);
 static SWITCHING: AtomicBool = AtomicBool::new(false);
 static TX: OnceLock<super::Tx> = OnceLock::new();
@@ -62,6 +68,8 @@ pub enum Combo {
     Power,
     Desktop,
     Snap(u8),
+    Clips,
+    Shot,
 }
 struct State {
     id: apps::Ident,
@@ -169,7 +177,7 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
         return;
     }
     if ev == EVENT_SYSTEM_MOVESIZESTART {
-        if super::wobble::ON.load(Relaxed) {
+        if GRABS.load(Relaxed) {
             TX.get().unwrap().send(Upd::Grabbed(h.0 as isize))
         }
         return;
@@ -266,6 +274,12 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             return eat;
         }
     }
+    if vk == VK_ESCAPE && MISSION.load(Relaxed) {
+        if down {
+            hot(Hot::Mission)
+        }
+        return eat;
+    }
     let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL.0 as i32) } < 0;
     if SETUP.load(Relaxed) {
         let alt = k.flags.0 & LLKHF_ALTDOWN.0 != 0;
@@ -308,6 +322,12 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             return eat;
         }
     }
+    if vk == VK_SNAPSHOT && SHOTS.load(Relaxed) && !ctrl && k.flags.0 & LLKHF_ALTDOWN.0 == 0 && !WIN.load(Relaxed) {
+        if down {
+            hot(Hot::Combo(Combo::Shot))
+        }
+        return eat;
+    }
     if matches!(vk, VK_LWIN | VK_RWIN) {
         if down {
             if !WIN.swap(true, Relaxed) {
@@ -340,6 +360,7 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                 b'E' => Some(Combo::Files),
                 b'I' => Some(Combo::Settings),
                 b'X' => Some(Combo::Power),
+                b'V' => Some(Combo::Clips),
                 b'D' | b'M' => Some(Combo::Desktop),
                 0x25..=0x28 => Some(Combo::Snap(k.vkCode as u8 - 0x25)),
                 _ => None,
@@ -351,6 +372,14 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                 }
                 return eat;
             }
+        }
+        // Windows' own shortcut for a picture of the screen
+        if k.vkCode as u8 == b'S' && SHOTS.load(Relaxed) && !ctrl && k.flags.0 & LLKHF_ALTDOWN.0 == 0 {
+            if down {
+                mask();
+                hot(Hot::Combo(Combo::Shot))
+            }
+            return eat;
         }
         if matches!(vk, VK_SPACE | VK_TAB) {
             if down {

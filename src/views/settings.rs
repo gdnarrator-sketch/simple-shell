@@ -18,6 +18,8 @@ pub mod maker;
 mod general;
 #[path = "prefs.rs"]
 pub mod prefs;
+#[path = "multi.rs"]
+pub mod multi;
 #[path = "grid.rs"]
 pub mod grid;
 
@@ -58,6 +60,8 @@ pub const PANES: &[(&str, &str, u32)] = &[
     ("Backup", "history", 0x34c759),
     ("Transfer or Reset", "undo-2", 0x8e8e93),
     ("Always On Display", "moon-star", 0x1c1c1e),
+    ("Windows & Hot Corners", "panels-top-left", 0x0a84ff),
+    ("Screenshots & Clipboard", "camera", 0x5e5ce6),
     ("Simple Account", "user", 0x5a6cf0),
 ];
 fn pane(n: &str) -> usize {
@@ -1087,6 +1091,10 @@ impl Settings {
                     self.dock_page(ui, f, &mut c)
                 }
                 }
+                {
+                    let g = f.group(ui, &[38.])[0];
+                    self.way(ui, g, multi::WINDOWS)
+                }
                 self.takeover(ui, f, &mut c);
                 if crate::plat::mac() {
                     f.head(ui, "This Mac");
@@ -1150,6 +1158,8 @@ impl Settings {
                 c.clock_seconds = sw(ui, g[2], "Display the time with seconds", "", c.clock_seconds);
             }
             "General" => self.general(ui, f),
+            multi::WINDOWS => self.windows_page(ui, f, &mut c),
+            multi::SHOTS => self.shots_page(ui, f, &mut c),
             n if general::parent(n).is_some() && n != "Software Update" => self.sub(ui, f, &mut c),
             "Wi-Fi" => {
                 self.hero(ui, f, "Set up Wi-Fi to wirelessly connect your PC to the internet. Turn on Wi-Fi, then choose a network to join.");
@@ -1274,6 +1284,7 @@ impl Settings {
                         }
                     }
                 }
+                self.voices(ui, f);
                 f.head(ui, "Simple Shell's Sounds");
                 let win = !crate::plat::mac();
                 let g = f.group(ui, if win { &[46., 46., 46.] } else { &[46., 46.] });

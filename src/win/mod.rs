@@ -1,6 +1,11 @@
 //! The Windows front end: owns every surface, routes input, and carries out commands.
 mod install;
 mod apart;
+mod arrange;
+mod clips;
+mod reel;
+mod shots;
+pub mod voices;
 mod silent;
 mod wobble;
 pub mod apps;
@@ -29,7 +34,7 @@ use crate::sys::*;
 use crate::theme::Theme;
 use crate::ui::*;
 use crate::views::window::M;
-use crate::views::*;
+use crate::views::{self, *};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering::Relaxed;
@@ -77,6 +82,12 @@ pub enum Upd {
     /// A window of another app is being dragged or resized
     Grabbed(isize),
     Hot(Hot),
+    /// Apps that play sound
+    Voices(Vec<Voice>),
+    /// A picture of the screen is on disk; or why not
+    Shot(std::result::Result<String, String>, Arc<Pixmap>),
+    /// A recording has ended
+    Reel(std::result::Result<String, String>),
     Wall(String, Pixmap),
     Picked(String),
     Theme(String),
@@ -178,7 +189,7 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
                 let _ = ReleaseCapture();
                 return LRESULT(0);
             }
-            WM_RBUTTONUP | WM_MOUSEWHEEL | WM_CHAR | WM_CLOSE | WM_MOUSELEAVE | WM_CAPTURECHANGED => {
+            WM_RBUTTONUP | WM_MBUTTONUP | WM_MOUSEWHEEL | WM_CHAR | WM_CLOSE | WM_MOUSELEAVE | WM_CAPTURECHANGED => {
                 push();
                 return LRESULT(0);
             }
@@ -244,18 +255,30 @@ enum V {
     Diag(diag::Diag),
     Maker(Box<settings::maker::Maker>),
     Island(island::Island),
+    Clips(views::clips::Clips),
+    Folder(folder::Folder),
+    Stage(stage::Stage),
+    Zones(views::zones::Zones),
+    Shot(Box<shot::Shot>),
+    Thumb(shot::Thumb),
+    Rec(shot::Rec),
+    Markup(Box<markup::Markup>),
 }
 impl V {
     /// Transient surfaces that close on an outside click.
     fn popup(&self) -> bool {
-        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_) | V::Stranger(_))
+        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_) | V::Stranger(_) | V::Clips(_) | V::Folder(_) | V::Shot(_))
     }
     fn window(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_))
+        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_) | V::Markup(_))
     }
     /// Can be resized and zoomed
     fn sizes(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_))
+        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_) | V::Markup(_))
+    }
+    /// Takes the keyboard when it opens
+    fn asks(&self) -> bool {
+        matches!(self, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_) | V::Clips(_) | V::Folder(_) | V::Shot(_))
     }
     fn bounds(&self, cx: &Cx) -> Option<R> {
         Some(match self {
@@ -271,12 +294,17 @@ impl V {
             V::Switch(s) => s.bounds(cx),
             V::Alert(a) => a.bounds(cx),
             V::Stranger(a) => a.bounds(cx),
-            V::Mission(_) | V::Setup(_) | V::Boot(_) | V::Desktop(_) => r(0., 0., cx.screen.0, cx.screen.1),
+            V::Mission(_) | V::Setup(_) | V::Boot(_) | V::Desktop(_) | V::Shot(_) | V::Zones(_) => r(0., 0., cx.screen.0, cx.screen.1),
             V::Panel(_) => panel::Panel::bounds(cx),
             V::Start(s) => s.bounds(cx),
             V::Toast(t) => t.bounds(cx),
             V::Hud(h) => h.bounds(cx),
             V::Skin(s) => s.q.inset(-skin::PAD),
+            V::Clips(c) => c.bounds(cx),
+            V::Folder(f) => f.bounds(cx),
+            V::Stage(_) => stage::Stage::bounds(cx),
+            V::Thumb(t) => t.bounds(cx),
+            V::Rec(_) => shot::Rec::bounds(cx),
             _ => return None,
         })
     }
@@ -377,6 +405,8 @@ struct Shell {
     help: crate::helper::Helpers,
     /// Being uninstalled, and whether the settings go too
     leaving: Option<bool>,
+    places: arrange::Places,
+    reel: Option<reel::Reel>,
 }
 fn hw(n: isize) -> HWND {
     HWND(n as *mut _)
@@ -715,7 +745,7 @@ impl Shell {
     }
     fn add(&mut self, v: V, class: PCWSTR, title: &str, q: (i32, i32, i32, i32), ex: WINDOW_EX_STYLE, opaque: bool) -> Option<isize> {
         let mut s = Surface::new(class, title, q.0, q.1, q.2, q.3, self.cx.scale, ex, opaque).ok()?;
-        let fade = if matches!(v, V::Menu(_) | V::Bar(_) | V::Dock(_) | V::ModBar(_) | V::Island(_) | V::Genie(_) | V::Mission(_) | V::Switch(_) | V::Panel(_) | V::Desktop(_) | V::Skin(_) | V::Toast(_) | V::Hud(_) | V::Start(_) | V::Boot(_)) || self.cx.cfg.calm() { 1. } else { 0. };
+        let fade = if matches!(v, V::Menu(_) | V::Bar(_) | V::Dock(_) | V::ModBar(_) | V::Island(_) | V::Genie(_) | V::Mission(_) | V::Switch(_) | V::Panel(_) | V::Desktop(_) | V::Skin(_) | V::Toast(_) | V::Hud(_) | V::Start(_) | V::Boot(_) | V::Stage(_) | V::Shot(_) | V::Rec(_)) || self.cx.cfg.calm() { 1. } else { 0. };
         if matches!(v, V::Genie(_)) {
             s.c = Canvas::new(q.2.max(1) as u32, q.3.max(1) as u32, self.cx.scale)
         }
@@ -727,9 +757,9 @@ impl Shell {
     fn panel(&mut self, v: V) -> Option<isize> {
         let s = self.cx.scale;
         let b = v.bounds(&self.cx)?;
-        let focus = matches!(v, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_));
-        let opaque = matches!(v, V::Mission(_));
-        let ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | if focus { WINDOW_EX_STYLE(0) } else { WS_EX_NOACTIVATE } | if matches!(v, V::Skin(_) | V::Hud(_)) { WS_EX_TRANSPARENT } else { WINDOW_EX_STYLE(0) };
+        let focus = v.asks();
+        let opaque = matches!(v, V::Mission(_) | V::Shot(_));
+        let ex = if matches!(v, V::Stage(_)) { WINDOW_EX_STYLE(0) } else { WS_EX_TOPMOST } | WS_EX_TOOLWINDOW | if focus { WINDOW_EX_STYLE(0) } else { WS_EX_NOACTIVATE } | if matches!(v, V::Skin(_) | V::Hud(_) | V::Zones(_)) { WS_EX_TRANSPARENT } else { WINDOW_EX_STYLE(0) };
         let q = ((b.x * s) as i32, (b.y * s) as i32, (b.w * s).ceil() as i32, (b.h * s).ceil() as i32);
         let id = self.add(v, w!("SimpleShell.panel"), "Simple Shell", q, ex, opaque)?;
         if focus {
@@ -790,7 +820,7 @@ impl Shell {
         for p in &mut self.panes {
             if p.v.popup() && !p.dying {
                 p.dying = true;
-                focus |= matches!(p.v, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_));
+                focus |= p.v.asks();
                 if matches!(p.v, V::Menu(_)) {
                     p.fade = p.fade.min(0.6)
                 }
@@ -811,7 +841,7 @@ impl Shell {
             p => p,
         };
         let same = |v: &V| {
-            matches!((v, &p), (V::Control(_), Popup::Control) | (V::Notify(_), Popup::Notifications) | (V::Spot(_), Popup::Spotlight) | (V::Launch(_) | V::Start(_), Popup::Launchpad) | (V::Mission(_), Popup::MissionControl))
+            matches!((v, &p), (V::Control(_), Popup::Control) | (V::Notify(_), Popup::Notifications) | (V::Spot(_), Popup::Spotlight) | (V::Launch(_) | V::Start(_), Popup::Launchpad) | (V::Mission(_), Popup::MissionControl) | (V::Clips(_), Popup::Clips)) || matches!((v, &p), (V::Folder(f), Popup::Folder(k, _)) if f.key == *k)
         };
         if self.panes.iter().any(|x| !x.dying && same(&x.v)) {
             for x in &mut self.panes {
@@ -828,6 +858,7 @@ impl Shell {
             Popup::Menu(o, ..) if o.starts_with("m:") => Some(r(0., 0., sw, sh * 0.75)),
             Popup::Menu(_, _, at) => Some(r(at.0 / self.cx.scale - 720., at.1 / self.cx.scale - 640., 1440., 1280.)),
             Popup::Control if self.cx.th.fam == Fam::Mac => Some(r(sw - 520., 0., 520., 760.)),
+            Popup::Clips => Some(r(sw / 2. - 330., 0., 660., sh)),
             Popup::Notifications if self.cx.th.fam != Fam::Gnome => Some(r(sw - 520., 0., 520., sh)),
             _ => None,
         };
@@ -845,6 +876,14 @@ impl Shell {
             _ => {}
         }
         let v = match p {
+            Popup::Clips => V::Clips(Default::default()),
+            Popup::Folder(k, at) => {
+                let at = if at == (0., 0.) {
+                    let (c, s) = (cursor(), self.cx.scale);
+                    (c.0 as f32 / s, c.1 as f32 / s)
+                } else { at };
+                V::Folder(folder::Folder::new(&k, at, &self.cx))
+            }
             Popup::Menu(o, items, at) => {
                 watch::MENU_OPEN.store(true, Relaxed);
                 V::Menu(menu::Menu::new(&o, items, at, &self.cx))
@@ -1026,13 +1065,14 @@ impl Shell {
             },
         }
     }
-    fn tile(&mut self, id: isize, t: Tile) {
+    /// Left, top, width, height.
+    fn tile_box(&self, id: isize, t: Tile) -> (i32, i32, i32, i32) {
         let a = desk::work_area();
         let g = (if self.cx.th.liquid { 6. } else { 0. } * self.cx.scale) as i32;
         let (x, y, w, h) = (a.left + g, a.top + g, a.right - a.left - 2 * g, a.bottom - a.top - 2 * g);
         let (hw_, hh) = ((w - g) / 2, (h - g) / 2);
         let (x2, y2) = (x + hw_ + g, y + hh + g);
-        let q = match t {
+        match t {
             Tile::Fill => (x, y, w, h),
             Tile::Left => (x, y, hw_, h),
             Tile::Right => (x2, y, hw_, h),
@@ -1056,28 +1096,11 @@ impl Shell {
                 };
                 (x + (w - f.0) / 2, y + (h - f.1) / 2, f.0, f.1)
             }
-        };
-        match self.find(id) {
-            Some(n) => {
-                let m = (M * self.cx.scale) as i32;
-                let fixed = !self.panes[n].v.sizes();
-                let s = &mut self.panes[n].s;
-                let (w, h) = if fixed { s.size() } else { (q.2 + 2 * m, q.3 + 2 * m) };
-                s.place(q.0 - m, q.1 - m, w, h);
-                s.dirty = true
-            }
-            None => unsafe {
-                let h = hw(id);
-                if IsZoomed(h).as_bool() {
-                    let _ = ShowWindow(h, SW_RESTORE);
-                }
-                // allow for the invisible resize border Windows keeps around frames
-                let (f, mut o) = (apps::frame(h), RECT::default());
-                let _ = GetWindowRect(h, &mut o);
-                let (l, tp, rt, b) = (f.left - o.left, f.top - o.top, o.right - f.right, o.bottom - f.bottom);
-                let _ = SetWindowPos(h, None, q.0 - l, q.1 - tp, q.2 + l + rt, q.3 + tp + b, SWP_NOZORDER | SWP_ASYNCWINDOWPOS);
-            },
         }
+    }
+    fn tile(&mut self, id: isize, t: Tile) {
+        let q = self.tile_box(id, t);
+        self.put(id, q)
     }
 
     // ---------------------------------------------------------------- commands
@@ -1161,11 +1184,18 @@ impl Shell {
                 }
             }
             Cmd::Pin(p) => {
-                if !self.cx.cfg.dock_pins.iter().any(|x| x.key == p.key) {
+                if !self.cx.cfg.pinned(&p.key) {
                     self.cx.cfg.dock_pins.push(p)
                 }
             }
-            Cmd::Unpin(k) => self.cx.cfg.dock_pins.retain(|p| p.key != k),
+            Cmd::Unpin(k) => self.cx.cfg.unpin(&k),
+            Cmd::PinInto(k, to) => self.cx.cfg.fold(&k, &to),
+            Cmd::PinOut(f, k) => self.cx.cfg.unfold(&f, &k),
+            Cmd::FolderName(f, n) => {
+                if let Some(p) = self.cx.cfg.dock_pins.iter_mut().find(|p| p.key == f) {
+                    p.name = n
+                }
+            }
             Cmd::MovePin(k, to) => {
                 let v = &mut self.cx.cfg.dock_pins;
                 if let Some(i) = v.iter().position(|p| p.key == k) {
@@ -1227,6 +1257,7 @@ impl Shell {
                     let s = &self.panes[n].s;
                     let c = cursor();
                     self.grip = Some(Grip::Move(from, (c.0 - s.x, c.1 - s.y)));
+                    self.drag_begin(from);
                     wobble::begin(from, vec![], self.cx.scale, (M * self.cx.scale) as i32, self.cx.th.win_r * self.cx.scale);
                 }
             }
@@ -1261,7 +1292,49 @@ impl Shell {
                 tray::act(id, a, at)
             }
             Cmd::PerfRead => perf::survey(self.tx.clone()),
-            Cmd::PerfSet(l) => perf::set(self.tx.clone(), l),
+            Cmd::PerfSet(l) => {
+                let p = &mut self.cx.sys.perf;
+                crate::undo::note(&mut p.log, &p.on, &l, crate::clock::millis() / 1000);
+                crate::undo::save(&p.log);
+                perf::set(self.tx.clone(), l)
+            }
+            Cmd::Undo(n, all) => {
+                let p = &mut self.cx.sys.perf;
+                let l = crate::undo::back(&mut p.log, n, all, &p.on);
+                crate::undo::save(&p.log);
+                if !l.is_empty() {
+                    perf::set(self.tx.clone(), l)
+                }
+                self.dirty(|v| matches!(v, V::Settings(_)))
+            }
+            Cmd::Clip(n, a) => self.clip(n, &a),
+            Cmd::Shot(a) => self.shot(&a),
+            Cmd::SetSave(n) => self.group_save(n),
+            Cmd::SetOpen(i) => self.group_open(i),
+            Cmd::SetDrop(i) => {
+                if i < self.cx.cfg.sets.len() {
+                    self.cx.cfg.sets.remove(i);
+                }
+            }
+            Cmd::Corner(i, a) => {
+                if let Some(c) = self.cx.cfg.corners.get_mut(i) {
+                    *c = a
+                }
+            }
+            Cmd::Stage(on) => self.cx.cfg.stage = on,
+            Cmd::StageApp(k, join) => self.stage_app(k, join),
+            Cmd::AppVolume(k, v) => {
+                if let Some(x) = self.cx.sys.voices.iter_mut().find(|x| x.key == k) {
+                    x.volume = v
+                }
+                let _ = self.work.send(Cmd::AppVolume(k, v));
+            }
+            Cmd::AppMute(k, m) => {
+                if let Some(x) = self.cx.sys.voices.iter_mut().find(|x| x.key == k) {
+                    x.muted = m
+                }
+                let _ = self.work.send(Cmd::AppMute(k, m));
+            }
             Cmd::CloseExplorer => self.cx.cfg.close_explorer = true,
             Cmd::WayfarerGet(e) => wayfarer::install(self.tx.clone(), e),
             Cmd::WayfarerOpen => {
@@ -1630,6 +1703,14 @@ impl Shell {
             V::Dock(v) => v.draw(&mut ui),
             V::ModBar(v) => v.draw(&mut ui),
             V::Island(v) => v.draw(&mut ui),
+            V::Clips(v) => v.draw(&mut ui),
+            V::Folder(v) => v.draw(&mut ui),
+            V::Stage(v) => v.draw(&mut ui),
+            V::Zones(v) => v.draw(&mut ui),
+            V::Shot(v) => v.draw(&mut ui),
+            V::Thumb(v) => v.draw(&mut ui),
+            V::Rec(v) => v.draw(&mut ui),
+            V::Markup(v) => act = v.draw(&mut ui, w, h),
             V::Docs(v) => act = v.draw(&mut ui, w, h),
             V::Maker(v) => act = v.draw(&mut ui, w, h),
             V::Menu(v) => v.draw(&mut ui),
@@ -1666,7 +1747,7 @@ impl Shell {
         ui.finish();
         // input can change state after it was drawn, so follow it with one more frame
         let i = &p.s.i;
-        let again = i.pressed || i.released || i.right || i.wheel != 0. || !i.keys.is_empty() || !i.text.is_empty();
+        let again = i.pressed || i.released || i.right || i.middle || i.wheel != 0. || !i.keys.is_empty() || !i.text.is_empty();
         p.s.i.end();
         p.s.dirty |= again;
         if p.fade < 1. {
@@ -1674,9 +1755,16 @@ impl Shell {
         }
         p.s.present();
         let id = p.s.hwnd.0 as isize;
-        if matches!(&p.v, V::Skin(s) if s.gone) || matches!(&p.v, V::Toast(t) if t.done) || matches!(&p.v, V::Hud(t) if t.done) {
+        if matches!(&p.v, V::Skin(s) if s.gone) || matches!(&p.v, V::Toast(t) if t.done) || matches!(&p.v, V::Hud(t) if t.done) || matches!(&p.v, V::Thumb(t) if t.done) {
             p.dying = true;
             p.fade = 0.
+        }
+        let picked = if let V::Shot(t) = &mut p.v { t.done.take().map(|d| (d, t.pic.clone())) } else { None };
+        if picked.is_some() {
+            // it mustn't be in the picture itself
+            p.dying = true;
+            p.fade = 0.;
+            p.s.hide()
         }
         if let V::Mission(m) = &p.v {
             if m.done {
@@ -1697,6 +1785,9 @@ impl Shell {
         }
         for c in std::mem::take(&mut self.cx.cmds) {
             self.exec(c, id)
+        }
+        if let Some((k, all)) = picked {
+            return self.shot_done(k, all);
         }
         match act {
             1 => self.close(id),
@@ -1763,16 +1854,14 @@ impl Shell {
             3 => self.zoom(id),
             _ if press && free => {
                 self.focus(id);
+                // coming to the front puts it over its own title bar
+                self.crown(id);
                 if dbl {
                     self.zoom(id)
                 } else {
-                    unsafe {
-                        // hand the drag to Windows, which keeps edge snapping
-                        let _ = ReleaseCapture();
-                        if let Some(p) = self.decos.get_mut(&id) {
-                            p.s.i.down = false;
-                        }
-                        let _ = PostMessageW(Some(hw(id)), WM_SYSCOMMAND, WPARAM(SC_MOVE as usize | 2), LPARAM(0));
+                    self.far_begin(id);
+                    if let Some(p) = self.decos.get_mut(&id) {
+                        p.s.i.down = false
                     }
                 }
             }
@@ -1847,16 +1936,31 @@ impl Shell {
                     }
                 }
             }
-            // sit directly above the window it belongs to
-            unsafe {
-                let p = &self.decos[&id];
-                let h = p.s.hwnd;
-                let top = GetWindowLongW(hw(id), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
-                let prev = GetWindow(hw(id), GW_HWNDPREV).unwrap_or_default();
-                if prev != h {
-                    let pt = !prev.is_invalid() && GetWindowLongW(prev, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
-                    let after = if prev.is_invalid() || (pt && !top) { if top { HWND_TOPMOST } else { HWND_TOP } } else { prev };
-                    let _ = SetWindowPos(h, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            self.crown(id)
+        }
+    }
+    /// Our title bar sits directly above the window it belongs to.
+    fn crown(&self, id: isize) {
+        let Some(p) = self.decos.get(&id) else { return };
+        unsafe {
+            let h = p.s.hwnd;
+            let top = GetWindowLongW(hw(id), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
+            let prev = GetWindow(hw(id), GW_HWNDPREV).unwrap_or_default();
+            if prev != h {
+                let pt = !prev.is_invalid() && GetWindowLongW(prev, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
+                let put = |after| drop(SetWindowPos(h, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE));
+                if prev.is_invalid() || (pt && !top) {
+                    // the plain way to the top ends right behind the window in use, which is just the one to cover
+                    put(HWND_TOPMOST);
+                    if !top {
+                        put(HWND_NOTOPMOST);
+                        // Windows doesn't let us cover the window in use, but that one may step behind ours
+                        if GetWindow(hw(id), GW_HWNDPREV).unwrap_or_default() != h {
+                            let _ = SetWindowPos(hw(id), Some(h), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                        }
+                    }
+                } else {
+                    put(prev)
                 }
             }
         }
@@ -1964,11 +2068,8 @@ impl Shell {
                 (WM_LBUTTONUP, g) => {
                     let id = match g { Grip::Move(h, _) => { 
                         // drop at a screen edge to tile, as in Sequoia and later
-                        let (w, hh) = self.px;
-                        let t = if c.0 <= 2 { Some(Tile::Left) } else if c.0 >= w - 3 { Some(Tile::Right) } else if c.1 <= 2 { Some(Tile::Fill) } else { None };
-                        let _ = hh;
                         let h = *h;
-                        if let Some(t) = t.filter(|_| self.find(h).map_or(false, |k| self.panes[k].v.sizes())) { self.tile(h, t) }
+                        if let Some(t) = self.edge(c).filter(|_| self.find(h).map_or(false, |k| self.panes[k].v.sizes())) { self.tile(h, t) }
                         h
                     } Grip::Size(h, ..) => *h };
                     self.grip = None;
@@ -2051,6 +2152,12 @@ impl Shell {
                 i.mouse = pt;
                 i.inside = true;
                 i.right = true;
+                now = true
+            }
+            WM_MBUTTONUP => {
+                i.mouse = pt;
+                i.inside = true;
+                i.middle = true;
                 now = true
             }
             WM_CAPTURECHANGED => {
@@ -2252,7 +2359,7 @@ impl Shell {
             Upd::Restart => {
                 // the guard sees the shell gone with the desktop still ours, and starts the new version
                 self.cfg.save();
-                std::process::exit(0)
+                std::process::exit(AGAIN)
             }
             Upd::Shield(f) => {
                 f(&mut self.cx.sys.shield);
@@ -2351,7 +2458,7 @@ impl Shell {
                     if full {
                         self.dismiss();
                         for p in &mut self.panes {
-                            if matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_)) {
+                            if matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_) | V::Stage(_)) {
                                 p.s.hide()
                             }
                         }
@@ -2359,9 +2466,15 @@ impl Shell {
                 }
                 self.below_bar(&decos);
                 self.set_decos(decos);
-                self.dirty(|v| matches!(v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_)))
+                self.windows_changed();
+                self.dirty(|v| matches!(v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_) | V::Stage(_)))
             }
+            Upd::Voices(l) if !busy => self.voices(l),
+            Upd::Voices(_) => {}
+            Upd::Shot(p, img) => self.shot_saved(p, img),
+            Upd::Reel(r) => self.reel_done(r),
             Upd::Grabbed(id) => {
+                self.drag_begin(id);
                 let l = self.decos.get(&id).map(|d| d.s.hwnd.0 as isize).into_iter().collect();
                 let k = self.cx.scale;
                 let round = if self.decos.contains_key(&id) { self.cx.th.win_r } else if self.cx.th.fam == Fam::Win7 || self.cx.th.fam == Fam::Win10 { 0. } else { 8. };
@@ -2382,6 +2495,7 @@ impl Shell {
                             p.s.dirty = true
                         }
                     }
+                    self.crown(id)
                 }
                 None => {
                     self.decos.remove(&id);
@@ -2460,10 +2574,9 @@ impl Shell {
                         self.popup(Popup::Menu("panel".into(), m, (8. * self.cx.scale, y * self.cx.scale, up)))
                     }
                     Combo::Snap(_) if act == 0 => {}
-                    Combo::Snap(0) => self.tile(act, Tile::Left),
-                    Combo::Snap(2) => self.tile(act, Tile::Right),
-                    Combo::Snap(1) => self.tile(act, Tile::Fill),
-                    Combo::Snap(_) => self.minimize(act, true),
+                    Combo::Snap(k) => self.arrow(act, k),
+                    Combo::Clips => self.popup(Popup::Clips),
+                    Combo::Shot => self.shot(""),
                 }
             }
             Hot::Volume(d) => {
@@ -2568,6 +2681,10 @@ impl Shell {
         let d = (dock::Dock::reserve(&self.cx) * s) as i32;
         let b = (self.cx.th.bar_h * s) as i32;
         let mut q = RECT { left: 0, top: b, right: w, bottom: h };
+        if self.staging() {
+            let d = (stage::W * s) as i32;
+            if stage::right(&self.cx) { q.right -= d } else { q.left += d }
+        }
         if let Some(m) = self.cx.mods.bar {
             let d = (m.size * s) as i32;
             match m.edge {
@@ -2670,7 +2787,7 @@ impl Shell {
         }
         let old = std::mem::replace(&mut self.cfg, self.cx.cfg.clone());
         let c = self.cfg.clone();
-        self.cx.icons.wear(&c.icons);
+        self.cx.icons.wear(&c);
         if c.font != old.font || c.emoji_font != old.emoji_font || c.look != old.look {
             use_fonts(&c)
         }
@@ -2715,6 +2832,11 @@ impl Shell {
         }
         if self.cx.th.stock != (old.look == Look::Default) {
             self.swap_stock()
+        }
+        if old.stage && !self.staging() {
+            self.stage_end()
+        } else if self.staging() && !old.stage {
+            self.windows_changed()
         }
         self.takeover();
         self.guard_settings();
@@ -2848,7 +2970,7 @@ impl Shell {
     fn dress(&mut self) {
         use_fonts(&self.cx.cfg);
         self.cx.icons.suit(&self.cx.th);
-        self.cx.icons.wear(&self.cx.cfg.icons);
+        self.cx.icons.wear(&self.cx.cfg);
         self.cx.icons.clear_masters();
     }
     /// Once-a-second upkeep.
@@ -2958,6 +3080,7 @@ impl Shell {
     fn upkeep(&mut self) {
         self.tick = Instant::now();
         sink();
+        self.crown(self.cx.sys.active);
         self.helpers();
         if !self.setup && crate::sync::tick(&mut self.cx.cfg) {
             self.dirty(|_| true)
@@ -2986,7 +3109,7 @@ impl Shell {
         }
         // healthy for a while: the previous version is no longer needed as a fallback
         if self.checked.is_none() && self.born.elapsed() > Duration::from_secs(30) {
-            update::tidy()
+            update::settled()
         }
         self.show_live();
         let calm = !self.setup && !self.full && !self.popup_open() && self.born.elapsed() > Duration::from_secs(4) && !self.panes.iter().any(|p| matches!(p.v, V::Boot(_) | V::Setup(_)));
@@ -3031,6 +3154,9 @@ impl Shell {
         shield::ON.store(c.guard_on, Relaxed);
         apart::ON.store(c.guard_apps, Relaxed);
         wobble::ON.store(c.wobbly && !c.lite, Relaxed);
+        watch::GRABS.store(c.snap_zones || (c.wobbly && !c.lite), Relaxed);
+        watch::SHOTS.store(c.shot_keys && !self.cx.th.stock, Relaxed);
+        clips::set(c.clips);
         wobble::SOFT.store((c.wobble * 100.) as u32, Relaxed);
         silent::set(c.silent);
         shield::STARTUP.store(c.guard_on && c.guard_startup, Relaxed);
@@ -3074,7 +3200,7 @@ impl Shell {
     }
     /// Whether a pane needs another frame now.
     fn due(&self, p: &Pane) -> bool {
-        let hidden = self.full && matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_));
+        let hidden = self.full && matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_) | V::Stage(_));
         !hidden && (p.s.dirty || p.s.m.animating || (p.s.m.blink && p.last.elapsed().as_secs_f32() > p.s.m.pace) || p.fade != if p.dying { 0. } else { 1. })
     }
     fn run(&mut self, rx: mpsc::Receiver<Upd>) {
@@ -3082,7 +3208,8 @@ impl Shell {
         let mut stalls = Stalls::default();
         while !self.quit {
             let busy = self.panes.iter().any(|p| self.due(p));
-            let wait = if busy { 0 } else if !self.ghosts.is_empty() { 30 } else { 250 };
+            let nap = self.places();
+            let wait = if busy { 0 } else if !self.ghosts.is_empty() { 30 } else { nap.unwrap_or(250) };
             unsafe {
                 if wait > 0 {
                     MsgWaitForMultipleObjectsEx(None, wait, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
@@ -3138,7 +3265,9 @@ impl Shell {
                 self.clock = t;
                 self.dirty(|v| matches!(v, V::Bar(_) | V::Panel(_)))
             }
+            watch::MISSION.store(self.panes.iter().any(|p| matches!(&p.v, V::Mission(m) if !m.closing)), Relaxed);
             sysinfo::WANT_PROCS.store(self.panes.iter().any(|p| matches!(p.v, V::Sysmon(_))), Relaxed);
+            voices::want(self.panes.iter().any(|p| matches!(p.v, V::Control(_) | V::Settings(_)) && !p.dying));
             let sec = self.tick.elapsed() < Duration::from_millis(260);
             if sec {
                 self.dirty(|v| matches!(v, V::Notify(_)))
@@ -3325,7 +3454,7 @@ fn plugin_thread(tx: Tx, rx: mpsc::Receiver<PMsg>) {
 fn classes() {
     unsafe {
         let inst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
-        for n in [w!("SimpleShell.panel"), w!("SimpleShell.finder"), w!("SimpleShell.settings"), w!("SimpleShell.about"), w!("SimpleShell.news"), w!("SimpleShell.diag"), w!("SimpleShell.catch"), w!("SimpleShell.sysmon"), w!("SimpleShell.desktop"), w!("SimpleShell.docs"), w!("SimpleShell.terminal"), w!("SimpleShell.maps"), w!("SimpleShell.maker"), w!("SimpleShell.space"), w!("SimpleShell.isender"), w!("SimpleShell.themestore"), w!("SimpleShell.calc"), w!("SimpleShell.sse")] {
+        for n in [w!("SimpleShell.panel"), w!("SimpleShell.finder"), w!("SimpleShell.settings"), w!("SimpleShell.about"), w!("SimpleShell.news"), w!("SimpleShell.diag"), w!("SimpleShell.catch"), w!("SimpleShell.sysmon"), w!("SimpleShell.desktop"), w!("SimpleShell.docs"), w!("SimpleShell.terminal"), w!("SimpleShell.maps"), w!("SimpleShell.maker"), w!("SimpleShell.space"), w!("SimpleShell.markup"), w!("SimpleShell.isender"), w!("SimpleShell.themestore"), w!("SimpleShell.calc"), w!("SimpleShell.sse")] {
             RegisterClassExW(&WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 style: CS_DBLCLKS,
@@ -3425,6 +3554,8 @@ fn shell() {
         born: Instant::now(),
         help: Default::default(),
         leaving: None,
+        places: Default::default(),
+        reel: None,
     };
     sh.dress();
     if sh.cx.th.stock {
@@ -3449,6 +3580,7 @@ fn shell() {
     sh.cx.sys.wayfarer = wayfarer::find();
     let w = sh.cx.sys.wayfarer.path.clone();
     sh.cx.cfg.pin_core(w.as_deref());
+    sh.cx.sys.perf.log = crate::undo::load();
     perf::stop();
     wobble::mend();
     perf::survey(tx.clone());
@@ -3481,6 +3613,9 @@ fn shell() {
             sh.isender();
         }
     }
+    if let Some((t, b)) = update::went_back() {
+        tx.send(Upd::Tell(t, b))
+    }
     spotlight::build_index(sh.index.clone());
     let list: Arc<Mutex<Arc<Vec<App>>>> = Default::default();
     let (l2, t2) = (list.clone(), tx.clone());
@@ -3507,7 +3642,13 @@ fn shell() {
             sh.exec(if a == "settings" { Cmd::Settings("Desktop & Dock".into()) } else if a == "diagnostics" { Cmd::Diagnose } else if a.contains('\\') { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
         }
     }
+    voices::spawn(sh.tx.clone());
     sh.run(rx);
+    sh.stage_end();
+    if let Some(r) = sh.reel.take() {
+        r.stop();
+        r.wait()
+    }
     crate::sender::close();
     // Windows' desktop comes back behind the goodbye page
     live::want(Default::default());
@@ -3524,6 +3665,8 @@ fn shell() {
         startup::leave(wipe)
     }
 }
+/// The shell asks to be started again, as it does after an update.
+const AGAIN: i32 = 75;
 /// Starts the shell and brings Windows back if it crashes or hangs.
 fn guard() {
     unsafe {
@@ -3536,6 +3679,7 @@ fn guard() {
     }
     let Ok(exe) = std::env::current_exe() else { return };
     let mut crashes: Vec<Instant> = vec![];
+    let spare = exe.with_file_name("simple-shell.old.exe");
     // the startup screen belongs to signing in, not to a restart after a crash
     let mut first = std::env::args().any(|a| a == "--startup");
     loop {
@@ -3545,10 +3689,11 @@ fn guard() {
             c.arg("--startup");
         }
         let Ok(mut child) = c.spawn() else { return };
-        let mut hung = 0;
-        let mut n = 0;
+        let (mut hung, mut n, mut code) = (0, 0, 0);
+        let born = Instant::now();
         loop {
-            if let Ok(Some(_)) = child.try_wait() {
+            if let Ok(Some(c)) = child.try_wait() {
+                code = c.code().unwrap_or(1);
                 break;
             }
             unsafe {
@@ -3576,18 +3721,22 @@ fn guard() {
         }
         // A clean quit puts the desktop back and removes its record. Exit codes can't be
         // trusted for this: a process killed from outside may report success.
-        if !desk::altered() {
+        // One that fails before it has touched anything says so with its code, and only counts right after an update.
+        let stillborn = code != 0 && spare.exists() && born.elapsed() < Duration::from_secs(60);
+        if !desk::altered() && !stillborn && code != AGAIN {
             return;
+        }
+        if code == AGAIN {
+            continue;
         }
         crashes.retain(|t| t.elapsed() < Duration::from_secs(60));
         crashes.push(Instant::now());
+        // a bad update: twice is enough to go back to the version before it
+        if crashes.len() >= 2 && spare.exists() && update::go_back(&exe) {
+            crashes.clear();
+            continue;
+        }
         if crashes.len() >= 3 {
-            // a bad update: go back to the version before it
-            let old = exe.with_file_name("simple-shell.old.exe");
-            if old.exists() && std::fs::rename(&exe, exe.with_file_name("simple-shell.new.exe")).is_ok() && std::fs::rename(&old, &exe).is_ok() {
-                crashes.clear();
-                continue;
-            }
             // something is persistently wrong: hand the desktop back rather than loop
             return desk::restore();
         }

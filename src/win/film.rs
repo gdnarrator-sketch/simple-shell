@@ -14,27 +14,27 @@ use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::LibraryLoader::*;
 
-fn part<T: Copy>(dll: PCWSTR, name: PCSTR) -> Result<T> {
+pub(super) fn part<T: Copy>(dll: PCWSTR, name: PCSTR) -> Result<T> {
     unsafe {
         let m = LoadLibraryExW(dll, None, LOAD_LIBRARY_SEARCH_SYSTEM32)?;
         let p = GetProcAddress(m, name).ok_or_else(Error::from_thread)?;
         Ok(std::mem::transmute_copy(&p))
     }
 }
-type Make1 = unsafe extern "system" fn(*mut *mut c_void) -> HRESULT;
-type Make2 = unsafe extern "system" fn(*mut *mut c_void, u32) -> HRESULT;
+pub(super) type Make1 = unsafe extern "system" fn(*mut *mut c_void) -> HRESULT;
+pub(super) type Make2 = unsafe extern "system" fn(*mut *mut c_void, u32) -> HRESULT;
 type Token = unsafe extern "system" fn(*mut u32, *mut *mut c_void) -> HRESULT;
 type Open = unsafe extern "system" fn(PCWSTR, *mut c_void, *mut *mut c_void) -> HRESULT;
 type Start = unsafe extern "system" fn(u32, u32) -> HRESULT;
 
-fn start() -> Result<()> {
+pub(super) fn start() -> Result<()> {
     static DONE: std::sync::OnceLock<HRESULT> = std::sync::OnceLock::new();
     DONE.get_or_init(|| match part::<Start>(w!("mfplat.dll"), s!("MFStartup")) {
         Ok(f) => unsafe { f(MF_VERSION, MFSTARTUP_FULL) },
         Err(e) => e.code(),
     }).ok()
 }
-fn attributes() -> Result<IMFAttributes> {
+pub(super) fn attributes() -> Result<IMFAttributes> {
     let mut p = std::ptr::null_mut();
     unsafe {
         part::<Make2>(w!("mfplat.dll"), s!("MFCreateAttributes"))?(&mut p, 4).ok()?;

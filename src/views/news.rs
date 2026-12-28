@@ -7,20 +7,27 @@ use crate::theme::Theme;
 use crate::ui::*;
 
 /// What this version brings, one short line each.
-const NEW: [(&str, &str); 8] = [
-    ("palette", "Theme Store"),
-    ("droplet", "Liquid Glass Like the Real One"),
-    ("film", "Your Videos as Wallpapers"),
-    ("moon-star", "Live Wallpapers for OLED"),
-    ("layout-dashboard", "Widgets on the Desktop"),
-    ("sliders-horizontal", "A New Control Center"),
-    ("box", "Apps of a New Kind, .sse"),
+const NEW: [(&str, &str); 9] = [
+    ("panels-top-left", "Stage Manager"),
+    ("scan", "Hot Corners, Snap Zones, Window Sets"),
+    ("folder", "Folders in the Dock"),
+    ("clipboard", "Clipboard History"),
+    ("camera", "Screenshots and Recordings"),
+    ("volume-2", "A Volume for Each App"),
+    ("history", "Every Tweak Can Be Taken Back"),
+    ("droplet", "Thicker Glass in Golden Gate"),
     ("wrench", "Bug Fixes"),
 ];
+/// The best of alpha 1, for people who come from an older one.
+const FIRST: [(&str, &str); 3] = [("palette", "Theme Store"), ("layout-dashboard", "Widgets and Live Wallpapers"), ("box", "Apps of a New Kind, .sse")];
 /// What is new for whoever comes from this version.
 fn rows(from: &str) -> Vec<(&'static str, String)> {
     let mut v: Vec<_> = NEW.iter().map(|x| (x.0, x.1.to_string())).collect();
-    if !from.starts_with("0.7.") {
+    if !from.starts_with("0.75") {
+        v.truncate(6);
+        drop(v.splice(0..0, FIRST.iter().map(|x| (x.0, x.1.to_string()))));
+    }
+    if !from.starts_with("0.7") {
         v.insert(0, ("message-circle", "iSender and Theme Maker, from 0.7".into()))
     }
     v

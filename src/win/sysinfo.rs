@@ -507,7 +507,7 @@ pub fn worker(rx: Receiver<Cmd>, _tx: Tx) {
             // while a slider is dragged only the newest value matters
             let mut later = vec![];
             while let Ok(n) = rx.try_recv() {
-                if std::mem::discriminant(&n) == std::mem::discriminant(&c) && matches!(n, Cmd::Volume(_) | Cmd::Brightness(_)) {
+                if std::mem::discriminant(&n) == std::mem::discriminant(&c) && matches!(n, Cmd::Volume(_) | Cmd::Brightness(_) | Cmd::AppVolume(..)) {
                     c = n
                 } else {
                     later.push(n)
@@ -528,6 +528,8 @@ fn run(c: Cmd) {
             Cmd::Mute(m) => {
                 let _ = endpoint().and_then(|e| e.SetMute(m, std::ptr::null()));
             }
+            Cmd::AppVolume(k, v) => super::voices::set(&k, Some(v), None),
+            Cmd::AppMute(k, m) => super::voices::set(&k, None, Some(m)),
             Cmd::Output(id) => {
                 let _ = set_output(&id);
             }

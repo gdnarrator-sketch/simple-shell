@@ -310,6 +310,22 @@ pub fn grab(x: i32, y: i32, w: i32, h: i32, k: i32) -> Option<Pixmap> {
         r
     }
 }
+/// The whole screen as people see it, layered windows included.
+pub fn whole(w: i32, h: i32) -> Option<Pixmap> {
+    unsafe {
+        let s = GetDC(None);
+        let dc = CreateCompatibleDC(Some(s));
+        let b = CreateCompatibleBitmap(s, w, h);
+        let old = SelectObject(dc, b.into());
+        let ok = BitBlt(dc, 0, 0, w, h, Some(s), 0, 0, SRCCOPY | CAPTUREBLT).is_ok();
+        SelectObject(dc, old);
+        let p = if ok { bitmap(b, true) } else { None };
+        let _ = DeleteObject(b.into());
+        let _ = DeleteDC(dc);
+        ReleaseDC(None, s);
+        p
+    }
+}
 /// Converts an HBITMAP to a premultiplied pixmap.
 pub fn bitmap(b: HBITMAP, solid: bool) -> Option<Pixmap> {
     unsafe {

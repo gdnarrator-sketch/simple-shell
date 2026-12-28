@@ -1,5 +1,26 @@
 # What's new
 
+## 0.75 alpha 2
+
+The second test build. Everything from alpha 1 is in it.
+
+- **Stage Manager**: the app you use has the middle of the screen, the others wait at the side as small pictures. Click one to swap, or hold Shift to have both. In the Window menu, in Control Center and in Settings
+- **Hot corners, in every look**: rest the pointer in a corner to see all windows, the desktop, your apps, the clipboard and more. A different one for each corner
+- **Snap zones**: hold Shift while you drag a window, and drop it into one of the zones. Seven layouts. Win and the arrow keys reach the quarters now too, and our own windows snap into quarters at the edges of the screen
+- **Window sets**: save the windows that are open, and one click brings those apps back later, each where it was
+- **Folders in the Dock**: hold an app over another one and let go. Drop more in, name it, or take them out again. In every look with a Dock or taskbar
+- **Middle click** on an app in the Dock or taskbar opens another window of it
+- **Clipboard history**, with Win+V: the last 50 things you copied, text, pictures and files. Search it, pin what you need often. It is off until you turn it on, it stays in memory, and passwords from password managers are left out
+- **Our own screenshot tool**, with Print Screen or Win+Shift+S: an area, a window or the screen. Afterwards you can draw on the picture, put blocks over what nobody should read, cut it, and copy the text in it
+- **Screen recording**, of the whole screen or a part of it, as an MP4. Without sound for now
+- **A volume for each app**, in Control Center behind the arrow beside Sound, and in Settings > Sound
+- **Every tweak can be taken back.** Settings > Performance lists what you changed and when. Undo one of them, or everything since a certain point
+- **If a new version doesn't start, the one before comes back by itself** after the second try, and tells you so
+- **Golden Gate's glass** is thicker: more of the picture folds into its edges, as in the real one. The symbols in Control Center are bolder
+- Solved: **the buttons in the setup window didn't react to clicks** in alpha 1
+- Solved: the title bars we put on other apps' windows could slip behind them, for example when you clicked them. They stay in front now, and windows follow them smoothly
+- Escape closes the overview of all windows
+
 ## 0.75 alpha 1
 
 The first test build on the way to PearlOS 27. Things can break or look unfinished.

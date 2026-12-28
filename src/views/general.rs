@@ -15,6 +15,8 @@ pub const SUBS: &[(&str, &str)] = &[
     ("Backup", "General"),
     ("Transfer or Reset", "General"),
     ("Always On Display", "Lock Screen"),
+    ("Windows & Hot Corners", "Desktop & Dock"),
+    ("Screenshots & Clipboard", "General"),
 ];
 pub fn parent(n: &str) -> Option<&'static str> {
     SUBS.iter().find(|s| s.0 == n).map(|s| s.1)
@@ -102,7 +104,7 @@ impl Settings {
         c.emoji_font = on
     }
     /// A row that leads to a page, with its own little tile.
-    fn way(&mut self, ui: &mut Ui, q: R, n: &'static str) {
+    pub(super) fn way(&mut self, ui: &mut Ui, q: R, n: &'static str) {
         let th = form(ui);
         let (_, s, c) = PANES[pane(n)];
         let resp = ui.click(hid(n, 790), r(q.x - 8., q.y, q.w + 16., q.h));
@@ -124,7 +126,7 @@ impl Settings {
     }
     pub(super) fn general(&mut self, ui: &mut Ui, f: &mut Form) {
         self.hero(ui, f, "Manage your overall setup and preferences for Simple Shell, such as software updates, storage, what opens at login, and more.");
-        for l in [&["About", "Software Update", "Storage"][..], &["Sharing"], &["Date & Time", "Language & Region", "Login Items", "Little Helpers"], &["Backup", "Transfer or Reset"]] {
+        for l in [&["About", "Software Update", "Storage"][..], &["Sharing"], &["Date & Time", "Language & Region", "Login Items", "Little Helpers", "Screenshots & Clipboard"], &["Backup", "Transfer or Reset"]] {
             let g = f.group(ui, &vec![38.; l.len()]);
             for (q, n) in g.iter().zip(l) {
                 self.way(ui, *q, n)

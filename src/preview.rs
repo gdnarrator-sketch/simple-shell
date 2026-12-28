@@ -460,8 +460,8 @@ fn main() {
     let (w, h) = (1440., 900.);
     for look in Look::ALL.iter().copied() {
         for mode in [Mode::Light, Mode::Dark] {
-            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg", "calc", "calc2", "stranger", "install", "cc", "desk", "store"] {
-                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg" | "calc" | "calc2" | "stranger" | "install" | "cc" | "desk" | "store") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
+            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg", "calc", "calc2", "stranger", "install", "cc", "desk", "store", "clips", "folder", "stage", "zones", "shot", "markup"] {
+                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg" | "calc" | "calc2" | "stranger" | "install" | "cc" | "desk" | "store" | "clips" | "folder" | "stage" | "zones" | "shot" | "markup") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
                     continue;
                 }
                 let name = format!("{:?}-{:?}-{scene}", look, mode).to_lowercase();
@@ -830,8 +830,69 @@ fn main() {
                         let mut v = desktop::Desktop::default();
                         pop(&mut cx, &mut d, r(0., 0., w, h), &mut idle, &mut |u| v.draw(u));
                     }
+                    "clips" => {
+                        use simple_shell::clips as cl;
+                        cx.cfg.clips = true;
+                        cl::add(cl::Kind::Files(vec!["C:\\Users\\Alex\\Documents\\Budget.xlsx".into(), "C:\\Users\\Alex\\Documents\\Trip.docx".into()]), "Explorer", simple_shell::clock::millis() / 1000 - 9000);
+                        cl::add(cl::Kind::Text("#0A84FF".into()), "Photos", simple_shell::clock::millis() / 1000 - 4000);
+                        let now = simple_shell::clock::millis() / 1000;
+                        if let Some(k) = cl::picture(d.clone()) { cl::add(k, "Edge", now - 700) }
+                        cl::add(cl::Kind::Text("https://github.com/gdnarrator-sketch/simple-shell".into()), "Edge", now - 200);
+                        cl::add(cl::Kind::Text("Meet at the lake at seven, and bring the blue blanket.".into()), "iSender", now - 10);
+                        let mut v = simple_shell::views::clips::Clips::default();
+                        let b = v.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| v.draw(u));
+                    }
+                    "folder" => {
+                        let l: Vec<_> = cx.cfg.dock_pins.iter().skip(2).take(5).cloned().collect();
+                        for p in &l[1..] { cx.cfg.fold(&p.key, &if cx.cfg.dock_folders.is_empty() { l[0].key.clone() } else { "folder:1".into() }) }
+                        let c = cx.cfg.clone();
+                        cx.icons.wear(&c);
+                        if let Some(p) = cx.cfg.dock_pins.iter_mut().find(|p| p.key == "folder:1") { p.name = "Every Day".into() }
+                        let mut k = dock::Dock::default();
+                        let b = dock::Dock::bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| k.draw(u));
+                        let mut v = folder::Folder::new("folder:1", (w / 2. - 150., h - 86.), &cx);
+                        let b = v.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| v.draw(u));
+                    }
+                    "stage" => {
+                        let pic = std::sync::Arc::new(d.clone());
+                        let list = cx.sys.windows.iter().take(4).map(|w| stage::Actor { key: w.key.clone(), name: w.app.clone(), exe: w.exe.clone(), pic: Some(std::sync::Arc::new(stage::tilt(&pic, false))) }).collect();
+                        let mut v = stage::Stage { list };
+                        let b = stage::Stage::bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| v.draw(u));
+                    }
+                    "zones" => {
+                        let list = simple_shell::zones::layout(5).iter().map(|z| simple_shell::zones::place(*z, (0, cx.th.bar_h as i32, w as i32, h as i32 - 80), 8)).map(|q| r(q.0 as f32, q.1 as f32, q.2 as f32, q.3 as f32)).collect();
+                        let mut v = simple_shell::views::zones::Zones { list, hot: Some(1) };
+                        pop(&mut cx, &mut d, r(0., 0., w, h), &mut idle, &mut |u| v.draw(u));
+                    }
+                    "shot" => {
+                        let what = std::env::var("SS_SD").unwrap_or_default();
+                        let mut v = shot::Shot::new(std::sync::Arc::new(d.clone()), shot::Mode::named(&what));
+                        v.demo(r(260., 150., 620., 380.));
+                        let mut i = Input { inside: true, focused: true, mouse: (700., 300.), ..Default::default() };
+                        pop(&mut cx, &mut d, r(0., 0., w, h), &mut i, &mut |u| v.draw(u));
+                        let mut t = shot::Thumb::new(&d, "x.png");
+                        let b = t.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| t.draw(u));
+                        let mut t = shot::Rec { since: std::time::Instant::now() };
+                        let b = shot::Rec::bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| t.draw(u));
+                    }
+                    "markup" => {
+                        let mut v = markup::Markup::with(d.clone(), "Screenshot.png");
+                        v.demo();
+                        let (sw, sh) = markup::Markup::SIZE;
+                        for _ in 0..2 { win(&mut cx, &mut d, 100., 10., sw + 128., sh + 128., &mut |u| { v.draw(u, sw + 128., sh + 128.); }); }
+                    }
                     "cc" => {
+                        if std::env::var_os("SS_APPS").is_some() {
+                            cx.sys.voices = [("Spotify", 0.8), ("Edge", 0.35), ("Discord", 1.0)].map(|(n, v)| Voice { key: n.into(), name: n.into(), exe: n.into(), volume: v, muted: n == "Edge" }).into();
+                        }
                         let mut c = control::Control::default();
+                        c.apps = std::env::var_os("SS_APPS").is_some();
                         let b = c.bounds(&cx);
                         pop(&mut cx, &mut d, b, &mut idle, &mut |u| c.draw(u));
                     }

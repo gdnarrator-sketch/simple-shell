@@ -804,8 +804,9 @@ impl Lens {
             rad: rad.min(small),
             soft: (rad * 1.5).min(small),
             k,
-            bevel: (small * 0.62).min(13.6 * k).max(1.),
-            depth: (small * 1.05).min(32.6 * k) * g.lens,
+            // the newer glass is thicker: its edge reaches further in, and folds more of the picture into it
+            bevel: (small * (0.62 + 0.10 * g.side)).min((13.6 + 7.4 * g.side) * k).max(1.),
+            depth: (small * (1.05 + 0.25 * g.side)).min((32.6 + 15.4 * g.side) * k) * g.lens,
             off,
             tint: [g.tint.0 as f32, g.tint.1 as f32, g.tint.2 as f32, { let a = g.tint.3 as f32 / 255.; a + (1. - a) * 0.40 * busy }],
             lens: g.lens,

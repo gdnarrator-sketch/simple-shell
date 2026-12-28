@@ -283,7 +283,7 @@ impl Desktop {
             None => {
                 let d = plat::known("Desktop").unwrap_or_default();
                 let on_left = left(&ui.cx.cfg, th.fam == Fam::Mac);
-                vec![
+                let mut m = vec![
                     ic(Item::new("New Folder", Cmd::MakeFolder(d.clone())), "folder-plus"),
                     ic(Item::new("Paste", Cmd::PasteInto(d.clone())), "clipboard"),
                     Item::sep(),
@@ -298,7 +298,11 @@ impl Desktop {
                     Item::sep(),
                     ic(Item::new("Open Terminal Here", Cmd::Launch("term:".into(), d)), "terminal"),
                     ic(Item::new("System Monitor", Cmd::SysMon), "activity"),
-                ]
+                ];
+                if !plat::mac() {
+                    m.insert(m.len() - 2, ic(super::menubar::sets(ui.cx), "panels-top-left"))
+                }
+                m
             }
         };
         let (x, y) = (ui.i.mouse.0 * ui.c.s, ui.i.mouse.1 * ui.c.s);

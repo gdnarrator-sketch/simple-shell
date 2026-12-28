@@ -234,7 +234,7 @@ pub fn windows(id: &mut Ident, apps: &[App], margin: i32) -> Vec<Win> {
             let k = if matches!(k, "news" | "diag") { "about" } else { k };
             r = RECT { left: r.left + margin, top: r.top + margin, right: r.right - margin, bottom: r.bottom - margin };
             let one = if k == "sse" { crate::sse::OPEN.lock().unwrap().get(&(h.0 as isize)).cloned() } else { None };
-            if let Some((k, n)) = one { (k, String::new(), n) } else { (k.to_string(), String::new(), match k { "finder" => "Finder", "settings" => "System Settings", "sysmon" => "System Monitor", "docs" => "Documentation", "maker" => "Theme Maker", k => crate::sys::APPS.iter().find(|a| a.0 == k).map_or("Simple Shell", |a| a.1) }.to_string()) }
+            if let Some((k, n)) = one { (k, String::new(), n) } else { (k.to_string(), String::new(), match k { "finder" => "Finder", "settings" => "System Settings", "sysmon" => "System Monitor", "docs" => "Documentation", "maker" => "Theme Maker", "markup" => "Screenshot", k => crate::sys::APPS.iter().find(|a| a.0 == k).map_or("Simple Shell", |a| a.1) }.to_string()) }
         } else {
             let mut pid = 0;
             unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };

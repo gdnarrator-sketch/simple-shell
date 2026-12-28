@@ -71,6 +71,8 @@ pub struct IconStore {
     pub tint: Col,
     pub shade: Option<bool>,
     mine: std::collections::BTreeMap<String, String>,
+    /// What is in the folders of the Dock
+    pub folders: std::collections::BTreeMap<String, Vec<crate::config::Pin>>,
     /// Draws the next ones upside down, for reflections
     pub flip: bool,
     /// Shapes from before every icon was a rounded square
@@ -164,7 +166,7 @@ impl IconStore {
                 wake();
             });
         }
-        IconStore { raw: HashMap::new(), open: Shelf::new(8 << 20), masters: Shelf::new(16 << 20), pending: HashSet::new(), tx, rx, fam: Fam::Mac, own: false, glass: true, tint: rgb(0x0a72f5), shade: None, mine: Default::default(), flip: false, era: 0 }
+        IconStore { raw: HashMap::new(), open: Shelf::new(8 << 20), masters: Shelf::new(16 << 20), pending: HashSet::new(), tx, rx, fam: Fam::Mac, own: false, glass: true, tint: rgb(0x0a72f5), shade: None, mine: Default::default(), folders: Default::default(), flip: false, era: 0 }
     }
     /// Collects finished loads; true when something new arrived.
     pub fn pump(&mut self) -> bool {
@@ -215,7 +217,11 @@ impl IconStore {
         self.open.clear()
     }
     /// Puts on people's own icons.
-    pub fn wear(&mut self, l: &std::collections::BTreeMap<String, String>) {
+    pub fn wear(&mut self, cfg: &crate::config::Config) {
+        if self.folders != cfg.dock_folders {
+            self.folders = cfg.dock_folders.clone()
+        }
+        let l = &cfg.icons;
         if self.mine == *l {
             return;
         }
@@ -231,11 +237,32 @@ impl IconStore {
     }
 
     /// Draws an app icon. `key` is a built-in name or an app id, `path` is where Windows finds the icon.
+    /// A folder of the Dock: up to nine small icons on a tile of glass.
+    fn folder(&mut self, c: &mut Canvas, l: &[crate::config::Pin], q: R, op: f32, st: IconStyle, dark: bool) {
+        let b = if self.fam == Fam::Mac { q.inset(q.w * 0.09) } else { q.inset(q.w * 0.04) };
+        let k = b.w * if self.fam == Fam::Mac { 0.225 } else { 0.16 };
+        c.rr(b, k, if dark { Col::WHITE.a(0.22 * op) } else { Col::WHITE.a(0.42 * op) });
+        c.stroke(b, k, 0.7, Col::WHITE.a(if dark { 0.25 } else { 0.6 } * op));
+        // four look better than nine as long as four are enough
+        let n = if l.len() > 4 { 3 } else { 2 };
+        let pad = b.w * if n == 2 { 0.10 } else { 0.09 };
+        let gap = b.w * if n == 2 { 0.04 } else { 0.03 };
+        let d = (b.w - 2. * pad - (n - 1) as f32 * gap) / n as f32;
+        for (i, p) in l.iter().take(n * n).enumerate() {
+            let y = if self.flip { n - 1 - i / n } else { i / n };
+            let s = r(b.x + pad + (i % n) as f32 * (d + gap), b.y + pad + y as f32 * (d + gap), d, d);
+            self.app(c, &p.key, &p.name, &p.path, s, op, st, dark)
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
     pub fn app(&mut self, c: &mut Canvas, key: &str, name: &str, path: &str, q: R, op: f32, st: IconStyle, dark: bool) {
         #[cfg(target_arch = "wasm32")]
         {
             let _ = path;
             return crate::guest::log(crate::record::Op::App(key.into(), name.into(), q, op, st, dark, self.dress()));
+        }
+        if let Some(l) = self.folders.get(key).cloned() {
+            return self.folder(c, &l, q, op, st, dark);
         }
         // tinted and clear icons are a Mac idea
         let st = if self.fam == Fam::Mac { st } else { IconStyle::Default };

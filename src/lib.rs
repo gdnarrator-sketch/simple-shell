@@ -1,5 +1,6 @@
 //! Simple Shell: a desktop shell for Windows and macOS that can look like either, or like Linux.
 //! Everything except `win` and `mac` is platform independent and can be rendered off-screen.
+#![deny(unreachable_patterns)]
 pub mod backup;
 pub mod bomb;
 pub mod bridge;
@@ -10,6 +11,8 @@ pub mod guest;
 pub mod sealed;
 pub mod clean;
 pub mod config;
+pub mod clips;
+pub mod corners;
 pub mod convert;
 pub mod diag;
 pub mod disk;
@@ -69,6 +72,8 @@ pub mod term;
 pub mod theme;
 pub mod tiles;
 pub mod ui;
+pub mod undo;
+pub mod zones;
 pub mod update;
 pub mod views;
 pub mod weather;

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 /// What stays on its own PC: files, sizes, what Windows is told, and everything about safety.
 const HERE: &[&str] = &[
-    "desktop_places", "widgets", "wallpaper", "look_walls", "wall_each", "icons", "photos", "dock_pins", "pins_seeded", "pins_core", "titlebar_exclude", "launch_at_login", "setup_done", "pc_name", "term_shell", "lite", "lite_auto", "live", "live_fps", "live_battery", "game_mode", "game_priority", "game_power", "game_quiet", "own_tray", "close_explorer", "ctrl_q", "wayfarer_asked",
+    "desktop_places", "dock_folders", "sets", "clips", "stage", "widgets", "wallpaper", "look_walls", "wall_each", "icons", "photos", "dock_pins", "pins_seeded", "pins_core", "titlebar_exclude", "launch_at_login", "setup_done", "pc_name", "term_shell", "lite", "lite_auto", "live", "live_fps", "live_battery", "game_mode", "game_priority", "game_power", "game_quiet", "own_tray", "close_explorer", "ctrl_q", "wayfarer_asked",
     "boot_lock", "lock_image", "update_repo", "update_auto", "update_test", "seen_version", "came_from", "news", "guard_on", "guard_startup", "guard_apps", "guard_unsigned", "guard_online", "mac_hide_dock", "mac_app_menus", "mac_keep_clear", "plugins", "mods", "custom", "before", "over", "mod_tweak", "mod_wallpaper", "sync", "awake", "focus", "silent", "font", "emoji_font", "region",
 ];
 /// What is shared, as text.

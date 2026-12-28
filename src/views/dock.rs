@@ -29,10 +29,18 @@ pub struct Dock {
     /// Last drawn icon centres in screen points, used as minimise targets
     pub spots: HashMap<String, (f32, f32, f32)>,
     linger: f32,
+    /// While dragging: resting on another icon, and for how long
+    over: Option<(usize, f32)>,
 }
+/// How long an icon rests on another before the two make a folder.
+const REST: f32 = 0.22;
 pub fn items(cx: &Cx) -> Vec<DItem> {
     let s = &cx.sys;
-    let wins = |k: &str| s.windows.iter().filter(|w| w.key == k).map(|w| w.id).collect::<Vec<_>>();
+    // a folder is as open as the apps in it
+    let wins = |k: &str| {
+        let f = cx.cfg.dock_folders.get(k);
+        s.windows.iter().filter(|w| w.key == k || f.is_some_and(|f| f.iter().any(|p| p.key == w.key))).map(|w| w.id).collect::<Vec<_>>()
+    };
     let mk = |k: &str, n: &str, p: &str, kind: Kind| DItem { key: k.into(), name: n.into(), path: p.into(), kind, wins: wins(k) };
     let mut v = vec![mk("finder", cx.th.app_name("finder"), "", Kind::Pin), mk("apps", cx.th.app_name("apps"), "", Kind::Pin)];
     for p in &cx.cfg.dock_pins {
@@ -42,7 +50,7 @@ pub fn items(cx: &Cx) -> Vec<DItem> {
     let mut extra = vec![];
     if cx.cfg.dock_recents {
         for w in &s.windows {
-            if !v.iter().chain(extra.iter()).any(|i: &DItem| i.key == w.key) && w.key != "about" && w.key != "setup" {
+            if !v.iter().chain(extra.iter()).any(|i: &DItem| i.key == w.key) && !cx.cfg.pinned(&w.key) && w.key != "about" && w.key != "setup" {
                 extra.push(mk(&w.key, &w.app, &w.exe, Kind::Run))
             }
         }
@@ -283,6 +291,9 @@ impl Dock {
             let (x, y) = at(c, oc);
             let q = R::center(x, y, d, d);
             self.spots.insert(it.key.clone(), (x, y, d));
+            for p in cfg.dock_folders.get(&it.key).into_iter().flatten() {
+                self.spots.insert(p.key.clone(), (x, y, d));
+            }
             for w in &it.wins {
                 self.spots.entry(format!("w:{w}")).or_insert((x, y, d));
             }
@@ -342,7 +353,20 @@ impl Dock {
                 }
             }
             if self.drag.is_some() && (ma - c).abs() < w / 2. {
-                drop_ix = Some(n)
+                drop_ix = Some(n);
+                // resting on the middle of another app offers a folder
+                let mine = self.drag.is_some_and(|g| g.0 == n);
+                let from = self.drag.and_then(|g| its.get(g.0)).is_some_and(|i| !i.key.starts_with("folder:"));
+                if from && !mine && it.kind == Kind::Pin && n >= 2 && it.key != "settings" && (ma - c).abs() < w * 0.28 && mo < o0 + tall + 6. {
+                    let t = match self.over { Some((k, t)) if k == n => t + ui.dt, _ => 0. };
+                    self.over = Some((n, t));
+                    let e = (t / REST).min(1.);
+                    let b = q.inset(d * (0.09 - 0.13 * e));
+                    ui.c.rr(b, b.w * 0.24, Col::WHITE.a(0.30 * e));
+                    ui.c.stroke(b, b.w * 0.24, 1.6, Col::WHITE.a(0.8 * e));
+                } else {
+                    self.over = None
+                }
             }
             if resp.hover && self.drag.is_none() {
                 let (lx, ly) = at(c, o0 + pad + d + 13.);
@@ -350,6 +374,9 @@ impl Dock {
             }
             if resp.clicked && self.drag.is_none() {
                 self.press(ui, it)
+            }
+            if resp.middle {
+                another(ui.cx, it)
             }
             if resp.right {
                 let (lx, ly) = at(c, o0 + pad + d + 8.);
@@ -365,17 +392,24 @@ impl Dock {
             let it = &its[n];
             let d = sz * 1.12;
             ui.cx.icons.app(ui.c, &it.key, &it.name, &it.path, R::center(m.0, m.1, d, d), if away { 0.7 } else { 0.95 }, cfg.icon_style, th.dark);
+            let into = self.over.filter(|o| !away && o.1 >= REST).and_then(|o| its.get(o.0));
             if away {
                 label = Some(("Remove".into(), m.0, m.1 - d * 0.7));
+            } else if let Some(t) = into {
+                let (lx, ly) = at(m.0, o1 + 22.);
+                label = Some((if t.key.starts_with("folder:") { format!("Add to {}", t.name) } else { "Make a Folder".into() }, lx, ly));
             }
             ui.m.animating = true;
             if !ui.i.down {
                 if away {
                     ui.cx.send(Cmd::Unpin(it.key.clone()))
+                } else if let Some(t) = into {
+                    ui.cx.send(Cmd::PinInto(it.key.clone(), t.key.clone()))
                 } else if let Some(t) = drop_ix {
                     ui.cx.send(Cmd::MovePin(it.key.clone(), t.saturating_sub(2)))
                 }
-                self.drag = None
+                self.drag = None;
+                self.over = None
             }
         }
         if let Some((s, x, y)) = label {
@@ -413,6 +447,7 @@ impl Dock {
         let cmd = match (it.kind, it.key.as_str()) {
             (Kind::Trash, _) => Cmd::Finder("trash:".into()),
             (_, "apps") => Cmd::Show(Popup::Launchpad),
+            (_, k) if k.starts_with("folder:") => Cmd::Show(Popup::Folder(k.into(), self.spots.get(k).map_or((0., 0.), |s| (s.0, s.1 - s.2 / 2.)))),
             (Kind::Min, _) => Cmd::Activate(it.wins[0]),
             _ if !it.wins.is_empty() => {
                 // sys.windows is in z-order, so the first match is the app's front window
@@ -434,6 +469,19 @@ impl Dock {
         ui.cx.send(cmd)
     }
 }
+/// The middle button: one more window of the app.
+pub fn another(cx: &mut Cx, it: &DItem) {
+    if it.key.starts_with("folder:") || matches!(it.kind, Kind::Trash | Kind::Min | Kind::Sep) {
+        return;
+    }
+    cx.send(match it.key.as_str() {
+        "finder" => Cmd::Finder("".into()),
+        "apps" => Cmd::Show(Popup::Launchpad),
+        "settings" => Cmd::Settings("".into()),
+        "sysmon" => Cmd::SysMon,
+        _ => Cmd::Launch(it.key.clone(), it.path.clone()),
+    })
+}
 /// What a right click on an app offers in the launchers.
 pub fn app_menu(cx: &Cx, a: &App) -> Vec<Item> {
     let own = matches!(a.key.as_str(), "finder" | "settings" | "sysmon" | "apps" | "about" | "docs" | "maker") || APPS.iter().any(|x| x.0 == a.key);
@@ -451,7 +499,7 @@ pub fn app_menu(cx: &Cx, a: &App) -> Vec<Item> {
     let panel = cx.th.fam.panel();
     if !matches!(a.key.as_str(), "finder" | "settings" | "apps") {
         v.push(Item::sep());
-        v.push(if cx.cfg.dock_pins.iter().any(|p| p.key == a.key) {
+        v.push(if cx.cfg.pinned(&a.key) {
             Item::new(if panel { "Unpin from taskbar" } else { "Remove from Dock" }, Cmd::Unpin(a.key.clone())).i("pin")
         } else {
             Item::new(if panel { "Pin to taskbar" } else { "Keep in Dock" }, Cmd::Pin(a.pin())).i("pin")
@@ -516,6 +564,15 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
         ));
         return vec![Item::new("Open", Cmd::Finder("trash:".into())), Item::sep(), Item::new(&format!("Empty {}…", cx.th.app_name("trash")), ask).dis(cx.sys.trash == 0)];
     }
+    if it.key.starts_with("folder:") {
+        let apps = cx.cfg.dock_folders.get(&it.key).cloned().unwrap_or_default();
+        v.extend(apps.iter().map(|p| Item::new(&p.name, Cmd::Launch(p.key.clone(), p.path.clone()))));
+        v.push(Item::sep());
+        v.push(Item::new("Open", Cmd::Show(Popup::Folder(it.key.clone(), (0., 0.)))));
+        v.push(Item::new("Take Everything Out", Cmd::PinOut(it.key.clone(), String::new())));
+        v.push(Item::new("Remove from Dock", Cmd::Unpin(it.key.clone())));
+        return v;
+    }
     for w in cx.sys.windows.iter().filter(|w| it.wins.contains(&w.id)).take(12) {
         v.push(Item::new(&fit(&w.title, F(13., REG), 280., true), Cmd::Activate(w.id)).on(w.id == cx.sys.active));
     }
@@ -537,7 +594,7 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
         v.append(&mut look);
         v.push(Item::sep())
     } else {
-        let pinned = cx.cfg.dock_pins.iter().any(|p| p.key == it.key);
+        let pinned = cx.cfg.pinned(&it.key);
         let mut o = vec![if pinned {
             Item::new(if cx.th.fam.panel() { "Unpin from taskbar" } else { "Remove from Dock" }, Cmd::Unpin(it.key.clone()))
         } else {
@@ -545,6 +602,13 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
         }];
         if let Some(d) = std::path::Path::new(&it.path).parent().filter(|d| d.is_dir()) {
             o.push(Item::new(&format!("Show in {}", cx.th.app_name("finder")), Cmd::Finder(d.to_string_lossy().into())));
+        }
+        // the way without dragging, and the only one in a taskbar
+        if cx.cfg.dock_pins.iter().any(|p| p.key == it.key) {
+            let l: Vec<Item> = cx.cfg.dock_pins.iter().filter(|p| p.key != it.key && !matches!(p.key.as_str(), "finder" | "apps" | "settings")).map(|p| Item::new(&p.name, Cmd::PinInto(it.key.clone(), p.key.clone())).i(if p.key.starts_with("folder:") { "folder" } else { "" })).collect();
+            if !l.is_empty() {
+                o.push(Item::sub("Put in a Folder With", l))
+            }
         }
         o.push(Item::sep());
         o.append(&mut look);

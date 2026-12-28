@@ -108,11 +108,12 @@ enum V {
     Diag(diag::Diag),
     Maker(Box<settings::maker::Maker>),
     Island(island::Island),
+    Folder(folder::Folder),
 }
 impl V {
     /// Transient surfaces that close on an outside click.
     fn popup(&self) -> bool {
-        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_))
+        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_) | V::Folder(_))
     }
     fn window(&self) -> bool {
         matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_))
@@ -138,6 +139,7 @@ impl V {
             V::Dock(_) => dock::Dock::bounds(cx),
             V::ModBar(_) => modview::ModBar::bounds(cx),
             V::Island(_) => island::Island::bounds(cx),
+            V::Folder(f) => f.bounds(cx),
             V::Menu(m) => m.bounds(),
             V::Control(c) => c.bounds(cx),
             V::Notify(n) => n.bounds(cx),
@@ -616,7 +618,7 @@ impl Shell {
             }
             p => p,
         };
-        let same = |v: &V| matches!((v, &p), (V::Control(_), Popup::Control) | (V::Notify(_), Popup::Notifications) | (V::Spot(_), Popup::Spotlight) | (V::Launch(_) | V::Start(_), Popup::Launchpad));
+        let same = |v: &V| matches!((v, &p), (V::Control(_), Popup::Control) | (V::Notify(_), Popup::Notifications) | (V::Spot(_), Popup::Spotlight) | (V::Launch(_) | V::Start(_), Popup::Launchpad)) || matches!((v, &p), (V::Folder(f), Popup::Folder(k, _)) if f.key == *k);
         if self.panes.iter().any(|x| !x.dying && same(&x.v)) {
             return self.dismiss();
         }
@@ -660,7 +662,14 @@ impl Shell {
             Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: None }),
             Popup::Stranger(s) => V::Stranger(stranger::Asks::new(*s)),
             Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: Some((t, *c)) }),
-            Popup::MissionControl => return,
+            Popup::MissionControl | Popup::Clips => return,
+            Popup::Folder(k, at) => {
+                let at = if at == (0., 0.) {
+                    let (c, s) = (cursor(self.cx.scale), self.cx.scale);
+                    (c.0 as f32 / s, c.1 as f32 / s)
+                } else { at };
+                V::Folder(folder::Folder::new(&k, at, &self.cx))
+            }
         };
         self.panel(v);
     }
@@ -1075,6 +1084,11 @@ impl Shell {
                 crate::clean::round().go(l)
             }
             Cmd::TermShell(n) => self.cx.cfg.term_shell = n,
+            Cmd::Corner(i, a) => {
+                if let Some(c) = self.cx.cfg.corners.get_mut(i) {
+                    *c = a
+                }
+            }
             Cmd::TaskManager | Cmd::SysMon => {
                 self.dismiss();
                 if let Some(n) = self.panes.iter().position(|p| matches!(p.v, V::Sysmon(_)) && !p.dying) {
@@ -1122,11 +1136,18 @@ impl Shell {
             }
             Cmd::MenuCommand(_, n) => ax::choose(n),
             Cmd::Pin(p) => {
-                if !self.cx.cfg.dock_pins.iter().any(|x| x.key == p.key) {
+                if !self.cx.cfg.pinned(&p.key) {
                     self.cx.cfg.dock_pins.push(p)
                 }
             }
-            Cmd::Unpin(k) => self.cx.cfg.dock_pins.retain(|p| p.key != k),
+            Cmd::Unpin(k) => self.cx.cfg.unpin(&k),
+            Cmd::PinInto(k, to) => self.cx.cfg.fold(&k, &to),
+            Cmd::PinOut(f, k) => self.cx.cfg.unfold(&f, &k),
+            Cmd::FolderName(f, n) => {
+                if let Some(p) = self.cx.cfg.dock_pins.iter_mut().find(|p| p.key == f) {
+                    p.name = n
+                }
+            }
             Cmd::MovePin(k, to) => {
                 let v = &mut self.cx.cfg.dock_pins;
                 if let Some(i) = v.iter().position(|p| p.key == k) {
@@ -1357,6 +1378,7 @@ impl Shell {
             V::Dock(v) => v.draw(&mut ui),
             V::ModBar(v) => v.draw(&mut ui),
             V::Island(v) => v.draw(&mut ui),
+            V::Folder(v) => v.draw(&mut ui),
             V::Menu(v) => v.draw(&mut ui),
             V::Control(v) => v.draw(&mut ui),
             V::Notify(v) => v.draw(&mut ui),
@@ -1387,7 +1409,7 @@ impl Shell {
         }
         ui.finish();
         let i = &p.s.i;
-        let again = i.pressed || i.released || i.right || i.wheel != 0. || !i.keys.is_empty() || !i.text.is_empty();
+        let again = i.pressed || i.released || i.right || i.middle || i.wheel != 0. || !i.keys.is_empty() || !i.text.is_empty();
         p.s.i.end();
         p.s.dirty |= again;
         if p.fade < 1. {
@@ -1528,6 +1550,11 @@ impl Shell {
                 i.mouse = pt;
                 i.inside = true;
                 i.right = true
+            }
+            What::Middle => {
+                i.mouse = pt;
+                i.inside = true;
+                i.middle = true
             }
             What::Wheel(d) => {
                 i.wheel += d;
@@ -1782,7 +1809,7 @@ impl Shell {
         }
         let old = std::mem::replace(&mut self.cfg, self.cx.cfg.clone());
         let c = self.cfg.clone();
-        self.cx.icons.wear(&c.icons);
+        self.cx.icons.wear(&c);
         if c.font != old.font || c.emoji_font != old.emoji_font || c.look != old.look {
             use_fonts(&c)
         }
@@ -1793,7 +1820,7 @@ impl Shell {
         self.cx.th = self.theme();
         if self.cx.th.fam != fam || self.cx.th.look != look {
             self.cx.icons.suit(&self.cx.th);
-        self.cx.icons.wear(&self.cx.cfg.icons);
+        self.cx.icons.wear(&self.cx.cfg);
             self.cx.icons.clear_masters();
             let (w, h) = settings::Settings::size(&self.cx.th);
             let k = self.cx.scale;
@@ -2019,6 +2046,7 @@ impl Shell {
     fn run(&mut self, rx: &mpsc::Receiver<Upd>, until: Option<Duration>) {
         let start = Instant::now();
         let mut spot = (0, 0);
+        let mut corner = crate::corners::Watch::default();
         while !self.quit && until.map_or(true, |u| start.elapsed() < u) {
             autoreleasepool(|_| {
                 let busy = self.panes.iter().any(|p| self.due(p));
@@ -2059,6 +2087,15 @@ impl Shell {
                     spot = c;
                     for p in &mut self.panes {
                         p.s.sieve(c, held && p.s.i.down)
+                    }
+                }
+                if let Some(i) = corner.step(crate::corners::corner(c, self.px), !held && !self.full && !self.setup, Instant::now()) {
+                    let a = self.cx.cfg.corners[i].clone();
+                    if a == "desktop" {
+                        let any = self.cx.sys.windows.iter().any(|w| !w.min);
+                        self.exec(if any { Cmd::MinimizeAll } else { Cmd::ShowAll }, 0)
+                    } else if let Some(c) = crate::corners::cmd(&a, false) {
+                        self.exec(c, 0)
                     }
                 }
                 // a press in another app closes our menus

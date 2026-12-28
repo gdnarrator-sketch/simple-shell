@@ -35,6 +35,25 @@ Turn the global keys off under System Settings > Keyboard.
 With Settings > Desktop & Dock (or Taskbar) > "Windows key shortcuts" on, Win+A, N, S, Q, E, I, X, D, M and Win+arrows open Simple Shell's panels, and
 the volume keys show its volume display. Win+L, Ctrl+Alt+Del and everything else stay Windows' own.
 
+## Windows
+
+- **Stage Manager** (Window menu, Control Center or Settings > Desktop & Dock > Windows & Hot Corners) leaves the middle of the screen to the app you use. The others wait at the side opposite the Dock. Click one to swap; Shift+click keeps both in the middle. Windows you minimized yourself stay minimized
+- **Hot corners** are off until you choose something for a corner. They do nothing while a mouse button is held or a game fills the screen
+- **Snap zones**: hold Shift while you drag any window. Choose the layout in the same page of Settings
+- **Win + arrows**: left and right for halves, then up or down for quarters. Up fills the screen, down minimizes
+- **Window sets** save which windows are open and where. Opening a set starts the apps that aren't running. What is inside of an app, such as its documents or tabs, is up to the app
+- **Dock folders**: drag an app onto another one, wait until it gives way, and let go. Click the name to change it
+
+## Screenshots and recordings
+
+**Print Screen** or **Win+Shift+S**. Drag over a part of the screen, or choose a window or the whole screen in the bar below. The picture is saved in Pictures > Screenshots and copied. Click the small picture in the corner to draw on it: pen, marker, arrow, box, oval, text, blocks, crop. The result is saved beside the original, which stays as it was. **Copy Text** reads the words with Windows' own reader; nothing leaves your PC.
+
+Recordings are MP4 files in Videos > Screen Recordings, without sound. End one with Stop or with the same keys. Editions of Windows without media features need Microsoft's free Media Feature Pack.
+
+## Clipboard history
+
+**Win+V**, once you have turned it on. Type to search, Enter to paste, and pin what should stay when you clear the list. It is kept in memory only, so it is gone when Simple Shell closes. What password managers mark as private is never kept.
+
 ## Performance
 
 Settings > Performance (in Default: the Simple Shell tray icon > Performance). Each switch changes one Windows setting and
@@ -83,6 +102,8 @@ Settings > Software Update.
 
 To publish an update: raise `version` in `Cargo.toml`, add a section to `CHANGELOG.md`, then press
 Actions > Release > Run workflow on GitHub.
+
+If a new version closes twice right after an update, Simple Shell puts the one before back in place, tells you, and doesn't offer that version again by itself.
 
 ## Simple Shell Defender
 

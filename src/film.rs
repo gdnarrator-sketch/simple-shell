@@ -138,9 +138,39 @@ pub fn plain(d: &mut [u8]) {
     }
     walk(d, 0)
 }
+/// Turns a picture (blue, green, red, unused) into what video encoders take: brightness for each pixel, then color for
+/// each four. Both sizes have to be even.
+pub fn nv12(p: &[u8], w: usize, h: usize, out: &mut [u8]) {
+    let (l, c) = out.split_at_mut(w * h);
+    for (y, row) in l.chunks_exact_mut(w).enumerate() {
+        for (o, i) in row.iter_mut().zip(p[y * w * 4..].chunks_exact(4)) {
+            *o = (16 + ((47 * i[2] as u32 + 157 * i[1] as u32 + 16 * i[0] as u32 + 128) >> 8)) as u8
+        }
+    }
+    for (y, row) in c.chunks_exact_mut(w).take(h / 2).enumerate() {
+        let (a, b) = (&p[y * 2 * w * 4..][..w * 4], &p[(y * 2 + 1) * w * 4..][..w * 4]);
+        for ((o, i), j) in row.chunks_exact_mut(2).zip(a.chunks_exact(8)).zip(b.chunks_exact(8)) {
+            let s = |n: usize| i[n] as i32 + i[n + 4] as i32 + j[n] as i32 + j[n + 4] as i32;
+            let (b, g, r) = (s(0), s(1), s(2));
+            o[0] = (128 + ((-26 * r - 86 * g + 112 * b + 512) >> 10)) as u8;
+            o[1] = (128 + ((112 * r - 102 * g - 10 * b + 512) >> 10)) as u8
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn colors_for_encoders() {
+        let one = |b: u8, g: u8, r: u8| {
+            let mut o = vec![0; 6];
+            nv12(&[b, g, r, 0].repeat(4), 2, 2, &mut o);
+            (o[0], o[4], o[5])
+        };
+        assert_eq!([one(255, 255, 255), one(0, 0, 0)], [(235, 128, 128), (16, 128, 128)]);
+        let r = one(0, 0, 255);
+        assert!(r.0.abs_diff(63) < 2 && r.1.abs_diff(102) < 2 && r.2.abs_diff(240) < 2, "{r:?}");
+    }
     #[test]
     fn only_names_of_ours() {
         assert!(part("film:0123456789abcdef", "mp4").is_some());

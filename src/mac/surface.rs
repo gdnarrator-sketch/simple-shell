@@ -14,6 +14,7 @@ pub enum What {
     Down(bool),
     Up,
     Right,
+    Middle,
     Wheel(f32),
     /// key code, characters, modifier flags
     Key(u16, String, u64),
@@ -109,6 +110,12 @@ define_class!(
         #[unsafe(method(rightMouseUp:))]
         fn rup(&self, e: *mut AnyObject) {
             self.put(e, What::Right)
+        }
+        #[unsafe(method(otherMouseDown:))]
+        fn mdown(&self, _e: *mut AnyObject) {}
+        #[unsafe(method(otherMouseUp:))]
+        fn mup(&self, e: *mut AnyObject) {
+            self.put(e, What::Middle)
         }
         #[unsafe(method(scrollWheel:))]
         fn wheel(&self, e: *mut AnyObject) {
