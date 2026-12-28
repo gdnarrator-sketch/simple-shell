@@ -41,6 +41,7 @@ jobs:
             [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
             [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
             [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+            [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] public static extern bool Full(int a, int b, IntPtr p, int f);
             [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
             [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr h);
             [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, int c);
@@ -83,7 +84,7 @@ jobs:
             function Under($x, $y) { $h = [U.M]::WindowFromPoint(([long]$y * 4294967296 + $x)); "under ${x},${y}: $h $(Kind $h), hit $([U.M]::SendMessage($h, 0x84, [IntPtr]::Zero, [IntPtr]($y * 65536 + $x)))" }
             Start-Process notepad; Start-Sleep 5; $n = Main notepad
             [U.M]::SetWindowPos($n, [IntPtr]::Zero, 200, 150, 500, 350, 4) | Out-Null; [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 1
-            "without the shell"; Under 480 165; Down; Up; Drag 480 165 480 165; Down; Drag 480 165 600 300; "dragged: $(Rect $n)"; Up; Start-Sleep 1
+            [U.M]::Full(37, 1, [IntPtr]::Zero, 2) | Out-Null; "without the shell"; Under 480 165; Down; Up; Drag 480 165 480 165; Down; Drag 480 165 600 300; "dragged: $(Rect $n)"; Up; Start-Sleep 1; "and let go: $(Rect $n)"
             Get-Process notepad | Stop-Process -Force
             Begin @{}
             Start-Process notepad; Start-Sleep 5; $n = Main notepad; Start-Process mspaint; Start-Sleep 8; $m = Main mspaint
@@ -93,8 +94,13 @@ jobs:
             Click 700 570; Start-Sleep 1; Click 300 300; Start-Sleep 2; "clicked into paint and back"; Order; Shot "1-clicked"
             At 480 165; Under 480 165; Down; Start-Sleep -Milliseconds 300; Drag 480 165 500 300; "while dragged: $(Rect $n)"; Key 0x10 $false; Drag 500 300 900 600; Start-Sleep -Milliseconds 600; Shot "2-zones"; "over the zone: $(Rect $n)"; Up; Key 0x10 $true; Start-Sleep 2
             "dropped into the lower right quarter: $(Rect $n)"; Shot "2-dropped"
-            # ---- a folder in the Dock by hand: one icon onto the next
-            At 380 727; Start-Sleep 1; Shot "3-dock"; Down; Drag 380 727 432 727; Start-Sleep 2; Shot "3-dock-over"; Up; Start-Sleep 2; Shot "3-dock-folder"; Get-Content "$d/config.json" | Select-String folder
+            Click 480 165; Start-Sleep 1; Shot "2-title"
+            # ---- one of our own windows
+            [U.M]::keybd_event(0x5B, 0, 0, 0); Key 0x45 $false; Key 0x45 $true; [U.M]::keybd_event(0x5B, 0, 2, 0); Start-Sleep 4; $o = [U.M]::FindWindow("SimpleShell.finder", $null); "finder $(Rect $o)"
+            $r = New-Object U.M+R; [U.M]::GetWindowRect($o, [ref]$r) | Out-Null; $x = $r.l + 64 + 150; $y = $r.t + 64 + 14; Under $x $y
+            At $x $y; Down; Drag $x $y ($x + 60) ($y + 90); "finder dragged $(Rect $o)"; Key 0x10 $false; Drag ($x + 60) ($y + 90) 800 550; Start-Sleep -Milliseconds 600; Shot "4-zones"; Up; Key 0x10 $true; Start-Sleep 2; "finder dropped $(Rect $o)"; Shot "4-dropped"
+            # ---- a set
+            Stop-Process -Name mspaint -Force; Start-Sleep 1
             Quit
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
           } catch { "$_ $($_.ScriptStackTrace)" } } *>&1 | Tee-Object shots/log.txt
@@ -103,4 +109,4 @@ jobs:
         run: |
           cd shots; git init -q -b try-windows-latest; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try-windows-latest
-# round 5
+# round 6
