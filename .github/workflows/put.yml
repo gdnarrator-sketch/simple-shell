@@ -95,8 +95,8 @@ jobs:
             At 480 165; Under 480 165; Down; Start-Sleep -Milliseconds 300; Drag 480 165 500 300; "while dragged: $(Rect $n)"; Key 0x10 $false; Drag 500 300 900 600; Start-Sleep -Milliseconds 600; Shot "2-zones"; "over the zone: $(Rect $n)"; Up; Key 0x10 $true; Start-Sleep 2
             "dropped into the lower right quarter: $(Rect $n)"; Shot "2-dropped"
             Click 480 165; Start-Sleep 1; Shot "2-title"
-            At 480 165; $w = New-Object U.M+R; [U.M]::GetWindowRect($n, [ref]$w) | Out-Null; $x = $w.l + 250; $y = $w.t + 15; At $x $y; Down; Drag $x $y ($x - 120) ($y - 150); "moved without Shift $(Rect $n)"; Drag ($x - 120) ($y - 150) 0 400; Up; Start-Sleep 2; "dropped at the left edge $(Rect $n)"
-            At 250 45; Down; Up; Down; Up; Start-Sleep 2; "double click $(Rect $n) zoomed $([U.M]::IsZoomed($n))"; Shot "2-zoomed"; At 500 45; Down; Drag 500 45 560 200; "pulled out $(Rect $n) zoomed $([U.M]::IsZoomed($n))"; Up; Start-Sleep 1; Shot "2-pulled"
+            [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 2; $w = New-Object U.M+R; [U.M]::GetWindowRect($n, [ref]$w) | Out-Null; $x = $w.l + 250; $y = $w.t + 15; At $x $y; Down; Drag $x $y ($x - 120) ($y - 150); "moved without Shift $(Rect $n)"; Drag ($x - 120) ($y - 150) 0 400; Up; Start-Sleep 2; "dropped at the left edge $(Rect $n)"
+            At 250 45; Down; Up; Down; Up; Start-Sleep 2; "double click $(Rect $n) zoomed $([U.M]::IsZoomed($n))"; Shot "2-zoomed"; At 500 45; Down; Drag 500 45 560 200; Start-Sleep 1; "pulled out $(Rect $n) zoomed $([U.M]::IsZoomed($n))"; Up; Start-Sleep 1; Shot "2-pulled"
             # ---- one of our own windows
             [U.M]::keybd_event(0x5B, 0, 0, 0); Key 0x45 $false; Key 0x45 $true; [U.M]::keybd_event(0x5B, 0, 2, 0); Start-Sleep 4; $o = [U.M]::FindWindow("SimpleShell.finder", [NullString]::Value); "finder $(Rect $o)"
             $r = New-Object U.M+R; [U.M]::GetWindowRect($o, [ref]$r) | Out-Null; $x = $r.l + 64 + 150; $y = $r.t + 64 + 24; Under $x $y
@@ -106,9 +106,11 @@ jobs:
             Quit
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
           } catch { "$_ $($_.ScriptStackTrace)" } } *>&1 | Tee-Object shots/log.txt
+      - shell: pwsh
+        run: cargo test --lib 2>&1 | Select-Object -Last 60 | Tee-Object shots/tests.txt
       - if: always()
         shell: bash
         run: |
           cd shots; git init -q -b try-windows-latest; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try-windows-latest
-# round 7
+# round 8
