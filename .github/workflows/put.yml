@@ -34,7 +34,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force shots, "$env:APPDATA/SimpleShell" | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          Add-Type -Name M -Namespace U -ReferencedAssemblies System.Drawing, System.Drawing.Primitives -MemberDefinition '
+          Add-Type -Name M -Namespace U -MemberDefinition '
             public struct R { public int l, t, r, b; }
             [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
@@ -46,7 +46,7 @@ jobs:
             [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, int c);
             [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
             [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int n);
-            [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(System.Drawing.Point p);
+            [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p);
             [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
             [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
             [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
@@ -76,11 +76,11 @@ jobs:
             Start-Sleep 14
           }
           function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait }
-          & {
+          & { try {
             "screen $($b.Width)x$($b.Height)"
             function Cls($h) { $t = New-Object Text.StringBuilder 90; [U.M]::GetClassName($h, $t, 90) | Out-Null; "$t" }
             function Order { $h = [U.M]::GetTopWindow([IntPtr]::Zero); $i = 0; while ($h -ne [IntPtr]::Zero -and $i -lt 16) { if ([U.M]::IsWindowVisible($h)) { $i++; "   $h $(Cls $h) $(Rect $h) topmost $(([U.M]::GetWindowLong($h, -20) -band 8) -ne 0)" }; $h = [U.M]::GetWindow($h, 2) } }
-            function Under($x, $y) { $h = [U.M]::WindowFromPoint((New-Object Drawing.Point $x, $y)); "under ${x},${y}: $h $(Cls $h), hit $([U.M]::SendMessage($h, 0x84, [IntPtr]::Zero, [IntPtr]($y * 65536 + $x)))" }
+            function Under($x, $y) { $h = [U.M]::WindowFromPoint(([long]$y * 4294967296 + $x)); "under ${x},${y}: $h $(Cls $h), hit $([U.M]::SendMessage($h, 0x84, [IntPtr]::Zero, [IntPtr]($y * 65536 + $x)))" }
             Start-Process notepad; Start-Sleep 5; $n = Main notepad
             [U.M]::SetWindowPos($n, [IntPtr]::Zero, 200, 150, 500, 350, 4) | Out-Null; [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 1
             "without the shell"; Under 480 165; Down; Up; Drag 480 165 480 165; Down; Drag 480 165 600 300; "dragged: $(Rect $n)"; Up; Start-Sleep 1
@@ -97,10 +97,10 @@ jobs:
             At 380 727; Start-Sleep 1; Shot "3-dock"; Down; Drag 380 727 432 727; Start-Sleep 2; Shot "3-dock-over"; Up; Start-Sleep 2; Shot "3-dock-folder"; Get-Content "$d/config.json" | Select-String folder
             Quit
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
-          } *>&1 | Tee-Object shots/log.txt
+          } catch { "$_ $($_.ScriptStackTrace)" } } *>&1 | Tee-Object shots/log.txt
       - if: always()
         shell: bash
         run: |
           cd shots; git init -q -b try-windows-latest; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try-windows-latest
-# round 3
+# round 4
