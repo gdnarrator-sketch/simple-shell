@@ -1,0 +1,5 @@
+screen 1024x768
+movie 208,141 to 816,575 minimized False
+paused
+full 0,0 to 1024,768 minimized False
+back 208,141 to 816,575 minimized False

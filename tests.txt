@@ -1,0 +1,60 @@
+test weather::tests::reads_what_the_service_says ... ok
+test win::apart::tests::games_are_left_alone ... ok
+test win::apart::tests::opened_apps_cannot_reach_the_system ... ok
+test win::apart::tests::starts_what_shortcuts_lead_to ... ok
+test win::apart::tests::what_changed ... ok
+test win::clips::tests::pictures_of_old_programs_can_be_read ... ok
+test win::desk::clear_tests::windows_stay_clear_of_the_bars ... ok
+test sender::engine::tests::younger_people_are_safe_and_the_community_works ... ok
+test win::film::tests::reads_and_plays_a_video ... ok
+test win::live::tests::every_scene_compiles ... ok
+test win::perf::tests::a_tweak_goes_on_and_back_exactly ... ok
+test win::perf::tests::every_admin_tweak_and_only_those_touch_the_machine ... ok
+test win::perf::tests::everything_goes_back_as_it_was ... ok
+test win::perf::tests::videos_are_not_games ... ok
+test win::reel::tests::records_the_screen ... ok
+test win::reel::tests::sizes_are_even_and_not_too_large ... ok
+test win::reel::tests::writes_what_can_be_read_again ... ok
+test win::shield::tests::commands_and_keys ... ok
+test win::shield::tests::false_alarms ... ok
+test win::shield::tests::nothing_is_put_away_on_suspicion_alone ... ok
+test win::shield::tests::quarantine_gives_back_exactly_what_it_took ... ok
+test win::silent::tests::corners ... ok
+test win::silent::tests::goes_silent_and_back ... ok
+test win::sounds::tests::sounds_change_and_come_back ... ok
+test win::tray::tests::reads_what_apps_send_the_taskbar ... ok
+test win::voices::tests::asks_windows_who_plays ... ok
+test win::wobble::tests::a_window_comes_back ... ok
+test wobble::tests::a_calm_sheet_shows_the_same_picture ... ok
+test wobble::tests::follows_the_hand_and_comes_to_rest ... ok
+test wobble::tests::quick_enough_for_every_frame ... ok
+test zones::tests::arrows_walk_through_halves_and_quarters ... ok
+test zones::tests::sets_find_their_windows_again ... ok
+test zones::tests::zones_fill_the_screen_and_never_overlap ... ok
+test views::dock::tests::same_as_ever ... FAILED
+test win::gpu::tests::the_card_draws_the_same_glass ... ok
+test wallpaper::tests::landscapes_open_by_day_and_by_night ... ok
+
+failures:
+
+---- sse::tests::calculator stdout ----
+ready 188.2153ms
+open 1.1088ms
+
+thread 'sse::tests::calculator' (6268) panicked at src\sse.rs:988:23:
+called `Result::unwrap()` on an `Err` value: "It took too long to answer."
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- views::dock::tests::same_as_ever stdout ----
+
+thread 'views::dock::tests::same_as_ever' (3228) panicked at src\views\dock.rs:708:21:
+Gnome Dark picture 14 of 1125x212: 25 at 31 places, [(852, 181, 15, 12), (852, 181, 16, 12), (852, 181, 14, 11), (852, 181, 114, 101), (850, 182, 42, 39), (851, 183, 101, 93), (850, 184, 211, 208), (849, 185, 34, 31), (849, 185, 36, 33), (849, 185, 33, 30), (849, 185, 255, 245), (850, 185, 9, 6)] set 0
+
+
+failures:
+    sse::tests::calculator
+    views::dock::tests::same_as_ever
+
+test result: FAILED. 170 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 81.80s
+
+error: test failed, to rerun pass `--lib`
