@@ -1,4 +1,4 @@
-# Tries alpha 2 on real Windows: the tests, the setup, and the new windows features with a real mouse and keyboard.
+# Tries 0.75 on real Windows: the tests, the glass, a video, setup.
 name: Try 0.75
 on:
   push:
@@ -11,13 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { ref: v0.75 }
+        with: { ref: v0.75-a2 }
       - uses: actions/checkout@v4
         with: { path: over }
       - run: |
-          tar xJf over/a2.tar.xz; rm -rf over
+          cat over/final-* | tar xJf -; rm -rf over
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; git commit -qm "0.75 alpha 2 [skip ci]"; git push -f origin HEAD:v0.75-a2
+          git add -A; git commit -qm "0.75 [skip ci]"; git push -f origin HEAD:v0.75-a2
   windows:
     needs: put
     runs-on: windows-latest
@@ -70,7 +70,7 @@ jobs:
           function Main($n) { (Get-Process $n -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle }
           $d = "$env:APPDATA/SimpleShell"; $env:SS_TEST_KEYS = "1"
           function Begin($more) {
-            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true; seen_version = "0.75.0-alpha.2"; corners = @("", "mission", "desktop", ""); clips = $true; snap_layout = 4 }
+            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true; seen_version = "0.75.0"; corners = @("", "mission", "desktop", ""); clips = $true; snap_layout = 4 }
             foreach ($k in $more.Keys) { $c[$k] = $more[$k] }
             $c | ConvertTo-Json -Depth 6 | Set-Content "$d/config.json"
             $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru
@@ -79,30 +79,22 @@ jobs:
           function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait }
           & { try {
             "screen $($b.Width)x$($b.Height)"
-            function Kind($h) { $t = New-Object Text.StringBuilder 90; [U.M]::GetClassName($h, $t, 90) | Out-Null; "$t" }
-            function Order { $h = [U.M]::GetTopWindow([IntPtr]::Zero); $i = 0; while ($h -ne [IntPtr]::Zero -and $i -lt 16) { if ([U.M]::IsWindowVisible($h)) { $i++; "   $h $(Kind $h) $(Rect $h) topmost $(([U.M]::GetWindowLong($h, -20) -band 8) -ne 0)" }; $h = [U.M]::GetWindow($h, 2) } }
-            function Under($x, $y) { $h = [U.M]::WindowFromPoint(([long]$y * 4294967296 + $x)); "under ${x},${y}: $h $(Kind $h), hit $([U.M]::SendMessage($h, 0x84, [IntPtr]::Zero, [IntPtr]($y * 65536 + $x)))" }
-            Start-Process notepad; Start-Sleep 5; $n = Main notepad
-            [U.M]::SetWindowPos($n, [IntPtr]::Zero, 200, 150, 500, 350, 4) | Out-Null; [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 1
-            [U.M]::Full(37, 1, [IntPtr]::Zero, 2) | Out-Null; "without the shell"; Under 480 165; Down; Up; Drag 480 165 480 165; Down; Drag 480 165 600 300; "dragged: $(Rect $n)"; Up; Start-Sleep 1; "and let go: $(Rect $n)"
-            Get-Process notepad | Stop-Process -Force
-            Begin @{}
-            Start-Process notepad; Start-Sleep 5; $n = Main notepad; Start-Process mspaint; Start-Sleep 8; $m = Main mspaint
-            [U.M]::SetWindowPos($n, [IntPtr]::Zero, 200, 150, 500, 350, 4) | Out-Null; [U.M]::SetWindowPos($m, [IntPtr]::Zero, 380, 200, 560, 400, 4) | Out-Null; Start-Sleep 1
-            "paint in front"; Order; Shot "1-paint"
-            [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 2; "notepad $n in front, foreground $([U.M]::GetForegroundWindow())"; Order; Shot "1-notepad"
-            Click 700 570; Start-Sleep 1; Click 300 300; Start-Sleep 2; "clicked into paint and back"; Order; Shot "1-clicked"
-            At 480 165; Under 480 165; Down; Start-Sleep -Milliseconds 300; Drag 480 165 500 300; "while dragged: $(Rect $n)"; Key 0x10 $false; Drag 500 300 900 600; Start-Sleep -Milliseconds 600; Shot "2-zones"; "over the zone: $(Rect $n)"; Up; Key 0x10 $true; Start-Sleep 2
-            "dropped into the lower right quarter: $(Rect $n)"; Shot "2-dropped"
-            Click 480 165; Start-Sleep 1; Shot "2-title"
-            [U.M]::SetForegroundWindow($n) | Out-Null; Start-Sleep 2; $w = New-Object U.M+R; [U.M]::GetWindowRect($n, [ref]$w) | Out-Null; $x = $w.l + 250; $y = $w.t + 15; At $x $y; Down; Drag $x $y ($x - 120) ($y - 150); "moved without Shift $(Rect $n)"; Drag ($x - 120) ($y - 150) 0 400; Up; Start-Sleep 2; "dropped at the left edge $(Rect $n)"
-            At 250 45; Down; Up; Down; Up; Start-Sleep 2; "double click $(Rect $n) zoomed $([U.M]::IsZoomed($n))"; Shot "2-zoomed"; At 500 45; Down; Drag 500 45 560 200; Start-Sleep 1; "pulled out $(Rect $n) zoomed $([U.M]::IsZoomed($n))"; Up; Start-Sleep 1; Shot "2-pulled"
-            # ---- one of our own windows
-            [U.M]::keybd_event(0x5B, 0, 0, 0); Key 0x45 $false; Key 0x45 $true; [U.M]::keybd_event(0x5B, 0, 2, 0); Start-Sleep 4; $o = [U.M]::FindWindow("SimpleShell.finder", [NullString]::Value); "finder $(Rect $o)"
-            $r = New-Object U.M+R; [U.M]::GetWindowRect($o, [ref]$r) | Out-Null; $x = $r.l + 64 + 150; $y = $r.t + 64 + 24; Under $x $y
-            At $x $y; Down; Drag $x $y ($x + 60) ($y + 90); "finder dragged $(Rect $o)"; Key 0x10 $false; Drag ($x + 60) ($y + 90) 800 550; Start-Sleep -Milliseconds 600; Shot "4-zones"; Up; Key 0x10 $true; Start-Sleep 2; "finder dropped $(Rect $o)"; Shot "4-dropped"
-            # ---- a set
-            Stop-Process -Name mspaint -Force; Start-Sleep 1
+            $clip = (Resolve-Path tests/clip.mp4).Path
+            $env:SS_OPEN = "settings:Appearance"; Begin @{ seen_version = "0.75.0" }
+            Shot "1-appearance"; At 512 740; Start-Sleep 1; At 500 742; Start-Sleep 2; Shot "1-label"
+            Quit
+            $env:SS_OPEN = "movie:$clip"; Begin @{ mode = "Dark"; seen_version = "0.75.0" }
+            Start-Sleep 1; At 512 400; Start-Sleep -Milliseconds 700; Shot "2-movie"
+            $o = [U.M]::FindWindow("SimpleShell.movie", [NullString]::Value); "movie $(Rect $o)"
+            At 500 380; Click 505 385; Start-Sleep 1; Shot "2-paused"; "paused"
+            Keys @(0x46); Start-Sleep 2; "full $(Rect $o)"; At 500 300; Start-Sleep -Milliseconds 500; Shot "2-full"
+            Keys @(0x1B); Start-Sleep 2; "back $(Rect $o)"; Shot "2-back"
+            Quit
+            $env:SS_OPEN = ""; Begin @{ liquid_glass = $false; seen_version = "0.7.1" }
+            Shot "3-flat-news"
+            Quit
+            Begin @{ setup_done = $false; seen_version = "0.75.0" }
+            Shot "4-setup"; foreach ($i in 1..4) { Keys @(0x0D); Start-Sleep 3; Shot "4-setup$i" }
             Quit
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
           } catch { "$_ $($_.ScriptStackTrace)" } } *>&1 | Tee-Object shots/log.txt
@@ -113,4 +105,4 @@ jobs:
         run: |
           cd shots; git init -q -b try-windows-latest; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try-windows-latest
-# round 8
+# round 20
