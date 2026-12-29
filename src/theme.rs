@@ -220,12 +220,21 @@ impl Theme {
         t
     }
     pub fn new(c: &Config) -> Theme {
-        let (look, dark) = (c.look, c.dark());
+        let (look, dark) = (c.style(), c.dark());
         let mut th = Theme::blank(look, dark);
         crate::looks::fill(&mut th, look, dark, c.glass, c.over.as_ref().map(|o| &o.look));
         if c.accent != 0 {
             let ac = ACCENTS[c.accent.min(7)];
             th.accent = rgb(if dark { ac.2 } else { ac.1 })
+        }
+        if th.liquid && c.glass_veil > 0. {
+            let v = c.glass_veil.min(1.);
+            for g in [&mut th.glass_dock, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_control, &mut th.glass_side, &mut th.glass_bar] {
+                if g.tint.3 > 0 {
+                    let a = g.tint.3 as f32 / 255.;
+                    g.tint = Col(g.tint.0, g.tint.1, g.tint.2, ((a + (1. - a) * v) * 255.) as u8)
+                }
+            }
         }
         // ---- what the person chose for this kind of desktop
         let alpha = |g: &mut Glass, a: f32| g.tint = Col(g.tint.0, g.tint.1, g.tint.2, (a * 255.) as u8);

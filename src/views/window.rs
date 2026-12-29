@@ -322,7 +322,7 @@ impl About {
         ui.c.shadow(c, 75., 5., 1.5, Col::BLACK.a(0.35));
         ui.c.circle(c.cx(), c.cy(), 75., rgb(if th.dark { 0xc9c9cd } else { 0xf4f4f6 }));
         ui.c.ring(c.cx(), c.cy(), 74.6, 0.8, Col::BLACK.a(0.14));
-        let p = super::settings::wall_thumb(ui.cx, th.look, th.dark);
+        let p = super::settings::wall_thumb(ui.cx, ui.cx.cfg.look, th.dark);
         let i = c.inset(6.);
         ui.c.push(i, 1.);
         ui.c.image(&*p, R::center(i.cx(), i.cy(), i.h * 1.6, i.h), 1.);

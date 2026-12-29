@@ -60,6 +60,11 @@ pub struct Config {
     pub accent: usize,
     /// 0 = ultra clear, 1 = fully tinted
     pub glass: f32,
+    /// How much of what is behind the glass is hidden, on top of the slider
+    pub glass_veil: f32,
+    /// Off: the looks made of Liquid Glass are drawn like the one in `flat_look`
+    pub liquid_glass: bool,
+    pub flat_look: Look,
     pub icon_style: IconStyle,
     /// Light or dark, for clear and tinted icons
     pub icon_shade: Mode,
@@ -285,7 +290,10 @@ impl Default for Config {
             look: Look::GoldenGate,
             mode: Mode::Light,
             accent: 0,
-            glass: 0.45,
+            glass: 0.5,
+            glass_veil: 0.,
+            liquid_glass: true,
+            flat_look: Look::Sequoia,
             icon_style: IconStyle::Default,
             icon_shade: Mode::Auto,
             icon_tint: 0,
@@ -461,6 +469,14 @@ fn here() -> PathBuf {
     p
 }
 impl Config {
+    /// The look everything is drawn in: the chosen one, unless its Liquid Glass is switched off.
+    pub fn style(&self) -> Look {
+        if self.glassy() && !self.liquid_glass && self.over.is_none() && self.flat_look.fam() == Fam::Mac { self.flat_look } else { self.look }
+    }
+    /// Whether the chosen look is one of those made of Liquid Glass.
+    pub fn glassy(&self) -> bool {
+        matches!(self.look, Look::GoldenGate | Look::Tahoe)
+    }
     /// Every pinned app, also the ones in folders.
     pub fn pins(&self) -> impl Iterator<Item = &Pin> {
         self.dock_pins.iter().flat_map(|p| match self.dock_folders.get(&p.key) {

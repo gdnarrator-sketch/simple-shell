@@ -139,7 +139,8 @@ impl Pen {
             Op::Push { q, alpha, .. } => { self.b(17); self.r(q); self.f(&[*alpha]) }
             Op::Pop => self.b(18),
             Op::PopScaled(k, x, y) => { self.b(19); self.f(&[*k, *x, *y]) }
-            Op::Veil(..) => {}
+            Op::Over(p, a, q, k, g) => { let n = pic(p); self.b(22); self.u(n); self.r(a); self.r(q); self.f(&[*k, g.lens, g.rim, g.sat, g.frost, g.side]); self.c(&g.tint) }
+            Op::Veil(..) | Op::Speech(..) => {}
             #[cfg(target_arch = "wasm32")]
             Op::File(p, n, d, q, c) => { self.b(21); self.s(p); self.s(n); self.b(*d as u8); self.r(q); self.c(c) }
             #[cfg(target_arch = "wasm32")]
@@ -223,6 +224,13 @@ pub fn draw(d: &[u8], ui: &mut crate::ui::Ui, pic: impl Fn(u32) -> Option<Arc<Pi
                     let (p, q, k) = (e.u()?, e.r()?, e.f()?);
                     if let Some(p) = pic(p) {
                         c.cover(&p, q, k)
+                    }
+                }
+                22 => {
+                    let (p, a, q, k) = (e.u()?, e.r()?, e.r()?, e.f()?);
+                    let g = Glass { lens: e.f()?, rim: e.f()?, sat: e.f()?, frost: e.f()?, side: e.f()?, tint: e.c()? };
+                    if let Some(p) = pic(p) {
+                        c.glass_over(&p, a, q, k, g)
                     }
                 }
                 12 => {

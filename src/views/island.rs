@@ -22,6 +22,9 @@ pub struct Island {
     /// Seconds since the song was stopped
     quiet: f32,
     shown: f32,
+    /// The song it last knew, and how long its name still shows
+    song: String,
+    fresh: f32,
 }
 const W: f32 = 400.;
 const H: f32 = 190.;
@@ -49,6 +52,12 @@ impl Island {
         let playing = md.as_ref().is_some_and(|m| m.playing);
         self.t += ui.dt;
         self.quiet = if playing { 0. } else { self.quiet + ui.dt };
+        // a new song shows its name for a moment
+        if let Some(m) = md.as_ref().filter(|m| m.playing && m.title != self.song) {
+            self.song = m.title.clone();
+            self.fresh = 4.2
+        }
+        self.fresh = (self.fresh - ui.dt).max(0.);
         // ---- what just changed
         let now = (ui.cx.sys.battery.is_some_and(|b| b.1), ui.cx.cfg.focus, ui.cx.cfg.silent, ui.cx.sys.muted);
         if let Some(w) = self.was.replace(now) {
@@ -79,7 +88,7 @@ impl Island {
         // a paused song stays for a while, then the island goes away; a notch always stays
         let here = md.is_some() && (playing || self.quiet < 45.) || self.say.is_some() || self.open > 0.01;
         self.shown = ui.anim(hid("is-here", 0), (here || notch) as u8 as f32, 16.);
-        let w0 = if self.say.is_some() { 232. } else if md.is_some() && (playing || self.quiet < 45.) { if notch { 236. } else { 196. } } else if notch { 156. } else { h0 };
+        let w0 = if self.say.is_some() { 232. } else if md.is_some() && (playing || self.quiet < 45.) { if self.fresh > 0. { (measure(&self.song, F(12.5, SEMI)) + 104.).clamp(236., 330.) } else if notch { 236. } else { 196. } } else if notch { 156. } else { h0 };
         let w0 = ui.anim(hid("is-w", 0), w0, 18.);
         let k = self.open;
         let ease = 1. - (1. - k).powi(3);
@@ -122,8 +131,26 @@ impl Island {
         if ease > 0.05 {
             ui.c.shadow(q, rad, 26., 8., Col::BLACK.a(0.38 * ease))
         }
+        // where there is Liquid Glass, the black of an open one runs out into glass towards the bottom
+        let glass = th.liquid && !ui.cx.cfg.lite && ease > 0.04;
+        if glass {
+            // a notch goes on above the screen
+            let o = if notch { r(q.x, q.y - rad, q.w, q.h + rad) } else { q };
+            let bd = ui.bd.clone();
+            ui.c.glass(o, rad, &bd, Glass { tint: rgb(0x101012).a(0.16), lens: 1., rim: 1.1, sat: 1.5, frost: 0.55, side: 1. });
+            let cut = (q.y + q.h * 0.40).floor();
+            ui.c.rr4(r(o.x, o.y, o.w, cut - o.y), [rad, rad, 0., 0.], Col::BLACK);
+            ui.c.push(r(o.x, cut, o.w, o.bottom() - cut + 1.), 1.);
+            // three thin coats fade more gently than one
+            for _ in 0..3 {
+                ui.c.rr_grad(r(o.x, cut - rad, o.w, o.bottom() - cut + rad), rad, Col::BLACK, Col::BLACK.a(1. - 0.97 * ease), false)
+            }
+            ui.c.pop()
+        }
         if notch {
-            ui.c.rr4(r(q.x, q.y - 1., q.w, q.h + 1.), [0., 0., rad, rad], Col::BLACK);
+            if !glass {
+                ui.c.rr4(r(q.x, q.y - 1., q.w, q.h + 1.), [0., 0., rad, rad], Col::BLACK)
+            }
             // the little outward curves where it meets the edge of the screen
             let s = 7.;
             for side in [-1f32, 1.] {
@@ -136,7 +163,7 @@ impl Island {
                 }
                 ui.c.poly(&p, Col::BLACK)
             }
-        } else {
+        } else if !glass {
             ui.c.rr(q, rad, Col::BLACK);
             ui.c.stroke(q.inset(0.4), rad - 0.4, 0.7, Col::WHITE.a(0.10))
         }
@@ -157,6 +184,11 @@ impl Island {
             let b = r(q.x + 7., q.y + (h0 - d) / 2., d, d);
             ui.c.push(q, a);
             cover(ui, &m, b, d * 0.27);
+            let n = (self.fresh / 0.4).min(1.) * ((4.2 - self.fresh) / 0.4).clamp(0., 1.);
+            if n > 0. {
+                let tw = q.w - 84.;
+                ui.c.text(R::center(q.cx(), q.y + h0 / 2., tw, h0), &fit(&m.title, F(12.5, SEMI), tw, false), F(12.5, SEMI), Col::WHITE.a(0.95 * n), Al::C);
+            }
             self.bars(ui, q.right() - 26., q.y + h0 / 2., h0 * 0.44, tint, playing && !calm);
             ui.c.pop()
         }

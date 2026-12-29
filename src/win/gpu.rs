@@ -53,14 +53,21 @@ float4 ps(float4 pos : SV_Position) : SV_Target {
         float u = 1 - saturate(d / bevel);
         float2 at2 = s - n * depth * (1 - sqrt(max(1 - u * u, 0)));
         col = frosted(clearAt(at2), at2, frost);
-        glow = 1 + (nearAt(s + n * 9 * k) - 1) * 0.46;
+        float far = depth * (1 - sqrt(max(1 - u * u, 0))) * 0.085 * side;
+        if (far > 0.6) {
+            float2 a2 = at2 + n * far, z2 = at2 - n * far;
+            col.r = frosted(clearAt(a2), a2, frost).r;
+            col.b = frosted(clearAt(z2), z2, frost).b;
+        }
+        glow = nearAt(s + n * 9 * k);
+        glow = 1 + (glow * lerp(1, 1 / max(max(glow.r, max(glow.g, glow.b)), 0.118), side) - 1) * (0.46 + 0.24 * side);
         float lit = abs(n.y);
         lit = lit * lit * (3 - 2 * lit);
         float e2 = max(d, 0) / k, l2 = dot(n, float2(0.77, 0.64));
-        float fresh = lit * (0.31 * saturate(1.25 - e2) + 0.165 * exp(-e2 / 2.2)) + (1 - lit) * 0.02;
+        float fresh = lit * (0.34 * saturate(1.2 - e2) + 0.07 * exp(-e2 / 2)) + (1 - lit) * 0.05 * saturate(1.2 - e2);
         float first = (0.50 + 0.50 * l2 * l2) * (0.20 * saturate(1.6 - e2) + 0.13 * exp(-e2 / 2.6));
         add = rim * lerp(first, fresh, side);
-        shade = rim * saturate(1 - max(e2 - 0.35, 0) / 0.3) * 0.52 * (1 - lit) * side;
+        shade = rim * saturate(1 - max(e2 - 0.35, 0) / 0.3) * 0.20 * (1 - lit) * side;
     } else {
         col = frosted(clearAt(s), s, frost);
     }

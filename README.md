@@ -1,9 +1,9 @@
 <p align="center"><img src="docs/images/hero.svg" width="100%" alt="Simple Shell. One desktop, any look. An animated desktop that changes between Golden Gate, Windows 7, GNOME, Windows 11, KDE Plasma and Windows 10."></p>
 
 <p align="center">
-<a href="../../releases/latest/download/simple-shell-windows.zip"><img src="docs/images/get-windows.svg" width="270" alt="Download for Windows"></a>
+<a href="../../releases/latest/download/Simple-Shell-Setup.exe"><img src="docs/images/get-windows.svg" width="270" alt="Download for Windows"></a>
 &nbsp;
-<a href="../../releases/latest/download/simple-shell-macos.zip"><img src="docs/images/get-macos.svg" width="270" alt="Download for Mac"></a>
+<a href="../../releases/latest"><img src="docs/images/get-macos.svg" width="270" alt="Download for Mac"></a>
 &nbsp;
 <a href="https://discord.gg/QBcNkQenZs"><img src="docs/images/discord.svg" width="270" alt="Join the Discord"></a>
 </p>
@@ -16,7 +16,7 @@
 <a href="../../issues/new/choose">Report a problem</a>
 </p>
 
-
+> **Simple Shell becomes SimpleOS.** 0.75 is the last version of Simple Shell. Its page and downloads stay here, and what you have installed keeps working. [SimpleOS](docs/SIMPLEOS.md) carries on from 0.8, on Windows, with your custom themes, plugins, the Theme Store and `.sse` apps.
 
 https://github.com/user-attachments/assets/6cce951d-0fe4-49f6-904d-2c50f241b42d
 
@@ -49,11 +49,11 @@ Written entirely in Rust. No web views, no code injected into other programs. It
 
 **Windows 10 (2004 or later) and 11**
 
-1. Download `simple-shell-windows.zip` from [Releases](../../releases/latest) and extract it.
-2. Run `simple-shell.exe`. Windows may warn that it doesn't know the publisher: **More info > Run anyway**.
+1. Download `Simple-Shell-Setup.exe` from [Releases](../../releases/latest).
+2. Open it. Windows may warn that it doesn't know the publisher: **More info > Run anyway**.
 3. Pick a look. To leave, choose **Quit Simple Shell** in the logo menu, or press **Ctrl+Alt+Shift+F12**.
 
-**macOS 11 or later (new, please test)**
+**macOS 11 or later.** 0.75 is the last version for the Mac.
 
 1. Download `simple-shell-macos.zip`, open it, and move Simple Shell to Applications.
 2. Open it once. macOS will refuse, because the app isn't signed with a paid Apple account.

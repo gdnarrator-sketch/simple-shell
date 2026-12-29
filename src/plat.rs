@@ -41,6 +41,18 @@ pub fn frame(p: &std::path::Path) -> Result<crate::gfx::Pixmap, String> {
         crate::gfx::Pixmap::new(320, 180).ok_or_else(String::new)
     }
 }
+/// Whether videos can play in a window of ours.
+pub const REELS: bool = cfg!(windows) || cfg!(test);
+/// Starts a video, for its window.
+pub fn reel(p: &str) -> Option<Box<dyn crate::views::movie::Reel>> {
+    #[cfg(windows)]
+    return crate::win::film::Movie::open(std::path::Path::new(p)).ok().map(|m| Box::new(m) as _);
+    #[cfg(not(windows))]
+    {
+        let _ = p;
+        None
+    }
+}
 /// The person's Downloads folder.
 pub fn downloads() -> Option<std::path::PathBuf> {
     let h = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;

@@ -1,5 +1,52 @@
 # What's new
 
+## 0.75
+
+The biggest version so far, and the last one of Simple Shell. **SimpleOS** carries on from 0.8, on Windows, with the newest macOS look and everything you added: your themes, plugins and `.sse` apps. Simple Shell stays here for everybody who loves it, and what you have installed keeps working.
+
+**New since the second test build**
+
+- **Videos in a window of their own**: pick one and press Space, or right-click and choose Preview. Glass controls float over the picture, with 15 seconds back and on, speed, the whole screen, and a small window that stays in front (Windows)
+- **Liquid Glass, remastered**: a thicker edge that folds in more of the picture and splits its colors a little, a line of light in the color of what's behind, and a Dock that is as clear in light mode as in dark mode
+- **How much glass?** Settings > Appearance shows your desktop with the real Dock on it, a slider from clear to tinted, and one for the opacity. Setup asks too
+- **Liquid Glass can be turned off.** Golden Gate and Tahoe then look like Sequoia, or any earlier macOS you pick, and keep their wallpaper
+- **Setup looks like the newest Mac's**, up to the last “welcome”
+- **The names above the Dock** are drops of glass with a point
+- **The island and the notch** run out into glass when they open, and say the name of a new song for a moment
+- **App icons fill their tile** if they bring a color of their own
+- **Blades**, a new wallpaper in yellow and orange, for Golden Gate
+- Spotlight can show one kind of answer only: Tab goes through apps, settings, files and folders
+
+**Windows and desktop**
+
+- **Stage Manager**, **hot corners** in every look, **snap zones** when you hold Shift, and **window sets** that bring your apps back where they were
+- **Folders in the Dock**, and a middle click opens another window of an app
+- **Widgets**: clock, calendar, weather, forecast, battery, this PC, music and a note
+- **Your desktop, your order**: drag icons anywhere, tidy them up, or hide them
+
+**Tools**
+
+- **Clipboard history** with Win+V, once you turn it on. It stays in memory, and passwords from password managers are left out
+- **Screenshots** with Print Screen or Win+Shift+S, to draw on, cut, and copy text from. **Screen recording** as an MP4, without sound for now
+- **A volume for each app**, in Control Center and in Settings > Sound
+
+**Make it yours**
+
+- **The Theme Store**: themes, wallpapers and live wallpapers by other people, free, without an account. Somebody of our team looks at each one first
+- **Art for every place**, from Big Sur to Golden Gate, with a light and a dark picture. **Your own videos as live wallpapers**, and four new ones by us
+- **Icon packs** from a .zip or a folder
+
+**Under the hood**
+
+- **`.sse` apps** run in a sealed box where they can't see your files, the internet or other apps. Calculator is the first, and iSender and Settings are made this way now
+- **The download is a setup now.** Open it once and Simple Shell is in your Start menu and on your desktop
+- **Every tweak can be taken back**, one by one, in Settings > Performance
+- **If a new version doesn't start, the one before comes back by itself**
+- **Our own question for unsigned downloads**, with where they came from and what the check found
+- iSender's community can be read without an account
+- The Dock draws more than twice as fast
+- Solved: maximized windows could end up under the bar at the top and behind the Dock. Our title bars stay in front of the windows they belong to
+
 ## 0.75 alpha 2
 
 The second test build. Everything from alpha 1 is in it.
@@ -16,14 +63,14 @@ The second test build. Everything from alpha 1 is in it.
 - **A volume for each app**, in Control Center behind the arrow beside Sound, and in Settings > Sound
 - **Every tweak can be taken back.** Settings > Performance lists what you changed and when. Undo one of them, or everything since a certain point
 - **If a new version doesn't start, the one before comes back by itself** after the second try, and tells you so
-- **Golden Gate's glass** is thicker: more of the picture folds into its edges, as in the real one. The symbols in Control Center are bolder
+- **Golden Gate's glass** is thicker, and the symbols in Control Center are bolder
 - Solved: **the buttons in the setup window didn't react to clicks** in alpha 1
 - Solved: the title bars we put on other apps' windows could slip behind them, for example when you clicked them. They stay in front now, and windows follow them smoothly
 - Escape closes the overview of all windows
 
 ## 0.75 alpha 1
 
-The first test build on the way to PearlOS 27. Things can break or look unfinished.
+The first test build on the way to 0.75. Things can break or look unfinished.
 
 - **Apps of a new kind: `.sse`.** They run in a sealed box where they can't see your files, the internet or other apps, take on whichever look you use, and open at once. Double-click one to add it. Before it is added you see who says they made it and what it may do
 - **Calculator**, the first of them, with a history that stays

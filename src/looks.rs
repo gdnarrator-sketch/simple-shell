@@ -220,7 +220,7 @@ fn glass(v: &Value, dark: bool, t: f32) -> Option<Glass> {
     Some(match v.get("full").and_then(|v| num(v, dark)) {
         // squared, so the lower half of the slider is properly see-through
         // and it may turn into another color on the way
-        Some(full) => Glass { tint: end.map_or(c, |f| c.mix(f, t)).a(a + (full - a) * t * t), lens, rim, sat: sat - 0.1 * t, frost: (frost + (1. - frost) * t * t).min(1.), side },
+        Some(full) => Glass { tint: end.map_or(c, |f| c.mix(f, t * t)).a(a + (full - a) * t * t), lens, rim, sat: sat - 0.1 * t, frost: (frost + (1. - frost) * t * t).min(1.), side },
         None => Glass { tint: c.a(a), lens, rim, sat, frost, side },
     })
 }

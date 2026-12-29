@@ -649,9 +649,10 @@ fn draw_tile(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, d: Dre
     }
     let f = fit(p);
     let mut l = blank();
-    if let Shape::Tile(top, bottom) = f.kind {
-        // the maker already drew a tile: grow it to ours, its own colors filling the corners
-        l.image(p, f.place(TR.inset(-0.8)), 1.);
+    if let Shape::Tile(top, bottom) | Shape::Disc(top, bottom) = f.kind {
+        // the maker already drew a tile, or a disc of one color: grow it to ours, its own colors filling the corners
+        l.rr_grad(TR, k, top, bottom, false);
+        l.image(p, f.place(TR.inset(if matches!(f.kind, Shape::Disc(..)) { 2.5 } else { -0.8 })), 1.);
         l.clip_window(TR.inset(-0.05), k);
         match (st != IconStyle::Default).then(|| tiles::lift(&l.px, top, bottom)).flatten() {
             Some(g) => tiles::draw(c, g, top, bottom, true, k, d),
@@ -666,6 +667,8 @@ fn draw_tile(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, d: Dre
 enum Shape {
     /// Fills a square, maybe with rounded corners: colors along its top and bottom
     Tile(Col, Col),
+    /// A disc whose rim has one color all around, or one that changes evenly from top to bottom
+    Disc(Col, Col),
     Round,
     Free,
 }
@@ -722,10 +725,37 @@ fn fit(p: &Pixmap) -> Fit {
         }
         Col(s[0] as u8, s[1] as u8, s[2] as u8, 255)
     };
+    // the color just inside the outline, all the way around: does the drawing stand on a plate of its own?
+    let plate = || {
+        let mut rim: Vec<(f32, [f32; 3])> = vec![];
+        for i in 0..48 {
+            let (s, c) = (i as f32 / 48. * std::f32::consts::TAU).sin_cos();
+            // from outside inwards to the first solid point, and a little further
+            let Some(t) = (0..40).map(|j| 0.72 - j as f32 * 0.01).find(|t| { let (x, y) = (0.5 + c * t, 0.5 + s * t); (0. ..1.).contains(&x) && (0. ..1.).contains(&y) && solid(x, y) }) else { return None };
+            if t < 0.45 { return None }
+            let (x, y) = (0.5 + c * (t - 0.035), 0.5 + s * (t - 0.035));
+            let q = p.pixel((x0 + (bw as f32 * x) as i32).clamp(0, w - 1) as u32, (y0 + (bh as f32 * y) as i32).clamp(0, h - 1) as u32)?.demultiply();
+            rim.push((y, [q.red() as f32, q.green() as f32, q.blue() as f32]))
+        }
+        let mean = |f: &dyn Fn(f32) -> bool| {
+            let v: Vec<_> = rim.iter().filter(|r| f(r.0)).collect();
+            [0, 1, 2].map(|k| v.iter().map(|r| r.1[k]).sum::<f32>() / v.len().max(1) as f32)
+        };
+        let (a, b) = (mean(&|y| y < 0.2), mean(&|y| y > 0.8));
+        let even = rim.iter().filter(|r| (0..3).map(|k| (r.1[k] - a[k] - (b[k] - a[k]) * r.0).abs()).fold(0., f32::max) < 34.).count();
+        let col = |c: [f32; 3]| Col(c[0] as u8, c[1] as u8, c[2] as u8, 255);
+        (even >= 43).then(|| (col(a), col(b)))
+    };
     let kind = if square && edges {
         Shape::Tile(mean(0.05), mean(0.94))
-    } else if square && mids && empty {
-        Shape::Round
+    } else if square && mids {
+        match plate() {
+            Some((a, b)) if empty => Shape::Disc(a, b),
+            // rounder corners than most
+            Some((a, b)) => Shape::Tile(a, b),
+            None if empty => Shape::Round,
+            None => Shape::Free,
+        }
     } else {
         Shape::Free
     };
@@ -907,7 +937,7 @@ fn trash(c: &mut Canvas, full: bool, dark: bool) {
     let body = [(21., 18.), (79., 18.), (73., 85.), (69., 90.), (31., 90.), (27., 85.)];
     c.poly(&body, base(0.58));
     if full {
-        for (x, y, q, s) in [(38., 24., 11., 0xf4f6f9u32), (56., 20., 12., 0xffffff), (66., 28., 9., 0xe8ebf0), (47., 32., 12., 0xfafbfc), (60., 40., 11., 0xeef1f5), (38., 42., 10., 0xe6e9ee)] {
+        for (x, y, q, s) in [(37., 22., 11., 0xf4f6f9u32), (55., 18., 12., 0xffffff), (67., 25., 9., 0xf6c945), (46., 28., 11., 0x4f9df0), (60., 37., 11., 0xeef1f5), (38., 40., 10., 0xe6e9ee), (52., 46., 9., 0xef6a55)] {
             let n = 9;
             let pts: Vec<_> = (0..n)
                 .map(|i| {
@@ -959,7 +989,13 @@ mod tests {
         let red = rgb(0xd02020);
         assert!(matches!(fit(&pic(|c| c.rr(r(6., 6., 88., 88.), 18., red))).kind, Shape::Tile(..)));
         assert!(matches!(fit(&pic(|c| c.rect(r(0., 0., 100., 100.), red))).kind, Shape::Tile(..)));
-        assert!(matches!(fit(&pic(|c| c.circle(50., 50., 46., red))).kind, Shape::Round));
+        // one color all around carries on to the edge of the tile, whatever its outline
+        assert!(matches!(fit(&pic(|c| c.circle(50., 50., 46., red))).kind, Shape::Disc(..)));
+        let glyph = |c: &mut Canvas| { c.rr_grad(r(4., 4., 92., 92.), 30., rgb(0x5865f2), rgb(0x4752e0), false); c.circle(50., 50., 18., Col::WHITE) };
+        let (Shape::Tile(a, _) | Shape::Disc(a, _)) = fit(&pic(glyph)).kind else { panic!("rounder corners") };
+        assert!((a.0 as i32 - 0x58).abs() < 14 && a.2 > 200, "{a:?}");
+        // several colors around the rim are a drawing, not a plate
+        assert!(matches!(fit(&pic(|c| { c.circle(50., 50., 46., red); c.push(r(0., 0., 50., 100.), 1.); c.circle(50., 50., 46., rgb(0x20a040)); c.pop() })).kind, Shape::Round));
         assert!(matches!(fit(&pic(|c| c.poly(&[(50., 5.), (95., 95.), (5., 95.)], red))).kind, Shape::Free));
         // an old 32 pixel icon that Windows centers in a big empty picture still fills the tile
         let f = fit(&pic(|c| c.rr(r(40., 40., 20., 20.), 4., red)));
@@ -992,6 +1028,8 @@ mod tests {
         let v: Vec<Pixmap> = vec![
             pic(|c| { c.rr_grad(r(6., 6., 88., 88.), 20., rgb(0x7b83ff), rgb(0x4752e0), false); c.circle(50., 50., 20., Col::WHITE) }),
             pic(|c| { c.circle(50., 50., 47., rgb(0x1ed760)); c.line(&[(30., 42.), (70., 46.)], 6., Col::BLACK); c.line(&[(33., 55.), (66., 58.)], 5., Col::BLACK) }),
+            pic(|c| { c.rr_grad(r(4., 4., 92., 92.), 30., rgb(0x5865f2), rgb(0x5865f2), false); c.rr(r(28., 36., 44., 30.), 13., Col::WHITE); c.circle(41., 51., 4.6, rgb(0x5865f2)); c.circle(59., 51., 4.6, rgb(0x5865f2)) }),
+            pic(|c| { c.rr_grad(r(3., 3., 94., 94.), 47., rgb(0x111d2e), rgb(0x1387b8), false); c.circle(64., 38., 13., Col::WHITE); c.line(&[(12., 58.), (38., 66.), (62., 44.)], 9., Col::WHITE) }),
             pic(|c| { c.poly(&[(20., 20.), (90., 8.), (90., 92.), (20., 80.), (60., 50.)], rgb(0x2080d8)) }),
             pic(|c| { c.rr(r(38., 38., 24., 24.), 3., rgb(0x20a060)); c.line(&[(44., 50.), (56., 50.)], 3., Col::WHITE) }),
             pic(|c| { c.rect(r(0., 0., 100., 100.), rgb(0x181818)); c.circle(50., 50., 26., rgb(0xe03030)) }),

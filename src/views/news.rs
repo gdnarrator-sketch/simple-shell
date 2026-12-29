@@ -8,14 +8,14 @@ use crate::ui::*;
 
 /// What this version brings, one short line each.
 const NEW: [(&str, &str); 9] = [
+    ("droplet", "Liquid Glass, Remastered"),
+    ("sliders-horizontal", "As Much Glass as You Like, or None"),
+    ("film", "Videos With Glass Controls"),
     ("panels-top-left", "Stage Manager"),
     ("scan", "Hot Corners, Snap Zones, Window Sets"),
     ("folder", "Folders in the Dock"),
     ("clipboard", "Clipboard History"),
     ("camera", "Screenshots and Recordings"),
-    ("volume-2", "A Volume for Each App"),
-    ("history", "Every Tweak Can Be Taken Back"),
-    ("droplet", "Thicker Glass in Golden Gate"),
     ("wrench", "Bug Fixes"),
 ];
 /// The best of alpha 1, for people who come from an older one.
@@ -53,7 +53,7 @@ impl News {
         // your wallpaper, as the lid of the box
         let hero = r(q.x, q.y + top, q.w, HERO);
         let full = ui.bd.full.as_ref().map(|f| f.0.clone());
-        let pic = full.unwrap_or_else(|| super::settings::wall_thumb(ui.cx, th.look, th.dark));
+        let pic = full.unwrap_or_else(|| super::settings::wall_thumb(ui.cx, ui.cx.cfg.look, th.dark));
         ui.c.cover(&pic, hero, 0.);
         ui.c.rr_grad(hero, 0., Col::BLACK.a(0.), Col::BLACK.a(0.22), false);
         ui.c.rect(r(hero.x, hero.bottom() - 0.6, hero.w, 0.6), Col::BLACK.a(0.18));

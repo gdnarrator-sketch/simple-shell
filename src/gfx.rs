@@ -8,7 +8,7 @@ use std::sync::Arc;
 use tiny_skia::*;
 
 pub use crate::record::Pic;
-use crate::record::{Op, Rec};
+use crate::record::{Keep, Op, Rec};
 pub use tiny_skia::Pixmap;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -742,7 +742,7 @@ impl Glass {
     /// Whether it leans towards its own color where the picture behind would make its text hard to read.
     /// Smoky glass with white on it is dark enough by itself.
     fn minds(&self) -> bool {
-        self.tint.luma() > 0.5 || self.tint.3 > 115
+        self.tint.luma() > 0.75 || self.tint.3 > 115
     }
 }
 /// How much weaker the slight blur is.
@@ -805,8 +805,8 @@ impl Lens {
             soft: (rad * 1.5).min(small),
             k,
             // the newer glass is thicker: its edge reaches further in, and folds more of the picture into it
-            bevel: (small * (0.62 + 0.10 * g.side)).min((13.6 + 7.4 * g.side) * k).max(1.),
-            depth: (small * (1.05 + 0.25 * g.side)).min((32.6 + 15.4 * g.side) * k) * g.lens,
+            bevel: (small * (0.62 + 0.30 * g.side)).min((13.6 + 20.4 * g.side) * k).max(1.),
+            depth: (small * (1.05 + 0.45 * g.side)).min((32.6 + 27.4 * g.side) * k) * g.lens,
             off,
             tint: [g.tint.0 as f32, g.tint.1 as f32, g.tint.2 as f32, { let a = g.tint.3 as f32 / 255.; a + (1. - a) * 0.40 * busy }],
             lens: g.lens,
@@ -831,12 +831,12 @@ impl Lens {
         let lit = lit * lit * (3. - 2. * lit);
         let e = d.max(0.) / k;
         // the newer glass: a line a point wide where it faces up or down, and light that seeps in behind it
-        let new = lit * (0.31 * (1.25 - e).clamp(0., 1.) + 0.165 * (-e / 2.2).exp()) + (1. - lit) * 0.02;
+        let new = lit * (0.34 * (1.2 - e).clamp(0., 1.) + 0.07 * (-e / 2.).exp()) + (1. - lit) * 0.05 * (1.2 - e).clamp(0., 1.);
         // the first one is lit from the upper left, all the way around, and softer
         let l = n.0 * 0.77 + n.1 * 0.64;
         let old = (0.50 + 0.50 * l * l) * (0.20 * (1.6 - e).clamp(0., 1.) + 0.13 * (-e / 2.6).exp());
         let edge = (1. - (e - 0.35).max(0.) / 0.3).clamp(0., 1.);
-        Bend { n, q, w: self.frost, tk: ta, add: self.rim * (old + (new - old) * self.side), shade: self.rim * edge * 0.52 * (1. - lit) * self.side }
+        Bend { n, q, w: self.frost, tk: ta, add: self.rim * (old + (new - old) * self.side), shade: self.rim * edge * 0.20 * (1. - lit) * self.side }
     }
     /// How far from the middle the top and bottom edges are straight, so whole rows bend alike.
     fn straight(&self) -> f32 {
@@ -874,6 +874,13 @@ impl Lens {
                 c[i] += (f[i] - c[i]) * t.min(1.)
             }
         }
+        // a thick edge bends red a little less than blue, so what is folded into it gets a warm and a cold side
+        let far = q * 0.085 * self.side;
+        if far > 0.6 {
+            let (a, z) = (q - far, q + far);
+            let pick = |q: f32, i: usize| { let p = (sx - nx * q, sy - ny * q); let (n, f) = (bd.near(p.0, p.1)[i], if b.w < 0.5 { bd.clear(p.0, p.1)[i] } else { bd.sample(p.0, p.1)[i] }); if b.w < 0.5 { f + (n - f) * (b.w * 2.) } else { n + (f - n) * (b.w * 2. - 1.).min(1.) } };
+            (c[0], c[2]) = (pick(a, 0), pick(z, 2))
+        }
         let l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
         let mut tk = b.tk;
         // Keep content legible: glass leans further towards its tint when the backdrop fights it
@@ -883,7 +890,14 @@ impl Lens {
             tk = (tk + (1. - tk) * 0.42 * (clash - 0.45).max(0.)).min(1.);
         }
         // the rim picks up the color of what is beside it
-        let glow = if b.add > 0.003 { bd.near(sx + nx * 9. * self.k, sy + ny * 9. * self.k).map(|v| 255. + (v - 255.) * 0.46) } else { [255.; 3] };
+        let glow = if b.add > 0.003 {
+            let g = bd.near(sx + nx * 9. * self.k, sy + ny * 9. * self.k);
+            // only its hue: the line is as bright over a dark place as over a light one
+            let top = g[0].max(g[1]).max(g[2]).max(30.);
+            g.map(|v| 255. + (v * (1. + (255. / top - 1.) * self.side) - 255.) * (0.46 + 0.24 * self.side))
+        } else {
+            [255.; 3]
+        };
         for i in 0..3 {
             let v = l + (c[i] - l) * self.sat;
             let v = v + (self.tint[i] - v) * tk;
@@ -919,6 +933,11 @@ pub struct Canvas {
     stack: Vec<(Pixmap, f32, f32, i32, i32, f32)>,
 }
 
+/// The room a label and its point take.
+pub(crate) fn speech_box(q: R, t: (f32, f32)) -> R {
+    let (x, y) = (q.x.min(t.0), q.y.min(t.1));
+    r(x, y, q.right().max(t.0) - x, q.bottom().max(t.1) - y)
+}
 fn sdf(px: f32, py: f32, hw: f32, hh: f32, rad: f32) -> f32 {
     let qx = px.abs() - hw + rad;
     let qy = py.abs() - hh + rad;
@@ -1496,6 +1515,115 @@ impl Canvas {
         if let Some(t) = t0 {
             crate::win::gpu::took(t.elapsed().as_secs_f32() * 1000.)
         }
+    }
+
+    /// Glass in front of a picture that covers `area`, for small desktops in Settings and in setup.
+    pub fn glass_over(&mut self, p: &impl Pic, area: R, q: R, rad: f32, g: Glass) {
+        if self.rec.is_some() {
+            return self.log(Op::Over(p.keep(), area, q, rad, g));
+        }
+        self.over_px(&p.keep(), area, q, rad, g)
+    }
+    pub(crate) fn over_px(&mut self, p: &Keep, area: R, q: R, rad: f32, g: Glass) {
+        thread_local!(static LAST: RefCell<Vec<(Keep, u32, u32, Arc<Backdrop>)>> = const { RefCell::new(vec![]) });
+        let (w, h) = ((area.w * self.s).round().clamp(1., 4096.) as u32, (area.h * self.s).round().clamp(1., 4096.) as u32);
+        let same = |k: &Keep| std::ptr::eq(k.px(), p.px());
+        let had = LAST.with(|l| l.borrow().iter().find(|x| same(&x.0) && x.1 == w && x.2 == h).map(|x| x.3.clone()));
+        let bd = had.unwrap_or_else(|| {
+            let mut c = Canvas::new(w, h, 1.);
+            c.cover_px(p.px(), r(0., 0., w as f32, h as f32), 0.);
+            let b = Backdrop::new(&Arc::new(c.px), 0., 0., 12. * self.s);
+            LAST.with(|l| {
+                let mut l = l.borrow_mut();
+                l.truncate(2);
+                l.insert(0, (p.clone(), w, h, b.clone()))
+            });
+            b
+        });
+        let (was, a) = (self.screen, self.d(area));
+        self.screen = (-a.x - self.ox, -a.y - self.oy);
+        // too small a piece to bother the graphics card with another picture
+        let soft = SOFT.swap(true, std::sync::atomic::Ordering::Relaxed);
+        self.glass(q, rad, &bd, g);
+        SOFT.store(soft, std::sync::atomic::Ordering::Relaxed);
+        self.screen = was
+    }
+
+    /// A label with a soft point towards `tip`, all one piece of glass: the point grows out of the
+    /// label the way a drop does. A thin line of `line` runs around it, a white one just inside.
+    pub fn speech(&mut self, q: R, rad: f32, tip: (f32, f32), bd: &Arc<Backdrop>, g: Glass, line: Col) {
+        if self.rec.is_some() {
+            return self.log(Op::Speech(q, rad, tip, bd.clone(), g, line));
+        }
+        let k = self.s;
+        let (o, all) = (self.d(q), self.d(speech_box(q, tip)));
+        let t = (tip.0 * k - self.ox, tip.1 * k - self.oy);
+        let (pw, ph) = (self.px.width() as i32, self.px.height() as i32);
+        let (x0, y0) = ((all.x - 2. * k) as i32, (all.y - 2. * k) as i32);
+        let (x0, y0, x1, y1) = (x0.max(0), y0.max(0), ((all.right() + 2. * k) as i32 + 1).min(pw), ((all.bottom() + 2. * k) as i32 + 1).min(ph));
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let (hw, hh) = (o.w / 2., o.h / 2.);
+        let (cx, cy) = (o.x + hw, o.y + hh);
+        let rad = (rad * k).min(hw.min(hh));
+        // where the point leaves the label, and which way it goes
+        let up = t.0 >= o.x && t.0 <= o.right();
+        let root = if up { (t.0, cy + (t.1 - cy).signum() * (hh - 7. * k).max(0.)) } else { (cx + (t.0 - cx).signum() * (hw - 7. * k).max(0.), t.1) };
+        let (ax, ay) = (t.0 - root.0, t.1 - root.1);
+        let len = (ax * ax + ay * ay).sqrt().max(1.);
+        let (ax, ay) = (ax / len, ay / len);
+        let (thick, thin, melt) = if g.rim > 0. { (8.5 * k, 1.6 * k, 9.5 * k) } else { (6.5 * k, 0.6 * k, 1.5 * k) };
+        let shape = |x: f32, y: f32| {
+            let a = sdf(x - cx, y - cy, hw, hh, rad);
+            let (px, py) = (x - root.0, y - root.1);
+            let l = ((px * ax + py * ay) / (len - thin)).clamp(0., 1.);
+            let (ex, ey) = (px - ax * l * (len - thin), py - ay * l * (len - thin));
+            let b = (ex * ex + ey * ey).sqrt() - (thick + (thin - thick) * l);
+            let h = (0.5 + 0.5 * (b - a) / melt).clamp(0., 1.);
+            b + (a - b) * h - melt * h * (1. - h)
+        };
+        let (sx, sy) = (self.screen.0 + self.ox, self.screen.1 + self.oy);
+        let (glossy, hair) = (g.rim.min(1.), (0.5 * k).max(1.));
+        let ta = g.tint.3 as f32 / 255.;
+        bands(&mut self.px.pixels_mut()[(y0 * pw) as usize..(y1 * pw) as usize], pw as usize, (x1 - x0) as usize, |row, data| {
+            let y = (y0 + row as i32) as f32 + 0.5;
+            for px in x0..x1 {
+                let x = px as f32 + 0.5;
+                let d = shape(x, y);
+                if d >= hair + 0.5 {
+                    continue;
+                }
+                let n = (shape(x + 0.5, y) - shape(x - 0.5, y), shape(x, y + 0.5) - shape(x, y - 0.5));
+                let cov = (0.5 - d).clamp(0., 1.);
+                let out = (hair + 0.5 - d).clamp(0., 1.) - cov;
+                let at = &mut data[px as usize];
+                if out > 0. {
+                    // fainter on top, where the light comes from
+                    let a = if g.rim > 0. { 0.45 + 0.55 * (1. + n.1.min(0.)) } else { 1. };
+                    *at = over(*at, Col(line.0, line.1, line.2, 255), out * a * line.3 as f32 / 255.)
+                }
+                if cov <= 0. {
+                    continue;
+                }
+                let e = -d / k;
+                let u = 1. - (e / 7.).clamp(0., 1.);
+                let q = g.lens * 11. * k * (1. - (1. - u * u).max(0.).sqrt());
+                let (bx, by) = (x + sx - n.0 * q, y + sy - n.1 * q);
+                let (a, b, w) = if g.frost < 0.5 { (bd.clear(bx, by), bd.near(bx, by), g.frost * 2.) } else { (bd.near(bx, by), bd.sample(bx, by), g.frost * 2. - 1.) };
+                let c: [f32; 3] = std::array::from_fn(|i| a[i] + (b[i] - a[i]) * w.clamp(0., 1.));
+                let l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+                let tint = [g.tint.0 as f32, g.tint.1 as f32, g.tint.2 as f32];
+                // a bright line one point wide, and light from above fading into the label
+                let rim = glossy * (0.95 * (1.3 - e).clamp(0., 1.) * if ta > 0.5 && g.tint.luma() < 0.5 { 0.34 } else { 1. } + (0.34 * (-e / 3.5).exp()) * (0.35 - 0.65 * n.1).max(0.15));
+                let v: [u8; 3] = std::array::from_fn(|i| {
+                    let v = l + (c[i] - l) * g.sat;
+                    let v = v + (tint[i] - v) * ta;
+                    (v + (255. - v) * rim.min(1.) + 0.5).clamp(0., 255.) as u8
+                });
+                *at = over(*at, Col(v[0], v[1], v[2], 255), cov)
+            }
+        })
     }
 
     /// What lies behind, slightly blurred, fading in from the left and out at the bottom over `fade` points.

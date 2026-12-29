@@ -20,9 +20,13 @@ const WORK: usize = 9;
 const DONE: usize = 10;
 /// Comes after the greeting; numbered last so the others keep theirs
 const ACCOUNT: usize = 11;
+/// How much glass, for the looks made of it
+const GLASS: usize = 12;
+/// The last thing the newest looks say, over the finished picture
+const HI: usize = 13;
 /// The pages in the order they come.
 fn place(s: usize) -> usize {
-    [HELLO, REGION, THEME, LOOK, NAME, GREET, ACCOUNT, OPTIONS, TUNE, BROWSER, WORK, DONE].iter().position(|x| *x == s).unwrap_or(0)
+    [HELLO, REGION, THEME, LOOK, GLASS, NAME, GREET, ACCOUNT, OPTIONS, TUNE, BROWSER, WORK, HI, DONE].iter().position(|x| *x == s).unwrap_or(0)
 }
 const STEPS: [(usize, &str); 8] = [(REGION, "Region"), (THEME, "Desktop style"), (LOOK, "Appearance"), (NAME, "About you"), (ACCOUNT, "Account"), (OPTIONS, "Options"), (TUNE, "Performance"), (BROWSER, "Browser")];
 const WORDS: [&str; 6] = ["hello", "hola", "bonjour", "ciao", "hallo", "olá"];
@@ -118,6 +122,7 @@ impl Setup {
             HELLO => self.hello(ui, full),
             GREET => self.greet(ui, full, fam),
             WORK | DONE => self.work(ui, full, fam),
+            HI => self.hi(ui, full),
             _ => self.page(ui, full, fam),
         }
         // paper gives way to the chosen style
@@ -233,8 +238,37 @@ impl Setup {
             }
         }
         if p > 0.995 && self.t > 4.8 && !self.sent {
+            if fam == Fam::Mac && ui.cx.cfg.glassy() {
+                return self.go(ui, HI);
+            }
             self.sent = true;
             self.step = DONE;
+            ui.cx.send(Cmd::SetupDone)
+        }
+    }
+    /// The wallpaper as it will be, a word written over it, and one button.
+    fn hi(&mut self, ui: &mut Ui, f: R) {
+        let p = Self::big(ui, 1280, 800);
+        ui.c.cover(&p, f, 0.);
+        let size = (f.w * 0.105).min(f.h * 0.2);
+        ui.m.animating = self.t < 3.;
+        let t = ease(self.t / 1.5);
+        ui.c.push(f, 0.22);
+        script_in(ui, "welcome", f.cx(), f.cy() + size * 0.02, size, t, 1., [Col::BLACK; 5]);
+        ui.c.pop();
+        let w = Col::WHITE;
+        script_in(ui, "welcome", f.cx(), f.cy(), size, t, 1., [w, rgb(0xfff4e2), rgb(0xfdeee6), rgb(0xf6ecf6), rgb(0xe8ecff)]);
+        let a = ((self.t - 1.2) / 0.6).clamp(0., 1.);
+        let q = R::center(f.cx(), f.bottom() - 118., 106., 36.);
+        ui.c.push(q.inset(-20.), a);
+        ui.c.shadow(q, 18., 10., 2., Col::BLACK.a(0.18));
+        ui.c.glass_over(&p, f, q, 18., Glass { tint: Col::WHITE.a(0.62), lens: 1., rim: 1., sat: 1.4, frost: 0.8, side: 1. });
+        ui.c.text(q, "Get Started", F(13., MED), Col::BLACK.a(0.88), Al::C);
+        ui.c.pop();
+        if (ui.click(hid("sugo", 1), q).clicked || ui.key(Key::Enter) || ui.key(Key::Esc)) && !self.sent {
+            self.sent = true;
+            self.step = DONE;
+            self.t = 9.;
             ui.cx.send(Cmd::SetupDone)
         }
     }
@@ -271,7 +305,9 @@ impl Setup {
     }
     /// The look's picture. A small one is blurred, for behind the Mac's window.
     fn big(ui: &mut Ui, w: u32, h: u32) -> std::sync::Arc<Pixmap> {
-        let (look, dark) = (ui.cx.th.look, ui.cx.th.dark);
+        let (now, c) = (ui.cx.th.look, &ui.cx.cfg);
+        // with Liquid Glass off the picture stays that of the chosen look
+        let (look, dark) = (if now == c.style() { c.look } else { now }, ui.cx.th.dark);
         let k = format!("big-{}-{dark}-{w}", look.name());
         if let Some(p) = ui.cx.walls.get(&k) {
             return p.clone();
@@ -303,8 +339,10 @@ impl Setup {
     fn page(&mut self, ui: &mut Ui, f: R, fam: Fam) {
         self.backdrop(ui, f, fam);
         let (title, sub) = match self.step {
-            REGION => ("Select your country or region", "This sets how your clock and dates appear."),
+            REGION => ("Select Your Country or Region", "This sets how your clock and dates appear."),
             THEME => ("Choose your desktop", "Pick a style. You can switch any time in Settings."),
+            GLASS if !ui.cx.cfg.liquid_glass => ("Liquid Glass", "It's off. Windows, menus and the Dock look like they did before macOS 26. Settings has every earlier style."),
+            GLASS => ("Liquid Glass", "Slide from clear to tinted to reveal content beneath or add more opacity."),
             LOOK => ("Make it yours", "Choose light or dark, and an accent color."),
             TUNE => ("Get the most from your PC", "Windows settings that help games and speed. You can change each one later in Settings."),
             BROWSER if self.solo => ("Would you like to install Wayfarer?", "A private browser that matches your desktop. New with this version of Simple Shell."),
@@ -322,7 +360,14 @@ impl Setup {
         let (back, yes) = if solo { ("Not Now", if self.pick < 2 { "Install" } else { "Continue" }) } else { ("Back", "") };
         let mut act = 0; // 1 next, -1 back
         let c;
+        // the newest Macs set themselves up in a card with everything on its left edge
+        let neo = fam == Fam::Mac && (!self.picked || ui.cx.cfg.glassy());
         match fam {
+            Fam::Mac if neo => {
+                let q;
+                (q, c, act) = self.card(ui, f, title, sub, slide, sx, back, if solo { yes } else { "Continue" }, ok);
+                let _ = q;
+            }
             Fam::Mac => {
                 let th = ui.cx.th.clone();
                 let q = R::center(f.cx(), f.cy(), (f.w - 60.).min(if self.step == THEME { 1040. } else { 860. }), (f.h - 60.).min(680.));
@@ -474,7 +519,9 @@ impl Setup {
         }
         let c = c.off(sx, 0.);
         match self.step {
+            REGION if neo => self.region_list(ui, c),
             REGION => self.region_page(ui, c),
+            GLASS => self.glass_page(ui, c),
             THEME => self.theme_page(ui, c),
             LOOK => self.look_page(ui, c, fam),
             NAME => act = act.max(self.name_page(ui, c) as i32 * ok as i32),
@@ -500,7 +547,8 @@ impl Setup {
                     ACCOUNT => OPTIONS,
                     REGION => THEME,
                     THEME => LOOK,
-                    LOOK => NAME,
+                    LOOK if ui.cx.cfg.glassy() && ui.cx.cfg.over.is_none() => GLASS,
+                    LOOK | GLASS => NAME,
                     NAME => GREET,
                     // the pages after this change Windows settings, or need a Windows program
                     OPTIONS if !crate::plat::mac() => TUNE,
@@ -511,6 +559,8 @@ impl Setup {
                 match self.step {
                     OPTIONS => ACCOUNT,
                     ACCOUNT => NAME,
+                    NAME if ui.cx.cfg.glassy() && ui.cx.cfg.over.is_none() => GLASS,
+                    GLASS => LOOK,
                     s => s - 1,
                 }
             };
@@ -549,6 +599,146 @@ impl Setup {
                 self.picked = true
             }
             self.go(ui, to)
+        }
+    }
+    /// A white card of 800 by 600: a round button to go back, a symbol drawn in blue lines, the text
+    /// under it to the left, and pale buttons in the corner. Gives the card, room for the page, and what was pressed.
+    #[allow(clippy::too_many_arguments)]
+    fn card(&mut self, ui: &mut Ui, f: R, title: &str, sub: &str, slide: f32, sx: f32, back: &str, yes: &str, ok: bool) -> (R, R, i32) {
+        let th = ui.cx.th.clone();
+        let q = R::center(f.cx(), f.cy(), (f.w - 60.).min(if self.step == THEME { 1000. } else { 800. }), (f.h - 90.).min(if self.step == THEME { 680. } else { 600. }));
+        // the bar along the top: our mark, the network and the time
+        let w = Col::WHITE.a(0.95);
+        mark(ui.c, Fam::Mac, f.x + 27., f.y + 14., 1., w, w);
+        let time = crate::clock::now().format(if ui.cx.cfg.clock_24h { "%H:%M" } else { "%-I:%M %p" }).to_string();
+        let tw = ui.c.text(r(f.right() - 160., f.y, 146., 28.), &time, F(13., MED), w, Al::Rt);
+        ui.c.sym_w("wifi", f.right() - 14. - tw.max(measure(&time, F(13., MED))) - 24., f.y + 14., 15., w, 2.2);
+        let k = 28.;
+        ui.c.shadow(q, k, 50., 16., Col::BLACK.a(0.30));
+        ui.c.shadow(q, k, 4., 0.5, Col::BLACK.a(0.30));
+        ui.c.rr(q, k, if th.dark { rgb(0x1e1e20) } else { Col::WHITE });
+        ui.c.stroke(q, k, 0.6, if th.dark { Col::WHITE.a(0.18) } else { Col::BLACK.a(0.12) });
+        let mut act = 0;
+        let solo = back == "Not Now";
+        if !solo {
+            let b = R::center(q.x + 38., q.y + 38., 36., 36.);
+            let resp = ui.click(hid("subk", 0), b);
+            pale(ui, b, resp.held);
+            ui.c.sym_w("chevron-left", b.cx() - 0.8, b.cy(), 18., th.text, 2.2);
+            if resp.clicked {
+                act = -1
+            }
+        }
+        // wide pages use more of the card
+        let side: f32 = match self.step { THEME => 40., OPTIONS | TUNE | BROWSER | ACCOUNT => 105., _ => 175. };
+        let side = side.min(q.w * 0.22);
+        let cw = q.w - 2. * side;
+        let x = q.x + side + sx;
+        let mut y = q.y + if matches!(self.step, THEME) { 24. } else { 62. };
+        if self.step == REGION && q.h > 560. {
+            let (a, b) = (rgb(0x3f8fe6), rgb(0x2257c8));
+            globe(ui, x + 40., y + 46., 38., a.a(1. - slide), b.a(1. - slide));
+            y += 110.;
+        }
+        let tx = if self.step == THEME { x + 24. } else { x };
+        ui.c.text(r(tx, y, cw, 22.), title, F(17., BOLD), th.text.a(1. - slide), Al::L);
+        y += 22.;
+        if self.step != REGION {
+            let h = ui.c.para(r(tx, y, cw.min(450.), 21.), sub, F(16.5, REG), th.text2.a(1. - slide), 21., 3, Al::L);
+            y += h.max(21.)
+        }
+        let by = q.bottom() - 58.;
+        let b = r(q.right() - 150., by, 130., 38.);
+        let resp = ui.click(hid("sunx", 0), b);
+        pale(ui, b, resp.held && ok);
+        ui.c.text(b, yes, F(13., MED), if ok { th.text } else { th.text3 }, Al::C);
+        if resp.clicked && ok {
+            act = 1
+        }
+        if solo {
+            let b = r(q.right() - 290., by, 130., 38.);
+            let resp = ui.click(hid("subk", 0), b);
+            pale(ui, b, resp.held);
+            ui.c.text(b, back, F(13., MED), th.text, Al::C);
+            if resp.clicked {
+                act = -1
+            }
+        }
+        if self.step == GLASS {
+            let on = ui.cx.cfg.liquid_glass;
+            let b = r(q.x + 20., by, 178., 38.);
+            let resp = ui.click(hid("sugl", 0), b);
+            pale(ui, b, resp.held);
+            ui.c.text(b, if on { "Turn Off Liquid Glass" } else { "Turn On Liquid Glass" }, F(13., MED), th.text, Al::C);
+            if resp.clicked {
+                ui.cx.cfg.liquid_glass = !on
+            }
+        }
+        if f.bottom() - q.bottom() > 60. {
+            ui.c.text(R::center(f.cx(), q.bottom() + 40., 500., 18.), "Press Return to continue.", F(13., SEMI), Col::WHITE.a(0.95), Al::C);
+        }
+        let gap = match self.step { THEME => 12., REGION => 8., _ => 28. };
+        (q, r(x, y + gap, cw, by - y - gap - 12.), act)
+    }
+    /// Countries in a plain list; a letter jumps to the first one that starts with it.
+    fn region_list(&mut self, ui: &mut Ui, c: R) {
+        let th = ui.cx.th.clone();
+        let l = r(c.x, c.y, c.w, c.h.min(222.));
+        ui.c.rect(l, if th.dark { rgb(0x28282a) } else { Col::WHITE });
+        let (id, rh) = (hid("surl", 0), 20.);
+        let tot = REGIONS.len() as f32 * rh + 4.;
+        let mid = |n: usize| (n as f32 * rh - l.h / 2. + rh / 2.).clamp(0., (tot - l.h).max(0.));
+        let was = self.region;
+        if let Some(k) = ui.i.text.chars().next().filter(|k| k.is_alphabetic()) {
+            let k = k.to_lowercase().to_string();
+            // the same letter again goes on to the next one
+            let n = REGIONS.len();
+            if let Some(i) = (1..=n).map(|d| (was + d) % n).find(|i| REGIONS[*i].0.to_lowercase().starts_with(&k)) {
+                self.region = i
+            }
+        }
+        if ui.key(Key::Down) {
+            self.region = (self.region + 1).min(REGIONS.len() - 1)
+        }
+        if ui.key(Key::Up) {
+            self.region = self.region.saturating_sub(1)
+        }
+        if self.region != was || !ui.m.scroll.contains_key(&id) {
+            let y = mid(self.region);
+            ui.m.scroll.insert(id, (y, y, 0.));
+        }
+        let off = ui.scroll_begin(id, l, tot);
+        for (i, g) in REGIONS.iter().enumerate() {
+            let b = r(l.x, l.y + 2. + i as f32 * rh - off, l.w, rh);
+            if b.bottom() < l.y || b.y > l.bottom() {
+                continue;
+            }
+            let on = self.region == i;
+            if on {
+                ui.c.rect(b, th.accent.mix(Col::BLACK, 0.12))
+            }
+            ui.c.text(r(b.x + 9., b.y, b.w - 20., b.h), g.0, F(13., REG), if on { Col::WHITE } else { th.text }, Al::L);
+            if ui.click(hid("sureg", i), b).clicked {
+                self.region = i
+            }
+        }
+        ui.scroll_end(id, l, tot);
+        ui.c.stroke(l.inset(-1.5), 2., 3., th.accent.a(0.45));
+        ui.cx.cfg.region = REGIONS[self.region].1.into();
+        ui.cx.cfg.clock_24h = REGIONS[self.region].2;
+    }
+    /// The desktop with the real glass on it, and the slider under it.
+    fn glass_page(&mut self, ui: &mut Ui, c: R) {
+        let th = ui.cx.th.clone();
+        let h = (c.h - 54.).min(302.);
+        let b = r(c.x, c.y, (h * 1.49).min(c.w), h);
+        super::settings::glass_picture(ui, b);
+        if ui.cx.cfg.liquid_glass {
+            let s = r(c.x, b.bottom() + 14., b.w, 36.);
+            ui.c.rr(s, 9., th.text.a(0.055));
+            let mut v = ui.cx.cfg.glass;
+            super::settings::glass_slider(ui, s.inset(4.), &mut v);
+            ui.cx.cfg.glass = v
         }
     }
     fn region_page(&mut self, ui: &mut Ui, c: R) {
@@ -686,8 +876,12 @@ impl Setup {
         let a = ui.cx.cfg.user_name.clone();
         let ch = a.trim().chars().next().unwrap_or('?').to_uppercase().to_string();
         let y = c.y + 6.;
-        ui.c.circle(c.cx(), y + 44., 44., th.accent);
-        ui.c.text(R::center(c.cx(), y + 44., 88., 88.), &ch, F(40., SEMI), Col::WHITE, Al::C);
+        // on the newest card everything keeps to the left
+        let neo = th.fam == Fam::Mac && ui.cx.cfg.glassy();
+        let (w, x) = if neo { (c.w, c.x) } else { (w, x) };
+        let px = if neo { x + 44. } else { c.cx() };
+        ui.c.circle(px, y + 44., 44., th.accent);
+        ui.c.text(R::center(px, y + 44., 88., 88.), &ch, F(40., SEMI), Col::WHITE, Al::C);
         let mut next = false;
         for (i, (t, hint)) in [("What should we call you?", "Your name"), ("Name this PC", "My PC")].iter().enumerate() {
             let y = y + 112. + i as f32 * 78.;
@@ -889,6 +1083,32 @@ fn ok_button(ui: &mut Ui, q: R, t: &str, ok: bool) -> bool {
     ui.c.text(q, t, F(13., REG), th.text3, Al::C);
     false
 }
+/// The pale button of the newest setup: hardly more than a shadow on white.
+fn pale(ui: &mut Ui, q: R, held: bool) {
+    let dark = ui.cx.th.dark;
+    let k = q.h / 2.;
+    ui.c.shadow(q, k, 9., 1.5, Col::BLACK.a(if dark { 0.35 } else { 0.10 }));
+    ui.c.rr_grad(q, k, if dark { rgb(0x3a3a3d) } else { rgb(0xffffff) }, if dark { rgb(0x323235) } else { rgb(0xf7f7f8) }, false);
+    if held {
+        ui.c.rr(q, k, Col::BLACK.a(0.06))
+    }
+    ui.c.stroke(q, k, 0.6, if dark { Col::WHITE.a(0.16) } else { Col::BLACK.a(0.10) });
+}
+/// A globe of blue lines, our own drawing.
+fn globe(ui: &mut Ui, x: f32, y: f32, k: f32, a: Col, b: Col) {
+    let m = a.mix(b, 0.5);
+    ui.c.ring(x, y, k, 4., m);
+    // a meridian on each side, the equator and two circles beside it
+    for s in [-1f32, 1.] {
+        let v: Vec<(f32, f32)> = (0..=24).map(|i| { let t = (i as f32 / 24. - 0.5) * std::f32::consts::PI; (x + s * k * 0.46 * t.cos(), y + (k - 1.) * t.sin()) }).collect();
+        ui.c.line(&v, 3., m)
+    }
+    for (d, c) in [(-0.45f32, a), (0.45, b)] {
+        let w = (1. - d * d).sqrt() * (k - 1.);
+        ui.c.line(&[(x - w, y + d * k), (x + w, y + d * k)], 3., c)
+    }
+    ui.c.line(&[(x - k + 1., y), (x + k - 1., y)], 3., m)
+}
 /// A glass-framed dialog in the Windows 7 manner.
 fn aero(ui: &mut Ui, q: R, title: &str) {
     let th = ui.cx.th.clone();
@@ -904,11 +1124,14 @@ fn aero(ui: &mut Ui, q: R, title: &str) {
 }
 /// Handwritten word revealed left to right as if being written.
 fn script(ui: &mut Ui, s: &str, cx: f32, cy: f32, size: f32, t: f32, fade: f32) {
+    script_in(ui, s, cx, cy, size, t, fade, [Col::WHITE; 5])
+}
+#[allow(clippy::too_many_arguments)]
+fn script_in(ui: &mut Ui, s: &str, cx: f32, cy: f32, size: f32, t: f32, fade: f32, pal: [Col; 5]) {
     let f = F(size, HAND);
     let w = measure(s, f);
     let (x, y) = (cx - w / 2., cy + size * 0.28);
     let n = 40;
-    let pal = [Col::WHITE; 5];
     let pad = size * 0.18;
     let sw = (w + 2. * pad) / n as f32;
     let head = t * (n as f32 + 6.);

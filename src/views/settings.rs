@@ -324,6 +324,67 @@ pub fn wall_thumb(cx: &mut Cx, look: Look, dark: bool) -> std::sync::Arc<Pixmap>
     cx.walls.insert(k, p.clone());
     p
 }
+/// The wallpaper in use at a size worth looking at, for the pictures that show what glass does.
+fn wall_view(cx: &mut Cx) -> std::sync::Arc<Pixmap> {
+    let (dark, look) = (cx.th.dark, cx.cfg.look);
+    let own = cx.cfg.wall().and_then(|k| crate::wallpaper::built_in(k, dark));
+    let k = format!("view-{:?}-{}-{dark}", own, look.name());
+    if let Some(p) = cx.walls.get(&k) {
+        return p.clone();
+    }
+    let p = std::sync::Arc::new(match own { Some((id, d)) => crate::wallpaper::draw(id, d, 576, 384), None => crate::wallpaper::render(look, dark, 576, 384) });
+    cx.walls.retain(|k, _| !k.starts_with("view-"));
+    cx.walls.insert(k, p.clone());
+    p
+}
+/// The desktop as it is right now, small, with a Dock made of the real glass.
+pub fn glass_picture(ui: &mut Ui, b: R) {
+    let th = ui.cx.th.clone();
+    let p = wall_view(ui.cx);
+    ui.c.cover(&p, b, 14.);
+    let u = b.w / 262.;
+    let d = 15. * u;
+    let apps = ["finder", "apps", "mail", "photos", "calendar", "maps", "music", "notes", "terminal", "settings"];
+    let (step, sep) = (d * 1.27, 10. * u);
+    let len = step * (apps.len() + 1) as f32 + sep;
+    let q = R::center(b.cx(), b.bottom() - 16.5 * u, len + 7. * u, 24. * u);
+    ui.c.shadow(q, q.h * th.dock_r, 8. * u, 2. * u, Col::BLACK.a(0.16));
+    ui.c.glass_over(&p, b, q, q.h * th.dock_r, th.glass_dock);
+    if !th.liquid {
+        ui.c.stroke(q, q.h * th.dock_r, 0.5, Col::BLACK.a(0.20))
+    }
+    let st = ui.cx.cfg.icon_style;
+    for (i, a) in apps.iter().chain(&["trash"]).enumerate() {
+        let x = q.x + 3.5 * u + step * (i as f32 + 0.5) + if i == apps.len() { sep } else { 0. };
+        ui.cx.icons.app(ui.c, a, a, "", R::center(x, q.cy(), d, d), 1., st, th.dark);
+    }
+    let x = q.x + 3.5 * u + step * apps.len() as f32 + sep / 2.;
+    ui.c.rect(r(x, q.y + 5. * u, 0.6, q.h - 10. * u), th.text.a(0.35))
+}
+/// Clear on the left, tinted on the right, with a dot under both ends and the middle.
+pub fn glass_slider(ui: &mut Ui, q: R, v: &mut f32) {
+    let th = ui.cx.th.clone();
+    let (a, b) = (q.x + 9., q.right() - 9.);
+    for (x, full) in [(a, false), (b, true)] {
+        let (m, n) = (R::center(x - 2., q.cy() - 2., 9.5, 9.5), R::center(x + 1.6, q.cy() + 1.6, 9.5, 9.5));
+        if full {
+            ui.c.rr(m, 2.6, th.text2);
+            ui.c.rr(n.inset(-1.), 3.4, if th.dark { rgb(0x2a2a2c) } else { rgb(0xf2f2f3) });
+            ui.c.rr(n, 2.6, th.text2)
+        } else {
+            ui.c.stroke(n, 2.6, 1.1, th.text2);
+            ui.c.line(&[(m.x + 0.5, m.bottom() - 1.), (m.x + 0.5, m.y + 2.), (m.x + 2., m.y + 0.5), (m.right() - 1., m.y + 0.5)], 1.1, th.text2)
+        }
+    }
+    let s = r(q.x + 24., q.cy() - 15., q.w - 48., 30.);
+    for t in [0.045, 0.5, 0.955] {
+        ui.c.circle(s.x + s.w * t, s.cy() + 8.5, 1., th.text.a(0.32))
+    }
+    // the middle holds on to the knob a little
+    if ui.slider(hid("glass", 0), s, v) && (*v - 0.5).abs() < 0.02 {
+        *v = 0.5
+    }
+}
 /// The small colored tile behind a page's symbol, in the style the app icons have.
 fn side_tile(ui: &mut Ui, t: R, c: Col) {
     let (th, st) = (ui.cx.th.clone(), ui.cx.cfg.icon_style);
@@ -1006,7 +1067,18 @@ impl Settings {
             "Appearance" => {
                 // the newest ones give each color its own large dot
                 let wide = th.liquid;
-                let g = f.group(ui, &[if th.fam == Fam::Mac { 88. } else { 84. }, if wide { 62. } else { 40. }]);
+                // looks made of Liquid Glass say here how much of it there is, or whether there is any
+                let glassy = c.glassy() && c.over.is_none();
+                let mut hs = vec![if th.fam == Fam::Mac { 88. } else { 84. }];
+                if glassy {
+                    hs.push(46.);
+                    if c.liquid_glass { hs.extend([228., 40.]) } else { hs.push(46.) }
+                } else if th.glass_slider {
+                    hs.extend([228., 40.])
+                }
+                hs.push(if wide { 62. } else { 40. });
+                let mut g = f.group(ui, &hs);
+                let colors = g.pop().unwrap();
                 // Tahoe put Auto first, the others last
                 let modes = [("Auto", Mode::Auto), ("Light", Mode::Light), ("Dark", Mode::Dark)];
                 let modes = if th.fam == Fam::Mac && th.look != Look::Tahoe { [modes[1], modes[2], modes[0]] } else { modes };
@@ -1032,37 +1104,55 @@ impl Settings {
                         c.mode = m
                     }
                 }
-                lab(ui, if wide { r(g[1].x, g[1].y + 9., 180., 20.) } else { g[1] }, if wide { "Color" } else { "Accent color" }, "");
+                let mut at = 1;
+                if glassy {
+                    let on = c.liquid_glass;
+                    c.liquid_glass = sw(ui, g[1], "Liquid Glass", if on { "Turn it off for windows, menus and a Dock like before macOS 26" } else { "The shapes and materials are those of an earlier macOS" }, on);
+                    at = 2;
+                    if !on {
+                        lab(ui, g[2], "Style", "");
+                        let now = c.flat_look;
+                        ui.picker(hid("flatl", 0), g[2].right(), g[2].cy(), now.name(), || {
+                            macro_rules! each { ($($l:ident)*) => { vec![$(Item::set(Look::$l.name(), |c| c.flat_look = Look::$l).on(now == Look::$l)),*] } }
+                            each!(Sequoia Sonoma Ventura Monterey BigSur Catalina Mojave HighSierra Sierra ElCapitan Yosemite Mavericks)
+                        });
+                    }
+                }
+                if g.len() > at + 1 {
+                    let q = g[at];
+                    lab(ui, r(q.x, q.y + 9., 180., 20.), if glassy { "Glass" } else { "Liquid Glass" }, "");
+                    let b = r(q.right() - 262., q.y + 10., 262., 176.);
+                    glass_picture(ui, b);
+                    glass_slider(ui, r(b.x, b.bottom() + 6., b.w, 32.), &mut c.glass);
+                    let q = g[at + 1];
+                    lab(ui, q, "Glass opacity", "");
+                    ui.slider(hid("glassv", 0), r(q.right() - 222., q.cy() - 15., 176., 30.), &mut c.glass_veil);
+                    ui.c.text(r(q.right() - 60., q.y, 60., q.h), &format!("{:.0} %", c.glass_veil * 100.), F(13., REG), th.text2, Al::Rt);
+                }
+                lab(ui, if wide { r(colors.x, colors.y + 9., 180., 20.) } else { colors }, if wide { "Color" } else { "Accent color" }, "");
                 for (i, a) in ACCENTS.iter().enumerate() {
                     if wide {
-                        let (x, y) = (g[1].right() - 14. - (7 - i) as f32 * 36., g[1].y + 23.);
+                        let (x, y) = (colors.right() - 14. - (7 - i) as f32 * 36., colors.y + 23.);
                         ui.c.circle(x, y, 12., if i == 0 { crate::theme::Theme::new(&Config { accent: 0, ..c.clone() }).accent } else { rgb(if th.dark { a.2 } else { a.1 }) });
                         if c.accent == i {
                             ui.c.ring(x, y, 14.6, 2.6, th.accent);
-                            ui.c.text(R::center(x.min(g[1].right() - 26.), y + 25., 90., 14.), a.0, F(11., REG), th.text2, Al::C);
+                            ui.c.text(R::center(x.min(colors.right() - 26.), y + 25., 90., 14.), a.0, F(11., REG), th.text2, Al::C);
                         }
                         if ui.click(hid(a.0, 6), R::center(x, y, 34., 34.)).clicked {
                             c.accent = i
                         }
                         continue;
                     }
-                    let x = if th.prefs_grid { g[1].x + g[1].w * COL + 21. + i as f32 * 22. } else { g[1].right() - 11. - (7 - i) as f32 * 26. };
-                    ui.c.circle(x, g[1].cy(), 8., if i == 0 { crate::theme::Theme::new(&Config { accent: 0, ..c.clone() }).accent } else { rgb(if th.dark { a.2 } else { a.1 }) });
+                    let x = if th.prefs_grid { colors.x + colors.w * COL + 21. + i as f32 * 22. } else { colors.right() - 11. - (7 - i) as f32 * 26. };
+                    ui.c.circle(x, colors.cy(), 8., if i == 0 { crate::theme::Theme::new(&Config { accent: 0, ..c.clone() }).accent } else { rgb(if th.dark { a.2 } else { a.1 }) });
                     if c.accent == i {
-                        ui.c.circle(x, g[1].cy(), 3.2, Col::WHITE)
+                        ui.c.circle(x, colors.cy(), 3.2, Col::WHITE)
                     }
-                    if ui.click(hid(a.0, 6), R::center(x, g[1].cy(), 23., 23.)).clicked {
+                    if ui.click(hid(a.0, 6), R::center(x, colors.cy(), 23., 23.)).clicked {
                         c.accent = i
                     }
                 }
                 self.letters(ui, f, &mut c);
-                if th.glass_slider {
-                    f.head(ui, "Liquid Glass");
-                    let g = f.group(ui, &[58.])[0];
-                    ui.c.text(r(g.x, g.y, 60., g.h), "Clear", F(12., REG), th.text2, Al::L);
-                    ui.c.text(r(g.right() - 60., g.y, 60., g.h), "Tinted", F(12., REG), th.text2, Al::Rt);
-                    ui.slider(hid("glass", 0), r(g.x + 64., g.y + 14., g.w - 128., 30.), &mut c.glass);
-                }
                 if th.fam == Fam::Mac {
                     maker::icon_styles(ui, f, &mut c)
                 }

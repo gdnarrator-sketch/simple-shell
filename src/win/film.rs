@@ -188,6 +188,132 @@ impl Film {
         }
     }
 }
+/// A video in a window of ours: with sound, and its pictures handed over one by one.
+pub struct Movie {
+    e: IMFMediaEngine,
+    dev: ID3D11Device,
+    ctx: ID3D11DeviceContext,
+    bad: Arc<AtomicBool>,
+    last: i64,
+    /// Where the player draws, where we read, and their size
+    tex: Option<(ID3D11Texture2D, ID3D11Texture2D, u32, u32)>,
+    _m: IMFDXGIDeviceManager,
+}
+impl Drop for Movie {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = self.e.Shutdown();
+        }
+    }
+}
+impl Movie {
+    pub fn open(path: &Path) -> Result<Movie> {
+        use windows::Win32::Graphics::Direct3D::*;
+        super::shellio::com();
+        start()?;
+        unsafe {
+            let (mut dev, mut ctx) = (None, None);
+            let how = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
+            let levels = [D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0];
+            let mut make = |k, how| D3D11CreateDevice(None, k, HMODULE::default(), how, Some(&levels), D3D11_SDK_VERSION, Some(&mut dev), None, Some(&mut ctx));
+            make(D3D_DRIVER_TYPE_HARDWARE, how).or_else(|_| make(D3D_DRIVER_TYPE_WARP, D3D11_CREATE_DEVICE_BGRA_SUPPORT))?;
+            let (dev, ctx) = (dev.ok_or_else(Error::empty)?, ctx.ok_or_else(Error::empty)?);
+            let (mut tok, mut p) = (0u32, std::ptr::null_mut());
+            part::<Token>(w!("mfplat.dll"), s!("MFCreateDXGIDeviceManager"))?(&mut tok, &mut p).ok()?;
+            let m = IMFDXGIDeviceManager::from_raw(p);
+            let _ = dev.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true);
+            m.ResetDevice(&dev, tok)?;
+            let bad = Arc::new(AtomicBool::new(false));
+            let ear: IMFMediaEngineNotify = Ear(bad.clone()).into();
+            let at = attributes()?;
+            at.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &ear)?;
+            at.SetUnknown(&MF_MEDIA_ENGINE_DXGI_MANAGER, &m)?;
+            at.SetUINT32(&MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM.0 as u32)?;
+            let f: IMFMediaEngineClassFactory = CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
+            let e = f.CreateInstance(0, &at)?;
+            e.SetVolume(0.8)?;
+            e.SetAutoPlay(true)?;
+            e.SetSource(&BSTR::from(path.to_string_lossy().as_ref()))?;
+            e.Play()?;
+            Ok(Movie { e, dev, ctx, bad, last: -1, tex: None, _m: m })
+        }
+    }
+    fn next(&mut self, w: u32, h: u32) -> Result<Option<Pixmap>> {
+        unsafe {
+            let new = self.tex.as_ref().is_none_or(|t| (t.2, t.3) != (w, h));
+            let tick = self.e.OnVideoStreamTick().ok().filter(|t| *t != self.last);
+            // a paused film is drawn again when its window changes its size
+            if tick.is_none() && !(new && self.e.GetReadyState() >= 2) {
+                return Ok(None);
+            }
+            if new {
+                let d = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, CPUAccessFlags: 0, MiscFlags: 0 };
+                let (mut a, mut b) = (None, None);
+                self.dev.CreateTexture2D(&d, None, Some(&mut a))?;
+                self.dev.CreateTexture2D(&D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..d }, None, Some(&mut b))?;
+                self.tex = Some((a.ok_or_else(Error::empty)?, b.ok_or_else(Error::empty)?, w, h))
+            }
+            let (to, read, ..) = self.tex.as_ref().unwrap();
+            self.e.TransferVideoFrame(to, None, &RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 }, None)?;
+            self.ctx.CopyResource(read, to);
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            self.ctx.Map(read, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+            let p = Pixmap::new(w, h).map(|mut p| {
+                for (y, l) in p.data_mut().chunks_exact_mut(w as usize * 4).enumerate() {
+                    let from = std::slice::from_raw_parts((m.pData as *const u8).add(m.RowPitch as usize * y), w as usize * 4);
+                    for (o, i) in l.chunks_exact_mut(4).zip(from.chunks_exact(4)) {
+                        o.copy_from_slice(&[i[2], i[1], i[0], 255])
+                    }
+                }
+                p
+            });
+            self.ctx.Unmap(read, 0);
+            if let Some(t) = tick { self.last = t }
+            Ok(p)
+        }
+    }
+}
+impl crate::views::movie::Reel for Movie {
+    fn size(&self) -> Option<(u32, u32)> {
+        let (mut w, mut h) = (0u32, 0u32);
+        unsafe { self.e.GetNativeVideoSize(Some(&mut w), Some(&mut h)).ok()? };
+        (w > 0 && h > 0).then_some((w, h))
+    }
+    fn picture(&mut self, w: u32, h: u32) -> Option<Arc<Pixmap>> {
+        self.next(w.clamp(2, 7680), h.clamp(2, 4320)).ok().flatten().map(Arc::new)
+    }
+    fn now(&self) -> (f32, f32, bool) {
+        unsafe {
+            let d = self.e.GetDuration();
+            (self.e.GetCurrentTime() as f32, if d.is_finite() { d as f32 } else { 0. }, !self.e.IsPaused().as_bool() && !self.e.IsEnded().as_bool())
+        }
+    }
+    fn ask(&mut self, a: crate::views::player::Ask) {
+        use crate::views::player::Ask;
+        unsafe {
+            let _ = match a {
+                Ask::Play(true) => {
+                    if self.e.IsEnded().as_bool() {
+                        let _ = self.e.SetCurrentTime(0.);
+                    }
+                    self.e.Play()
+                }
+                Ask::Play(false) => self.e.Pause(),
+                Ask::Seek(t) => self.e.SetCurrentTime(t as f64),
+                Ask::Volume(v, off) => self.e.SetMuted(off).and_then(|_| self.e.SetVolume(v as f64)),
+                _ => Ok(()),
+            };
+        }
+    }
+    fn speed(&mut self, v: f32) {
+        unsafe {
+            let _ = self.e.SetPlaybackRate(v as f64);
+        }
+    }
+    fn bad(&self) -> bool {
+        self.bad.load(Relaxed)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,6 +329,21 @@ mod tests {
         // red on the left half, then green, then blue
         let l: Vec<_> = [40, 120, 200, 280].map(|x| f.pixel(x, 90).unwrap()).map(|p| (p.red(), p.green(), p.blue())).into();
         assert!(l[0].0 > 180 && l[0].2 < 90 && l[1].0 > 180 && l[2].1 > 180 && l[3].2 > 180 && l[3].0 < 90, "{l:?}");
+        // the same one in a window: it knows its size, hands over pictures, moves and stops
+        {
+            use crate::views::{movie::Reel, player::Ask};
+            let mut m = Movie::open(&p).unwrap();
+            let (t0, mut n) = (std::time::Instant::now(), 0);
+            while t0.elapsed().as_secs() < 8 && n < 5 && !m.bad() {
+                if m.size().is_some() && m.picture(160, 90).is_some() { n += 1 }
+                std::thread::sleep(std::time::Duration::from_millis(12))
+            }
+            eprintln!("window: {n} pictures, {:?}, {:?}", m.size(), m.now());
+            assert!(n >= 5 && m.size() == Some((320, 180)) && m.now().1 > 0.);
+            m.ask(Ask::Play(false));
+            assert!(!m.now().2);
+            assert!(m.picture(320, 180).is_some_and(|p| p.width() == 320), "a new size draws again");
+        }
         let r = super::super::live::play_test(&p);
         let _ = std::fs::remove_file(p);
         eprintln!("played: {r:?}");

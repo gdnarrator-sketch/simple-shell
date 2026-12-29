@@ -507,6 +507,7 @@ macro_rules! land {
 }
 /// Art: one piece for each of the places, abstract, and what a look starts with
 pub static ART: &[(Pic, &[u8], [&[u8]; 2])] = &[
+    land!("art-blades", "Blades", ""),
     land!("art-golden-gate", "Golden Gate", ""),
     land!("art-tahoe", "Tahoe", ""),
     land!("art-sequoia", "Sequoia", ""),

@@ -263,6 +263,7 @@ enum V {
     Thumb(shot::Thumb),
     Rec(shot::Rec),
     Markup(Box<markup::Markup>),
+    Movie(Box<movie::Movie>),
 }
 impl V {
     /// Transient surfaces that close on an outside click.
@@ -270,11 +271,11 @@ impl V {
         matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_) | V::Stranger(_) | V::Clips(_) | V::Folder(_) | V::Shot(_))
     }
     fn window(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_) | V::Markup(_))
+        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_) | V::Markup(_) | V::Movie(_))
     }
     /// Can be resized and zoomed
     fn sizes(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_) | V::Markup(_))
+        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_) | V::Markup(_) | V::Movie(_))
     }
     /// Takes the keyboard when it opens
     fn asks(&self) -> bool {
@@ -961,6 +962,49 @@ impl Shell {
             self.focus(id)
         }
     }
+    /// A video takes on the shape of its picture, fills the screen, or gets small and stays in front.
+    fn movie(&mut self, id: isize, want: Option<movie::Way>, shape: Option<(u32, u32)>) {
+        use movie::Way;
+        let Some(n) = self.find(id) else { return };
+        let s = self.cx.scale;
+        let m = (2. * M * s) as i32;
+        let a = desk::work_area();
+        let p = &mut self.panes[n];
+        let V::Movie(v) = &mut p.v else { return };
+        let cur = (p.s.x, p.s.y, p.s.size().0, p.s.size().1);
+        if let Some((w, h)) = shape.filter(|_| v.way == Way::Window) {
+            let (aw, ah) = ((a.right - a.left) as f32 * 0.72, (a.bottom - a.top) as f32 * 0.78 - 36. * s);
+            let k = (aw / w as f32).min(ah / h as f32).min((1.5 * s).max(420. * s / w as f32));
+            let (w, h) = ((w as f32 * k).max(380. * s) as i32 + m, (h as f32 * k + 36. * s).max(200. * s) as i32 + m);
+            p.s.place(a.left + (a.right - a.left - w) / 2, a.top + (a.bottom - a.top - h) / 2, w, h);
+        }
+        if let Some(to) = want {
+            if v.way == Way::Window {
+                v.was = Some(cur)
+            }
+            v.way = to;
+            unsafe {
+                let h = p.s.hwnd;
+                let _ = SetWindowPos(h, Some(if to == Way::Window { HWND_NOTOPMOST } else { HWND_TOPMOST }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                match to {
+                    Way::Full => {
+                        let mut i = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+                        let _ = GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut i);
+                        let q = i.rcMonitor;
+                        p.s.place(q.left, q.top, q.right - q.left, q.bottom - q.top)
+                    }
+                    Way::Small => {
+                        let (w, h) = ((400. * s) as i32 + m, (225. * s) as i32 + m);
+                        p.s.place(a.right - w + m / 2 - (18. * s) as i32, a.bottom - h + m / 2 - (18. * s) as i32, w, h)
+                    }
+                    Way::Window => {
+                        if let Some(o) = v.was.take() { p.s.place(o.0, o.1, o.2, o.3) }
+                    }
+                }
+            }
+        }
+        self.panes[n].s.dirty = true
+    }
     fn close(&mut self, id: isize) {
         if let Some(n) = self.find(id) {
             if self.panes[n].v.window() {
@@ -1364,6 +1408,19 @@ impl Shell {
                     }
                     "isender" => self.chat(&a),
                     "themestore" => self.store(&a),
+                    "movie" => {
+                        let (w, h) = movie::Movie::SIZE;
+                        let v = movie::Movie::new(&a);
+                        let t = v.name().to_string();
+                        self.window(V::Movie(Box::new(v)), w!("SimpleShell.movie"), &t, w, h)
+                    }
+                    "film" => {
+                        // from the menu over a video: the one in front
+                        let id = self.panes.iter().rev().find(|p| matches!(p.v, V::Movie(_)) && p.s.hwnd.0 as isize == self.cx.sys.active).or(self.panes.iter().rev().find(|p| matches!(p.v, V::Movie(_)))).map(|p| p.s.hwnd.0 as isize);
+                        if let Some(n) = id.and_then(|i| self.find(i)) {
+                            if let V::Movie(v) = &mut self.panes[n].v { v.say(&a) }
+                        }
+                    }
                     "space" => {
                         let (w, h) = space::Space::SIZE;
                         self.window(V::Space(space::Space::new(&a)), w!("SimpleShell.space"), "Disk Map", w, h)
@@ -1711,6 +1768,7 @@ impl Shell {
             V::Thumb(v) => v.draw(&mut ui),
             V::Rec(v) => v.draw(&mut ui),
             V::Markup(v) => act = v.draw(&mut ui, w, h),
+            V::Movie(v) => act = v.draw(&mut ui, w, h),
             V::Docs(v) => act = v.draw(&mut ui, w, h),
             V::Maker(v) => act = v.draw(&mut ui, w, h),
             V::Menu(v) => v.draw(&mut ui),
@@ -1779,6 +1837,13 @@ impl Shell {
                 }
             }
         }
+        if let V::Movie(v) = &mut p.v {
+            let (w, s) = (v.want.take(), v.shape.take());
+            if w.is_some() || s.is_some() {
+                self.movie(id, w, s)
+            }
+        }
+        let p = &mut self.panes[n];
         let wants = if let V::Sse(v) = &mut p.v { std::mem::take(&mut v.wants) } else { vec![] };
         for e in wants {
             self.update(Upd::PlugDo(e))
@@ -3454,7 +3519,7 @@ fn plugin_thread(tx: Tx, rx: mpsc::Receiver<PMsg>) {
 fn classes() {
     unsafe {
         let inst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
-        for n in [w!("SimpleShell.panel"), w!("SimpleShell.finder"), w!("SimpleShell.settings"), w!("SimpleShell.about"), w!("SimpleShell.news"), w!("SimpleShell.diag"), w!("SimpleShell.catch"), w!("SimpleShell.sysmon"), w!("SimpleShell.desktop"), w!("SimpleShell.docs"), w!("SimpleShell.terminal"), w!("SimpleShell.maps"), w!("SimpleShell.maker"), w!("SimpleShell.space"), w!("SimpleShell.markup"), w!("SimpleShell.isender"), w!("SimpleShell.themestore"), w!("SimpleShell.calc"), w!("SimpleShell.sse")] {
+        for n in [w!("SimpleShell.panel"), w!("SimpleShell.finder"), w!("SimpleShell.settings"), w!("SimpleShell.about"), w!("SimpleShell.news"), w!("SimpleShell.diag"), w!("SimpleShell.catch"), w!("SimpleShell.sysmon"), w!("SimpleShell.desktop"), w!("SimpleShell.docs"), w!("SimpleShell.terminal"), w!("SimpleShell.maps"), w!("SimpleShell.maker"), w!("SimpleShell.space"), w!("SimpleShell.markup"), w!("SimpleShell.movie"), w!("SimpleShell.isender"), w!("SimpleShell.themestore"), w!("SimpleShell.calc"), w!("SimpleShell.sse")] {
             RegisterClassExW(&WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 style: CS_DBLCLKS,
@@ -3639,7 +3704,7 @@ fn shell() {
     if let Ok(a) = std::env::var("SS_OPEN") {
         crate::sealed::peek();
         for a in a.split(',') {
-            sh.exec(if a == "settings" { Cmd::Settings("Desktop & Dock".into()) } else if a == "diagnostics" { Cmd::Diagnose } else if a.contains('\\') { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
+            sh.exec(if let Some(p) = a.strip_prefix("movie:") { Cmd::App("movie".into(), p.into()) } else if let Some(p) = a.strip_prefix("settings:") { Cmd::Settings(p.into()) } else if a == "settings" { Cmd::Settings("Desktop & Dock".into()) } else if a == "diagnostics" { Cmd::Diagnose } else if a.contains('\\') { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
         }
     }
     voices::spawn(sh.tx.clone());

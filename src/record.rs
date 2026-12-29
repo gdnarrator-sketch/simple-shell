@@ -66,6 +66,9 @@ pub enum Op {
     Shadow(R, f32, f32, f32, Col),
     Glass(R, f32, Arc<Backdrop>, Glass),
     Veil(R, Arc<Backdrop>, f32),
+    /// Glass over a picture that fills the first rectangle
+    Over(Keep, R, R, f32, Glass),
+    Speech(R, f32, (f32, f32), Arc<Backdrop>, Glass, Col),
     Clip(R, f32),
     /// `end` is the index of the matching pop; `crop` when only the visible part is needed
     Push { q: R, alpha: f32, end: usize, crop: bool },
@@ -85,7 +88,7 @@ fn name(op: &Op) -> &'static str {
     match op {
         Op::Image(..) | Op::Cover(..) => "image",
         Op::Shadow(..) => "shadow",
-        Op::Glass(..) | Op::Veil(..) => "glass",
+        Op::Glass(..) | Op::Veil(..) | Op::Speech(..) | Op::Over(..) => "glass",
         Op::Text(..) => "text",
         Op::Sym(..) => "symbol",
         Op::Push { .. } | Op::Pop | Op::PopScaled(..) | Op::Clip(..) => "layer",
@@ -157,6 +160,8 @@ fn hash(op: &Op) -> H {
         Op::Text(x, y, s, f, c) => h.u(13).f(*x).f(*y).s(s).f(f.0).u(f.1 as u64).c(c),
         Op::Shadow(q, k, b, d, c) => h.u(14).r(q).f(*k).f(*b).f(*d).c(c),
         Op::Veil(q, b, f) => h.u(19).r(q).u(b.id).f(*f),
+        Op::Over(p, a, q, k, g) => h.u(21).k(p).r(a).r(q).f(*k).c(&g.tint).f(g.lens).f(g.rim).f(g.sat).f(g.frost).f(g.side),
+        Op::Speech(q, k, t, b, g, l) => h.u(20).r(q).f(*k).f(t.0).f(t.1).u(b.id).c(&g.tint).f(g.lens).f(g.rim).f(g.sat).f(g.frost).c(l),
         Op::Glass(q, k, b, g) => h.u(15).r(q).f(*k).u(b.id).c(&g.tint).f(g.lens).f(g.rim).f(g.sat).f(g.frost).f(g.side),
         Op::Clip(q, k) => h.u(16).r(q).f(*k),
         Op::Push { q, alpha, .. } => h.u(17).r(q).f(*alpha),
@@ -235,6 +240,8 @@ impl Canvas {
         let all = self.all();
         let b = match &op {
             Op::Rect(q, _) | Op::Rr(q, ..) | Op::Rr4(q, ..) | Op::Grad(q, ..) | Op::Stroke(q, ..) | Op::Image(_, q, ..) | Op::Cover(_, q, _) | Op::Glass(q, ..) | Op::Veil(q, ..) => self.bx(*q, 1.),
+            Op::Over(_, _, q, ..) => self.bx(*q, 1.),
+            Op::Speech(q, _, t, ..) => self.bx(speech_box(*q, *t), 2.),
             Op::Line(p, w, _) => pts(p, *w),
             Op::Poly(p, _) => pts(p, 1.),
             Op::Circle(x, y, k, _) => self.bx(R::center(*x, *y, k * 2., k * 2.), 1.),
@@ -404,6 +411,8 @@ impl Canvas {
                 Op::Shadow(q, d, b, y, k) => c.shadow(*q, *d, *b, *y, *k),
                 Op::Glass(q, d, b, g) => c.glass(*q, *d, b, *g),
                 Op::Veil(q, b, f) => c.veil(*q, b, *f),
+                Op::Over(p, a, q, k, g) => c.over_px(p, *a, *q, *k, *g),
+                Op::Speech(q, k, t, b, g, l) => c.speech(*q, *k, *t, b, *g, *l),
                 Op::Clip(q, d) => c.clip_window(*q, *d),
                 Op::Push { q, alpha, end, crop } => {
                     c.push_layer(*q, *alpha, *crop && i >= whole);

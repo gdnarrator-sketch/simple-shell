@@ -366,7 +366,10 @@ impl Finder {
                 }
             }
             "look" => {
-                self.look = if self.look.is_some() { None } else { p.first().map(Self::look_at) };
+                match p.first().filter(|e| !e.dir && self.look.is_none() && super::movie::plays(&e.path)) {
+                    Some(e) => cx.send(Cmd::App("movie".into(), e.path.clone())),
+                    None => self.look = if self.look.is_some() { None } else { p.first().map(Self::look_at) },
+                }
             }
             "duplicate" if self.real() => {
                 for e in &p {
@@ -512,6 +515,7 @@ impl Finder {
                 return vec![
                     a("Open", "open", ""),
                     a(if win { "Open with…" } else { "Open With…" }, "openwith", "").dis(!one),
+                    a("Preview", "look", "").dis(!one),
                     Item::sep(),
                     a("Extract", "extract", ""),
                     a(if win { "Compress to ZIP" } else { "Compress" }, "compress", ""),

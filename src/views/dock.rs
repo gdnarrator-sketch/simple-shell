@@ -413,15 +413,29 @@ impl Dock {
             }
         }
         if let Some((s, x, y)) = label {
-            let f = F(13., REG);
+            let mac = th.fam == Fam::Mac;
+            let f = F(if th.liquid { 14. } else { 13. }, REG);
             let s = fit(&s, f, 260., true);
-            let w = measure(&s, f) + 22.;
-            let q = match pos {
-                DockPos::Bottom => R::center(x.clamp(w / 2. + 4., sw - w / 2. - 4.), y - 4., w, 24.),
-                DockPos::Left => r(x, y - 12., w, 24.),
-                DockPos::Right => r(x - w, y - 12., w, 24.),
+            let (w, h, tail) = if th.liquid { (measure(&s, f) + 28., 26., 6.) } else { (measure(&s, f) + 22., 24., if mac { 6. } else { 0. }) };
+            // the point ends eight points off the icon
+            let (x, y) = match pos {
+                DockPos::Bottom => (x, y + 5.),
+                DockPos::Left => (x - 5., y),
+                DockPos::Right => (x + 5., y),
             };
-            ui.panel(q, if th.liquid { 12. } else { 6. }, Glass { lens: 0.2, ..th.glass_menu });
+            let q = match pos {
+                DockPos::Bottom => R::center(x.clamp(w / 2. + 4., sw - w / 2. - 4.), y - tail - h / 2., w, h),
+                DockPos::Left => r(x + tail, y - h / 2., w, h),
+                DockPos::Right => r(x - tail - w, y - h / 2., w, h),
+            };
+            if mac {
+                let (bd, g) = (ui.bd.clone(), th.glass_menu);
+                let (g, k, line) = if th.liquid { (Glass { lens: 0.7, frost: 0.7, rim: 1., ..g }, h / 2., Col::BLACK.a(if th.dark { 0.55 } else { 0.28 })) } else { (Glass { lens: 0., rim: 0., ..g }, 5., Col::BLACK.a(if th.dark { 0.55 } else { 0.22 })) };
+                ui.c.shadow(q, k, 10., 2., Col::BLACK.a(if th.liquid { 0.10 } else { 0.20 }));
+                ui.c.speech(q, k, (x, y), &bd, g, line)
+            } else {
+                ui.panel(q, 6., Glass { lens: 0.2, ..th.glass_menu })
+            }
             ui.c.text(q, &s, f, th.text, Al::C);
         }
         // Right-click on the shelf itself
