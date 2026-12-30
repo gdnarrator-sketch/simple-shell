@@ -1,0 +1,43 @@
+Windows 10.0.26100.0
+before
+  session 2, console 2
+  LogonUX =  DllPath REG_EXPAND_SZ %SystemRoot%\system32\Windows.UI.Logon.dll
+    owner NT SERVICE\TrustedInstaller, rights 1209253502
+  LockScreenHost =  DllPath REG_EXPAND_SZ %SystemRoot%\system32\logoncontroller.dll
+    owner NT SERVICE\TrustedInstaller, rights 1209253502
+> state
+  AuthUX is off. 
+> on -yes -wait 40
+  On.
+turned on
+  LogonUX =  DllPath REG_EXPAND_SZ %SystemRoot%\System32\AuthUX.dll
+    owner NT SERVICE\TrustedInstaller, rights 1209253502
+  LockScreenHost =  DllPath REG_EXPAND_SZ %SystemRoot%\System32\AuthUX.dll
+    owner NT SERVICE\TrustedInstaller, rights 1209253502
+> state
+  AuthUX is on. 
+  task SimpleOS sign-in guard as SYSTEM
+  task SimpleOS sign-in seen as SYSTEM
+  task SimpleOS sign-in try as SYSTEM
+explorer: False
+first start
+> state
+  AuthUX is on. 
+second start
+would restart
+  LogonUX =  DllPath REG_EXPAND_SZ %SystemRoot%\system32\Windows.UI.Logon.dll
+    owner NT SERVICE\TrustedInstaller, rights 1209253502
+  LockScreenHost =  DllPath REG_EXPAND_SZ %SystemRoot%\system32\logoncontroller.dll
+    owner NT SERVICE\TrustedInstaller, rights 1209253502
+> state
+  AuthUX is off. Last time it went back to Windows' own: Nobody got in after the last start (2026-12-30T15:10:32)
+> on -yes
+  On.
+> off
+  Windows' own sign-in screen is back.
+turned off
+  LogonUX =  DllPath REG_EXPAND_SZ %SystemRoot%\system32\Windows.UI.Logon.dll
+    owner NT SERVICE\TrustedInstaller, rights 1209253502
+  LockScreenHost =  DllPath REG_EXPAND_SZ %SystemRoot%\system32\logoncontroller.dll
+    owner NT SERVICE\TrustedInstaller, rights 1209253502
+file left: False, tasks left: 0
