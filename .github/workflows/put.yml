@@ -18,7 +18,7 @@ jobs:
           cat over/s27-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 9bfdba1ead35cbf5aa3f7d6fc625a5c0f9b5275e"
+          git add -A; echo "tree $(git write-tree), wanted 7c93ed76891e075e237b33ffc1bbc7f513494b76"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 1 [skip ci]"; git push -f origin HEAD:simpleos
   tests:
@@ -91,7 +91,7 @@ jobs:
           function Main($n) { (Get-Process $n -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle }
           $d = "$env:APPDATA/SimpleShell"; $env:SS_TEST_KEYS = "1"
           function Begin($more) {
-            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true; seen_version = "0.8.0-beta.1"; corners = @("", "mission", "desktop", ""); clips = $true; snap_layout = 4 }
+            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; lite_auto = $false; lite = $false; wayfarer_asked = $true; seen_version = "0.8.0-beta.1"; corners = @("", "mission", "desktop", ""); clips = $true; snap_layout = 4 }
             foreach ($k in $more.Keys) { $c[$k] = $more[$k] }
             $c | ConvertTo-Json -Depth 6 | Set-Content "$d/config.json"
             $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru
@@ -111,7 +111,8 @@ jobs:
             $r = New-Object U.M+R; [U.M]::GetWindowRect($w, [ref]$r) | Out-Null
             Click ($r.r - 64 - 20 - 120) ($r.t + 64 + 52 + 34)
             $t = [Diagnostics.Stopwatch]::StartNew()
-            foreach ($k in 1..9) { Shot "03-turn-$k"; "turn $k at $($t.ElapsedMilliseconds) ms" }
+            $l = @(); foreach ($k in 1..34) { $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $l += ,@($i, $t.ElapsedMilliseconds) }
+            $k = 0; foreach ($i in $l) { $k++; if ($k % 2) { $i[0].Save("$PWD/shots/03-turn-$($i[1].ToString('0000')).jpg", [Drawing.Imaging.ImageFormat]::Jpeg) }; $i[0].Dispose() }
             Start-Sleep 2; Shot "03-turn-end"
             Quit
             # the Windows key, the apps, several desktops, zoom
@@ -134,7 +135,7 @@ jobs:
             Keys @(0x4F); Keys @(0x4D); Keys @(0x57); Keys @(0x20); Start-Sleep 2; Shot "09-words"
             Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue; Quit
             # the new apps
-            foreach ($a in "store", "design", "cut", "video", "shortcuts", "paint", "notes") {
+            foreach ($a in "store", "design", "cut", "video", "notes", "mail", "calendar") {
               $env:SS_OPEN = $a; Begin @{ seen_version = $v; got = @("design", "cut"); icon_style = $(if ($a -eq "store") { "Clear" } else { "Default" }) }
               Shot "10-$a"; Quit
             }
@@ -146,4 +147,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# round 2
+# round 3
