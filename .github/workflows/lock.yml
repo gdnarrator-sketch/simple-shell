@@ -69,9 +69,12 @@ jobs:
           S "on -yes -wait 40"; "turned on"; Keys; S "state"
           Get-ScheduledTask "SimpleOS*" | ForEach-Object { "  task $($_.TaskName) as $($_.Principal.UserId)" }
           if ("${{ matrix.way }}" -eq "try") {
+            # this PC signs itself in; a normal one doesn't
+            $w = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"; Get-ItemProperty $w | Select-Object AutoAdminLogon, ForceAutoLogon, AutoLogonCount | Out-String
+            Set-ItemProperty $w AutoAdminLogon "0"; Remove-ItemProperty $w ForceAutoLogon -ErrorAction SilentlyContinue
             Start-ScheduledTask "SimpleOS sign-in try"; rundll32.exe user32.dll,LockWorkStation
             Start-Sleep 15; "15 s after locking"; Ui; Secure "1-authux"
-            Start-Sleep 60; "75 s after locking"; Ui; quser; (Get-ItemProperty HKLM:\SOFTWARE\SimpleOS\SignIn).new; "explorer still there: $([bool](Get-Process explorer))"; Keys; S "state"; Secure "2-back"
+            Start-Sleep 60; "75 s after locking"; Ui; quser; "  console $([T.C]::WTSGetActiveConsoleSessionId())"; (Get-ItemProperty HKLM:\SOFTWARE\SimpleOS\SignIn).new; "explorer still there: $([bool](Get-Process explorer))"; Keys; S "state"; Secure "2-back"
           } else {
             # as if Windows started twice and nobody got in
             Set-ItemProperty HKLM:\SOFTWARE\SimpleOS\SignIn still 1
@@ -88,4 +91,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-guard-${{ matrix.way }}; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm guard
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-guard-${{ matrix.way }}
-# round 4
+# round 5
