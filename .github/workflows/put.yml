@@ -1,0 +1,148 @@
+# Puts SimpleOS 27 Beta 1 on its branch and tries it on real Windows: every test, and pictures of what is new.
+name: Try SimpleOS 27
+on:
+  push:
+    branches: [test-27]
+    paths: [".github/workflows/put.yml"]
+permissions:
+  contents: write
+jobs:
+  put:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: v0.75-a2 }
+      - uses: actions/checkout@v4
+        with: { path: over }
+      - run: |
+          cat over/s27-* | tar xJf -; rm -rf over
+          git config core.fileMode false
+          git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
+          git add -A; echo "tree $(git write-tree), wanted 9bfdba1ead35cbf5aa3f7d6fc625a5c0f9b5275e"
+          git commit -qm "SimpleOS 27 Beta 1 [skip ci]"; git push -f origin HEAD:simpleos
+  tests:
+    needs: put
+    strategy: { fail-fast: false, matrix: { os: [windows-latest, windows-2022] } }
+    runs-on: ${{ matrix.os }}
+    env: { SS_WORDS: "${{ secrets.SS_WORDS }}", SS_TWEAK_TEST: 1 }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with: { ref: simpleos }
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force shots | Out-Null
+          cargo test --lib -- --nocapture 2>&1 | Tee-Object all.txt | Out-Null
+          $bad = $LASTEXITCODE
+          Select-String -Path all.txt -Pattern "FAILED|panicked|test result|^error|way |shared:|no encoder" -Context 0,4 | Select-Object -Last 80 | Out-File -Encoding utf8 shots/tests-${{ matrix.os }}.txt
+          Get-Content shots/tests-${{ matrix.os }}.txt; exit $bad
+      - if: always()
+        shell: bash
+        run: |
+          cd shots; git init -q -b try27-tests-${{ matrix.os }}; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm tests
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-tests-${{ matrix.os }}
+  pictures:
+    needs: put
+    runs-on: windows-latest
+    env: { SS_WORDS: "${{ secrets.SS_WORDS }}" }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with: { ref: simpleos }
+      - run: cargo build --release --bin simple-shell
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force shots, "$env:APPDATA/SimpleShell" | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Name M -Namespace U -MemberDefinition '
+            public struct R { public int l, t, r, b; }
+            [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+            [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+            [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] public static extern bool Full(int a, int b, IntPtr p, int f);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, int c);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int n);
+            [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, int f, int e);
+            [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, int f);'
+          [U.M]::SetProcessDPIAware() | Out-Null
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          function Shot($n) { $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD/shots/$n.jpg", [Drawing.Imaging.ImageFormat]::Jpeg); $i.Dispose() }
+          function Rect($h) { $r = New-Object U.M+R; [U.M]::GetWindowRect($h, [ref]$r) | Out-Null; "$($r.l),$($r.t) to $($r.r),$($r.b) minimized $([U.M]::IsIconic($h))" }
+          function At($x, $y) { [U.M]::mouse_event(0x8001, [int]($x * 65536 / $b.Width + 32), [int]($y * 65536 / $b.Height + 32), 0, 0); Start-Sleep -Milliseconds 60 }
+          function Down { [U.M]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 80 }
+          function Up { [U.M]::mouse_event(4, 0, 0, 0, 0); Start-Sleep -Milliseconds 80 }
+          function Click($x, $y) { At $x $y; Down; Up }
+          function Drag($x, $y, $u, $v) { foreach ($i in 1..12) { At ($x + ($u - $x) * $i / 12) ($y + ($v - $y) * $i / 12) } }
+          function Key($k, $up) { [U.M]::keybd_event($k, 0, $(if ($up) { 2 } else { 0 }), 0); Start-Sleep -Milliseconds 70 }
+          function Keys([byte[]]$l) { foreach ($k in $l) { Key $k $false }; [array]::Reverse($l); foreach ($k in $l) { Key $k $true } }
+          function Main($n) { (Get-Process $n -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle }
+          $d = "$env:APPDATA/SimpleShell"; $env:SS_TEST_KEYS = "1"
+          function Begin($more) {
+            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; wayfarer_asked = $true; seen_version = "0.8.0-beta.1"; corners = @("", "mission", "desktop", ""); clips = $true; snap_layout = 4 }
+            foreach ($k in $more.Keys) { $c[$k] = $more[$k] }
+            $c | ConvertTo-Json -Depth 6 | Set-Content "$d/config.json"
+            $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru
+            Start-Sleep 14
+          }
+          function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait }
+          & { try {
+            "screen $($b.Width)x$($b.Height)"
+            $v = "0.8.0-beta.1"; $WIN = 0x5B; $CTRL = 0x11
+            # Finder as drawn, its Applications, and the Apps panel
+            $env:SS_OPEN = "finder:apps:"; Begin @{ seen_version = $v }
+            Shot "01-finder"
+            # light to dark, watched while it happens
+            $env:SS_OPEN = "x"; Quit; $env:SS_OPEN = "settings:Appearance"; Begin @{ seen_version = $v }
+            Shot "02-appearance"
+            $w = [U.M]::FindWindow("SimpleShell.settings", [NullString]::Value); "settings $(Rect $w)"
+            $r = New-Object U.M+R; [U.M]::GetWindowRect($w, [ref]$r) | Out-Null
+            Click ($r.r - 64 - 20 - 120) ($r.t + 64 + 52 + 34)
+            $t = [Diagnostics.Stopwatch]::StartNew()
+            foreach ($k in 1..9) { Shot "03-turn-$k"; "turn $k at $($t.ElapsedMilliseconds) ms" }
+            Start-Sleep 2; Shot "03-turn-end"
+            Quit
+            # the Windows key, the apps, several desktops, zoom
+            $env:SS_OPEN = "none"; Begin @{ seen_version = $v }
+            Keys @($WIN); Start-Sleep 2; Shot "04-spotlight"; Keys @(0x1B); Start-Sleep 1
+            $n = Start-Process notepad -PassThru; Start-Sleep 5
+            Shot "05-desk1"
+            Keys @($WIN, $CTRL, 0x44); Start-Sleep 2; Shot "05-desk2"
+            $c = Start-Process cmd -PassThru; Start-Sleep 3
+            Keys @($WIN, 0x09); Start-Sleep 2; Shot "06-mission"; Keys @(0x1B); Start-Sleep 1
+            Keys @($WIN, $CTRL, 0x25); Start-Sleep 2; Shot "05-back"; "notepad visible $([U.M]::IsWindowVisible((Main notepad)))"
+            Keys @($WIN, 0xBB); Keys @($WIN, 0xBB); Start-Sleep 1; Shot "07-zoom"; Keys @($WIN, 0x30); Start-Sleep 1
+            # stopped in the middle: what was hidden has to come back
+            Keys @($WIN, $CTRL, 0x27); Start-Sleep 2
+            Quit; Start-Sleep 1; Shot "08-after-stop"
+            Stop-Process $n -Force -ErrorAction SilentlyContinue; Stop-Process -Name notepad, cmd -Force -ErrorAction SilentlyContinue
+            # short words in Notepad
+            $env:SS_OPEN = "none"; Begin @{ seen_version = $v; words = @(, @("omw", "On my way!")) }
+            $n = Start-Process notepad -PassThru; Start-Sleep 5
+            Keys @(0x4F); Keys @(0x4D); Keys @(0x57); Keys @(0x20); Start-Sleep 2; Shot "09-words"
+            Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue; Quit
+            # the new apps
+            foreach ($a in "store", "design", "cut", "video", "shortcuts", "paint", "notes") {
+              $env:SS_OPEN = $a; Begin @{ seen_version = $v; got = @("design", "cut"); icon_style = $(if ($a -eq "store") { "Clear" } else { "Default" }) }
+              Shot "10-$a"; Quit
+            }
+            foreach ($a in "Screen Saver", "Focus", "Storage", "Accessibility") { $env:SS_OPEN = "settings:$a"; Begin @{ seen_version = $v }; Shot "11-$($a -replace ' ', '')"; Quit }
+            Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
+          } catch { "$_ $($_.ScriptStackTrace)" } } *>&1 | Tee-Object shots/log.txt
+      - if: always()
+        shell: bash
+        run: |
+          cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
+# round 1
