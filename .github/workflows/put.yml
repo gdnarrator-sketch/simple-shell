@@ -19,6 +19,7 @@ jobs:
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
           git add -A; echo "tree $(git write-tree), wanted 9bfdba1ead35cbf5aa3f7d6fc625a5c0f9b5275e"
+          git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 1 [skip ci]"; git push -f origin HEAD:simpleos
   tests:
     needs: put
@@ -145,4 +146,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# round 1
+# round 2
