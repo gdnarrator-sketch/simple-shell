@@ -1,2 +1,2 @@
-{ "based_on": "base", "name": "Sequoia", "version": "15", "blurb": "macOS 15", "traits": "Frosted Dock and bar, small corners, no menu icons", "scene": "sequoia", "menu_icons": false, "win_tint": 0.05,
+{ "based_on": "base", "name": "Sequoia", "version": "15", "blurb": "macOS 15", "traits": "Frosted Dock and bar, small corners, no menu icons", "scene": "art-sequoia", "menu_icons": false, "win_tint": 0.05,
   "toolbar": ["#f4f4f3", "#2d2d30"], "glass_side": { "color": ["#e2e0df", "#2b2b2e"] } }

@@ -71,6 +71,7 @@ pub const KNOBS: &[Knob] = &[
     g("glass_menu", "Menus and pop-ups", ""),
     g("glass_side", "Side panels", ""),
     g("glass_bar", "Top bar", ""),
+    g("glass_control", "Control Center", "The pieces of Control Center, where they differ from other widgets"),
     g("glass_module", "Controls and widgets", "The pieces inside Control Center and Notification Center"),
     n("Glass", "blur", "Blur behind glass", 1., 90., "pt"),
     b("Glass", "liquid", "Liquid Glass", "Glass that bends what's behind its edges"),
@@ -151,7 +152,7 @@ fn clean(m: &Map<String, Value>) -> Map<String, Value> {
                 let mut g = Map::new();
                 for (n, v) in o {
                     let v = match n.as_str() {
-                        "color" => each(v, &|v| v.as_str().and_then(crate::tweak::hex).map(|_| v.clone())),
+                        "color" | "full_color" => each(v, &|v| v.as_str().and_then(crate::tweak::hex).map(|_| v.clone())),
                         "alpha" | "full" | "frost" | "side" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 1.).into())),
                         "lens" | "rim" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 2.).into())),
                         "sat" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 2.5).into())),
@@ -398,6 +399,13 @@ pub fn load(slug: &str) -> Option<Custom> {
 }
 /// Every saved theme by its file name, in order.
 pub fn all() -> Vec<(String, Custom)> {
+    #[cfg(target_arch = "wasm32")]
+    return crate::guest::ask_json::<Vec<(String, String)>>("themes", "").unwrap_or_default().into_iter().filter_map(|(s, t)| Some((s, Custom::parse(&t).ok()?))).collect();
+    #[cfg(not(target_arch = "wasm32"))]
+    saved()
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn saved() -> Vec<(String, Custom)> {
     let mut v: Vec<_> = std::fs::read_dir(folder()).into_iter().flatten().flatten().filter_map(|e| {
         let n = e.file_name().to_string_lossy().strip_suffix(".sstheme")?.to_string();
         Some((n.clone(), load(&n)?))

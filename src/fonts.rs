@@ -23,6 +23,13 @@ pub const APPLE: &str = "https://developer.apple.com/fonts/";
 
 /// The one that is being fetched right now.
 pub static BUSY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+/// Which one is being fetched.
+pub fn busy() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    return crate::guest::ask_text("fetching", "");
+    #[cfg(not(target_arch = "wasm32"))]
+    BUSY.lock().unwrap().clone()
+}
 pub fn free(id: &str) -> Option<&'static Free> {
     FREE.iter().find(|f| f.id == id)
 }
@@ -30,6 +37,9 @@ fn path(f: &Free) -> PathBuf {
     dir().join("fonts").join(f.file)
 }
 pub fn has(id: &str) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return crate::guest::ask("font", id).is_some();
+    #[cfg(not(target_arch = "wasm32"))]
     free(id).is_some_and(|f| std::fs::metadata(path(f)).is_ok_and(|m| m.len() == f.size as u64))
 }
 /// The free one that belongs to a look. The others have theirs in the system or built in.

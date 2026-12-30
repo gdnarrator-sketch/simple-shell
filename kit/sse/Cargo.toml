@@ -1,0 +1,9 @@
+[package]
+name = "sse"
+version = "0.1.0"
+edition = "2021"
+description = "Make apps for Simple Shell (.sse)"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"

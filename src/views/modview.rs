@@ -214,6 +214,9 @@ fn off(cx: &Cx) -> crate::sys::Item {
 }
 /// What clicking an app does everywhere: open it, bring it forward, or put it away.
 pub fn open(cx: &mut Cx, it: &DItem) {
+    if it.key.starts_with("folder:") {
+        return cx.send(Cmd::Show(Popup::Folder(it.key.clone(), (0., 0.))));
+    }
     let w = &cx.sys.windows;
     let top = w.iter().find(|w| w.key == it.key && !w.min).or_else(|| w.iter().find(|w| w.key == it.key));
     let c = match (it.kind, top) {

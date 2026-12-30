@@ -71,6 +71,8 @@ pub struct IconStore {
     pub tint: Col,
     pub shade: Option<bool>,
     mine: std::collections::BTreeMap<String, String>,
+    /// What is in the folders of the Dock
+    pub folders: std::collections::BTreeMap<String, Vec<crate::config::Pin>>,
     /// Draws the next ones upside down, for reflections
     pub flip: bool,
     /// Shapes from before every icon was a rounded square
@@ -98,6 +100,7 @@ const ART: &[(&str, &str)] = &[
     ("media player", "music"),
     ("groove music", "music"),
     ("movies & tv", "video"),
+    ("movie", "video"),
     ("microsoft store", "store"),
     ("paint", "paint"),
     ("snipping tool", "snip"),
@@ -112,7 +115,28 @@ fn art_for(name: &str) -> Option<&'static str> {
     ART.iter().find(|t| t.0 == n).map(|t| t.1)
 }
 
+/// How icons are to look, as far as a window may change it for a moment while it draws.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Outfit {
+    pub fam: Fam,
+    pub own: bool,
+    pub glass: bool,
+    pub tint: Col,
+    pub shade: Option<bool>,
+    pub set: u8,
+}
 impl IconStore {
+    pub fn dress(&self) -> Outfit {
+        Outfit { fam: self.fam, own: self.own, glass: self.glass, tint: self.tint, shade: self.shade, set: set() }
+    }
+    pub fn put_on(&mut self, d: Outfit) {
+        (self.fam, self.own) = (d.fam, d.own);
+        if (self.glass, self.tint, self.shade) != (d.glass, d.tint, d.shade) {
+            (self.glass, self.tint, self.shade) = (d.glass, d.tint, d.shade);
+            self.masters.clear()
+        }
+        SET.store(d.set, std::sync::atomic::Ordering::Relaxed)
+    }
     /// Takes on the icon shapes of a style.
     pub fn suit(&mut self, th: &crate::theme::Theme) {
         self.fam = th.fam;
@@ -131,11 +155,11 @@ impl IconStore {
         let (rt, rx) = mpsc::channel();
         let jr = Arc::new(Mutex::new(jr));
         let wake = Arc::new(wake);
-        for _ in 0..3 {
+        for _ in 0..if cfg!(target_arch = "wasm32") { 0 } else { 3 } {
             let (jr, rt, wake) = (jr.clone(), rt.clone(), wake.clone());
             std::thread::spawn(move || loop {
                 let Ok(p) = jr.lock().unwrap().recv() else { break };
-                let img = if let Some(f) = p.strip_prefix("own:") { crate::pictures::path(f).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("thumb:") { thumb(f) } else { plat::icon(&p, 256) };
+                let img = if p.starts_with("ours:") { crate::sender::pics::file(&p).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(k) = p.strip_prefix("app:") { added(k).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("own:") { crate::pictures::path(f).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("thumb:") { thumb(f) } else { plat::icon(&p, 256) };
                 let img = img.and_then(|i| pack(&i));
                 if rt.send((p, img)).is_err() {
                     break;
@@ -143,7 +167,7 @@ impl IconStore {
                 wake();
             });
         }
-        IconStore { raw: HashMap::new(), open: Shelf::new(8 << 20), masters: Shelf::new(16 << 20), pending: HashSet::new(), tx, rx, fam: Fam::Mac, own: false, glass: true, tint: rgb(0x0a72f5), shade: None, mine: Default::default(), flip: false, era: 0 }
+        IconStore { raw: HashMap::new(), open: Shelf::new(8 << 20), masters: Shelf::new(16 << 20), pending: HashSet::new(), tx, rx, fam: Fam::Mac, own: false, glass: true, tint: rgb(0x0a72f5), shade: None, mine: Default::default(), folders: Default::default(), flip: false, era: 0 }
     }
     /// Collects finished loads; true when something new arrived.
     pub fn pump(&mut self) -> bool {
@@ -159,6 +183,17 @@ impl IconStore {
         any
     }
     pub fn raw(&mut self, path: &str) -> Option<Rc<Pixmap>> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            if self.raw.len() > 400 {
+                self.raw.clear()
+            }
+            if !self.raw.contains_key(path) {
+                let p = crate::guest::pixels("raw", path)?;
+                self.raw.insert(path.to_string(), pack(&p).map(Rc::new));
+                self.open.put(path.to_string(), Rc::new(p));
+            }
+        }
         if let Some(p) = self.open.get(&path.to_string()) {
             return Some(p);
         }
@@ -183,7 +218,11 @@ impl IconStore {
         self.open.clear()
     }
     /// Puts on people's own icons.
-    pub fn wear(&mut self, l: &std::collections::BTreeMap<String, String>) {
+    pub fn wear(&mut self, cfg: &crate::config::Config) {
+        if self.folders != cfg.dock_folders {
+            self.folders = cfg.dock_folders.clone()
+        }
+        let l = &cfg.icons;
         if self.mine == *l {
             return;
         }
@@ -199,7 +238,33 @@ impl IconStore {
     }
 
     /// Draws an app icon. `key` is a built-in name or an app id, `path` is where Windows finds the icon.
+    /// A folder of the Dock: up to nine small icons on a tile of glass.
+    fn folder(&mut self, c: &mut Canvas, l: &[crate::config::Pin], q: R, op: f32, st: IconStyle, dark: bool) {
+        let b = if self.fam == Fam::Mac { q.inset(q.w * 0.09) } else { q.inset(q.w * 0.04) };
+        let k = b.w * if self.fam == Fam::Mac { 0.225 } else { 0.16 };
+        c.rr(b, k, if dark { Col::WHITE.a(0.22 * op) } else { Col::WHITE.a(0.42 * op) });
+        c.stroke(b, k, 0.7, Col::WHITE.a(if dark { 0.25 } else { 0.6 } * op));
+        // four look better than nine as long as four are enough
+        let n = if l.len() > 4 { 3 } else { 2 };
+        let pad = b.w * if n == 2 { 0.10 } else { 0.09 };
+        let gap = b.w * if n == 2 { 0.04 } else { 0.03 };
+        let d = (b.w - 2. * pad - (n - 1) as f32 * gap) / n as f32;
+        for (i, p) in l.iter().take(n * n).enumerate() {
+            let y = if self.flip { n - 1 - i / n } else { i / n };
+            let s = r(b.x + pad + (i % n) as f32 * (d + gap), b.y + pad + y as f32 * (d + gap), d, d);
+            self.app(c, &p.key, &p.name, &p.path, s, op, st, dark)
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
     pub fn app(&mut self, c: &mut Canvas, key: &str, name: &str, path: &str, q: R, op: f32, st: IconStyle, dark: bool) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = path;
+            return crate::guest::log(crate::record::Op::App(key.into(), name.into(), q, op, st, dark, self.dress()));
+        }
+        if let Some(l) = self.folders.get(key).cloned() {
+            return self.folder(c, &l, q, op, st, dark);
+        }
         // tinted and clear icons are a Mac idea
         let st = if self.fam == Fam::Mac { st } else { IconStyle::Default };
         let need = (q.w * c.s).ceil() as u32;
@@ -208,7 +273,8 @@ impl IconStore {
         let art = if matches!(self.fam, Fam::Win10 | Fam::Win7) && !self.own { None } else { art_for(name) };
         let builtin = matches!(key, "finder" | "apps" | "settings" | "sysmon" | "trash" | "trash-full" | "folder" | "about" | "docs" | "maker") || art.is_some() || (path.is_empty() && tiles::known(key));
         let own = self.mine.get(key).or_else(|| self.mine.get(art?)).or_else(|| self.mine.get(match key { "trash-full" => "trash", "about" => "logo", _ => return None }));
-        if let Some(k) = own.map(|n| format!("own:{n}")) {
+        let added = || if key.starts_with("ours:") { Some(key.to_string()) } else { key.starts_with("sse:").then(|| format!("app:{key}")) };
+        if let Some(k) = own.map(|n| format!("own:{n}")).or_else(added) {
             let mk = (k.clone(), px, 0, false);
             if let Some(m) = self.masters.get(&mk) {
                 return c.image(&m, q, op);
@@ -261,6 +327,13 @@ impl IconStore {
     }
     /// File-type artwork for Finder.
     pub fn file(&mut self, c: &mut Canvas, path: &str, name: &str, dir: bool, q: R, accent: Col) {
+        #[cfg(target_arch = "wasm32")]
+        return crate::guest::log(crate::record::Op::File(path.into(), name.into(), dir, q, accent));
+        #[cfg(not(target_arch = "wasm32"))]
+        self.file_here(c, path, name, dir, q, accent)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn file_here(&mut self, c: &mut Canvas, path: &str, name: &str, dir: bool, q: R, accent: Col) {
         let ext = if dir { String::new() } else { name.rsplit_once('.').map(|x| x.1.to_lowercase()).unwrap_or_default() };
         if !dir && is_image(&ext) {
             if let Some(t) = self.thumb(path) {
@@ -314,6 +387,16 @@ fn unpack(b: &[u8]) -> Option<Pixmap> {
     let mut p = Pixmap::new(n(0)?, n(4)?)?;
     std::io::Read::read_exact(&mut flate2::read::DeflateDecoder::new(&b[8..]), p.data_mut()).ok()?;
     Some(p)
+}
+/// The picture of an app somebody added.
+fn added(k: &str) -> Option<std::path::PathBuf> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return crate::sse::picture(k);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = k;
+        None
+    }
 }
 fn thumb(p: &str) -> Option<Pixmap> {
     if std::fs::metadata(p).ok()?.len() > 60 << 20 {
@@ -567,9 +650,10 @@ fn draw_tile(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, d: Dre
     }
     let f = fit(p);
     let mut l = blank();
-    if let Shape::Tile(top, bottom) = f.kind {
-        // the maker already drew a tile: grow it to ours, its own colors filling the corners
-        l.image(p, f.place(TR.inset(-0.8)), 1.);
+    if let Shape::Tile(top, bottom) | Shape::Disc(top, bottom) = f.kind {
+        // the maker already drew a tile, or a disc of one color: grow it to ours, its own colors filling the corners
+        l.rr_grad(TR, k, top, bottom, false);
+        l.image(p, f.place(TR.inset(if matches!(f.kind, Shape::Disc(..)) { 2.5 } else { -0.8 })), 1.);
         l.clip_window(TR.inset(-0.05), k);
         match (st != IconStyle::Default).then(|| tiles::lift(&l.px, top, bottom)).flatten() {
             Some(g) => tiles::draw(c, g, top, bottom, true, k, d),
@@ -584,6 +668,8 @@ fn draw_tile(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, d: Dre
 enum Shape {
     /// Fills a square, maybe with rounded corners: colors along its top and bottom
     Tile(Col, Col),
+    /// A disc whose rim has one color all around, or one that changes evenly from top to bottom
+    Disc(Col, Col),
     Round,
     Free,
 }
@@ -640,10 +726,37 @@ fn fit(p: &Pixmap) -> Fit {
         }
         Col(s[0] as u8, s[1] as u8, s[2] as u8, 255)
     };
+    // the color just inside the outline, all the way around: does the drawing stand on a plate of its own?
+    let plate = || {
+        let mut rim: Vec<(f32, [f32; 3])> = vec![];
+        for i in 0..48 {
+            let (s, c) = (i as f32 / 48. * std::f32::consts::TAU).sin_cos();
+            // from outside inwards to the first solid point, and a little further
+            let Some(t) = (0..40).map(|j| 0.72 - j as f32 * 0.01).find(|t| { let (x, y) = (0.5 + c * t, 0.5 + s * t); (0. ..1.).contains(&x) && (0. ..1.).contains(&y) && solid(x, y) }) else { return None };
+            if t < 0.45 { return None }
+            let (x, y) = (0.5 + c * (t - 0.035), 0.5 + s * (t - 0.035));
+            let q = p.pixel((x0 + (bw as f32 * x) as i32).clamp(0, w - 1) as u32, (y0 + (bh as f32 * y) as i32).clamp(0, h - 1) as u32)?.demultiply();
+            rim.push((y, [q.red() as f32, q.green() as f32, q.blue() as f32]))
+        }
+        let mean = |f: &dyn Fn(f32) -> bool| {
+            let v: Vec<_> = rim.iter().filter(|r| f(r.0)).collect();
+            [0, 1, 2].map(|k| v.iter().map(|r| r.1[k]).sum::<f32>() / v.len().max(1) as f32)
+        };
+        let (a, b) = (mean(&|y| y < 0.2), mean(&|y| y > 0.8));
+        let even = rim.iter().filter(|r| (0..3).map(|k| (r.1[k] - a[k] - (b[k] - a[k]) * r.0).abs()).fold(0., f32::max) < 34.).count();
+        let col = |c: [f32; 3]| Col(c[0] as u8, c[1] as u8, c[2] as u8, 255);
+        (even >= 43).then(|| (col(a), col(b)))
+    };
     let kind = if square && edges {
         Shape::Tile(mean(0.05), mean(0.94))
-    } else if square && mids && empty {
-        Shape::Round
+    } else if square && mids {
+        match plate() {
+            Some((a, b)) if empty => Shape::Disc(a, b),
+            // rounder corners than most
+            Some((a, b)) => Shape::Tile(a, b),
+            None if empty => Shape::Round,
+            None => Shape::Free,
+        }
     } else {
         Shape::Free
     };
@@ -825,7 +938,7 @@ fn trash(c: &mut Canvas, full: bool, dark: bool) {
     let body = [(21., 18.), (79., 18.), (73., 85.), (69., 90.), (31., 90.), (27., 85.)];
     c.poly(&body, base(0.58));
     if full {
-        for (x, y, q, s) in [(38., 24., 11., 0xf4f6f9u32), (56., 20., 12., 0xffffff), (66., 28., 9., 0xe8ebf0), (47., 32., 12., 0xfafbfc), (60., 40., 11., 0xeef1f5), (38., 42., 10., 0xe6e9ee)] {
+        for (x, y, q, s) in [(37., 22., 11., 0xf4f6f9u32), (55., 18., 12., 0xffffff), (67., 25., 9., 0xf6c945), (46., 28., 11., 0x4f9df0), (60., 37., 11., 0xeef1f5), (38., 40., 10., 0xe6e9ee), (52., 46., 9., 0xef6a55)] {
             let n = 9;
             let pts: Vec<_> = (0..n)
                 .map(|i| {
@@ -877,7 +990,13 @@ mod tests {
         let red = rgb(0xd02020);
         assert!(matches!(fit(&pic(|c| c.rr(r(6., 6., 88., 88.), 18., red))).kind, Shape::Tile(..)));
         assert!(matches!(fit(&pic(|c| c.rect(r(0., 0., 100., 100.), red))).kind, Shape::Tile(..)));
-        assert!(matches!(fit(&pic(|c| c.circle(50., 50., 46., red))).kind, Shape::Round));
+        // one color all around carries on to the edge of the tile, whatever its outline
+        assert!(matches!(fit(&pic(|c| c.circle(50., 50., 46., red))).kind, Shape::Disc(..)));
+        let glyph = |c: &mut Canvas| { c.rr_grad(r(4., 4., 92., 92.), 30., rgb(0x5865f2), rgb(0x4752e0), false); c.circle(50., 50., 18., Col::WHITE) };
+        let (Shape::Tile(a, _) | Shape::Disc(a, _)) = fit(&pic(glyph)).kind else { panic!("rounder corners") };
+        assert!((a.0 as i32 - 0x58).abs() < 14 && a.2 > 200, "{a:?}");
+        // several colors around the rim are a drawing, not a plate
+        assert!(matches!(fit(&pic(|c| { c.circle(50., 50., 46., red); c.push(r(0., 0., 50., 100.), 1.); c.circle(50., 50., 46., rgb(0x20a040)); c.pop() })).kind, Shape::Round));
         assert!(matches!(fit(&pic(|c| c.poly(&[(50., 5.), (95., 95.), (5., 95.)], red))).kind, Shape::Free));
         // an old 32 pixel icon that Windows centers in a big empty picture still fills the tile
         let f = fit(&pic(|c| c.rr(r(40., 40., 20., 20.), 4., red)));
@@ -910,6 +1029,8 @@ mod tests {
         let v: Vec<Pixmap> = vec![
             pic(|c| { c.rr_grad(r(6., 6., 88., 88.), 20., rgb(0x7b83ff), rgb(0x4752e0), false); c.circle(50., 50., 20., Col::WHITE) }),
             pic(|c| { c.circle(50., 50., 47., rgb(0x1ed760)); c.line(&[(30., 42.), (70., 46.)], 6., Col::BLACK); c.line(&[(33., 55.), (66., 58.)], 5., Col::BLACK) }),
+            pic(|c| { c.rr_grad(r(4., 4., 92., 92.), 30., rgb(0x5865f2), rgb(0x5865f2), false); c.rr(r(28., 36., 44., 30.), 13., Col::WHITE); c.circle(41., 51., 4.6, rgb(0x5865f2)); c.circle(59., 51., 4.6, rgb(0x5865f2)) }),
+            pic(|c| { c.rr_grad(r(3., 3., 94., 94.), 47., rgb(0x111d2e), rgb(0x1387b8), false); c.circle(64., 38., 13., Col::WHITE); c.line(&[(12., 58.), (38., 66.), (62., 44.)], 9., Col::WHITE) }),
             pic(|c| { c.poly(&[(20., 20.), (90., 8.), (90., 92.), (20., 80.), (60., 50.)], rgb(0x2080d8)) }),
             pic(|c| { c.rr(r(38., 38., 24., 24.), 3., rgb(0x20a060)); c.line(&[(44., 50.), (56., 50.)], 3., Col::WHITE) }),
             pic(|c| { c.rect(r(0., 0., 100., 100.), rgb(0x181818)); c.circle(50., 50., 26., rgb(0xe03030)) }),

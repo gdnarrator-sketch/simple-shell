@@ -19,7 +19,7 @@ pub const CHANNELS: &[(&str, &str, &str, bool)] = &[
 pub fn channel(i: usize) -> String {
     hex(&sha(format!("isender community 1: {}", CHANNELS[i].0).as_bytes()))
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Role {
     #[default]
     Member,
@@ -64,7 +64,8 @@ pub struct Report {
     /// They can't write until someone has looked
     pub held: bool,
 }
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Town {
     pub open: bool,
     pub owner: String,
@@ -74,9 +75,12 @@ pub struct Town {
     pub listed: i64,
     pub reports: Vec<Report>,
     pub names: HashMap<String, Person>,
+    #[serde(skip)]
     ids: HashSet<String>,
     /// Reactions that came before what they are about
+    #[serde(skip)]
     early: Vec<Event>,
+    #[serde(skip)]
     pace: HashMap<String, VecDeque<i64>>,
 }
 impl Town {
@@ -242,6 +246,19 @@ pub fn read_relays(d: &[u8]) -> Vec<String> {
     let ok = |s: &str| s.len() < 120 && s.strip_prefix("wss://").is_some_and(|h| h.contains('.') && !h.starts_with('.') && h.chars().all(|c| c.is_ascii_alphanumeric() || "-./_".contains(c)));
     v["relays"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).map(|s| s.trim_end_matches('/').to_string()).filter(|s| ok(s)).take(4).collect()
 }
+/// iSender's own pictures, from the same page, so changing one doesn't need a new version either: what it is for,
+/// its file in the `community` folder, and the fingerprint the file must have.
+pub fn read_pictures(d: &[u8]) -> Vec<(String, String, String)> {
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(d) else { return vec![] };
+    let word = |s: &str, dot: bool| (1..=60).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || dot && b == b'.') && !s.contains("..");
+    v["pictures"].as_object().into_iter().flatten().filter_map(|(k, p)| {
+        let (f, s) = (p["file"].as_str()?, p["sha256"].as_str()?.to_lowercase());
+        let good = PICTURES.contains(&k.as_str()) && word(f, true) && [".png", ".jpg", ".webp"].iter().any(|e| f.ends_with(e)) && s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
+        good.then(|| (k.clone(), f.to_string(), s))
+    }).collect()
+}
+/// What can be changed that way: the profile picture, and the one that greets people.
+pub const PICTURES: &[&str] = &["profile", "welcome"];
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -291,6 +308,10 @@ mod tests {
     fn relays_can_be_added_later() {
         let l = read_relays(br#"{"owner":"","relays":["wss://a.example.org/","ws://open.example.org","wss://x y.org","wss://localhost","https://b.org","wss://c.example.org/path"]}"#);
         assert_eq!(l, ["wss://a.example.org", "wss://c.example.org/path"]);
+        let sum = "ab".repeat(32);
+        let page = format!(r#"{{"pictures":{{"profile":{{"file":"face-2.png","sha256":"{sum}"}},"welcome":{{"file":"../up.png","sha256":"{sum}"}},"dock":{{"file":"a.png","sha256":"{sum}"}}}}}}"#);
+        assert_eq!(read_pictures(page.as_bytes()), [("profile".to_string(), "face-2.png".to_string(), sum)]);
+        assert!(read_pictures(page.replace("abab", "zz").as_bytes()).is_empty() && read_pictures(b"[]").is_empty());
         assert!(read_owner(br#"{"owner":""}"#).is_none() && read_relays(b"{}").is_empty());
     }
     #[test]

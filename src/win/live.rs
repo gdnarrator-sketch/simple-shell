@@ -13,9 +13,19 @@ use windows::Win32::Graphics::Dxgi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-#[derive(Clone, Copy, PartialEq, Default)]
+/// One of our own scenes, or a video.
+#[derive(Clone, PartialEq, Debug)]
+pub enum What {
+    Scene(usize),
+    Film(std::path::PathBuf),
+}
+/// What a name in the settings stands for.
+pub fn what(name: &str) -> Option<What> {
+    crate::live::index(name).map(What::Scene).or_else(|| crate::film::file(name).map(What::Film))
+}
+#[derive(Clone, PartialEq, Default)]
 pub struct Want {
-    pub scene: Option<usize>,
+    pub scene: Option<What>,
     pub fps: u32,
     pub still: bool,
 }
@@ -27,6 +37,7 @@ static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::ne
 
 /// Tells the painter what to show. Cheap to call often.
 pub fn want(w: Want) {
+    let any = w.scene.is_some();
     {
         let mut g = WANT.lock().unwrap();
         if *g == w {
@@ -35,7 +46,7 @@ pub fn want(w: Want) {
         *g = w;
     }
     NEWS.notify_all();
-    if w.scene.is_some() {
+    if any {
         BORN.call_once(|| {
             std::thread::spawn(run);
         })
@@ -77,6 +88,8 @@ struct Stage {
     view: Option<ID3D11RenderTargetView>,
     buf: ID3D11Buffer,
     size: (u32, u32),
+    what: What,
+    film: Option<super::film::Film>,
     // kept alive for as long as they are bound
     _keep: (ID3D11Device, ID3D11VertexShader, ID3D11PixelShader),
 }
@@ -84,6 +97,7 @@ impl Drop for Stage {
     fn drop(&mut self) {
         WINDOW.store(0, std::sync::atomic::Ordering::Relaxed);
         self.view = None;
+        self.film = None;
         unsafe {
             self.ctx.ClearState();
             self.ctx.Flush();
@@ -105,19 +119,22 @@ fn compile(entry: PCSTR, kind: PCSTR) -> Result<ID3DBlob> {
     code.ok_or_else(Error::empty)
 }
 impl Stage {
-    fn new() -> Result<Stage> {
+    fn new(what: &What) -> Result<Stage> {
+        let entry = crate::live::entry(if let What::Scene(n) = what { *n } else { 0 });
+        let film = matches!(what, What::Film(_));
         unsafe {
             let inst: HINSTANCE = GetModuleHandleW(None)?.into();
             RegisterClassExW(&WNDCLASSEXW { cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(wndproc), hInstance: inst, lpszClassName: w!("SimpleShell.live"), ..Default::default() });
             let (w, h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
             let kind = if std::env::var("SS_GPU").as_deref() == Ok("warp") { D3D_DRIVER_TYPE_WARP } else { D3D_DRIVER_TYPE_HARDWARE };
             let (mut dev, mut ctx) = (None, None);
-            D3D11CreateDevice(None, kind, HMODULE::default(), D3D11_CREATE_DEVICE_SINGLETHREADED, Some(&[D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0]), D3D11_SDK_VERSION, Some(&mut dev), None, Some(&mut ctx))?;
+            let how = if film { D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT } else { D3D11_CREATE_DEVICE_SINGLETHREADED };
+            D3D11CreateDevice(None, kind, HMODULE::default(), how, Some(&[D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0]), D3D11_SDK_VERSION, Some(&mut dev), None, Some(&mut ctx))?;
             let (dev, ctx) = (dev.ok_or_else(Error::empty)?, ctx.ok_or_else(Error::empty)?);
             let bytes = |b: &ID3DBlob| std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize());
             let (mut vs, mut ps, mut buf) = (None, None, None);
             dev.CreateVertexShader(bytes(&compile(s!("vs"), s!("vs_4_0"))?), None, Some(&mut vs))?;
-            dev.CreatePixelShader(bytes(&compile(s!("ps"), s!("ps_4_0"))?), None, Some(&mut ps))?;
+            dev.CreatePixelShader(bytes(&compile(PCSTR(entry.as_ptr()), s!("ps_4_0"))?), None, Some(&mut ps))?;
             let d = D3D11_BUFFER_DESC { ByteWidth: 16, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, ..Default::default() };
             dev.CreateBuffer(&d, None, Some(&mut buf))?;
             // a wallpaper gives way to everything else on the card
@@ -125,7 +142,7 @@ impl Stage {
             let win = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("SimpleShell.live"), &hs("Live wallpaper"), WS_POPUP, 0, 0, w, h, None, None, Some(inst), None)?;
             let f: IDXGIFactory2 = dev.cast::<IDXGIDevice>()?.GetAdapter()?.GetParent()?;
             // three quarters of the pixels in each direction, stretched: these scenes are soft
-            let (bw, bh) = if w * h > 2_500_000 { (w * 3 / 4, h * 3 / 4) } else { (w, h) };
+            let (bw, bh) = if w * h > 2_500_000 && !film { (w * 3 / 4, h * 3 / 4) } else { (w, h) };
             let mut sd = DXGI_SWAP_CHAIN_DESC1 { Width: bw as u32, Height: bh as u32, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT, BufferCount: 2, Scaling: DXGI_SCALING_STRETCH, SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD, AlphaMode: DXGI_ALPHA_MODE_IGNORE, ..Default::default() };
             let chain = match f.CreateSwapChainForHwnd(&dev, win, &sd, None, None) {
                 Ok(c) => c,
@@ -137,8 +154,11 @@ impl Stage {
                 }
             };
             let _ = f.MakeWindowAssociation(win, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
-            let mut s = Stage { h: win, ctx, chain, view: None, buf: buf.ok_or_else(Error::empty)?, size: (bw as u32, bh as u32), _keep: (dev, vs.ok_or_else(Error::empty)?, ps.ok_or_else(Error::empty)?) };
+            let mut s = Stage { h: win, ctx, chain, view: None, buf: buf.ok_or_else(Error::empty)?, size: (bw as u32, bh as u32), what: what.clone(), film: None, _keep: (dev, vs.ok_or_else(Error::empty)?, ps.ok_or_else(Error::empty)?) };
             s.target()?;
+            if let What::Film(p) = what {
+                s.film = Some(super::film::Film::new(&s._keep.0, p)?)
+            }
             WINDOW.store(win.0 as isize, std::sync::atomic::Ordering::Relaxed);
             Ok(s)
         }
@@ -152,7 +172,21 @@ impl Stage {
             Ok(())
         }
     }
-    fn draw(&self, scene: usize, t: f32) -> Result<()> {
+    /// Draws the picture for this moment. False when a video has no new one yet.
+    fn draw(&self, t: f32) -> Result<bool> {
+        let scene = match (&self.what, &self.film) {
+            (What::Film(_), Some(f)) => unsafe {
+                f.go(true);
+                let b: ID3D11Texture2D = self.chain.GetBuffer(0)?;
+                let new = f.draw(&b, self.size.0, self.size.1)?;
+                if new {
+                    self.chain.Present(1, DXGI_PRESENT(0)).ok()?
+                }
+                return Ok(new);
+            },
+            (What::Scene(n), _) => *n,
+            _ => return Ok(false),
+        };
         let (w, h) = self.size;
         let v = [w as f32, h as f32, t, scene as f32];
         unsafe {
@@ -166,7 +200,8 @@ impl Stage {
             x.OMSetRenderTargets(Some(&[self.view.clone()]), None);
             x.RSSetViewports(Some(&[D3D11_VIEWPORT { TopLeftX: 0., TopLeftY: 0., Width: w as f32, Height: h as f32, MinDepth: 0., MaxDepth: 1. }]));
             x.Draw(3, 0);
-            self.chain.Present(1, DXGI_PRESENT(0)).ok()
+            self.chain.Present(1, DXGI_PRESENT(0)).ok()?;
+            Ok(true)
         }
     }
 }
@@ -178,19 +213,27 @@ fn run() {
     let mut idle = Instant::now();
     let mut tries = 0;
     loop {
-        let w = *WANT.lock().unwrap();
-        let Some(n) = w.scene else {
+        let w = WANT.lock().unwrap().clone();
+        let Some(n) = &w.scene else {
             stage = None;
             let g = WANT.lock().unwrap();
             let _g = NEWS.wait_while(g, |w| w.scene.is_none()).unwrap();
             tries = 0;
             continue;
         };
+        if stage.as_ref().is_some_and(|s| s.what != *n) {
+            stage = None
+        }
         if stage.is_none() {
-            match Stage::new() {
+            match Stage::new(n) {
                 Ok(s) => {
-                    // drawn before it is seen
-                    let _ = s.draw(n, t);
+                    // drawn before it is seen; a video takes a moment to begin
+                    for _ in 0..100 {
+                        if s.draw(t).unwrap_or(true) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(20))
+                    }
                     unsafe {
                         let _ = ShowWindow(s.h, SW_SHOWNOACTIVATE);
                     }
@@ -232,6 +275,9 @@ fn run() {
         }
         if w.still {
             // keep the last frame up without drawing, but stay responsive
+            if let Some(f) = &s.film {
+                f.go(false)
+            }
             last = Instant::now();
             let _ = idle;
             let g = WANT.lock().unwrap();
@@ -242,14 +288,47 @@ fn run() {
         let dt = last.elapsed().as_secs_f32().min(0.2);
         last = Instant::now();
         t = (t + dt) % 7200.;
-        if s.draw(n, t).is_err() {
+        if s.draw(t).is_err() {
             stage = None;
             tries += 1;
+            if tries > 2 {
+                // the still picture beneath it stays
+                FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+                let g = WANT.lock().unwrap();
+                let _g = NEWS.wait_while(g, |x| *x == w).unwrap();
+                tries = 0
+            }
             continue;
         }
         let frame = Duration::from_secs_f32(1. / w.fps.clamp(5, 60) as f32);
         if let Some(d) = frame.checked_sub(last.elapsed()) {
             std::thread::sleep(d)
+        }
+    }
+}
+
+/// How many pictures of a video reach the screen in two seconds.
+#[cfg(test)]
+pub fn play_test(p: &std::path::Path) -> Result<usize> {
+    let s = Stage::new(&What::Film(p.into()))?;
+    let (t, mut n) = (Instant::now(), 0);
+    while t.elapsed() < Duration::from_secs(4) && n < 30 {
+        n += s.draw(0.)? as usize;
+        std::thread::sleep(Duration::from_millis(10))
+    }
+    Ok(n)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Every scene's program is one the card's compiler accepts.
+    #[test]
+    fn every_scene_compiles() {
+        compile(s!("vs"), s!("vs_4_0")).unwrap();
+        for n in 0..crate::live::ALL.len() {
+            let t = Instant::now();
+            assert!(compile(PCSTR(crate::live::entry(n).as_ptr()), s!("ps_4_0")).is_ok(), "scene {n}");
+            eprintln!("scene {n}: {:?}", t.elapsed())
         }
     }
 }

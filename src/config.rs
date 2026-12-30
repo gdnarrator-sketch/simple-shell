@@ -28,6 +28,14 @@ pub struct Pin {
     pub path: String,
 }
 
+/// Something on the desktop, by its place on the grid there.
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Widget {
+    pub kind: String,
+    pub col: i32,
+    pub row: i32,
+}
 /// Where the taskbar or panel is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum PanelPos {
@@ -52,6 +60,11 @@ pub struct Config {
     pub accent: usize,
     /// 0 = ultra clear, 1 = fully tinted
     pub glass: f32,
+    /// How much of what is behind the glass is hidden, on top of the slider
+    pub glass_veil: f32,
+    /// Off: the looks made of Liquid Glass are drawn like the one in `flat_look`
+    pub liquid_glass: bool,
+    pub flat_look: Look,
     pub icon_style: IconStyle,
     /// Light or dark, for clear and tinted icons
     pub icon_shade: Mode,
@@ -123,7 +136,32 @@ pub struct Config {
     pub mac_titlebars: bool,
     pub titlebar_exclude: Vec<String>,
     pub mac_shortcuts: bool,
+    /// What happens in each corner of the screen, see `corners`
+    pub corners: [String; 4],
+    /// Folders in the Dock: what is in the pin of that key
+    pub dock_folders: std::collections::BTreeMap<String, Vec<Pin>>,
+    /// Remembers what was copied, until the computer is turned off
+    pub clips: bool,
+    /// Zones appear while a window is dragged with Shift held, and which ones
+    pub snap_zones: bool,
+    pub snap_layout: u8,
+    pub sets: Vec<crate::zones::Set>,
+    /// Stage Manager: the app in use in the middle, the others at the side
+    pub stage: bool,
+    /// Print Screen opens our screenshot tool
+    pub shot_keys: bool,
     pub hide_desktop_icons: bool,
+    /// Where the icons on the desktop begin: true for the left. None follows the look
+    pub desktop_left: Option<bool>,
+    /// Icons somebody has put somewhere: column from that side, and row
+    pub desktop_places: std::collections::BTreeMap<String, (u16, u16)>,
+    pub widgets: Vec<Widget>,
+    /// The place the weather is shown for: its name, and where it is
+    pub city: String,
+    pub city_at: (f32, f32),
+    pub fahrenheit: bool,
+    /// What is on the sticky note
+    pub sticky: String,
     pub pause_in_games: bool,
     pub reduce_motion: bool,
     pub focus: bool,
@@ -221,6 +259,8 @@ pub struct Config {
     pub guard_startup: bool,
     /// Opened apps get no administrator rights without a yes
     pub guard_apps: bool,
+    /// Ask before a downloaded program that nobody has signed opens for the first time
+    pub guard_unsigned: bool,
     /// Ask VirusTotal about new programs, with the person's own key
     pub guard_online: bool,
     // ---- on a Mac
@@ -250,7 +290,10 @@ impl Default for Config {
             look: Look::GoldenGate,
             mode: Mode::Light,
             accent: 0,
-            glass: 0.45,
+            glass: 0.5,
+            glass_veil: 0.,
+            liquid_glass: true,
+            flat_look: Look::Sequoia,
             icon_style: IconStyle::Default,
             icon_shade: Mode::Auto,
             icon_tint: 0,
@@ -305,7 +348,22 @@ impl Default for Config {
             mac_titlebars: true,
             titlebar_exclude: vec![],
             mac_shortcuts: true,
+            widgets: vec![],
+            city: String::new(),
+            city_at: (0., 0.),
+            fahrenheit: true,
+            sticky: String::new(),
+            corners: Default::default(),
+            dock_folders: Default::default(),
+            clips: false,
+            snap_zones: true,
+            snap_layout: 0,
+            sets: vec![],
+            stage: false,
+            shot_keys: true,
             hide_desktop_icons: false,
+            desktop_left: None,
+            desktop_places: Default::default(),
             pause_in_games: true,
             reduce_motion: false,
             focus: false,
@@ -375,6 +433,7 @@ impl Default for Config {
             guard_on: true,
             guard_startup: true,
             guard_apps: true,
+            guard_unsigned: true,
             guard_online: false,
             mac_hide_dock: true,
             mac_app_menus: true,
@@ -391,6 +450,13 @@ impl Default for Config {
     }
 }
 pub fn dir() -> PathBuf {
+    #[cfg(target_arch = "wasm32")]
+    return crate::guest::ask_text("home", "").unwrap_or_default().into();
+    #[cfg(not(target_arch = "wasm32"))]
+    here()
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn here() -> PathBuf {
     #[cfg(target_os = "macos")]
     if let Ok(h) = std::env::var("HOME") {
         let p = PathBuf::from(h).join("Library/Application Support/SimpleShell");
@@ -403,6 +469,69 @@ pub fn dir() -> PathBuf {
     p
 }
 impl Config {
+    /// The look everything is drawn in: the chosen one, unless its Liquid Glass is switched off.
+    pub fn style(&self) -> Look {
+        if self.glassy() && !self.liquid_glass && self.over.is_none() && self.flat_look.fam() == Fam::Mac { self.flat_look } else { self.look }
+    }
+    /// Whether the chosen look is one of those made of Liquid Glass.
+    pub fn glassy(&self) -> bool {
+        matches!(self.look, Look::GoldenGate | Look::Tahoe)
+    }
+    /// Every pinned app, also the ones in folders.
+    pub fn pins(&self) -> impl Iterator<Item = &Pin> {
+        self.dock_pins.iter().flat_map(|p| match self.dock_folders.get(&p.key) {
+            Some(f) => f.iter().collect::<Vec<_>>(),
+            None => vec![p],
+        })
+    }
+    pub fn pinned(&self, k: &str) -> bool {
+        self.pins().any(|p| p.key == k)
+    }
+    /// Drops one pin onto another: both end up in a folder, in the place of the second.
+    pub fn fold(&mut self, k: &str, onto: &str) {
+        let folder = |k: &str| k.starts_with("folder:");
+        if k == onto || folder(k) || !self.dock_pins.iter().any(|p| p.key == onto) {
+            return;
+        }
+        let Some(i) = self.dock_pins.iter().position(|p| p.key == k) else { return };
+        let p = self.dock_pins.remove(i);
+        if folder(onto) {
+            return self.dock_folders.entry(onto.into()).or_default().push(p);
+        }
+        let n = (1..).find(|n| !self.dock_folders.contains_key(&format!("folder:{n}"))).unwrap_or(1);
+        let key = format!("folder:{n}");
+        let Some(t) = self.dock_pins.iter_mut().find(|p| p.key == onto) else { return };
+        let first = std::mem::replace(t, Pin { key: key.clone(), name: "Folder".into(), path: String::new() });
+        self.dock_folders.insert(key, vec![first, p]);
+    }
+    /// Takes one app out of its folder and puts it beside it, or all of them with "". A folder for one app is none.
+    pub fn unfold(&mut self, f: &str, k: &str) {
+        let Some(at) = self.dock_pins.iter().position(|p| p.key == f) else { return };
+        let Some(l) = self.dock_folders.get_mut(f) else { return };
+        let mut out: Vec<Pin> = if k.is_empty() { std::mem::take(l) } else { l.iter().position(|p| p.key == k).map(|i| l.remove(i)).into_iter().collect() };
+        if l.len() < 2 {
+            let rest = std::mem::take(l);
+            self.dock_folders.remove(f);
+            self.dock_pins.remove(at);
+            let mut all = rest;
+            all.append(&mut out);
+            for (i, p) in all.into_iter().enumerate() {
+                self.dock_pins.insert(at + i, p)
+            }
+        } else if let Some(p) = out.pop() {
+            self.dock_pins.insert(at + 1, p)
+        }
+    }
+    /// Takes an app out of the Dock, wherever it is there; a folder goes with everything in it.
+    pub fn unpin(&mut self, k: &str) {
+        self.dock_pins.retain(|p| p.key != k);
+        self.dock_folders.remove(k);
+        let in_folder: Vec<String> = self.dock_folders.iter().filter(|f| f.1.iter().any(|p| p.key == k)).map(|f| f.0.clone()).collect();
+        for f in in_folder {
+            self.unfold(&f, k);
+            self.dock_pins.retain(|p| p.key != k)
+        }
+    }
     /// Puts the apps that come with Simple Shell into the Dock, once, and Wayfarer in front of them as soon as it is there.
     pub fn pin_core(&mut self, wayfarer: Option<&str>) {
         if let Some(p) = wayfarer.filter(|_| !self.pins_core) {
@@ -491,7 +620,7 @@ impl Config {
             Mode::Dark => true,
             Mode::Auto => {
                 use chrono::Timelike;
-                let h = chrono::Local::now().hour();
+                let h = crate::clock::now().hour();
                 !(7..19).contains(&h)
             }
         }
@@ -501,6 +630,30 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn folders_in_the_dock() {
+        let p = |k: &str| Pin { key: k.into(), name: k.into(), path: String::new() };
+        let mut c = Config { dock_pins: ["a", "b", "c", "d"].map(p).to_vec(), ..Default::default() };
+        let keys = |c: &Config| c.dock_pins.iter().map(|p| p.key.clone()).collect::<Vec<_>>().join(" ");
+        c.fold("d", "b");
+        assert_eq!((keys(&c), c.pins().map(|p| p.key.clone()).collect::<String>()), ("a folder:1 c".into(), "abdc".into()));
+        c.fold("a", "folder:1");
+        assert_eq!((keys(&c), c.dock_folders["folder:1"].len(), c.pinned("a")), ("folder:1 c".into(), 3, true));
+        // folders don't go into folders, and nothing goes into itself
+        c.fold("folder:1", "c");
+        c.fold("c", "c");
+        assert_eq!(keys(&c), "folder:1 c");
+        c.unfold("folder:1", "d");
+        assert_eq!((keys(&c), c.dock_folders["folder:1"].len()), ("folder:1 d c".into(), 2));
+        c.unpin("b");
+        assert_eq!((keys(&c), c.dock_folders.len()), ("a d c".into(), 0));
+        c.fold("c", "a");
+        c.unfold("folder:1", "");
+        assert_eq!(keys(&c), "a c d");
+        c.fold("c", "a");
+        c.unpin("folder:1");
+        assert_eq!((keys(&c), c.dock_folders.len()), ("d".into(), 0));
+    }
     #[test]
     fn settings_from_a_newer_version_are_kept_where_possible() {
         let c = Config::read(r#"{"look":"Hologram","user_name":"Xan","setup_done":true,"dock_size":"huge","something_new":[1]}"#);

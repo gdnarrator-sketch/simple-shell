@@ -1,5 +1,100 @@
 # What's new
 
+## 0.75
+
+The biggest version so far, and the last one of Simple Shell. **SimpleOS** carries on from 0.8, on Windows, with the newest macOS look and everything you added: your themes, plugins and `.sse` apps. Simple Shell stays here for everybody who loves it, and what you have installed keeps working.
+
+**New since the second test build**
+
+- **Videos in a window of their own**: pick one and press Space, or right-click and choose Preview. Glass controls float over the picture, with 15 seconds back and on, speed, the whole screen, and a small window that stays in front (Windows)
+- **Liquid Glass, remastered**: a thicker edge that folds in more of the picture and splits its colors a little, a line of light in the color of what's behind, and a Dock that is as clear in light mode as in dark mode
+- **How much glass?** Settings > Appearance shows your desktop with the real Dock on it, a slider from clear to tinted, and one for the opacity. Setup asks too
+- **Liquid Glass can be turned off.** Golden Gate and Tahoe then look like Sequoia, or any earlier macOS you pick, and keep their wallpaper
+- **Setup looks like the newest Mac's**, up to the last “welcome”
+- **The names above the Dock** are drops of glass with a point
+- **The island and the notch** run out into glass when they open, and say the name of a new song for a moment
+- **App icons fill their tile** if they bring a color of their own
+- **Blades**, a new wallpaper in yellow and orange, for Golden Gate
+- Spotlight can show one kind of answer only: Tab goes through apps, settings, files and folders
+
+**Windows and desktop**
+
+- **Stage Manager**, **hot corners** in every look, **snap zones** when you hold Shift, and **window sets** that bring your apps back where they were
+- **Folders in the Dock**, and a middle click opens another window of an app
+- **Widgets**: clock, calendar, weather, forecast, battery, this PC, music and a note
+- **Your desktop, your order**: drag icons anywhere, tidy them up, or hide them
+
+**Tools**
+
+- **Clipboard history** with Win+V, once you turn it on. It stays in memory, and passwords from password managers are left out
+- **Screenshots** with Print Screen or Win+Shift+S, to draw on, cut, and copy text from. **Screen recording** as an MP4, without sound for now
+- **A volume for each app**, in Control Center and in Settings > Sound
+
+**Make it yours**
+
+- **The Theme Store**: themes, wallpapers and live wallpapers by other people, free, without an account. Somebody of our team looks at each one first
+- **Art for every place**, from Big Sur to Golden Gate, with a light and a dark picture. **Your own videos as live wallpapers**, and four new ones by us
+- **Icon packs** from a .zip or a folder
+
+**Under the hood**
+
+- **`.sse` apps** run in a sealed box where they can't see your files, the internet or other apps. Calculator is the first, and iSender and Settings are made this way now
+- **The download is a setup now.** Open it once and Simple Shell is in your Start menu and on your desktop
+- **Every tweak can be taken back**, one by one, in Settings > Performance
+- **If a new version doesn't start, the one before comes back by itself**
+- **Our own question for unsigned downloads**, with where they came from and what the check found
+- iSender's community can be read without an account
+- The Dock draws more than twice as fast
+- Solved: maximized windows could end up under the bar at the top and behind the Dock. Our title bars stay in front of the windows they belong to
+
+## 0.75 alpha 2
+
+The second test build. Everything from alpha 1 is in it.
+
+- **Stage Manager**: the app you use has the middle of the screen, the others wait at the side as small pictures. Click one to swap, or hold Shift to have both. In the Window menu, in Control Center and in Settings
+- **Hot corners, in every look**: rest the pointer in a corner to see all windows, the desktop, your apps, the clipboard and more. A different one for each corner
+- **Snap zones**: hold Shift while you drag a window, and drop it into one of the zones. Seven layouts. Win and the arrow keys reach the quarters now too, and our own windows snap into quarters at the edges of the screen
+- **Window sets**: save the windows that are open, and one click brings those apps back later, each where it was
+- **Folders in the Dock**: hold an app over another one and let go. Drop more in, name it, or take them out again. In every look with a Dock or taskbar
+- **Middle click** on an app in the Dock or taskbar opens another window of it
+- **Clipboard history**, with Win+V: the last 50 things you copied, text, pictures and files. Search it, pin what you need often. It is off until you turn it on, it stays in memory, and passwords from password managers are left out
+- **Our own screenshot tool**, with Print Screen or Win+Shift+S: an area, a window or the screen. Afterwards you can draw on the picture, put blocks over what nobody should read, cut it, and copy the text in it
+- **Screen recording**, of the whole screen or a part of it, as an MP4. Without sound for now
+- **A volume for each app**, in Control Center behind the arrow beside Sound, and in Settings > Sound
+- **Every tweak can be taken back.** Settings > Performance lists what you changed and when. Undo one of them, or everything since a certain point
+- **If a new version doesn't start, the one before comes back by itself** after the second try, and tells you so
+- **Golden Gate's glass** is thicker, and the symbols in Control Center are bolder
+- Solved: **the buttons in the setup window didn't react to clicks** in alpha 1
+- Solved: the title bars we put on other apps' windows could slip behind them, for example when you clicked them. They stay in front now, and windows follow them smoothly
+- Escape closes the overview of all windows
+
+## 0.75 alpha 1
+
+The first test build on the way to 0.75. Things can break or look unfinished.
+
+- **Apps of a new kind: `.sse`.** They run in a sealed box where they can't see your files, the internet or other apps, take on whichever look you use, and open at once. Double-click one to add it. Before it is added you see who says they made it and what it may do
+- **Calculator**, the first of them, with a history that stays
+- **iSender and Settings are `.sse` apps now.** They look and feel the same, but run in the sealed box: the key to your account stays outside of iSender's window, and pictures people send you are opened inside of it. If a box ever fails, the window goes on without it
+- **The download is a setup now.** Open it once and Simple Shell is in your Start menu and on your desktop, without a folder to dig in
+- **The Theme Store**: themes, wallpapers and live wallpapers by other people, free, and without an account. Somebody of our team looks at each one before it shows up. Share your own from the same window
+- **Liquid Glass, measured again.** Its edges now bend like the real one's, compared pixel by pixel with pictures of a real Dock and of the Control Centers of Tahoe and Golden Gate, which each have their own glass. It is a little faster than before
+- **Control Center** in the new glass, with the sizes and sliders of the real one
+- **Art for every place**: Golden Gate, Tahoe, Sequoia, Sonoma, Ventura, Monterey and Big Sur each start with an abstract wallpaper of their own now, painted by us, with a light and a dark picture in one HEIC. The landscapes of the real places are one row below in Settings > Wallpaper. Sixteen Dots is new too, for people who like it plain
+- **Your own videos as live wallpapers**, and four new ones by us: Liquid Color, and three for OLED screens, Event Horizon, Deep Space and Night Bloom
+- **Widgets** on the desktop: clock, calendar, weather, forecast, battery, this PC, music and a note
+- **A new setup**, closer to a Mac's. It can also put our startup and lock screens in place
+- **Read iSender's community without an account**
+- **Your desktop, your order**: drag icons anywhere, let them begin on the left or on the right, and tidy them up again from the right-click menu. If there are many, they get a little smaller so that all of them fit. Hiding them is in the same menu
+- **Icon packs**: pick a .zip or a folder, and its pictures are matched to your apps
+- **The Dock draws more than twice as fast** while icons grow and shrink under the pointer. It looks exactly as before, in every look and theme
+- **Our own question for unsigned downloads.** Before a downloaded program that nobody has signed opens for the first time, you see where it came from and what the check found. Each program is asked about once, and “Don't show ever again” turns it off. Harmful ones are always stopped
+- Simple Shell Defender notices new scheduled tasks that give orders to Windows by themselves
+- **A new update page**, and a picture of its own for every version
+- iSender's own pictures can change without a new version
+- Solved: maximized windows, such as Wayfarer, Edge or Discord, could end up under the bar at the top and behind the Dock, because Windows took their room back
+- The places in Windows 7's Start menu, like Computer and Documents, and the folders in Windows 11's have a right-click menu now
+- Solved: with administrator rights for everything, some programs opened from Simple Shell stopped with “unable to start correctly”
+
 ## 0.7.1
 
 A quick one, because of spam, with a few things on top.

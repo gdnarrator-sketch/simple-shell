@@ -1,6 +1,13 @@
+pub mod install;
 pub mod account;
 pub mod boot;
 pub mod control;
+pub mod clips;
+pub mod folder;
+pub mod stage;
+pub mod shot;
+pub mod markup;
+pub mod zones;
 pub mod diag;
 pub mod dock;
 pub mod finder;
@@ -14,9 +21,12 @@ pub mod notify;
 pub mod settings;
 pub mod spotlight;
 pub mod switcher;
+pub mod widgets;
 pub mod window;
 pub mod desktop;
+pub mod movie;
 pub mod panel;
+pub mod player;
 pub mod sender;
 pub mod setup;
 pub mod start;
@@ -34,5 +44,10 @@ fn icons7_net(ui: &mut crate::ui::Ui, q: crate::gfx::R) {
 }
 pub mod maps;
 pub mod space;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod sse;
+pub mod store;
+pub mod stranger;
+pub mod verlogo;
 pub mod terminal;
 pub mod tray;

@@ -293,6 +293,9 @@ impl Panel {
             if resp.clicked {
                 open_or_run(ui, it)
             }
+            if resp.middle {
+                dock::another(ui.cx, it)
+            }
             if resp.right {
                 let m = dock::context(ui.cx, it);
                 ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, near(ui.cx, b.cx(), q, 2.))))

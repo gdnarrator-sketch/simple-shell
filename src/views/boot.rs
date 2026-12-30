@@ -63,11 +63,11 @@ pub(super) fn pic(ui: &mut Ui) -> std::sync::Arc<Pixmap> {
         return p.clone();
     }
     let th = &ui.cx.th;
-    let k = format!("big-{}-{}", th.look.name(), th.dark);
+    let k = format!("big-{}-{}", ui.cx.cfg.look.name(), th.dark);
     if let Some(p) = ui.cx.walls.get(&k) {
         return p.clone();
     }
-    let p = std::sync::Arc::new(crate::wallpaper::render(th.look, th.dark, 1280, 800));
+    let p = std::sync::Arc::new(crate::wallpaper::render(ui.cx.cfg.look, th.dark, 1280, 800));
     ui.cx.walls.retain(|k, _| !k.starts_with("big-"));
     ui.cx.walls.insert(k, p.clone());
     p

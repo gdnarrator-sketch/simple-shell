@@ -101,6 +101,7 @@ pub fn undo() -> std::result::Result<(), String> {
 }
 /// The last step, when nothing of the shell is on screen any more.
 pub fn leave(wipe: bool) {
+    super::install::forget();
     if wipe {
         crate::vault::forget();
         let _ = std::fs::remove_dir_all(dir());

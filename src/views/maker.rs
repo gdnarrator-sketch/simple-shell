@@ -970,7 +970,7 @@ pub(super) fn own_icons(ui: &mut Ui, f: &mut Form, c: &mut Config, maker: bool) 
     f.head(ui, "Your own icons");
     let mut l: Vec<(String, String, String)> = vec![("logo".into(), "Simple Shell".into(), String::new())];
     l.extend(["finder", "apps", "settings", "trash"].map(|k| (k.to_string(), ui.cx.th.app_name(k).to_string(), String::new())));
-    l.extend(ui.cx.cfg.dock_pins.iter().map(|p| (p.key.clone(), p.name.clone(), p.path.clone())));
+    l.extend(ui.cx.cfg.pins().map(|p| (p.key.clone(), p.name.clone(), p.path.clone())));
     // ones that were changed and aren't in the Dock now
     for k in c.icons.keys() {
         if !l.iter().any(|x| x.0 == *k) {
@@ -983,8 +983,7 @@ pub(super) fn own_icons(ui: &mut Ui, f: &mut Form, c: &mut Config, maker: bool) 
     let g = f.group(ui, &[rows as f32 * 78. + 12., 46., 46.]);
     let w = g[0].w / cols as f32;
     let (st, dark) = (c.icon_style, th.dark);
-    let was = ui.cx.cfg.icons.clone();
-    ui.cx.icons.wear(&c.icons);
+    ui.cx.icons.wear(c);
     for (i, (key, name, path)) in l.iter().enumerate() {
         let b = r(g[0].x + (i % cols) as f32 * w, g[0].y + 8. + (i / cols) as f32 * 78., w, 74.);
         let resp = ui.click(hid(key, 760), b);
@@ -1016,11 +1015,17 @@ pub(super) fn own_icons(ui: &mut Ui, f: &mut Form, c: &mut Config, maker: bool) 
             ui.cx.send(Cmd::Picture(format!("{}icon:{key}", if maker { "mk-" } else { "" })))
         }
     }
+    let was = ui.cx.cfg.clone();
     ui.cx.icons.wear(&was);
     lab(ui, g[1], "Click an icon to change it", &format!("Opens {}", crate::pictures::HINT));
     if maker {
         lab(ui, g[2], "They travel with the theme", "Other apps: change them from their menu in the Dock or taskbar")
-    } else if act(ui, g[2], "A whole folder at once", "Pictures named after apps, such as “Discord.png”, are matched for you", "Choose…") {
-        ui.cx.send(Cmd::IconFolder)
+    } else {
+        if act(ui, g[2], "Use an icon pack", "Pictures named after apps are matched to yours", "Folder…") {
+            ui.cx.send(Cmd::IconPack(false))
+        }
+        if ui.button(hid("ic-zip", 0), r(g[2].right() - 158., g[2].cy() - 12., 74., 24.), "Zip File…", false) {
+            ui.cx.send(Cmd::IconPack(true))
+        }
     }
 }

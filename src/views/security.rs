@@ -58,9 +58,10 @@ impl Settings {
         }
         // ---- what it does
         f.head(ui, "Protection");
-        let g = f.group(ui, &[46., 46.]);
+        let g = f.group(ui, &[46., 46., 46.]);
         c.guard_on = sw(ui, g[0], "Check new files and programs", "Downloads, and programs before they open", c.guard_on);
         c.guard_startup = sw(ui, g[1], "Ask about new start-up programs", "Tells you when something adds itself", c.guard_startup);
+        c.guard_unsigned = sw(ui, g[2], "Ask before opening unsigned downloads", "Once for each program. Harmful ones are always stopped", c.guard_unsigned);
         // ---- opened apps
         f.head(ui, "Opened apps");
         let g = f.group(ui, &vec![46.; 1 + s.trusted.len().min(20)]);

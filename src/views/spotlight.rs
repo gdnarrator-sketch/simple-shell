@@ -19,6 +19,9 @@ pub struct Spotlight {
     last: String,
     plug: usize,
     hits: Vec<Hit>,
+    /// Shows only one kind, on the glass looks; and how many kinds there are to choose from
+    only: String,
+    kinds: Vec<&'static str>,
     sel: usize,
     pub index: Index,
 }
@@ -231,6 +234,19 @@ impl Spotlight {
         }
         self.hits.push(Hit { group: "Web", title: format!("Search the web for “{}”", self.q.trim()), sub: String::new(), icon: Default::default(), file: None, sym: "globe", cmd: Cmd::Uri(format!("https://www.google.com/search?q={}", enc(self.q.trim()))) });
     }
+    /// Leaves one kind of answer, if one was chosen. The web is always there.
+    fn narrow(&mut self) {
+        self.kinds.clear();
+        for h in &self.hits {
+            if !self.kinds.contains(&h.group) && h.group != "Web" { self.kinds.push(h.group) }
+        }
+        if !self.kinds.contains(&self.only.as_str()) { self.only.clear() }
+        if !self.only.is_empty() {
+            let o = std::mem::take(&mut self.only);
+            self.hits.retain(|h| h.group == o || h.group == "Web");
+            self.only = o
+        }
+    }
     /// Spotlight until Monterey: a list with a preview beside it (`one` for the single list of the last two),
     /// or, on Mavericks, a menu that hangs from the bar.
     fn older(&mut self, ui: &mut Ui, one: bool) {
@@ -395,8 +411,7 @@ impl Spotlight {
         if self.q != self.last {
             ui.m.animating = true
         }
-        if let Some(i) = go {
-            let c = self.hits[i].cmd.clone();
+        if let Some(c) = go.and_then(|i| self.hits.get(i)).map(|h| h.cmd.clone()) {
             ui.cx.send(Cmd::Dismiss);
             ui.cx.send(c)
         }
@@ -408,23 +423,28 @@ impl Spotlight {
             self.last = self.q.clone();
             self.plug = 0;
             ui.cx.send(Cmd::PluginFind(self.q.trim().to_lowercase()));
-            self.search(ui.cx)
+            self.search(ui.cx);
+            self.narrow()
         }
         // plugin answers arrive a moment later
         if ui.cx.sys.plug_hits.0 == self.q.trim().to_lowercase() && self.plug != ui.cx.sys.plug_hits.1.len() {
             self.plug = ui.cx.sys.plug_hits.1.len();
             let keep = self.sel;
             self.search(ui.cx);
+            self.narrow();
             self.sel = keep.min(self.hits.len().saturating_sub(1))
         }
         let one = th.prefs_grid && !th.flat();
         if th.flat() || one {
             return self.older(ui, one);
         }
-        let max = b.h - 100. - 58.;
+        // the glass ones have a row of kinds to choose from
+        let row = if th.liquid && self.kinds.len() > 1 { 42. } else { 0. };
+        let max = b.h - 100. - 58. - row;
         let full = self.height();
         let hh = ui.anim(hid("spoth", 0), full.min(max), 22.);
-        let q = r(b.x + 50., b.y + 50., 680., 58. + hh);
+        let row = row * (hh / 60.).min(1.);
+        let q = r(b.x + 50., b.y + 50., 680., 58. + row + hh);
         ui.panel(q, if th.liquid { 28. } else { th.panel_r.min(14.) }, th.glass_menu);
         ui.c.sym_w("search", q.x + 31., q.y + 29., 23., th.text.a(0.7), 2.1);
         ui.m.focus = hid("spot", 0);
@@ -444,8 +464,32 @@ impl Spotlight {
         }
         let mut go = (ui.key(Key::Enter) && n > 0).then_some(self.sel);
         if n > 0 {
-            ui.c.rect(r(q.x, q.y + 57.5, q.w, 0.6), th.sep);
-            let v = r(q.x, q.y + 58., q.w, hh);
+            if row > 41. {
+                let mut x = q.x + 18.;
+                let old = self.only.clone();
+                for (i, k) in std::iter::once("All").chain(self.kinds.clone()).enumerate() {
+                    let on = if i == 0 { self.only.is_empty() } else { self.only == k };
+                    let n = match k { "Applications" => "Apps", "System Settings" => "Settings", k => k };
+                    let c = r(x, q.y + 60., measure(n, F(12.5, MED)) + 26., 28.);
+                    let resp = ui.click(hid("spk", i), c);
+                    ui.c.rr(c, 14., if on { th.accent } else { th.text.a(if resp.hover { 0.14 } else { 0.08 }) });
+                    ui.c.text(c, n, F(12.5, MED), if on { Col::WHITE } else { th.text }, Al::C);
+                    if resp.clicked { self.only = if i == 0 { String::new() } else { k.to_string() } }
+                    x = c.right() + 7.
+                }
+                // Tab goes through them
+                if ui.key(Key::Tab) {
+                    let i = self.kinds.iter().position(|k| *k == self.only).map_or(0, |i| i + 1);
+                    self.only = self.kinds.get(i).map_or(String::new(), |k| k.to_string())
+                }
+                if self.only != old {
+                    self.search(ui.cx);
+                    self.narrow();
+                    ui.m.animating = true
+                }
+            }
+            ui.c.rect(r(q.x, q.y + 57.5 + row, q.w, 0.6), th.sep);
+            let v = r(q.x, q.y + 58. + row, q.w, hh);
             let id = hid("spots", 0);
             let off = ui.scroll_begin(id, v, full);
             let mut y = v.y + 6. - off;
@@ -490,8 +534,7 @@ impl Spotlight {
             }
             ui.scroll_end(id, v, full);
         }
-        if let Some(i) = go {
-            let c = self.hits[i].cmd.clone();
+        if let Some(c) = go.and_then(|i| self.hits.get(i)).map(|h| h.cmd.clone()) {
             ui.cx.send(Cmd::Dismiss);
             ui.cx.send(c)
         }

@@ -95,6 +95,7 @@ impl Settings {
             rows.push(t)
         }
         flush(ui, f, last, &mut rows);
+        self.changes(ui, f);
         f.head(ui, "What isn't here");
         f.y += ui.c.para(r(f.x, f.y, f.w, 18.), "Turning off Windows Defender, memory integrity or security updates can add a few frames too. Simple Shell doesn't offer it, because it leaves your PC open. Neither do switches that are passed around online but do nothing on today's Windows, such as bigger icon caches, “unlocked” bandwidth or processor scheduling numbers.", F(12.5, REG), th.text2, 18., 6, Al::L) + 10.;
     }

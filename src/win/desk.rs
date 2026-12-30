@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Registry::*;
+use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -60,6 +61,60 @@ pub fn work_area() -> RECT {
 pub fn set_work_area(mut r: RECT) {
     unsafe {
         let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as *mut _), SPIF_SENDCHANGE);
+    }
+}
+/// Sets the free area without a word to Explorer. It answers the usual announcement by counting for itself, and what it
+/// comes up with is the area without our bars. Everybody else is told, and maximized windows are moved along.
+pub fn claim_work_area(mut r: RECT) {
+    unsafe extern "system" fn all(h: HWND, l: LPARAM) -> BOOL {
+        unsafe { (*(l.0 as *mut Vec<isize>)).push(h.0 as isize) };
+        TRUE
+    }
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as *mut _), Default::default());
+        let (mut explorer, mut list) = (0, Vec::<isize>::new());
+        if let Some(t) = super::tray::real() {
+            GetWindowThreadProcessId(t, Some(&mut explorer));
+        }
+        let _ = EnumWindows(Some(all), LPARAM(&mut list as *mut _ as isize));
+        let me = std::process::id();
+        for h in list {
+            let h = HWND(h as *mut _);
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if pid == explorer && !IsZoomed(h).as_bool() || pid == me || !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() {
+                continue;
+            }
+            if pid != explorer {
+                let _ = SendMessageTimeoutW(h, WM_SETTINGCHANGE, WPARAM(SPI_SETWORKAREA.0 as usize), LPARAM(0), SMTO_ABORTIFHUNG, 60, None);
+            }
+            if IsZoomed(h).as_bool() {
+                fit(h, r)
+            }
+        }
+    }
+}
+/// How far the frame of a maximized window hangs over the edges of the room it has.
+pub fn lip(h: HWND) -> i32 {
+    unsafe {
+        if GetWindowLongW(h, GWL_STYLE) as u32 & WS_THICKFRAME.0 == 0 {
+            return 0;
+        }
+        let d = GetDpiForWindow(h).max(96);
+        GetSystemMetricsForDpi(SM_CXSIZEFRAME, d) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, d)
+    }
+}
+/// Moves a maximized window that reaches under our bars into the room it has.
+fn fit(h: HWND, a: RECT) {
+    unsafe {
+        let (mut o, l) = (RECT::default(), lip(h));
+        let s = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        if l == 0 || GetWindowRect(h, &mut o).is_err() {
+            return; // without a frame it is a film or a game in full screen
+        }
+        if let Some(q) = clear((o.left, o.top, o.right, o.bottom), s, (a.left, a.top, a.right, a.bottom), true, l) {
+            let _ = SetWindowPos(h, None, q.0, q.1, q.2 - q.0, q.3 - q.1, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        }
     }
 }
 pub fn wallpaper_path() -> String {
@@ -294,6 +349,51 @@ pub fn room() -> Option<bool> {
     let a = KEEP.lock().unwrap().area?;
     Some(work_area() == a)
 }
+/// The room we ask for, whether or not Windows has caught up.
+pub fn wanted() -> Option<RECT> {
+    KEEP.lock().unwrap().area
+}
+type Box4 = (i32, i32, i32, i32);
+/// Where a window has to go so that our bars don't cover it. None if it is fine where it is.
+/// `lip` is how far a maximized window's frame hangs over the edges; `big` tells that it is maximized.
+/// The Dock may cover a window somebody put there, but not one that fills the screen.
+pub fn clear(r: Box4, screen: (i32, i32), a: Box4, big: bool, lip: i32) -> Option<Box4> {
+    let (cx, cy) = ((r.0 + r.2) / 2, (r.1 + r.3) / 2);
+    if cx < 0 || cy < 0 || cx >= screen.0 || cy >= screen.1 {
+        return None; // on another screen, which has no bars of ours
+    }
+    if big {
+        let over = r.0 < a.0 - lip - 2 || r.1 < a.1 - lip - 2 || r.2 > a.2 + lip + 2 || r.3 > a.3 + lip + 2;
+        return over.then_some((a.0 - lip, a.1 - lip, a.2 + lip, a.3 + lip));
+    }
+    if a.1 <= 0 || r.1 >= a.1 || r.1 < -a.1 - 40 {
+        return None; // no bar up there, below it, or pushed out of the way on purpose
+    }
+    let h = r.3 - r.1;
+    // as tall as the screen: it takes the room there is
+    let bottom = if r.3 >= a.3 { a.3 } else { a.1 + h };
+    Some((r.0, a.1, r.2, bottom))
+}
+#[cfg(test)]
+mod clear_tests {
+    use super::clear;
+    const S: (i32, i32) = (1920, 1080);
+    const A: (i32, i32, i32, i32) = (0, 32, 1920, 1000);
+    #[test]
+    fn windows_stay_clear_of_the_bars() {
+        // maximized while Windows had forgotten about our bars
+        assert_eq!(clear((-8, -8, 1928, 1088), S, A, true, 8), Some((-8, 24, 1928, 1008)));
+        assert_eq!(clear((-8, 24, 1928, 1008), S, A, true, 8), None);
+        // a program without a frame that maximizes to the free area by itself
+        assert_eq!(clear((0, 32, 1920, 1000), S, A, true, 0), None);
+        // opened at the very top, and as big as the whole screen
+        assert_eq!(clear((100, 0, 900, 600), S, A, false, 0), Some((100, 32, 900, 632)));
+        assert_eq!(clear((0, 0, 1920, 1080), S, A, false, 0), Some((0, 32, 1920, 1000)));
+        // fine as they are: lower down, reaching under the Dock, on the screen beside this one
+        assert_eq!(clear((100, 40, 900, 1060), S, A, false, 0), None);
+        assert_eq!(clear((1920, 0, 3840, 1080), S, A, true, 8), None);
+    }
+}
 /// Asks for it from the beginning.
 pub fn room_again() {
     EDGES.lock().unwrap().set(None);
@@ -301,7 +401,7 @@ pub fn room_again() {
     if let Some(a) = a {
         EDGES.lock().unwrap().set(Some(a));
         if work_area() != a {
-            set_work_area(a)
+            claim_work_area(a)
         }
     }
 }
@@ -359,10 +459,16 @@ impl Edges {
                 match want[i] {
                     Some(q) => {
                         if self.at[i].is_none() {
-                            SHAppBarMessage(ABM_NEW, &mut d);
+                            let n = SHAppBarMessage(ABM_NEW, &mut d);
+                            if std::env::var_os("SS_LOG").is_some() {
+                                eprintln!("bar {i} known to Explorer: {n}")
+                            }
                         }
                         d.rc = RECT { left: q.0, top: q.1, right: q.2, bottom: q.3 };
                         SHAppBarMessage(ABM_SETPOS, &mut d);
+                        if std::env::var_os("SS_LOG").is_some() {
+                            eprintln!("bar {i} asked for {q:?} and got {:?}", d.rc)
+                        }
                     }
                     None => drop(SHAppBarMessage(ABM_REMOVE, &mut d)),
                 }
@@ -381,6 +487,7 @@ pub fn keeper_start() {
         let mut again = Instant::now();
         let mut wait = 1u64;
         let mut calm = Instant::now();
+        let log = std::env::var_os("SS_LOG").is_some();
         EDGES.lock().unwrap().make();
         loop {
             // Explorer's messages about other bars; there is nothing to answer, but they mustn't pile up
@@ -413,11 +520,15 @@ pub fn keeper_start() {
                         wait = 1;
                         again = Instant::now()
                     }
-                    if work_area() != a && Instant::now() >= again {
-                        set_work_area(a);
+                    let is = work_area();
+                    if is != a && Instant::now() >= again {
+                        claim_work_area(a);
+                        if log {
+                            eprintln!("free area was {},{} {},{} and is {:?} now, next look in {wait} s", is.left, is.top, is.right, is.bottom, work_area())
+                        }
                         // Explorer sometimes insists on its own idea; don't fight it every second
                         calm = Instant::now();
-                        wait = (wait * 2).min(20);
+                        wait = (wait + 1).min(5);
                         again = Instant::now() + Duration::from_secs(wait)
                     }
                 }

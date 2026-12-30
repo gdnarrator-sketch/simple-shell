@@ -46,6 +46,8 @@ pub fn size(m: &std::fs::Metadata) -> u64 {
         use std::os::unix::fs::MetadataExt;
         m.blocks() * 512
     }
+    #[cfg(not(any(windows, unix)))]
+    m.len()
 }
 impl Scan {
     pub fn start(root: &Path) -> Arc<Scan> {

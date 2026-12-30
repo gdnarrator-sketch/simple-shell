@@ -3,6 +3,8 @@
 pub mod crypt;
 pub mod engine;
 pub mod guard;
+pub mod pics;
+pub mod shop;
 pub mod town;
 pub mod wire;
 use engine::{default_relays, Engine, Note, Options};
@@ -27,6 +29,10 @@ pub fn pretend(v: engine::View) -> Arc<Engine> {
     let e = Arc::new(Engine::pretend(v));
     *ONE.lock().unwrap() = Some(e.clone());
     e
+}
+/// Which engine counts, inside of the sealed Settings.
+pub fn put(e: Option<Arc<Engine>>) {
+    *ONE.lock().unwrap() = e
 }
 /// Whether somebody has an account on this computer.
 pub fn known() -> bool {

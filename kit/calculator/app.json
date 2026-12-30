@@ -1,0 +1,10 @@
+{
+  "id": "simple.calculator",
+  "name": "Calculator",
+  "version": "1.0",
+  "author": "Simple Shell",
+  "about": "Sums, percentages and powers, with everything you worked out today at the side.",
+  "size": [430, 430],
+  "min": [250, 360],
+  "asks": ["copy"]
+}

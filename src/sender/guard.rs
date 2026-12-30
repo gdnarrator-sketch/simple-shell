@@ -40,7 +40,7 @@ impl Band {
 /// Years since a month and year of birth.
 pub fn age(year: i32, month: u32) -> u32 {
     use chrono::Datelike;
-    let n = chrono::Local::now();
+    let n = crate::clock::now();
     (n.year() - year - (n.month() < month) as i32).max(0) as u32
 }
 struct Words {
@@ -191,6 +191,14 @@ fn innocent(s: &str) -> String {
 }
 /// 0 for nothing, 1 for suggestive, 2 for explicit, 3 for asking for pictures, secrets or meetings.
 pub fn weigh(s: &str) -> u8 {
+    // the list of words stays out of the box: it isn't public
+    #[cfg(target_arch = "wasm32")]
+    return crate::guest::ask("weigh", s).map_or(3, |b| b.first().copied().unwrap_or(3));
+    #[cfg(not(target_arch = "wasm32"))]
+    weigh_here(s)
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn weigh_here(s: &str) -> u8 {
     let s = innocent(&s.chars().take(8000).collect::<String>());
     let w = words();
     let mut most = 0;

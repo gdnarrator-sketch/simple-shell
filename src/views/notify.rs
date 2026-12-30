@@ -157,16 +157,18 @@ impl Notify {
         let q = r(x + hw + g, y, hw, hw);
         card(ui, q);
         let (cx, cy, rr) = (q.cx(), q.cy(), hw / 2. - 14.);
+        // over clear glass words are white, and the face isn't glass
+        let ink = if th.dark { Col::WHITE } else { rgb(0x1c1c1e) };
         ui.c.circle(cx, cy, rr, if th.dark { rgb(0x1c1c1e) } else { Col::WHITE });
         for i in 0..60 {
             let a = i as f32 / 60. * std::f32::consts::TAU;
             let l = if i % 5 == 0 { 6. } else { 3. };
-            ui.c.line(&[(cx + (rr - 3.) * a.cos(), cy + (rr - 3.) * a.sin()), (cx + (rr - 3. - l) * a.cos(), cy + (rr - 3. - l) * a.sin())], if i % 5 == 0 { 1.6 } else { 0.7 }, th.text.a(if i % 5 == 0 { 1. } else { 0.4 }));
+            ui.c.line(&[(cx + (rr - 3.) * a.cos(), cy + (rr - 3.) * a.sin()), (cx + (rr - 3. - l) * a.cos(), cy + (rr - 3. - l) * a.sin())], if i % 5 == 0 { 1.6 } else { 0.7 }, ink.a(if i % 5 == 0 { 1. } else { 0.4 }));
         }
         let s = now.second() as f32;
         let mn = now.minute() as f32 + s / 60.;
         let hr = (now.hour() % 12) as f32 + mn / 60.;
-        for (v, l, w, c) in [(hr / 12., 0.52, 4., th.text), (mn / 60., 0.80, 3., th.text), (s / 60., 0.84, 1.2, rgb(0xff9f0a))] {
+        for (v, l, w, c) in [(hr / 12., 0.52, 4., ink), (mn / 60., 0.80, 3., ink), (s / 60., 0.84, 1.2, rgb(0xff9f0a))] {
             let a = v * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
             let t = if w < 2. { -0.16 } else { 0. };
             ui.c.line(&[(cx + rr * t * a.cos(), cy + rr * t * a.sin()), (cx + rr * l * a.cos(), cy + rr * l * a.sin())], w, c);

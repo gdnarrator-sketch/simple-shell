@@ -17,7 +17,10 @@ enum Tile {
     Scene(&'static Pic),
     Photo(String),
     Live(usize),
+    Film(String, String),
     Add,
+    AddFilm,
+    More(&'static str),
 }
 /// The little mark on pictures that change with light and dark mode.
 fn mark(ui: &mut Ui, b: R, sym: &str) {
@@ -88,6 +91,32 @@ impl Settings {
                     mark(ui, b, "play");
                     (crate::live::ALL[*i].0.to_string(), c.live.as_deref() == Some(crate::live::ALL[*i].0))
                 }
+                Tile::Film(id, n) => {
+                    ui.c.rr(b, k, th.text.a(0.07));
+                    if let Some(t) = crate::film::still(id).and_then(|p| ui.cx.icons.thumb(&p.to_string_lossy())) {
+                        ui.c.cover(&t, b, k)
+                    }
+                    if c.lite {
+                        ui.c.rr(b, k, th.win.a(0.45))
+                    }
+                    mark(ui, b, "play");
+                    (n.clone(), c.live.as_deref() == Some(id))
+                }
+                Tile::More(_) => {
+                    ui.c.rr(b, k, th.text.a(0.055));
+                    let (st, dk) = (ui.cx.cfg.icon_style, th.dark);
+                    ui.cx.icons.app(ui.c, "themestore", "Theme Store", "", R::center(b.cx(), b.cy() - 8., 38., 38.), 1., st, dk);
+                    ui.c.text(r(b.x, b.cy() + 14., b.w, 16.), "Theme Store…", F(10.5, REG), th.text2, Al::C);
+                    (String::new(), false)
+                }
+                Tile::AddFilm => {
+                    ui.c.rr(b, k, th.text.a(0.055));
+                    ui.c.sym_w("film", b.cx(), b.cy() - 9., 26., th.text.a(0.36), 1.9);
+                    ui.c.circle(b.cx() + 14., b.cy() + 1., 6.6, th.text.a(0.36));
+                    ui.c.sym_w("plus", b.cx() + 14., b.cy() + 1., 10., th.win, 3.);
+                    ui.c.text(r(b.x, b.cy() + 12., b.w, 16.), "Add Video…", F(10.5, REG), th.text2, Al::C);
+                    (String::new(), false)
+                }
                 Tile::Add => {
                     ui.c.rr(b, k, th.text.a(0.055));
                     ui.c.sym_w("image", b.cx(), b.cy() - 9., 26., th.text.a(0.36), 1.9);
@@ -102,7 +131,7 @@ impl Settings {
                 ui.c.stroke(b.inset(-2.6), k + 2.6, 2.2, th.accent)
             }
             ui.c.text(r(b.x - 4., b.bottom() + 5., b.w + 8., 16.), &fit(&name, F(11., REG), b.w + 8., true), F(11., if on { SEMI } else { REG }), th.text, Al::C);
-            if ui.click(hid(&format!("{title}{name}"), 721), b).clicked {
+            if ui.click(hid(&format!("{title}{name}"), 7210 + if name.is_empty() { i } else { 0 }), b).clicked {
                 match t {
                     Tile::Scene(p) => {
                         c.live = None;
@@ -115,6 +144,10 @@ impl Settings {
                     }
                     Tile::Live(i) if !c.lite => c.live = Some(crate::live::ALL[*i].0.into()),
                     Tile::Live(_) => {}
+                    Tile::Film(id, _) if !c.lite => c.live = Some(id.clone()),
+                    Tile::Film(..) => {}
+                    Tile::AddFilm => ui.cx.send(Cmd::Picture("film".into())),
+                    Tile::More(p) => ui.cx.send(Cmd::App("themestore".into(), (*p).into())),
                     Tile::Add => ui.cx.send(Cmd::PickWallpaper),
                 }
             }
@@ -131,7 +164,7 @@ impl Settings {
             if let Some((p, _)) = ui.cx.wall.full.clone() {
                 ui.c.cover(&p, b, 7.)
             }
-            l.clone()
+            if l.starts_with("film:") { crate::film::name(l) } else { l.clone() }
         } else if let Some((id, d)) = built {
             let p = pic(ui.cx, id, d);
             ui.c.cover(&p, b, 7.);
@@ -186,28 +219,109 @@ impl Settings {
             ui.cx.send(Cmd::Picture("wall-dark".into()))
         }
         // ---- everything there is to choose from
+        self.strip(ui, f, c, 1, "Dynamic Wallpapers", wallpaper::ART.iter().map(|l| &l.0).chain(wallpaper::DRAWN.iter().map(|l| &l.0)).map(Tile::Scene).collect());
         self.strip(ui, f, c, 0, "Landscape", wallpaper::LAND.iter().map(|l| Tile::Scene(&l.0)).collect());
-        self.strip(ui, f, c, 1, "Dynamic Wallpapers", wallpaper::DRAWN.iter().map(|l| Tile::Scene(&l.0)).collect());
-        let mut v: Vec<Tile> = c.photos.iter().map(|p| Tile::Photo(p.clone())).collect();
-        v.insert(0, Tile::Add);
-        self.strip(ui, f, c, 2, "Your Photos", v);
-        if crate::plat::mac() {
-            return;
-        }
-        self.strip(ui, f, c, 3, "Live Wallpapers", (0..crate::live::ALL.len()).map(Tile::Live).collect());
-        if c.lite {
-            let g = f.group(ui, &[40.])[0];
-            lab(ui, g, "Lite mode keeps wallpapers still", "");
-        } else if c.live.is_some() {
-            let g = f.group(ui, &[46., 46.]);
-            lab(ui, g[0], "Frames a second", "Fewer is easier on the graphics card");
-            for (i, n) in [15u32, 30, 60].into_iter().enumerate() {
-                if ui.button(hid("lvf", i), r(g[0].right() - (3 - i) as f32 * 52., g[0].cy() - 12., 48., 24.), &n.to_string(), c.live_fps == n) {
-                    c.live_fps = n
+        if !crate::plat::mac() {
+            let oled = crate::live::OLED;
+            self.strip(ui, f, c, 3, "Live Wallpapers", crate::film::all().into_iter().map(|(i, n)| Tile::Film(i, n)).chain((0..crate::live::ALL.len()).rev().filter(|i| !oled.contains(i)).map(Tile::Live)).chain([Tile::AddFilm, Tile::More("live")]).collect());
+            self.strip(ui, f, c, 4, "Live Wallpapers for OLED", oled.into_iter().map(Tile::Live).chain([Tile::More("oled")]).collect());
+            if c.lite {
+                let g = f.group(ui, &[40.])[0];
+                lab(ui, g, "Lite mode keeps wallpapers still", "");
+            } else if c.live.is_some() {
+                let g = f.group(ui, &[46., 46.]);
+                lab(ui, g[0], "Frames a second", "Fewer is easier on the graphics card");
+                for (i, n) in [0u32, 15, 30, 60].into_iter().enumerate() {
+                    if ui.button(hid("lvf", i), r(g[0].right() - (4 - i) as f32 * 52., g[0].cy() - 12., 48., 24.), &if n == 0 { "Still".to_string() } else { n.to_string() }, c.live_fps == n) {
+                        c.live_fps = n
+                    }
+                }
+                c.live_battery = sw(ui, g[1], "Keep moving on battery", "Always still while an app covers the screen or a game runs", c.live_battery);
+                if let Some(l) = c.live.clone().filter(|l| l.starts_with("film:")) {
+                    let g = f.group(ui, &[46.])[0];
+                    if act(ui, g, &crate::film::name(&l), "Your original file stays where it is", "Remove") {
+                        c.live = None;
+                        crate::film::remove(&l)
+                    }
                 }
             }
-            c.live_battery = sw(ui, g[1], "Keep moving on battery", "Always still while an app covers the screen or a game runs", c.live_battery);
         }
+        let mut v: Vec<Tile> = c.photos.iter().map(|p| Tile::Photo(p.clone())).collect();
+        v.insert(0, Tile::Add);
+        v.push(Tile::More("wallpapers"));
+        self.strip(ui, f, c, 2, "Your Photos", v);
+    }
+    pub(super) fn widgets(&mut self, ui: &mut Ui, f: &mut Form, c: &mut Config) {
+        use super::super::widgets::{one, KINDS};
+        let th = ui.cx.th.clone();
+        // ---- all there are, as they look; a click puts one on the desktop or takes it away
+        let cols = if f.w > 640. { 4. } else { 3. };
+        let g = 14.;
+        let w = (f.w - (cols - 1.) * g) / cols;
+        let k = (w / 164.).min(1.);
+        for (i, (id, name, _, wide)) in KINDS.iter().enumerate() {
+            let b = r(f.x + (i as f32 % cols) * (w + g), f.y + 4. + (i as f32 / cols).floor() * (164. * k + 34.), w, 164. * k);
+            let resp = ui.click(hid(id, 970), b);
+            let on = c.widgets.iter().any(|w| w.kind == *id);
+            let ww = if *wide { 344. } else { 164. };
+            let z = if *wide { (w / 344.).min(k) } else { k };
+            let q = R::center(b.cx(), b.cy(), ww, 164.);
+            ui.c.push(q.inset(-24.), 1.);
+            one(ui, id, q);
+            ui.c.pop_scaled(z, b.cx(), b.cy());
+            ui.c.text(r(b.x, b.bottom() + 6., b.w, 18.), name, F(12.5, if on { SEMI } else { REG }), th.text, Al::C);
+            let m = (b.right() - 8., b.cy() - 82. * z + 8.);
+            if on {
+                ui.c.circle(m.0, m.1, 10., th.accent);
+                ui.c.sym_w("check", m.0, m.1, 12., Col::WHITE, 3.2)
+            } else if resp.hover {
+                ui.c.circle(m.0, m.1, 10., rgb(0x34c759));
+                ui.c.sym_w("plus", m.0, m.1, 12., Col::WHITE, 3.2)
+            }
+            if resp.clicked {
+                let h = ui.cx.screen.1 - th.bar_h - th.panel_h - 80.;
+                super::super::widgets::toggle(&mut c.widgets, id, super::super::widgets::rows(h))
+            }
+        }
+        f.y += (KINDS.len() as f32 / cols).ceil() * (164. * k + 34.) + 12.;
+        f.head(ui, "Weather");
+        let g = f.group(ui, &[46., 46.]);
+        lab(ui, g[0], "City", if c.city.is_empty() { "Only the city you pick is looked up" } else { &c.city });
+        let b = r(g[0].right() - 200., g[0].cy() - 13., 200., 26.);
+        ui.field(hid("wd-city", 0), b, &mut self.town, "Search for a city", F(13., REG), false);
+        c.fahrenheit = sw(ui, g[1], "Fahrenheit", "Off for Celsius", c.fahrenheit);
+        if !self.town.trim().is_empty() {
+            match crate::weather::find(&self.town) {
+                None => {
+                    let q = f.group(ui, &[36.])[0];
+                    lab(ui, q, "Looking…", "");
+                    ui.m.animating = true
+                }
+                Some(l) if l.is_empty() => {
+                    let q = f.group(ui, &[36.])[0];
+                    lab(ui, q, "No city by that name", "")
+                }
+                Some(l) => {
+                    let q = f.group(ui, &vec![44.; l.len()]);
+                    for (p, q) in l.iter().zip(&q) {
+                        if act(ui, *q, &p.name, &p.region, "Use") {
+                            (c.city, c.city_at) = (p.name.clone(), p.at);
+                            self.town.clear()
+                        }
+                    }
+                }
+            }
+        }
+        f.head(ui, "Sticky note");
+        let q = f.group(ui, &[46.])[0];
+        let b = r(q.x, q.cy() - 13., q.w, 26.);
+        ui.field(hid("wd-note", 0), b, &mut c.sticky, "What to write on it", F(13., REG), false);
+        if c.sticky.chars().count() > 240 {
+            c.sticky = c.sticky.chars().take(240).collect()
+        }
+        f.y += 4.;
+        ui.c.text(r(f.x + 4., f.y, f.w, 18.), "Drag widgets on the desktop to move them. Right-click one to take it away. Weather by Open-Meteo.com.", F(11.5, REG), th.text2, Al::L);
+        f.y += 26.
     }
     pub(super) fn themes(&mut self, ui: &mut Ui, f: &mut Form, c: &mut Config) {
         let th = ui.cx.th.clone();
@@ -241,6 +355,11 @@ impl Settings {
                 }
             }
             f.y += v.len().div_ceil(2) as f32 * (h + 64.) + 2.;
+        }
+        f.y += 6.;
+        let g = f.group(ui, &[46.])[0];
+        if act(ui, g, "Theme Store", "Themes and wallpapers by other people, looked at by our team", "Open") {
+            ui.cx.send(Cmd::App("themestore".into(), String::new()))
         }
         for (title, mine) in [("Your themes", crate::custom::all()), ("Made in the Theme Maker", crate::custom::examples())] {
             if mine.is_empty() {

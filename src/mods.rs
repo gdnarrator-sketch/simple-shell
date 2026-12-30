@@ -28,7 +28,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("monitor", "Open System Monitor"),
     ("power", "Open the power menu"),
 ];
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Edge {
     #[default]
     Bottom,
@@ -36,7 +36,7 @@ pub enum Edge {
     Left,
     Right,
 }
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Bar {
     pub edge: Edge,
     /// Space kept free of windows
@@ -44,7 +44,8 @@ pub struct Bar {
     /// Extra drawing room towards the middle of the screen
     pub room: f32,
 }
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Info {
     pub id: String,
     pub name: String,

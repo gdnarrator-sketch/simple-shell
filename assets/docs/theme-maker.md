@@ -54,6 +54,7 @@ Every color can be see-through.
 | Menus and pop-ups | Glass |  |
 | Side panels | Glass |  |
 | Top bar | Glass |  |
+| Control Center | Glass | The pieces of Control Center, where they differ from other widgets |
 | Controls and widgets | Glass | The pieces inside Control Center and Notification Center |
 | Blur behind glass | 1 to 90 pt |  |
 | Liquid Glass | On or off | Glass that bends what's behind its edges |

@@ -130,7 +130,7 @@ pub fn check(tx: Tx, name: String, test: bool, quiet: bool) {
         tx.send(Upd::Up(Box::new(move |u| {
             u.checked = stamp();
             match r {
-                Ok(r) if offer(&r.version, VERSION, test) => {
+                Ok(r) if offer(&r.version, VERSION, test) && !(quiet && bad().as_deref() == Some(&r.version)) => {
                     u.state = UpState::Available;
                     u.version = r.version;
                     u.notes = r.notes;
@@ -171,6 +171,7 @@ pub fn install(tx: Tx, name: String, test: bool) {
                 let _ = std::fs::rename(&old, &me);
                 return Err(format!("Couldn't replace the program: {e}"));
             }
+            let _ = std::fs::write(note("trying.txt"), &r.version);
             say(1., "Restarting Simple Shell".into());
             std::thread::sleep(std::time::Duration::from_millis(1400));
             Ok(())
@@ -180,6 +181,41 @@ pub fn install(tx: Tx, name: String, test: bool) {
             Err(e) => tx.send(Upd::Up(Box::new(move |u| u.state = UpState::Failed(e)))),
         }
     })
+}
+fn note(n: &str) -> std::path::PathBuf {
+    crate::config::dir().join(n)
+}
+/// A version that didn't start here. It isn't offered again by itself; somebody who asks for updates still gets it.
+fn bad() -> Option<String> {
+    std::fs::read_to_string(note("bad-version.txt")).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+/// Puts the version before the last update back in its place. False when there is none.
+pub fn go_back(exe: &std::path::Path) -> bool {
+    let old = exe.with_file_name("simple-shell.old.exe");
+    if !old.exists() || std::fs::rename(exe, exe.with_file_name("simple-shell.new.exe")).is_err() {
+        return false;
+    }
+    if std::fs::rename(&old, exe).is_err() {
+        let _ = std::fs::rename(exe.with_file_name("simple-shell.new.exe"), exe);
+        return false;
+    }
+    let _ = std::fs::rename(note("trying.txt"), note("bad-version.txt"));
+    let _ = std::fs::write(note("went-back.txt"), "");
+    true
+}
+/// What to say after that, once.
+pub fn went_back() -> Option<(String, String)> {
+    std::fs::remove_file(note("went-back.txt")).ok()?;
+    let v = bad().map_or("The new version".into(), |v| format!("Version {}", crate::update::pretty(&v)));
+    Some((format!("Simple Shell is back on {}", crate::update::pretty(VERSION)), format!("{v} didn't start properly on this PC, so the one from before took its place again. Your settings are as they were. You'll be asked about the next version.")))
+}
+/// The new version has run for a while without trouble.
+pub fn settled() {
+    let _ = std::fs::remove_file(note("trying.txt"));
+    if bad().is_some_and(|b| b == VERSION) {
+        let _ = std::fs::remove_file(note("bad-version.txt"));
+    }
+    tidy()
 }
 /// Removes what the last update left behind.
 pub fn tidy() {

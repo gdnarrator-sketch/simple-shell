@@ -1,9 +1,18 @@
 //! Simple Shell: a desktop shell for Windows and macOS that can look like either, or like Linux.
 //! Everything except `win` and `mac` is platform independent and can be rendered off-screen.
+#![deny(unreachable_patterns)]
 pub mod backup;
 pub mod bomb;
+pub mod bridge;
+pub mod clock;
+#[cfg(target_arch = "wasm32")]
+pub mod guest;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod sealed;
 pub mod clean;
 pub mod config;
+pub mod clips;
+pub mod corners;
 pub mod convert;
 pub mod diag;
 pub mod disk;
@@ -14,6 +23,7 @@ pub mod maps;
 pub mod mods;
 pub mod tweak;
 pub mod emoji;
+pub mod film;
 pub mod fonts;
 pub mod gfx;
 pub mod record;
@@ -33,17 +43,40 @@ pub mod pty;
 #[cfg(windows)]
 #[path = "win/pty.rs"]
 pub mod pty;
+/// There are no other programs inside the box.
+#[cfg(target_arch = "wasm32")]
+pub mod pty {
+    pub struct Pty;
+    pub fn shells() -> Vec<(String, String)> {
+        vec![]
+    }
+    impl Pty {
+        pub fn open(_: &str, _: &str, _: u16, _: u16, _: impl FnMut(&[u8]) + Send + 'static) -> Result<Pty, String> {
+            Err(String::new())
+        }
+        pub fn write(&mut self, _: &[u8]) {}
+        pub fn resize(&self, _: u16, _: u16) {}
+        pub fn ended(&mut self) -> bool {
+            true
+        }
+    }
+}
 pub mod sender;
 pub mod shield;
 pub mod sound;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod sse;
 pub mod sync;
 pub mod sys;
 pub mod term;
 pub mod theme;
 pub mod tiles;
 pub mod ui;
+pub mod undo;
+pub mod zones;
 pub mod update;
 pub mod views;
+pub mod weather;
 pub mod wallpaper;
 #[cfg(target_os = "macos")]
 pub mod mac;

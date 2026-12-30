@@ -120,7 +120,7 @@ pub fn way(p: &str) -> Option<Way> {
     let e = PathBuf::from(p);
     (exe(&l) && e.is_file()).then(|| Way { dir: own(&e), args: String::new(), exe: e })
 }
-fn expand(s: &str) -> String {
+pub fn expand(s: &str) -> String {
     let mut b = vec![0u16; 4096];
     let n = unsafe { windows::Win32::System::Environment::ExpandEnvironmentStringsW(&hs(s), Some(&mut b)) } as usize;
     if n == 0 || n > b.len() { s.into() } else { String::from_utf16_lossy(&b[..n - 1]) }
@@ -169,6 +169,24 @@ fn token() -> Result<Own> {
             CreateWellKnownSid(WinMediumLabelSid, None, Some(sid), &mut n)?;
             let l = TOKEN_MANDATORY_LABEL { Label: SID_AND_ATTRIBUTES { Sid: sid, Attributes: 0x20 } };
             SetTokenInformation(o.0, TokenIntegrityLevel, &l as *const _ as *const _, std::mem::size_of_val(&l) as u32 + GetLengthSid(sid))?;
+            // What such a shell makes belongs to the administrators, and only they may touch it. An app without their
+            // rights would be locked out of its own console and shared memory, so its things belong to the person.
+            let mut b = [0u64; 32];
+            let mut n = 0;
+            GetTokenInformation(t.0, TokenUser, Some(b.as_mut_ptr() as *mut _), 256, &mut n)?;
+            let me = (*(b.as_ptr() as *const TOKEN_USER)).User.Sid;
+            let mut y = [0u8; 68];
+            let mut n = y.len() as u32;
+            let system = PSID(y.as_mut_ptr() as *mut _);
+            CreateWellKnownSid(WinLocalSystemSid, None, Some(system), &mut n)?;
+            let mut acl = [0u32; 128];
+            let list = acl.as_mut_ptr() as *mut ACL;
+            InitializeAcl(list, 512, ACL_REVISION)?;
+            for who in [me, system] {
+                AddAccessAllowedAce(list, ACL_REVISION, 0x1000_0000, who)?
+            }
+            SetTokenInformation(o.0, TokenOwner, &TOKEN_OWNER { Owner: me } as *const _ as *const _, std::mem::size_of::<TOKEN_OWNER>() as u32)?;
+            SetTokenInformation(o.0, TokenDefaultDacl, &TOKEN_DEFAULT_DACL { DefaultDacl: list } as *const _ as *const _, std::mem::size_of::<TOKEN_DEFAULT_DACL>() as u32)?;
         }
         Ok(o)
     }

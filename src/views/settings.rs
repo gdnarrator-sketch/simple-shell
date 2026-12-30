@@ -5,18 +5,21 @@ use crate::gfx::*;
 use crate::sys::*;
 use crate::theme::ACCENTS;
 use crate::ui::*;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 #[path = "extra.rs"]
 pub mod extra;
 #[path = "security.rs"]
 mod security;
 #[path = "gallery.rs"]
-mod gallery;
+pub mod gallery;
 #[path = "maker.rs"]
 pub mod maker;
 #[path = "general.rs"]
 mod general;
 #[path = "prefs.rs"]
 pub mod prefs;
+#[path = "multi.rs"]
+pub mod multi;
 #[path = "grid.rs"]
 pub mod grid;
 
@@ -34,6 +37,7 @@ pub const PANES: &[(&str, &str, u32)] = &[
     ("Desktop & Dock", "dock", 0x1c1c1e),
     ("Displays", "sun", 0x0a9aff),
     ("Wallpaper", "image", 0x32ade6),
+    ("Widgets", "layout-dashboard", 0xff9500),
     ("Notifications", "bell", 0xff3b30),
     ("Sound", "volume-2", 0xff2d55),
     ("Focus", "moon", 0x5e5ce6),
@@ -56,6 +60,8 @@ pub const PANES: &[(&str, &str, u32)] = &[
     ("Backup", "history", 0x34c759),
     ("Transfer or Reset", "undo-2", 0x8e8e93),
     ("Always On Display", "moon-star", 0x1c1c1e),
+    ("Windows & Hot Corners", "panels-top-left", 0x0a84ff),
+    ("Screenshots & Clipboard", "camera", 0x5e5ce6),
     ("Simple Account", "user", 0x5a6cf0),
 ];
 fn pane(n: &str) -> usize {
@@ -69,6 +75,8 @@ pub struct Settings {
     /// Showing the category page, in the styles that have one
     home: bool,
     searching: bool,
+    /// What is typed to find a city for the weather
+    town: String,
     /// Wallpaper lists shown in full, by number
     open: u8,
     /// Color being mixed, with its hue, strength and brightness
@@ -184,6 +192,8 @@ impl Form {
 }
 /// Where a form's controls start in the KDE layout.
 const COL: f32 = 0.40;
+/// All of a release's notes are shown, not only the first lines
+static MORE_NOTES: AtomicBool = AtomicBool::new(false);
 fn lab(ui: &mut Ui, q: R, t: &str, sub: &str) {
     let th = form(ui);
     let f = F(if th.fam == Fam::Win10 { 14. } else if th.fam == Fam::Gnome { 13.5 } else { 13. }, REG);
@@ -314,6 +324,67 @@ pub fn wall_thumb(cx: &mut Cx, look: Look, dark: bool) -> std::sync::Arc<Pixmap>
     cx.walls.insert(k, p.clone());
     p
 }
+/// The wallpaper in use at a size worth looking at, for the pictures that show what glass does.
+fn wall_view(cx: &mut Cx) -> std::sync::Arc<Pixmap> {
+    let (dark, look) = (cx.th.dark, cx.cfg.look);
+    let own = cx.cfg.wall().and_then(|k| crate::wallpaper::built_in(k, dark));
+    let k = format!("view-{:?}-{}-{dark}", own, look.name());
+    if let Some(p) = cx.walls.get(&k) {
+        return p.clone();
+    }
+    let p = std::sync::Arc::new(match own { Some((id, d)) => crate::wallpaper::draw(id, d, 576, 384), None => crate::wallpaper::render(look, dark, 576, 384) });
+    cx.walls.retain(|k, _| !k.starts_with("view-"));
+    cx.walls.insert(k, p.clone());
+    p
+}
+/// The desktop as it is right now, small, with a Dock made of the real glass.
+pub fn glass_picture(ui: &mut Ui, b: R) {
+    let th = ui.cx.th.clone();
+    let p = wall_view(ui.cx);
+    ui.c.cover(&p, b, 14.);
+    let u = b.w / 262.;
+    let d = 15. * u;
+    let apps = ["finder", "apps", "mail", "photos", "calendar", "maps", "music", "notes", "terminal", "settings"];
+    let (step, sep) = (d * 1.27, 10. * u);
+    let len = step * (apps.len() + 1) as f32 + sep;
+    let q = R::center(b.cx(), b.bottom() - 16.5 * u, len + 7. * u, 24. * u);
+    ui.c.shadow(q, q.h * th.dock_r, 8. * u, 2. * u, Col::BLACK.a(0.16));
+    ui.c.glass_over(&p, b, q, q.h * th.dock_r, th.glass_dock);
+    if !th.liquid {
+        ui.c.stroke(q, q.h * th.dock_r, 0.5, Col::BLACK.a(0.20))
+    }
+    let st = ui.cx.cfg.icon_style;
+    for (i, a) in apps.iter().chain(&["trash"]).enumerate() {
+        let x = q.x + 3.5 * u + step * (i as f32 + 0.5) + if i == apps.len() { sep } else { 0. };
+        ui.cx.icons.app(ui.c, a, a, "", R::center(x, q.cy(), d, d), 1., st, th.dark);
+    }
+    let x = q.x + 3.5 * u + step * apps.len() as f32 + sep / 2.;
+    ui.c.rect(r(x, q.y + 5. * u, 0.6, q.h - 10. * u), th.text.a(0.35))
+}
+/// Clear on the left, tinted on the right, with a dot under both ends and the middle.
+pub fn glass_slider(ui: &mut Ui, q: R, v: &mut f32) {
+    let th = ui.cx.th.clone();
+    let (a, b) = (q.x + 9., q.right() - 9.);
+    for (x, full) in [(a, false), (b, true)] {
+        let (m, n) = (R::center(x - 2., q.cy() - 2., 9.5, 9.5), R::center(x + 1.6, q.cy() + 1.6, 9.5, 9.5));
+        if full {
+            ui.c.rr(m, 2.6, th.text2);
+            ui.c.rr(n.inset(-1.), 3.4, if th.dark { rgb(0x2a2a2c) } else { rgb(0xf2f2f3) });
+            ui.c.rr(n, 2.6, th.text2)
+        } else {
+            ui.c.stroke(n, 2.6, 1.1, th.text2);
+            ui.c.line(&[(m.x + 0.5, m.bottom() - 1.), (m.x + 0.5, m.y + 2.), (m.x + 2., m.y + 0.5), (m.right() - 1., m.y + 0.5)], 1.1, th.text2)
+        }
+    }
+    let s = r(q.x + 24., q.cy() - 15., q.w - 48., 30.);
+    for t in [0.045, 0.5, 0.955] {
+        ui.c.circle(s.x + s.w * t, s.cy() + 8.5, 1., th.text.a(0.32))
+    }
+    // the middle holds on to the knob a little
+    if ui.slider(hid("glass", 0), s, v) && (*v - 0.5).abs() < 0.02 {
+        *v = 0.5
+    }
+}
 /// The small colored tile behind a page's symbol, in the style the app icons have.
 fn side_tile(ui: &mut Ui, t: R, c: Col) {
     let (th, st) = (ui.cx.th.clone(), ui.cx.cfg.icon_style);
@@ -347,7 +418,7 @@ impl Settings {
         }
     }
     pub fn new(p: &str) -> Settings {
-        let mut s = Settings { pane: pane("Appearance"), search: String::new(), back: vec![], fwd: vec![], home: p.is_empty(), searching: false, open: 0, mixing: None, key: String::new(), asked: false, wipe: false, acc: super::account::Account::new(false) };
+        let mut s = Settings { pane: pane("Appearance"), search: String::new(), back: vec![], fwd: vec![], home: p.is_empty(), searching: false, town: String::new(), open: 0, mixing: None, key: String::new(), asked: false, wipe: false, acc: super::account::Account::new(false) };
         s.show(p);
         s.back.clear();
         s
@@ -449,7 +520,7 @@ impl Settings {
         let early = sq.is_empty() && matches!(th.look, Look::Ventura | Look::Sonoma);
         let mut rows = rows;
         if early {
-            const FIRST: [&str; 17] = ["Wi-Fi", "Bluetooth", "Network", "Notifications", "Sound", "Focus", "General", "Appearance", "Themes", "Customize", "Mods", "Control Center", "Privacy & Security", "Desktop & Dock", "Displays", "Wallpaper", "Battery"];
+            const FIRST: [&str; 18] = ["Wi-Fi", "Bluetooth", "Network", "Notifications", "Sound", "Focus", "General", "Appearance", "Themes", "Customize", "Mods", "Control Center", "Privacy & Security", "Desktop & Dock", "Displays", "Wallpaper", "Widgets", "Battery"];
             rows.sort_by_key(|i| FIRST.iter().position(|n| *n == PANES[*i].0).unwrap_or(FIRST.len()));
         }
         let gap = |i: usize| if sq.is_empty() && (matches!(PANES[i].0, "General" | "Notifications" | "Finder" | "Plugins") || early && PANES[i].0 == "Desktop & Dock") { th.side_gap } else { 0. };
@@ -996,7 +1067,18 @@ impl Settings {
             "Appearance" => {
                 // the newest ones give each color its own large dot
                 let wide = th.liquid;
-                let g = f.group(ui, &[if th.fam == Fam::Mac { 88. } else { 84. }, if wide { 62. } else { 40. }]);
+                // looks made of Liquid Glass say here how much of it there is, or whether there is any
+                let glassy = c.glassy() && c.over.is_none();
+                let mut hs = vec![if th.fam == Fam::Mac { 88. } else { 84. }];
+                if glassy {
+                    hs.push(46.);
+                    if c.liquid_glass { hs.extend([228., 40.]) } else { hs.push(46.) }
+                } else if th.glass_slider {
+                    hs.extend([228., 40.])
+                }
+                hs.push(if wide { 62. } else { 40. });
+                let mut g = f.group(ui, &hs);
+                let colors = g.pop().unwrap();
                 // Tahoe put Auto first, the others last
                 let modes = [("Auto", Mode::Auto), ("Light", Mode::Light), ("Dark", Mode::Dark)];
                 let modes = if th.fam == Fam::Mac && th.look != Look::Tahoe { [modes[1], modes[2], modes[0]] } else { modes };
@@ -1022,37 +1104,55 @@ impl Settings {
                         c.mode = m
                     }
                 }
-                lab(ui, if wide { r(g[1].x, g[1].y + 9., 180., 20.) } else { g[1] }, if wide { "Color" } else { "Accent color" }, "");
+                let mut at = 1;
+                if glassy {
+                    let on = c.liquid_glass;
+                    c.liquid_glass = sw(ui, g[1], "Liquid Glass", if on { "Turn it off for windows, menus and a Dock like before macOS 26" } else { "The shapes and materials are those of an earlier macOS" }, on);
+                    at = 2;
+                    if !on {
+                        lab(ui, g[2], "Style", "");
+                        let now = c.flat_look;
+                        ui.picker(hid("flatl", 0), g[2].right(), g[2].cy(), now.name(), || {
+                            macro_rules! each { ($($l:ident)*) => { vec![$(Item::set(Look::$l.name(), |c| c.flat_look = Look::$l).on(now == Look::$l)),*] } }
+                            each!(Sequoia Sonoma Ventura Monterey BigSur Catalina Mojave HighSierra Sierra ElCapitan Yosemite Mavericks)
+                        });
+                    }
+                }
+                if g.len() > at + 1 {
+                    let q = g[at];
+                    lab(ui, r(q.x, q.y + 9., 180., 20.), if glassy { "Glass" } else { "Liquid Glass" }, "");
+                    let b = r(q.right() - 262., q.y + 10., 262., 176.);
+                    glass_picture(ui, b);
+                    glass_slider(ui, r(b.x, b.bottom() + 6., b.w, 32.), &mut c.glass);
+                    let q = g[at + 1];
+                    lab(ui, q, "Glass opacity", "");
+                    ui.slider(hid("glassv", 0), r(q.right() - 222., q.cy() - 15., 176., 30.), &mut c.glass_veil);
+                    ui.c.text(r(q.right() - 60., q.y, 60., q.h), &format!("{:.0} %", c.glass_veil * 100.), F(13., REG), th.text2, Al::Rt);
+                }
+                lab(ui, if wide { r(colors.x, colors.y + 9., 180., 20.) } else { colors }, if wide { "Color" } else { "Accent color" }, "");
                 for (i, a) in ACCENTS.iter().enumerate() {
                     if wide {
-                        let (x, y) = (g[1].right() - 14. - (7 - i) as f32 * 36., g[1].y + 23.);
+                        let (x, y) = (colors.right() - 14. - (7 - i) as f32 * 36., colors.y + 23.);
                         ui.c.circle(x, y, 12., if i == 0 { crate::theme::Theme::new(&Config { accent: 0, ..c.clone() }).accent } else { rgb(if th.dark { a.2 } else { a.1 }) });
                         if c.accent == i {
                             ui.c.ring(x, y, 14.6, 2.6, th.accent);
-                            ui.c.text(R::center(x.min(g[1].right() - 26.), y + 25., 90., 14.), a.0, F(11., REG), th.text2, Al::C);
+                            ui.c.text(R::center(x.min(colors.right() - 26.), y + 25., 90., 14.), a.0, F(11., REG), th.text2, Al::C);
                         }
                         if ui.click(hid(a.0, 6), R::center(x, y, 34., 34.)).clicked {
                             c.accent = i
                         }
                         continue;
                     }
-                    let x = if th.prefs_grid { g[1].x + g[1].w * COL + 21. + i as f32 * 22. } else { g[1].right() - 11. - (7 - i) as f32 * 26. };
-                    ui.c.circle(x, g[1].cy(), 8., if i == 0 { crate::theme::Theme::new(&Config { accent: 0, ..c.clone() }).accent } else { rgb(if th.dark { a.2 } else { a.1 }) });
+                    let x = if th.prefs_grid { colors.x + colors.w * COL + 21. + i as f32 * 22. } else { colors.right() - 11. - (7 - i) as f32 * 26. };
+                    ui.c.circle(x, colors.cy(), 8., if i == 0 { crate::theme::Theme::new(&Config { accent: 0, ..c.clone() }).accent } else { rgb(if th.dark { a.2 } else { a.1 }) });
                     if c.accent == i {
-                        ui.c.circle(x, g[1].cy(), 3.2, Col::WHITE)
+                        ui.c.circle(x, colors.cy(), 3.2, Col::WHITE)
                     }
-                    if ui.click(hid(a.0, 6), R::center(x, g[1].cy(), 23., 23.)).clicked {
+                    if ui.click(hid(a.0, 6), R::center(x, colors.cy(), 23., 23.)).clicked {
                         c.accent = i
                     }
                 }
                 self.letters(ui, f, &mut c);
-                if th.glass_slider {
-                    f.head(ui, "Liquid Glass");
-                    let g = f.group(ui, &[58.])[0];
-                    ui.c.text(r(g.x, g.y, 60., g.h), "Clear", F(12., REG), th.text2, Al::L);
-                    ui.c.text(r(g.right() - 60., g.y, 60., g.h), "Tinted", F(12., REG), th.text2, Al::Rt);
-                    ui.slider(hid("glass", 0), r(g.x + 64., g.y + 14., g.w - 128., 30.), &mut c.glass);
-                }
                 if th.fam == Fam::Mac {
                     maker::icon_styles(ui, f, &mut c)
                 }
@@ -1061,6 +1161,7 @@ impl Settings {
                 c.reduce_motion = sw(ui, g, "Reduce motion", if th.fam == Fam::Mac { "Turns off magnification easing, bounces and the genie effect" } else { "Turns off sliding, fading and window effects" }, c.reduce_motion);
             }
             "Wallpaper" => self.wallpapers(ui, f, &mut c),
+            "Widgets" => self.widgets(ui, f, &mut c),
             "Desktop & Dock" => {
                 if th.fam.panel() {
                     self.style_options(ui, f, &mut c)
@@ -1080,20 +1181,30 @@ impl Settings {
                     self.dock_page(ui, f, &mut c)
                 }
                 }
+                {
+                    let g = f.group(ui, &[38.])[0];
+                    self.way(ui, g, multi::WINDOWS)
+                }
                 self.takeover(ui, f, &mut c);
                 if crate::plat::mac() {
                     f.head(ui, "This Mac");
-                    let g = f.group(ui, &[46.; 5]);
+                    let g = f.group(ui, &[46.; 6]);
                     c.mac_hide_dock = sw(ui, g[0], "Hide the Mac's own Dock", "It comes back when Simple Shell quits", c.mac_hide_dock);
                     c.mac_app_menus = sw(ui, g[1], "Show the front app's menus", "Needs Accessibility permission", c.mac_app_menus);
                     c.mac_keep_clear = sw(ui, g[2], "Keep filled windows clear of the shell", "Shortens windows that would sit under the Dock or taskbar", c.mac_keep_clear);
                     c.own_desktop = sw(ui, g[3], "Use Simple Shell's desktop", "Draws the wallpaper, icons and desktop menu itself", c.own_desktop);
                     c.hide_desktop_icons = sw(ui, g[4], "Hide desktop icons", "Leaves the desktop clear; the files stay in Desktop", c.hide_desktop_icons);
+                    {
+                        let l = super::desktop::left(&c, th.fam == Fam::Mac);
+                        if sw(ui, g[5], "Desktop icons on the left", "Drag icons to put them anywhere", l) != l {
+                            c.desktop_left = Some(!l)
+                        }
+                    }
                     ui.cx.cfg = c;
                     return;
                 }
                 f.head(ui, "Windows");
-                let g = f.group(ui, &[46.; 6]);
+                let g = f.group(ui, &[46.; 7]);
                 c.mac_titlebars = sw(ui, g[0], "Restyle window title bars", "For apps that use the standard Windows title bar", c.mac_titlebars);
                 c.skin_menus = sw(ui, g[1], "Restyle Windows menus", "Right-click and drop-down menus take on this theme", c.skin_menus);
                 lab(ui, g[2], "Classic menus in File Explorer", "Lets Explorer's right-click menu be restyled. Applies at next sign-in");
@@ -1104,6 +1215,12 @@ impl Settings {
                 }
                 c.own_desktop = sw(ui, g[3], "Use Simple Shell's desktop", "Draws the icons and the desktop menu itself", c.own_desktop);
                 c.hide_desktop_icons = sw(ui, g[4], "Hide desktop icons", "Leaves the desktop clear; the files stay in Desktop", c.hide_desktop_icons);
+                {
+                        let l = super::desktop::left(&c, th.fam == Fam::Mac);
+                        if sw(ui, g[6], "Desktop icons on the left", "Drag icons to put them anywhere", l) != l {
+                            c.desktop_left = Some(!l)
+                        }
+                    }
                 c.pause_in_games = sw(ui, g[5], "Step aside in full-screen apps", "Hides the shell and stops effects during games and video", c.pause_in_games);
             }
             "Control Center" => {
@@ -1131,6 +1248,8 @@ impl Settings {
                 c.clock_seconds = sw(ui, g[2], "Display the time with seconds", "", c.clock_seconds);
             }
             "General" => self.general(ui, f),
+            multi::WINDOWS => self.windows_page(ui, f, &mut c),
+            multi::SHOTS => self.shots_page(ui, f, &mut c),
             n if general::parent(n).is_some() && n != "Software Update" => self.sub(ui, f, &mut c),
             "Wi-Fi" => {
                 self.hero(ui, f, "Set up Wi-Fi to wirelessly connect your PC to the internet. Turn on Wi-Fi, then choose a network to join.");
@@ -1255,6 +1374,7 @@ impl Settings {
                         }
                     }
                 }
+                self.voices(ui, f);
                 f.head(ui, "Simple Shell's Sounds");
                 let win = !crate::plat::mac();
                 let g = f.group(ui, if win { &[46., 46., 46.] } else { &[46., 46.] });
@@ -1373,35 +1493,62 @@ impl Settings {
             }
             "Software Update" => {
                 let u = ui.cx.sys.update.clone();
-                f.head(ui, "Simple Shell");
-                let g = f.group(ui, &[58., 40., 46., 46.]);
+                let v = crate::update::pretty(crate::update::VERSION);
+                let have = u.state == UpState::Available;
+                let going = u.state == UpState::Working;
+                // the new version while there is one, else the one that runs
+                let shown = if (have || going) && !u.version.is_empty() { u.version.as_str() } else { crate::update::VERSION };
+                let (t, b) = match &u.state {
+                    UpState::Idle => (format!("Version {v}"), if c.update_repo.trim().is_empty() { "Enter a repository below to get updates".into() } else { "Not checked yet".to_string() }),
+                    UpState::Checking => ("Checking for updates…".into(), format!("You have version {v}")),
+                    UpState::Current => ("Simple Shell is up to date".into(), format!("Version {v}  ·  Checked {}", u.checked)),
+                    UpState::Available => (format!("Simple Shell {}", crate::update::pretty(&u.version)), format!("{}  ·  You have {v}", crate::plat::size_str(u.size))),
+                    UpState::Working => (format!("Simple Shell {}", crate::update::pretty(shown)), if u.msg.is_empty() { "Installing…".into() } else { u.msg.clone() }),
+                    UpState::Failed(e) => ("The update didn't work".into(), e.clone()),
+                };
+                // what is new, without the marks GitHub's text has
+                let all = MORE_NOTES.load(Relaxed);
+                let notes: Vec<String> = if have || going { u.notes.lines().map(|l| l.trim().trim_start_matches('#').trim().replace("**", "").replace('`', "")).filter(|l| !l.is_empty()).map(|l| if let Some(l) = l.strip_prefix("- ").or(l.strip_prefix("* ")) { format!("•  {l}") } else { l }).flat_map(|l| wrap(&l, F(12.5, REG), f.w - 44., 6)).collect() } else { vec![] };
+                let n = if all { notes.len().min(60) } else { notes.len().min(4) };
+                let g = f.group(ui, &[108. + if n > 0 { n as f32 * 18. + 12. + if notes.len() > 4 { 24. } else { 0. } } else { 0. }])[0];
+                super::verlogo::draw(ui.c, shown, r(g.x + 4., g.y + 16., 76., 76.));
+                let (tx, tw) = (g.x + 98., g.w - 98.);
+                let bw = 112.;
+                let y = g.y + 33.;
+                ui.c.text(r(tx, y, tw - bw - 10., 22.), &fit(&t, F(16., BOLD), tw - bw - 12., false), F(16., BOLD), th.text, Al::L);
+                if going {
+                    let bar = r(tx, y + 27., tw - 6., 6.);
+                    ui.c.rr(bar, 3., th.text.a(0.14));
+                    let k = ui.anim(hid("uppct", 0), u.pct.clamp(0.02, 1.), 8.);
+                    ui.c.rr(r(bar.x, bar.y, (bar.w * k).max(6.), 6.), 3., th.accent);
+                    ui.c.text(r(tx, y + 36., tw, 17.), &b, F(12., REG), th.text2, Al::L);
+                } else {
+                    ui.c.para(r(tx, y + 23., tw - bw - 12., 16.), &b, F(12., REG), th.text2, 16., 2, Al::L);
+                    let idle = u.state != UpState::Checking && !c.update_repo.trim().is_empty();
+                    if ui.button(hid("upd", 0), r(g.right() - bw, y + 8., bw, 28.), if have { "Update Now" } else { "Check Now" }, have) && idle {
+                        ui.cx.send(if have { Cmd::UpdateInstall } else { Cmd::UpdateCheck })
+                    }
+                }
+                if n > 0 {
+                    let y = g.y + 108.;
+                    ui.c.rect(r(g.x, y - 4., g.w, 0.7), th.sep);
+                    for (i, l) in notes[..n].iter().enumerate() {
+                        ui.c.text(r(g.x + 4., y + 4. + i as f32 * 18., g.w - 8., 18.), l, F(12.5, REG), th.text, Al::L);
+                    }
+                    if notes.len() > 4 {
+                        let q = r(g.x + 4., y + 6. + n as f32 * 18., 110., 18.);
+                        let e = ui.click(hid("upmore", 0), q);
+                        ui.c.text(q, if all { "Show less" } else { "More…" }, F(12.5, MED), th.accent.a(if e.hover { 0.7 } else { 1. }), Al::L);
+                        if e.clicked {
+                            MORE_NOTES.store(!all, Relaxed)
+                        }
+                    }
+                }
+                let g = f.group(ui, &[46., 40.]);
+                c.update_auto = sw(ui, g[0], "Check every 5 minutes", "Asks before it installs anything, and uses almost nothing", c.update_auto);
                 lab(ui, g[1], "What's new in this version", "");
                 if ui.button(hid("newsb", 0), r(g[1].right() - 90., g[1].cy() - 12., 90., 24.), "Show…", false) {
                     ui.cx.send(Cmd::Show(crate::sys::Popup::News))
-                }
-                let g = [g[0], g[2], g[3]];
-                let v = crate::update::pretty(crate::update::VERSION);
-                let (t, b) = match &u.state {
-                    UpState::Idle => (format!("Version {v}"), if c.update_repo.trim().is_empty() { "Enter a repository below to get updates".into() } else { "Not checked yet".to_string() }),
-                    UpState::Checking => (format!("Version {v}"), "Checking for updates…".into()),
-                    UpState::Current => (format!("Version {v} is up to date"), format!("Checked {}", u.checked)),
-                    UpState::Available => (format!("Version {} is available", crate::update::pretty(&u.version)), format!("You have {v}. Download size {}", crate::plat::size_str(u.size))),
-                    UpState::Working => ("Installing…".into(), u.msg.clone()),
-                    UpState::Failed(e) => (format!("Version {v}"), e.clone()),
-                };
-                ui.c.text(r(g[0].x, g[0].cy() - 19., g[0].w - 130., 19.), &t, F(14., SEMI), th.text, Al::L);
-                ui.c.text(r(g[0].x, g[0].cy() + 1., g[0].w - 130., 17.), &b, F(12., REG), th.text2, Al::L);
-                let have = u.state == UpState::Available;
-                let idle = !matches!(u.state, UpState::Checking | UpState::Working) && !c.update_repo.trim().is_empty();
-                if ui.button(hid("upd", 0), r(g[0].right() - 120., g[0].cy() - 13., 120., 26.), if have { "Update Now" } else { "Check Now" }, have) && idle {
-                    ui.cx.send(if have { Cmd::UpdateInstall } else { Cmd::UpdateCheck })
-                }
-                c.update_auto = sw(ui, g[1], "Check every 5 minutes", "Asks before it installs anything, and uses almost nothing", c.update_auto);
-                lab(ui, g[2], "GitHub repository", "owner/name");
-                let q = r(g[2].right() - 230., g[2].cy() - 14., 230., 28.);
-                ui.c.rr(q, th.ctl_r.min(7.), th.ctl);
-                if ui.field(hid("repo", 0), q, &mut c.update_repo, "owner/name", F(13., REG), true).0 {
-                    ui.cx.sys.update.state = UpState::Idle
                 }
                 f.head(ui, "Simple Shell Core Apps");
                 let rows = CORE.len().div_ceil(2);
@@ -1425,13 +1572,13 @@ impl Settings {
                         ui.cx.send(Cmd::Channel(false))
                     }
                 }
-                if have && !u.notes.is_empty() {
-                    f.head(ui, "What's new");
-                    let l = wrap(&u.notes, F(12.5, REG), f.w - 30., 14);
-                    let g = f.group(ui, &[24. + l.len() as f32 * 18.])[0];
-                    for (i, t) in l.iter().enumerate() {
-                        ui.c.text(r(g.x, g.y + 12. + i as f32 * 18., g.w, 18.), t, F(12.5, REG), th.text, Al::L);
-                    }
+                f.head(ui, "Where updates come from");
+                let g = f.group(ui, &[46.])[0];
+                lab(ui, g, "GitHub repository", "owner/name");
+                let q = r(g.right() - 230., g.cy() - 14., 230., 28.);
+                ui.c.rr(q, th.ctl_r.min(7.), th.ctl);
+                if ui.field(hid("repo", 0), q, &mut c.update_repo, "owner/name", F(13., REG), true).0 {
+                    ui.cx.sys.update.state = UpState::Idle
                 }
                 if crate::plat::mac() {
                     f.head(ui, "macOS");

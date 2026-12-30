@@ -255,6 +255,9 @@ impl Panel {
             if resp.clicked {
                 super::modview::open(ui.cx, it)
             }
+            if resp.middle {
+                dock::another(ui.cx, it)
+            }
             if resp.right {
                 let m = dock::context(ui.cx, it);
                 ui.cx.send(Cmd::Show(Popup::Menu("panel".into(), m, near(ui.cx, b.cx(), q, 8.))))
@@ -560,19 +563,10 @@ impl Panel {
                 tip = Some((it.name.clone(), b.cx()))
             }
             if resp.clicked {
-                let w = &ui.cx.sys.windows;
-                let top = w.iter().find(|w| w.key == it.key && !w.min).or_else(|| w.iter().find(|w| w.key == it.key));
-                let c = match top {
-                    Some(t) if t.id == act => Cmd::Minimize(t.id),
-                    Some(t) => Cmd::Activate(t.id),
-                    None => match it.key.as_str() {
-                        "finder" => Cmd::Finder("".into()),
-                        "settings" => Cmd::Settings("".into()),
-                        "sysmon" => Cmd::SysMon,
-                        _ => Cmd::Launch(it.key.clone(), it.path.clone()),
-                    },
-                };
-                ui.cx.send(c)
+                super::modview::open(ui.cx, it)
+            }
+            if resp.middle {
+                dock::another(ui.cx, it)
             }
             if resp.right {
                 let m = dock::context(ui.cx, it);

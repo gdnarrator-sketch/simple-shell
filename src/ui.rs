@@ -7,7 +7,7 @@ use crate::theme::Theme;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Key {
     Up,
     Down,
@@ -26,7 +26,8 @@ pub enum Key {
     /// Ctrl (acting as Command) plus a letter
     Cmd(char),
 }
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Input {
     pub mouse: (f32, f32),
     pub inside: bool,
@@ -35,6 +36,8 @@ pub struct Input {
     pub released: bool,
     pub dbl: bool,
     pub right: bool,
+    /// The middle button, let go
+    pub middle: bool,
     pub wheel: f32,
     pub keys: Vec<Key>,
     pub text: String,
@@ -50,6 +53,7 @@ impl Input {
         self.released = false;
         self.dbl = false;
         self.right = false;
+        self.middle = false;
         self.wheel = 0.;
         self.keys.clear();
         self.text.clear();
@@ -153,6 +157,7 @@ pub struct Resp {
     pub clicked: bool,
     pub dbl: bool,
     pub right: bool,
+    pub middle: bool,
     pub down: bool,
 }
 pub fn hid(s: &str, n: usize) -> u64 {
@@ -211,6 +216,7 @@ impl<'a> Ui<'a> {
             clicked: over && self.i.released && self.m.active == id,
             dbl: hover && self.i.dbl,
             right: hover && self.i.right,
+            middle: hover && self.i.middle,
             down,
         }
     }
@@ -807,7 +813,7 @@ impl<'a> Ui<'a> {
         if foc && !self.m.sel_all {
             let before: String = ch[..self.m.caret.min(ch.len())].iter().collect();
             let x = t.x + measure(&before, f).min(t.w - 2.);
-            if chrono::Local::now().timestamp_millis() / 530 % 2 == 0 {
+            if crate::clock::millis() / 530 % 2 == 0 {
                 self.c.rect(r(x, q.cy() - f.0 * 0.62, 1.5, f.0 * 1.24), th.accent);
             }
             self.m.blink = true;

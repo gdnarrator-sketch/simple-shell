@@ -4,7 +4,11 @@ The details behind the [README](../README.md). Everything here is about Windows 
 
 ## Run
 
-Run `simple-shell.exe`. The first run covers the screen in white or black, matching Windows' light or
+Run `Simple-Shell-Setup.exe`. It puts Simple Shell into `%LOCALAPPDATA%\Programs\Simple Shell`, adds it to
+the Start menu, and leaves a shortcut on your desktop. No administrator rights are needed. After that the
+downloaded file can go. The `.zip` holds the same program without that step.
+
+The first run covers the screen in white or black, matching Windows' light or
 dark mode, and walks through setup. Picking a style restyles setup itself. Skip setup is on the first
 page. Styles can be changed later in Settings > Themes.
 
@@ -30,6 +34,25 @@ Turn the global keys off under System Settings > Keyboard.
 
 With Settings > Desktop & Dock (or Taskbar) > "Windows key shortcuts" on, Win+A, N, S, Q, E, I, X, D, M and Win+arrows open Simple Shell's panels, and
 the volume keys show its volume display. Win+L, Ctrl+Alt+Del and everything else stay Windows' own.
+
+## Windows
+
+- **Stage Manager** (Window menu, Control Center or Settings > Desktop & Dock > Windows & Hot Corners) leaves the middle of the screen to the app you use. The others wait at the side opposite the Dock. Click one to swap; Shift+click keeps both in the middle. Windows you minimized yourself stay minimized
+- **Hot corners** are off until you choose something for a corner. They do nothing while a mouse button is held or a game fills the screen
+- **Snap zones**: hold Shift while you drag any window. Choose the layout in the same page of Settings
+- **Win + arrows**: left and right for halves, then up or down for quarters. Up fills the screen, down minimizes
+- **Window sets** save which windows are open and where. Opening a set starts the apps that aren't running. What is inside of an app, such as its documents or tabs, is up to the app
+- **Dock folders**: drag an app onto another one, wait until it gives way, and let go. Click the name to change it
+
+## Screenshots and recordings
+
+**Print Screen** or **Win+Shift+S**. Drag over a part of the screen, or choose a window or the whole screen in the bar below. The picture is saved in Pictures > Screenshots and copied. Click the small picture in the corner to draw on it: pen, marker, arrow, box, oval, text, blocks, crop. The result is saved beside the original, which stays as it was. **Copy Text** reads the words with Windows' own reader; nothing leaves your PC.
+
+Recordings are MP4 files in Videos > Screen Recordings, without sound. End one with Stop or with the same keys. Editions of Windows without media features need Microsoft's free Media Feature Pack.
+
+## Clipboard history
+
+**Win+V**, once you have turned it on. Type to search, Enter to paste, and pin what should stay when you clear the list. It is kept in memory only, so it is gone when Simple Shell closes. What password managers mark as private is never kept.
 
 ## Performance
 
@@ -80,6 +103,8 @@ Settings > Software Update.
 To publish an update: raise `version` in `Cargo.toml`, add a section to `CHANGELOG.md`, then press
 Actions > Release > Run workflow on GitHub.
 
+If a new version closes twice right after an update, Simple Shell puts the one before back in place, tells you, and doesn't offer that version again by itself.
+
 ## Simple Shell Defender
 
 Settings > Security (in the Windows looks: Update & Security > Simple Shell Defender). It works beside the antivirus Windows
@@ -116,7 +141,7 @@ Open it from the Dock, the apps list or **Settings > Simple Account**. Type what
 
 **Younger people.** iSender is for people of 13 and older. Your birthday stays on your PC. If you are under 18, you can't be found by name, pictures from strangers are covered, and messages that aren't okay for your age are hidden until you decide. That happens on your PC; nothing is sent anywhere to be judged. The word lists are in English, and no filter catches everything. If somebody makes you uncomfortable, tell an adult you trust. In the US, the [CyberTipline](https://report.cybertip.org) helps too.
 
-**The community** belongs to this project. Its owner is named in `community.json`, appoints administrators and the team, and they can remove messages, mute and ban there. They can't read private messages; a report shows them only what was reported.
+**The community** can be read without an account. It belongs to this project. Its owner is named in `community.json`, appoints administrators and the team, and they can remove messages, mute and ban there. They can't read private messages; a report shows them only what was reported.
 
 ## Simple account
 
@@ -125,6 +150,12 @@ The same account as iSender's. **Settings > Simple Account > Same look and setti
 ## Theme Maker
 
 **Settings > Themes > Make a Theme**. Start from any look and change what you like; the picture beside it follows. **Share** writes a `.sstheme` file with your icons and wallpapers in it. A theme can't run anything or see anything. The whole list of what can be changed is in [`assets/docs/theme-maker.md`](../assets/docs/theme-maker.md).
+
+## Theme Store
+
+Themes, wallpapers and live wallpapers by other people, in one window. Getting them takes no account; sharing takes an iSender account. **Everything is looked at by somebody of our team before anybody else can see it**, and what you get is compared with the fingerprint they signed. Files travel over iSender's own relay and not over the public ones. Themes are settings and pictures, wallpapers are written again as plain pictures on your PC, and videos are played by Windows' own player. Pictures and videos lose their place, date and camera before they leave your PC.
+
+Themes can have 8 MB, wallpapers 16 MB and videos 24 MB.
 
 ## Disk Map and cleaning up
 
@@ -164,8 +195,21 @@ classic menus, which can then be redrawn.
 
 ## Wallpapers
 
-HEIC, JPEG, PNG and WebP. A HEIC holding several pictures uses its main one in light mode and its
+**Dynamic Wallpapers** are art and change with light and dark mode; Big Sur and everything after it start with one.
+**Landscape** has the real places, by day and by night, and is what Catalina and everything before it start with.
+
+Your own can be HEIC, JPEG, PNG, WebP and more. A HEIC holding several pictures uses its main one in light mode and its
 darkest in dark mode; it does not follow the time of day.
+
+**Live wallpapers** are drawn by the graphics card and stop while an app covers the screen, a game runs, or the
+PC is on battery. Three of them are mostly black, for OLED screens. **Add Video** takes an MP4 or MOV; H.264
+works on every PC. Windows N editions need Microsoft's free Media Feature Pack for videos. On a Mac, live
+wallpapers aren't there yet.
+
+## Widgets
+
+Right-click the desktop and choose **Widgets**. Drag them where you like, right-click one to take it away.
+The weather comes from [Open-Meteo](https://open-meteo.com), and only for the city you pick.
 
 ## Mods, plugins and customizing
 

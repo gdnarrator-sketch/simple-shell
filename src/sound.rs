@@ -253,6 +253,9 @@ fn kept(name: &'static str) -> Option<&'static [u8]> {
 }
 /// Plays one, without waiting for it. Making it the first time happens beside everything else.
 pub fn play(name: &'static str) {
+    #[cfg(target_arch = "wasm32")]
+    crate::guest::ask("sound", name);
+    #[cfg(not(target_arch = "wasm32"))]
     std::thread::spawn(move || {
         let Some(b) = kept(name) else { return };
         #[cfg(windows)]

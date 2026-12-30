@@ -20,9 +20,13 @@ const WORK: usize = 9;
 const DONE: usize = 10;
 /// Comes after the greeting; numbered last so the others keep theirs
 const ACCOUNT: usize = 11;
+/// How much glass, for the looks made of it
+const GLASS: usize = 12;
+/// The last thing the newest looks say, over the finished picture
+const HI: usize = 13;
 /// The pages in the order they come.
 fn place(s: usize) -> usize {
-    [HELLO, REGION, THEME, LOOK, NAME, GREET, ACCOUNT, OPTIONS, TUNE, BROWSER, WORK, DONE].iter().position(|x| *x == s).unwrap_or(0)
+    [HELLO, REGION, THEME, LOOK, GLASS, NAME, GREET, ACCOUNT, OPTIONS, TUNE, BROWSER, WORK, HI, DONE].iter().position(|x| *x == s).unwrap_or(0)
 }
 const STEPS: [(usize, &str); 8] = [(REGION, "Region"), (THEME, "Desktop style"), (LOOK, "Appearance"), (NAME, "About you"), (ACCOUNT, "Account"), (OPTIONS, "Options"), (TUNE, "Performance"), (BROWSER, "Browser")];
 const WORDS: [&str; 6] = ["hello", "hola", "bonjour", "ciao", "hallo", "olá"];
@@ -48,6 +52,8 @@ pub struct Setup {
     /// 0 Firefox edition, 1 Chromium edition, 2 neither
     pick: usize,
     tune: bool,
+    /// Our startup and lock screen in place of Windows'
+    screens: bool,
     acc: super::account::Account,
 }
 impl Setup {
@@ -63,7 +69,7 @@ impl Setup {
         }
         let region = REGIONS.iter().position(|r| r.1 == geo).unwrap_or(39);
         cx.cfg.clock_24h = REGIONS[region].2;
-        Setup { step: HELLO, t: 0., picked: false, find: String::new(), region, sent: false, dir: 1., solo: false, pick: 0, tune: true, acc: super::account::Account::new(true) }
+        Setup { step: HELLO, t: 0., picked: false, find: String::new(), region, sent: false, dir: 1., solo: false, pick: 0, tune: true, screens: true, acc: super::account::Account::new(true) }
     }
     /// One page for people who have just updated: would they like Wayfarer?
     pub fn browser(cx: &mut Cx) -> Setup {
@@ -116,6 +122,7 @@ impl Setup {
             HELLO => self.hello(ui, full),
             GREET => self.greet(ui, full, fam),
             WORK | DONE => self.work(ui, full, fam),
+            HI => self.hi(ui, full),
             _ => self.page(ui, full, fam),
         }
         // paper gives way to the chosen style
@@ -132,7 +139,10 @@ impl Setup {
     // ---------------------------------------------------------------- greeting
 
     fn hello(&mut self, ui: &mut Ui, f: R) {
-        let th = ui.cx.th.clone();
+        self.backdrop(ui, f, Fam::Mac);
+        let mut th = ui.cx.th.clone();
+        (th.text, th.text2) = (Col::WHITE, Col::WHITE.a(0.82));
+        ui.cx.th.text = Col::WHITE;
         let len = 2.7;
         let n = (self.t / len) as usize % WORDS.len();
         let t = self.t % len;
@@ -228,8 +238,37 @@ impl Setup {
             }
         }
         if p > 0.995 && self.t > 4.8 && !self.sent {
+            if fam == Fam::Mac && ui.cx.cfg.glassy() {
+                return self.go(ui, HI);
+            }
             self.sent = true;
             self.step = DONE;
+            ui.cx.send(Cmd::SetupDone)
+        }
+    }
+    /// The wallpaper as it will be, a word written over it, and one button.
+    fn hi(&mut self, ui: &mut Ui, f: R) {
+        let p = Self::big(ui, 1280, 800);
+        ui.c.cover(&p, f, 0.);
+        let size = (f.w * 0.105).min(f.h * 0.2);
+        ui.m.animating = self.t < 3.;
+        let t = ease(self.t / 1.5);
+        ui.c.push(f, 0.22);
+        script_in(ui, "welcome", f.cx(), f.cy() + size * 0.02, size, t, 1., [Col::BLACK; 5]);
+        ui.c.pop();
+        let w = Col::WHITE;
+        script_in(ui, "welcome", f.cx(), f.cy(), size, t, 1., [w, rgb(0xfff4e2), rgb(0xfdeee6), rgb(0xf6ecf6), rgb(0xe8ecff)]);
+        let a = ((self.t - 1.2) / 0.6).clamp(0., 1.);
+        let q = R::center(f.cx(), f.bottom() - 118., 106., 36.);
+        ui.c.push(q.inset(-20.), a);
+        ui.c.shadow(q, 18., 10., 2., Col::BLACK.a(0.18));
+        ui.c.glass_over(&p, f, q, 18., Glass { tint: Col::WHITE.a(0.62), lens: 1., rim: 1., sat: 1.4, frost: 0.8, side: 1. });
+        ui.c.text(q, "Get Started", F(13., MED), Col::BLACK.a(0.88), Al::C);
+        ui.c.pop();
+        if (ui.click(hid("sugo", 1), q).clicked || ui.key(Key::Enter) || ui.key(Key::Esc)) && !self.sent {
+            self.sent = true;
+            self.step = DONE;
+            self.t = 9.;
             ui.cx.send(Cmd::SetupDone)
         }
     }
@@ -240,10 +279,12 @@ impl Setup {
     fn backdrop(&self, ui: &mut Ui, f: R, fam: Fam) {
         let th = ui.cx.th.clone();
         match fam {
-            Fam::Mac | Fam::Gnome => {
-                if fam == Fam::Gnome {
-                    ui.c.rect(f, th.win_alt)
-                }
+            Fam::Gnome => ui.c.rect(f, th.win_alt),
+            // as a new Mac greets: the picture out of focus, and a window in the middle of it
+            Fam::Mac => {
+                let p = Self::big(ui, 320, 200);
+                ui.c.cover(&p, f, 0.);
+                ui.c.rect(f, if th.dark { Col::BLACK.a(0.22) } else { Col::WHITE.a(0.12) })
             }
             Fam::Win10 if th.eleven => {
                 let p = super::boot::pic(ui);
@@ -257,19 +298,30 @@ impl Setup {
                 ui.c.circle(f.right() * 0.95, f.y + 40., f.w * 0.22, Col::WHITE.a(0.03));
             }
             Fam::Plasma | Fam::Win7 => {
-                let k = format!("big-{}-{}", th.look.name(), th.dark);
-                let p = match ui.cx.walls.get(&k) {
-                    Some(p) => p.clone(),
-                    None => {
-                        let p = std::sync::Arc::new(crate::wallpaper::render(th.look, th.dark, 1280, 800));
-                        ui.cx.walls.retain(|k, _| !k.starts_with("big-"));
-                        ui.cx.walls.insert(k, p.clone());
-                        p
-                    }
-                };
+                let p = Self::big(ui, 1280, 800);
                 ui.c.cover(&p, f, 0.);
             }
         }
+    }
+    /// The look's picture. A small one is blurred, for behind the Mac's window.
+    fn big(ui: &mut Ui, w: u32, h: u32) -> std::sync::Arc<Pixmap> {
+        let (now, c) = (ui.cx.th.look, &ui.cx.cfg);
+        // with Liquid Glass off the picture stays that of the chosen look
+        let (look, dark) = (if now == c.style() { c.look } else { now }, ui.cx.th.dark);
+        let k = format!("big-{}-{dark}-{w}", look.name());
+        if let Some(p) = ui.cx.walls.get(&k) {
+            return p.clone();
+        }
+        let mut p = std::sync::Arc::new(crate::wallpaper::render(look, dark, w, h));
+        if w < 600 {
+            let bd = Backdrop::new(&p, 0., 0., 7.);
+            let mut c = Canvas::new(w, h, 1.);
+            c.glass(r(0., 0., w as f32, h as f32), 0., &bd, Glass { tint: Col::CLEAR, lens: 0., rim: 0., sat: 1.25, frost: 1., side: 0. });
+            p = std::sync::Arc::new(c.px)
+        }
+        ui.cx.walls.retain(|k, _| !k.starts_with("big-"));
+        ui.cx.walls.insert(k, p.clone());
+        p
     }
     /// Colours for text placed straight on the backdrop.
     fn ink(ui: &Ui, fam: Fam) -> Theme {
@@ -287,8 +339,10 @@ impl Setup {
     fn page(&mut self, ui: &mut Ui, f: R, fam: Fam) {
         self.backdrop(ui, f, fam);
         let (title, sub) = match self.step {
-            REGION => ("Select your country or region", "This sets how your clock and dates appear."),
+            REGION => ("Select Your Country or Region", "This sets how your clock and dates appear."),
             THEME => ("Choose your desktop", "Pick a style. You can switch any time in Settings."),
+            GLASS if !ui.cx.cfg.liquid_glass => ("Liquid Glass", "It's off. Windows, menus and the Dock look like they did before macOS 26. Settings has every earlier style."),
+            GLASS => ("Liquid Glass", "Slide from clear to tinted to reveal content beneath or add more opacity."),
             LOOK => ("Make it yours", "Choose light or dark, and an accent color."),
             TUNE => ("Get the most from your PC", "Windows settings that help games and speed. You can change each one later in Settings."),
             BROWSER if self.solo => ("Would you like to install Wayfarer?", "A private browser that matches your desktop. New with this version of Simple Shell."),
@@ -306,18 +360,42 @@ impl Setup {
         let (back, yes) = if solo { ("Not Now", if self.pick < 2 { "Install" } else { "Continue" }) } else { ("Back", "") };
         let mut act = 0; // 1 next, -1 back
         let c;
+        // the newest Macs set themselves up in a card with everything on its left edge
+        let neo = fam == Fam::Mac && (!self.picked || ui.cx.cfg.glassy());
         match fam {
+            Fam::Mac if neo => {
+                let q;
+                (q, c, act) = self.card(ui, f, title, sub, slide, sx, back, if solo { yes } else { "Continue" }, ok);
+                let _ = q;
+            }
             Fam::Mac => {
-                let top = (f.h * 0.09).clamp(28., 96.);
-                ui.c.text(r(f.x + sx, top, f.w, 44.), title, F(34., BOLD), ui.cx.th.text.a(1. - slide), Al::C);
-                ui.c.text(r(f.x + sx, top + 48., f.w, 24.), sub, F(16., REG), ui.cx.th.text2.a(1. - slide), Al::C);
-                let w = (f.w - 80.).min(if self.step == THEME { 1180. } else { 780. });
-                c = r(f.cx() - w / 2., top + 96., w, f.h - top - 96. - 118.);
-                let y = f.bottom() - 84.;
-                if ui.button(hid("subk", 0), r(f.cx() - 130., y, 122., 40.), back, false) {
+                let th = ui.cx.th.clone();
+                let q = R::center(f.cx(), f.cy(), (f.w - 60.).min(if self.step == THEME { 1040. } else { 860. }), (f.h - 60.).min(680.));
+                let k = th.win_r.max(10.) + 8.;
+                ui.c.shadow(q, k, 60., 18., Col::BLACK.a(0.34));
+                ui.c.rr(q, k, th.win);
+                ui.c.stroke(q, k, 0.6, Col::BLACK.a(if th.dark { 0.6 } else { 0.10 }));
+                if th.dark {
+                    ui.c.stroke(q.inset(0.6), k - 0.6, 0.6, Col::WHITE.a(0.16))
+                }
+                // small screens do without the symbol
+                let tall = q.h > 600.;
+                let s = match self.step { REGION => "globe", THEME => "palette", LOOK => "contrast", NAME | ACCOUNT => "user", TUNE => "gauge", BROWSER => "compass", _ => "sliders-horizontal" };
+                let top = if tall {
+                    ui.c.sym_w(s, q.cx() + sx, q.y + 52., 44., th.accent.a(1. - slide), 1.5);
+                    q.y + 84.
+                } else {
+                    q.y + 22.
+                };
+                ui.c.text(r(q.x + sx, top, q.w, 36.), title, F(26., BOLD), th.text.a(1. - slide), Al::C);
+                ui.c.text(r(q.x + sx, top + 37., q.w, 22.), sub, F(13.5, REG), th.text2.a(1. - slide), Al::C);
+                let w = (q.w - 96.).min(if self.step == THEME { 940. } else { 700. });
+                let y = q.bottom() - 58.;
+                c = r(q.cx() - w / 2., top + 74., w, y - top - 90.);
+                if ui.button(hid("subk", 0), r(q.right() - 250., y, 104., 34.), back, false) {
                     act = -1
                 }
-                if ok_button(ui, r(f.cx() + 8., y, 122., 40.), if solo { yes } else { "Continue" }, ok) {
+                if ok_button(ui, r(q.right() - 134., y, 110., 34.), if solo { yes } else { "Continue" }, ok) {
                     act = 1
                 }
             }
@@ -441,7 +519,9 @@ impl Setup {
         }
         let c = c.off(sx, 0.);
         match self.step {
+            REGION if neo => self.region_list(ui, c),
             REGION => self.region_page(ui, c),
+            GLASS => self.glass_page(ui, c),
             THEME => self.theme_page(ui, c),
             LOOK => self.look_page(ui, c, fam),
             NAME => act = act.max(self.name_page(ui, c) as i32 * ok as i32),
@@ -467,7 +547,8 @@ impl Setup {
                     ACCOUNT => OPTIONS,
                     REGION => THEME,
                     THEME => LOOK,
-                    LOOK => NAME,
+                    LOOK if ui.cx.cfg.glassy() && ui.cx.cfg.over.is_none() => GLASS,
+                    LOOK | GLASS => NAME,
                     NAME => GREET,
                     // the pages after this change Windows settings, or need a Windows program
                     OPTIONS if !crate::plat::mac() => TUNE,
@@ -478,6 +559,8 @@ impl Setup {
                 match self.step {
                     OPTIONS => ACCOUNT,
                     ACCOUNT => NAME,
+                    NAME if ui.cx.cfg.glassy() && ui.cx.cfg.over.is_none() => GLASS,
+                    GLASS => LOOK,
                     s => s - 1,
                 }
             };
@@ -503,10 +586,159 @@ impl Setup {
                     ui.cx.send(Cmd::PerfSet(adv))
                 }
             }
+            if to == WORK {
+                (ui.cx.cfg.boot_screen, ui.cx.cfg.boot_lock) = (true, true);
+                if !crate::plat::mac() && self.screens {
+                    ui.cx.send(Cmd::LockImage(true));
+                    if ui.cx.cfg.launch_at_login {
+                        ui.cx.send(Cmd::EarlyStart(true))
+                    }
+                }
+            }
             if act == 1 && self.step == THEME {
                 self.picked = true
             }
             self.go(ui, to)
+        }
+    }
+    /// A white card of 800 by 600: a round button to go back, a symbol drawn in blue lines, the text
+    /// under it to the left, and pale buttons in the corner. Gives the card, room for the page, and what was pressed.
+    #[allow(clippy::too_many_arguments)]
+    fn card(&mut self, ui: &mut Ui, f: R, title: &str, sub: &str, slide: f32, sx: f32, back: &str, yes: &str, ok: bool) -> (R, R, i32) {
+        let th = ui.cx.th.clone();
+        let q = R::center(f.cx(), f.cy(), (f.w - 60.).min(if self.step == THEME { 1000. } else { 800. }), (f.h - 90.).min(if self.step == THEME { 680. } else { 600. }));
+        // the bar along the top: our mark, the network and the time
+        let w = Col::WHITE.a(0.95);
+        mark(ui.c, Fam::Mac, f.x + 27., f.y + 14., 1., w, w);
+        let time = crate::clock::now().format(if ui.cx.cfg.clock_24h { "%H:%M" } else { "%-I:%M %p" }).to_string();
+        let tw = ui.c.text(r(f.right() - 160., f.y, 146., 28.), &time, F(13., MED), w, Al::Rt);
+        ui.c.sym_w("wifi", f.right() - 14. - tw.max(measure(&time, F(13., MED))) - 24., f.y + 14., 15., w, 2.2);
+        let k = 28.;
+        ui.c.shadow(q, k, 50., 16., Col::BLACK.a(0.30));
+        ui.c.shadow(q, k, 4., 0.5, Col::BLACK.a(0.30));
+        ui.c.rr(q, k, if th.dark { rgb(0x1e1e20) } else { Col::WHITE });
+        ui.c.stroke(q, k, 0.6, if th.dark { Col::WHITE.a(0.18) } else { Col::BLACK.a(0.12) });
+        let mut act = 0;
+        let solo = back == "Not Now";
+        if !solo {
+            let b = R::center(q.x + 38., q.y + 38., 36., 36.);
+            let resp = ui.click(hid("subk", 0), b);
+            pale(ui, b, resp.held);
+            ui.c.sym_w("chevron-left", b.cx() - 0.8, b.cy(), 18., th.text, 2.2);
+            if resp.clicked {
+                act = -1
+            }
+        }
+        // wide pages use more of the card
+        let side: f32 = match self.step { THEME => 40., OPTIONS | TUNE | BROWSER | ACCOUNT => 105., _ => 175. };
+        let side = side.min(q.w * 0.22);
+        let cw = q.w - 2. * side;
+        let x = q.x + side + sx;
+        let mut y = q.y + if matches!(self.step, THEME) { 24. } else { 62. };
+        if self.step == REGION && q.h > 560. {
+            let (a, b) = (rgb(0x3f8fe6), rgb(0x2257c8));
+            globe(ui, x + 40., y + 46., 38., a.a(1. - slide), b.a(1. - slide));
+            y += 110.;
+        }
+        let tx = if self.step == THEME { x + 24. } else { x };
+        ui.c.text(r(tx, y, cw, 22.), title, F(17., BOLD), th.text.a(1. - slide), Al::L);
+        y += 22.;
+        if self.step != REGION {
+            let h = ui.c.para(r(tx, y, cw.min(450.), 21.), sub, F(16.5, REG), th.text2.a(1. - slide), 21., 3, Al::L);
+            y += h.max(21.)
+        }
+        let by = q.bottom() - 58.;
+        let b = r(q.right() - 150., by, 130., 38.);
+        let resp = ui.click(hid("sunx", 0), b);
+        pale(ui, b, resp.held && ok);
+        ui.c.text(b, yes, F(13., MED), if ok { th.text } else { th.text3 }, Al::C);
+        if resp.clicked && ok {
+            act = 1
+        }
+        if solo {
+            let b = r(q.right() - 290., by, 130., 38.);
+            let resp = ui.click(hid("subk", 0), b);
+            pale(ui, b, resp.held);
+            ui.c.text(b, back, F(13., MED), th.text, Al::C);
+            if resp.clicked {
+                act = -1
+            }
+        }
+        if self.step == GLASS {
+            let on = ui.cx.cfg.liquid_glass;
+            let b = r(q.x + 20., by, 178., 38.);
+            let resp = ui.click(hid("sugl", 0), b);
+            pale(ui, b, resp.held);
+            ui.c.text(b, if on { "Turn Off Liquid Glass" } else { "Turn On Liquid Glass" }, F(13., MED), th.text, Al::C);
+            if resp.clicked {
+                ui.cx.cfg.liquid_glass = !on
+            }
+        }
+        if f.bottom() - q.bottom() > 60. {
+            ui.c.text(R::center(f.cx(), q.bottom() + 40., 500., 18.), "Press Return to continue.", F(13., SEMI), Col::WHITE.a(0.95), Al::C);
+        }
+        let gap = match self.step { THEME => 12., REGION => 8., _ => 28. };
+        (q, r(x, y + gap, cw, by - y - gap - 12.), act)
+    }
+    /// Countries in a plain list; a letter jumps to the first one that starts with it.
+    fn region_list(&mut self, ui: &mut Ui, c: R) {
+        let th = ui.cx.th.clone();
+        let l = r(c.x, c.y, c.w, c.h.min(222.));
+        ui.c.rect(l, if th.dark { rgb(0x28282a) } else { Col::WHITE });
+        let (id, rh) = (hid("surl", 0), 20.);
+        let tot = REGIONS.len() as f32 * rh + 4.;
+        let mid = |n: usize| (n as f32 * rh - l.h / 2. + rh / 2.).clamp(0., (tot - l.h).max(0.));
+        let was = self.region;
+        if let Some(k) = ui.i.text.chars().next().filter(|k| k.is_alphabetic()) {
+            let k = k.to_lowercase().to_string();
+            // the same letter again goes on to the next one
+            let n = REGIONS.len();
+            if let Some(i) = (1..=n).map(|d| (was + d) % n).find(|i| REGIONS[*i].0.to_lowercase().starts_with(&k)) {
+                self.region = i
+            }
+        }
+        if ui.key(Key::Down) {
+            self.region = (self.region + 1).min(REGIONS.len() - 1)
+        }
+        if ui.key(Key::Up) {
+            self.region = self.region.saturating_sub(1)
+        }
+        if self.region != was || !ui.m.scroll.contains_key(&id) {
+            let y = mid(self.region);
+            ui.m.scroll.insert(id, (y, y, 0.));
+        }
+        let off = ui.scroll_begin(id, l, tot);
+        for (i, g) in REGIONS.iter().enumerate() {
+            let b = r(l.x, l.y + 2. + i as f32 * rh - off, l.w, rh);
+            if b.bottom() < l.y || b.y > l.bottom() {
+                continue;
+            }
+            let on = self.region == i;
+            if on {
+                ui.c.rect(b, th.accent.mix(Col::BLACK, 0.12))
+            }
+            ui.c.text(r(b.x + 9., b.y, b.w - 20., b.h), g.0, F(13., REG), if on { Col::WHITE } else { th.text }, Al::L);
+            if ui.click(hid("sureg", i), b).clicked {
+                self.region = i
+            }
+        }
+        ui.scroll_end(id, l, tot);
+        ui.c.stroke(l.inset(-1.5), 2., 3., th.accent.a(0.45));
+        ui.cx.cfg.region = REGIONS[self.region].1.into();
+        ui.cx.cfg.clock_24h = REGIONS[self.region].2;
+    }
+    /// The desktop with the real glass on it, and the slider under it.
+    fn glass_page(&mut self, ui: &mut Ui, c: R) {
+        let th = ui.cx.th.clone();
+        let h = (c.h - 54.).min(302.);
+        let b = r(c.x, c.y, (h * 1.49).min(c.w), h);
+        super::settings::glass_picture(ui, b);
+        if ui.cx.cfg.liquid_glass {
+            let s = r(c.x, b.bottom() + 14., b.w, 36.);
+            ui.c.rr(s, 9., th.text.a(0.055));
+            let mut v = ui.cx.cfg.glass;
+            super::settings::glass_slider(ui, s.inset(4.), &mut v);
+            ui.cx.cfg.glass = v
         }
     }
     fn region_page(&mut self, ui: &mut Ui, c: R) {
@@ -644,8 +876,12 @@ impl Setup {
         let a = ui.cx.cfg.user_name.clone();
         let ch = a.trim().chars().next().unwrap_or('?').to_uppercase().to_string();
         let y = c.y + 6.;
-        ui.c.circle(c.cx(), y + 44., 44., th.accent);
-        ui.c.text(R::center(c.cx(), y + 44., 88., 88.), &ch, F(40., SEMI), Col::WHITE, Al::C);
+        // on the newest card everything keeps to the left
+        let neo = th.fam == Fam::Mac && ui.cx.cfg.glassy();
+        let (w, x) = if neo { (c.w, c.x) } else { (w, x) };
+        let px = if neo { x + 44. } else { c.cx() };
+        ui.c.circle(px, y + 44., 44., th.accent);
+        ui.c.text(R::center(px, y + 44., 88., 88.), &ch, F(40., SEMI), Col::WHITE, Al::C);
         let mut next = false;
         for (i, (t, hint)) in [("What should we call you?", "Your name"), ("Name this PC", "My PC")].iter().enumerate() {
             let y = y + 112. + i as f32 * 78.;
@@ -689,7 +925,7 @@ impl Setup {
         let w = c.w.min(600.);
         let x = c.cx() - w / 2.;
         let mac = crate::plat::mac();
-        let mut rows: [(&str, &str, &str, bool); 6] = [
+        let mut rows: Vec<(&str, &str, &str, bool)> = vec![
             ("app-window", "Restyle window title bars", "Standard Windows apps match your chosen style", g.mac_titlebars),
             ("menu", "Restyle right-click and drop-down menus", "Replaces classic Windows menus with matching ones", g.skin_menus),
             ("monitor", "Use Simple Shell's desktop", "Icons and desktop menu are drawn by the shell", g.own_desktop),
@@ -697,18 +933,22 @@ impl Setup {
             ("keyboard", "Shell keyboard shortcuts", "Windows key, Win+Space and Alt+Tab", g.mac_shortcuts),
             ("power", "Open when I sign in", "Starts for your account only", g.launch_at_login),
         ];
+        if !mac {
+            rows.push(("lock", "Its own startup and lock screen", "Covers Windows' from sign-in on, with your picture before that. Windows asks once", self.screens))
+        }
+        let n = rows.len() as f32;
         if mac {
             rows[0] = ("menu", "Show the front app's menus", "Needs Accessibility permission, which macOS will ask about", g.mac_app_menus);
             rows[1] = ("dock", "Hide the Mac's own Dock", "It comes back when Simple Shell quits", g.mac_hide_dock);
             rows[3] = ("app-window", "Keep windows clear of the shell", "Filled windows stop above the Dock or taskbar", g.mac_keep_clear);
             rows[4].2 = "Option+Space opens search";
         }
-        let rh = ((c.h - 6.) / 6.).min(60.);
+        let rh = ((c.h - 6.) / n).min(60.);
         let k = th.ctl_r.min(14.);
-        let box_ = r(x, c.y, w, rh * 6.);
+        let box_ = r(x, c.y, w, rh * n);
         ui.c.rr(box_, k, if th.group.3 == 255 { th.group } else { th.text.a(0.045) });
         ui.c.stroke(box_, k, 1., th.text.a(0.12));
-        let mut v = [false; 6];
+        let mut v = [false; 7];
         for (i, (s, t, d, on)) in rows.iter().enumerate() {
             let b = r(x + 16., c.y + i as f32 * rh, w - 32., rh);
             if i > 0 {
@@ -720,9 +960,9 @@ impl Setup {
             v[i] = ui.toggle(hid(t, 701), b.right(), b.cy(), *on) != *on;
         }
         if mac {
-            [g.mac_app_menus, g.mac_hide_dock, g.own_desktop, g.mac_keep_clear, g.mac_shortcuts, g.launch_at_login] = v;
+            [g.mac_app_menus, g.mac_hide_dock, g.own_desktop, g.mac_keep_clear, g.mac_shortcuts, g.launch_at_login, _] = v;
         } else {
-            [g.mac_titlebars, g.skin_menus, g.own_desktop, g.sysmon_hotkey, g.mac_shortcuts, g.launch_at_login] = v;
+            [g.mac_titlebars, g.skin_menus, g.own_desktop, g.sysmon_hotkey, g.mac_shortcuts, g.launch_at_login, self.screens] = v;
         }
         ui.cx.cfg = g;
     }
@@ -843,6 +1083,32 @@ fn ok_button(ui: &mut Ui, q: R, t: &str, ok: bool) -> bool {
     ui.c.text(q, t, F(13., REG), th.text3, Al::C);
     false
 }
+/// The pale button of the newest setup: hardly more than a shadow on white.
+fn pale(ui: &mut Ui, q: R, held: bool) {
+    let dark = ui.cx.th.dark;
+    let k = q.h / 2.;
+    ui.c.shadow(q, k, 9., 1.5, Col::BLACK.a(if dark { 0.35 } else { 0.10 }));
+    ui.c.rr_grad(q, k, if dark { rgb(0x3a3a3d) } else { rgb(0xffffff) }, if dark { rgb(0x323235) } else { rgb(0xf7f7f8) }, false);
+    if held {
+        ui.c.rr(q, k, Col::BLACK.a(0.06))
+    }
+    ui.c.stroke(q, k, 0.6, if dark { Col::WHITE.a(0.16) } else { Col::BLACK.a(0.10) });
+}
+/// A globe of blue lines, our own drawing.
+fn globe(ui: &mut Ui, x: f32, y: f32, k: f32, a: Col, b: Col) {
+    let m = a.mix(b, 0.5);
+    ui.c.ring(x, y, k, 4., m);
+    // a meridian on each side, the equator and two circles beside it
+    for s in [-1f32, 1.] {
+        let v: Vec<(f32, f32)> = (0..=24).map(|i| { let t = (i as f32 / 24. - 0.5) * std::f32::consts::PI; (x + s * k * 0.46 * t.cos(), y + (k - 1.) * t.sin()) }).collect();
+        ui.c.line(&v, 3., m)
+    }
+    for (d, c) in [(-0.45f32, a), (0.45, b)] {
+        let w = (1. - d * d).sqrt() * (k - 1.);
+        ui.c.line(&[(x - w, y + d * k), (x + w, y + d * k)], 3., c)
+    }
+    ui.c.line(&[(x - k + 1., y), (x + k - 1., y)], 3., m)
+}
 /// A glass-framed dialog in the Windows 7 manner.
 fn aero(ui: &mut Ui, q: R, title: &str) {
     let th = ui.cx.th.clone();
@@ -858,11 +1124,14 @@ fn aero(ui: &mut Ui, q: R, title: &str) {
 }
 /// Handwritten word revealed left to right as if being written.
 fn script(ui: &mut Ui, s: &str, cx: f32, cy: f32, size: f32, t: f32, fade: f32) {
+    script_in(ui, s, cx, cy, size, t, fade, [Col::WHITE; 5])
+}
+#[allow(clippy::too_many_arguments)]
+fn script_in(ui: &mut Ui, s: &str, cx: f32, cy: f32, size: f32, t: f32, fade: f32, pal: [Col; 5]) {
     let f = F(size, HAND);
     let w = measure(s, f);
     let (x, y) = (cx - w / 2., cy + size * 0.28);
     let n = 40;
-    let pal = [rgb(0xff5f8a), rgb(0xff9a3c), rgb(0x3fc98a), rgb(0x2f9bf5), rgb(0x8a5cf5)];
     let pad = size * 0.18;
     let sw = (w + 2. * pad) / n as f32;
     let head = t * (n as f32 + 6.);
