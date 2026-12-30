@@ -1,0 +1,24 @@
+Windows 10.0.26100.0 revision 34034, session 2
+LogonUI runs: True
+
+powershell exited on runnervm8z2it with error code 0.
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.UI.Logon.Controller.LogonUX
+    DllPath    REG_SZ    C:\Windows\System32\AuthUX.dll
+
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.UI.Logon.Controller.LockScreenHost
+    DllPath    REG_SZ    C:\Windows\System32\AuthUX.dll
+
+LogonUI runs: False
+
+powershell exited on runnervm8z2it with error code 0.
+
+powershell exited on runnervm8z2it with error code 0.
+Performance counters for the WmiApRpl (WmiApRpl) service were loaded successfully. The Record Data in the data section contains the new index values assigned to this service.
+Performance counters for the WmiApRpl (WmiApRpl) service were removed successfully. The Record Data contains the new values of the system Last Counter and Last Help registry entries.
+Performance counters for the WmiApRpl (WmiApRpl) service were loaded successfully. The Record Data in the data section contains the new index values assigned to this service.
+Performance counters for the WmiApRpl (WmiApRpl) service were removed successfully. The Record Data contains the new values of the system Last Counter and Last Help registry entries.
+LogonUI runs: False
+
+powershell exited on runnervm8z2it with error code 0.
