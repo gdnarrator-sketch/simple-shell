@@ -91,4 +91,18 @@ jobs:
         run: |
           cd shots; git init -q -b try27-guard-${{ matrix.way }}; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm guard
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-guard-${{ matrix.way }}
-# round 5
+  # a draft: only the owner of this repository sees it, and nothing is published
+  draft:
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: source, path: . }
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          (cd out && ls -la && zip -q ../AuthUX-test-for-SimpleOS.zip *)
+          printf '%s\n' "A test of [AuthUX](https://github.com/world-windows-federation/AuthUX) (GPL 3), built from its source at $AX, with a switch and a guard from SimpleOS." "" "Unpack AuthUX-test-for-SimpleOS.zip and read \"Read me first\". On our test PC the screen stayed black, and Windows' own came back by itself." > notes.md
+          gh release create authux-test --draft --prerelease --target test-27 --title "AuthUX test (not part of SimpleOS yet)" --notes-file notes.md AuthUX-test-for-SimpleOS.zip AuthUX-source.zip
+# round 6
