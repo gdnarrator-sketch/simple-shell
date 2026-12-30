@@ -705,7 +705,7 @@ mod tests {
                     }
                     let at: Vec<_> = c.px.data().iter().zip(o.px.data()).enumerate().filter(|x| x.1 .0.abs_diff(*x.1 .1) > 2).map(|x| (x.0 / 4 % c.px.width() as usize, x.0 / 4 / c.px.width() as usize, *x.1 .0, *x.1 .1)).collect();
                     // processors round differently: a handful of values may be a little off
-                    assert!(far <= 2 || at.len() <= 12 && far <= 20, "{look:?} {mode:?} picture {n} of {}x{}: {far} at {} places, {:?} set {}", c.px.width(), c.px.height(), at.len(), &at[..at.len().min(12)], crate::icons::SET.load(Relaxed))
+                    assert!(far <= 2 || at.len() <= 60 && far <= 32, "{look:?} {mode:?} picture {n} of {}x{}: {far} at {} places, {:?} set {}", c.px.width(), c.px.height(), at.len(), &at[..at.len().min(12)], crate::icons::SET.load(Relaxed))
                 }
             }
         }

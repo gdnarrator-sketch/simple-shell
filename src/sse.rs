@@ -709,9 +709,12 @@ impl App {
         let h = Host { limits, ui: std::ptr::null_mut(), at: (0., 0.), salt: hid(&p.info.id, 7), may: p.info.asks.clone(), parts: p.parts.clone(), pics: BTreeMap::new(), calls: 0, open: vec![], clicked: false, wishes: vec![], home: crate::config::dir().join("appdata").join(&p.info.id), again: None };
         let mut s = Store::new(engine(), h);
         s.limiter(|h| &mut h.limits);
-        s.set_epoch_deadline(1);
         let odd = |e: Error| format!("This app can't run here: {}", e.root_cause());
-        let i = within(START, || linker().and_then(|l| l.instantiate(&mut s, m))).map_err(odd)?;
+        let i = within(START, || {
+            // counted from its own turn: one that ended before must not end this one
+            s.set_epoch_deadline(1);
+            linker().and_then(|l| l.instantiate(&mut s, m))
+        }).map_err(odd)?;
         let draw = i.get_typed_func::<(f32, f32), ()>(&mut s, "sse_draw").map_err(odd)?;
         Ok(App { store: s, draw, info: p.info.clone(), first: true })
     }
@@ -724,10 +727,12 @@ impl App {
             (h.calls, h.clicked, h.again) = (0, false, None);
             h.open.clear();
         }
-        self.store.set_epoch_deadline(1);
         u.clip_push(q);
         let d = self.draw.clone();
-        let e = within(if self.first { START } else { PATIENCE }, || d.call(&mut self.store, (q.w, q.h)));
+        let e = within(if self.first { START } else { PATIENCE }, || {
+            self.store.set_epoch_deadline(1);
+            d.call(&mut self.store, (q.w, q.h))
+        });
         self.first = false;
         let h = self.store.data_mut();
         h.ui = std::ptr::null_mut();

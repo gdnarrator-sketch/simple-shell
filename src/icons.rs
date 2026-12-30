@@ -100,6 +100,7 @@ const ART: &[(&str, &str)] = &[
     ("media player", "music"),
     ("groove music", "music"),
     ("movies & tv", "video"),
+    ("movie", "video"),
     ("microsoft store", "store"),
     ("paint", "paint"),
     ("snipping tool", "snip"),

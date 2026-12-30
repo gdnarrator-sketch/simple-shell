@@ -288,12 +288,14 @@ impl Sealed {
         let h = Host { limits, e: e.clone(), wall: none, reply: vec![], strokes: vec![], answer: vec![], pics: HashMap::new(), held: 0, asks: 0, why: String::new(), deep, wish: vec![], thumbs: HashMap::new() };
         let mut s = Store::new(machine(), h);
         s.limiter(|h| &mut h.limits);
-        s.set_epoch_deadline(1);
-        let i = within(FIRST, || linker().and_then(|mut l| {
+        let i = within(FIRST, || {
+            // counted from its own turn: one that ended before must not end this one
+            s.set_epoch_deadline(1);
+            let mut l = linker()?;
             // left over from a library and never called; a call would end the app
             l.define_unknown_imports_as_traps(m)?;
             l.instantiate(&mut s, m)
-        })).map_err(|e| note(&format!("{e:?}"))).ok()?;
+        }).map_err(|e| note(&format!("{e:?}"))).ok()?;
         let room = i.get_typed_func(&mut s, "own_room").ok()?;
         let turn = i.get_typed_func(&mut s, "own_turn").ok()?;
         let mem = i.get_memory(&mut s, "memory")?;
@@ -377,9 +379,9 @@ impl Sealed {
             h.strokes.clear();
             h.answer.clear();
         }
-        self.store.set_epoch_deadline(1);
         let (room, turn, first) = (self.room.clone(), self.turn.clone(), std::mem::take(&mut self.first));
         let r = within(if first { FIRST } else { TURN }, || -> Result<()> {
+            self.store.set_epoch_deadline(1);
             let p = room.call(&mut self.store, b.len() as u32)?;
             self.mem.write(&mut self.store, p as usize, &b)?;
             turn.call(&mut self.store, (p, b.len() as u32))

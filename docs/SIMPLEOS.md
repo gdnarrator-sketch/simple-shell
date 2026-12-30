@@ -2,7 +2,7 @@
 
 This one is hard to write, because so many of you love Simple Shell. After 0.75 it gets no new versions. **SimpleOS** carries on from 0.8.
 
-**Why?** Keeping more than 20 looks right in every update leaves little time to make any of them great. SimpleOS has one, the newest macOS look, and all the work goes into it.
+**Why?** Keeping more than 20 looks right in every update leaves little time to make any of them great. SimpleOS has two, the newest macOS look and one of its own, and all the work goes into them.
 
 ## What happens to Simple Shell
 
@@ -14,6 +14,10 @@ This one is hard to write, because so many of you love Simple Shell. After 0.75 
 - Custom themes, plugins, the Theme Store and `.sse` apps
 - The other looks, free in the Theme Store. They aren't built in, and they only get updates now and then
 - Don't like Liquid Glass? One switch turns it off
+
+## What's planned
+
+The first version is **SimpleOS 27 Beta 1**. We're working on Mail, News from your own country, Paint, and Simple Drive, which never moves your folders and stays off until you turn it on. Simple Cut Professional, a video editor, comes later as a free app in the App Store.
 
 ## On a Mac?
 
