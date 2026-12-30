@@ -1,0 +1,66 @@
+# Tries AuthUX, a free sign-in screen, on a PC that is thrown away afterwards. Only pictures and notes come out of it.
+name: Try a sign-in screen
+on:
+  push:
+    branches: [test-27]
+    paths: [".github/workflows/lock.yml"]
+permissions:
+  contents: write
+jobs:
+  lock:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - shell: pwsh
+        run: git clone -q --recurse-submodules https://github.com/world-windows-federation/AuthUX ax; cd ax; git log -1 --format='%h %ad %s'
+      - uses: microsoft/setup-msbuild@v2
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force shots | Out-Null
+          cd ax
+          nuget restore AuthUX.sln 2>&1 | Select-Object -Last 3
+          msbuild AuthUX.sln /m /p:Configuration=Release.GE /p:Platform=x64 /v:m 2>&1 | Tee-Object ../build.txt | Select-Object -Last 25
+          Select-String -Path ../build.txt -Pattern "error" | Select-Object -First 30 | Out-File -Encoding utf8 ../shots/build.txt
+          Get-ChildItem -Recurse -Filter AuthUX.dll | ForEach-Object { "$($_.FullName) $($_.Length)" } | Tee-Object -Append ../shots/build.txt
+      - if: always()
+        shell: pwsh
+        run: |
+          $o = "$PWD/shots"; $p = "$PWD"
+          & { try {
+          "Windows $([Environment]::OSVersion.Version) revision $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').UBR), session $((Get-Process -Id $PID).SessionId)"
+          Invoke-WebRequest https://live.sysinternals.com/PsExec64.exe -OutFile ps.exe
+          # a picture of the desktop where passwords are typed, which only the system itself can take
+          @'
+          param($n)
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+          [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+          $i.Save($n, [Drawing.Imaging.ImageFormat]::Jpeg)
+          '@ | Set-Content shot.ps1
+          function Secure($n) { $s = (Get-Process explorer -ErrorAction SilentlyContinue | Select-Object -First 1).SessionId; if ($null -eq $s) { $s = 1 }; & ./ps.exe -accepteula -nobanner -s -x -i $s powershell -NoProfile -ExecutionPolicy Bypass -File "$p\shot.ps1" "$o\$n.jpg" 2>&1 | Select-Object -Last 2 }
+          function Lock { rundll32.exe user32.dll,LockWorkStation; Start-Sleep 6; "LogonUI runs: $([bool](Get-Process LogonUI -ErrorAction SilentlyContinue))" }
+          function TI($c) { sc.exe config TrustedInstaller binPath= "cmd.exe /c $c" | Out-Null; sc.exe stop TrustedInstaller | Out-Null; Start-Sleep 2; sc.exe start TrustedInstaller | Out-Null; Start-Sleep 3 }
+          $k = "HKLM\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.UI.Logon.Controller."
+          Lock; Secure "1-windows"
+          $dll = Get-ChildItem ax -Recurse -Filter AuthUX.dll | Select-Object -First 1
+          if ($dll) {
+            Copy-Item $dll.FullName "$env:SystemRoot\System32\AuthUX.dll"
+            TI "reg add ${k}LogonUX /v DllPath /t REG_SZ /d %SystemRoot%\System32\AuthUX.dll /f & reg add ${k}LockScreenHost /v DllPath /t REG_SZ /d %SystemRoot%\System32\AuthUX.dll /f"
+            reg query "${k}LogonUX" /v DllPath; reg query "${k}LockScreenHost" /v DllPath
+            Stop-Process -Name LogonUI -Force -ErrorAction SilentlyContinue; Start-Sleep 4
+            Lock; Secure "2-authux"; Start-Sleep 5; Secure "3-authux-later"
+            Get-Process LogonUI -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules | Where-Object ModuleName -match "AuthUX|Logon" | ForEach-Object { $_.FileName } }
+            Get-WinEvent -FilterHashtable @{ LogName = "Application"; Id = 1000, 1001 } -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message.Substring(0, [Math]::Min(400, $_.Message.Length)) }
+            # and back again
+            TI "reg add ${k}LogonUX /v DllPath /t REG_SZ /d %SystemRoot%\system32\Windows.UI.Logon.dll /f & reg add ${k}LockScreenHost /v DllPath /t REG_SZ /d %SystemRoot%\system32\logoncontroller.dll /f"
+            Stop-Process -Name LogonUI -Force -ErrorAction SilentlyContinue; Start-Sleep 4
+            Lock; Secure "4-back"
+          }
+          } catch { "$_ $($_.ScriptStackTrace)" } } *>&1 | Tee-Object shots/log.txt
+      - if: always()
+        shell: bash
+        run: |
+          cd shots; git init -q -b try27-lock; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm lock
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-lock
+# round 1
