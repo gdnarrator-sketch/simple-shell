@@ -8,6 +8,8 @@ permissions:
   contents: write
 jobs:
   lock:
+    # one locks with AuthUX in place; the other puts Windows' own back first, to see that this works
+    strategy: { fail-fast: false, matrix: { way: [authux, back] } }
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -38,29 +40,24 @@ jobs:
           [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
           $i.Save($n, [Drawing.Imaging.ImageFormat]::Jpeg)
           '@ | Set-Content shot.ps1
-          function Secure($n) { $s = (Get-Process explorer -ErrorAction SilentlyContinue | Select-Object -First 1).SessionId; if ($null -eq $s) { $s = 1 }; & ./ps.exe -accepteula -nobanner -s -x -i $s powershell -NoProfile -ExecutionPolicy Bypass -File "$p\shot.ps1" "$o\$n.jpg" 2>&1 | Select-Object -Last 2 }
+          function Secure($n) { $s = (Get-Process explorer -ErrorAction SilentlyContinue | Select-Object -First 1).SessionId; if ($null -eq $s) { $s = 1 }; & ./ps.exe -accepteula -nobanner -s -x -i $s powershell -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File "$p\shot.ps1" "$o\$n.jpg" 2>&1 | Select-Object -Last 2 }
           function Lock { rundll32.exe user32.dll,LockWorkStation; Start-Sleep 6; "LogonUI runs: $([bool](Get-Process LogonUI -ErrorAction SilentlyContinue))" }
           function TI($c) { sc.exe config TrustedInstaller binPath= "cmd.exe /c $c" | Out-Null; sc.exe stop TrustedInstaller | Out-Null; Start-Sleep 2; sc.exe start TrustedInstaller | Out-Null; Start-Sleep 3 }
           $k = "HKLM\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.UI.Logon.Controller."
-          Lock; Secure "1-windows"
           $dll = Get-ChildItem ax -Recurse -Filter AuthUX.dll | Select-Object -First 1
           if ($dll) {
             Copy-Item $dll.FullName "$env:SystemRoot\System32\AuthUX.dll"
             TI "reg add ${k}LogonUX /v DllPath /t REG_SZ /d %SystemRoot%\System32\AuthUX.dll /f & reg add ${k}LockScreenHost /v DllPath /t REG_SZ /d %SystemRoot%\System32\AuthUX.dll /f"
+            if ("${{ matrix.way }}" -eq "back") { TI "reg add ${k}LogonUX /v DllPath /t REG_SZ /d %SystemRoot%\system32\Windows.UI.Logon.dll /f & reg add ${k}LockScreenHost /v DllPath /t REG_SZ /d %SystemRoot%\system32\logoncontroller.dll /f" }
             reg query "${k}LogonUX" /v DllPath; reg query "${k}LockScreenHost" /v DllPath
-            Stop-Process -Name LogonUI -Force -ErrorAction SilentlyContinue; Start-Sleep 4
-            Lock; Secure "2-authux"; Start-Sleep 5; Secure "3-authux-later"
-            Get-Process LogonUI -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules | Where-Object ModuleName -match "AuthUX|Logon" | ForEach-Object { $_.FileName } }
-            Get-WinEvent -FilterHashtable @{ LogName = "Application"; Id = 1000, 1001 } -MaxEvents 5 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message.Substring(0, [Math]::Min(400, $_.Message.Length)) }
-            # and back again
-            TI "reg add ${k}LogonUX /v DllPath /t REG_SZ /d %SystemRoot%\system32\Windows.UI.Logon.dll /f & reg add ${k}LockScreenHost /v DllPath /t REG_SZ /d %SystemRoot%\system32\logoncontroller.dll /f"
-            Stop-Process -Name LogonUI -Force -ErrorAction SilentlyContinue; Start-Sleep 4
-            Lock; Secure "4-back"
+            Lock; Secure "1-locked"; Start-Sleep 5; Secure "2-later"
+            Get-Process LogonUI -ErrorAction SilentlyContinue | ForEach-Object { "LogonUI $($_.Id), started $($_.StartTime)"; $_.Modules | Where-Object ModuleName -match "AuthUX|Logon|dui70" | ForEach-Object { $_.FileName } }
+            Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error", "Windows Error Reporting" } -MaxEvents 6 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message.Substring(0, [Math]::Min(500, $_.Message.Length)) }
           }
           } catch { "$_ $($_.ScriptStackTrace)" } } *>&1 | Tee-Object shots/log.txt
       - if: always()
         shell: bash
         run: |
-          cd shots; git init -q -b try27-lock; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm lock
-          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-lock
-# round 1
+          cd shots; git init -q -b try27-lock-${{ matrix.way }}; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm lock
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-lock-${{ matrix.way }}
+# round 2
