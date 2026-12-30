@@ -1,0 +1,18 @@
+Windows 10.0.26100.0 revision 34034, session 2
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.UI.Logon.Controller.LogonUX
+    DllPath    REG_SZ    C:\Windows\system32\Windows.UI.Logon.dll
+
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.UI.Logon.Controller.LockScreenHost
+    DllPath    REG_SZ    C:\Windows\system32\logoncontroller.dll
+
+LogonUI runs: True
+
+powershell exited on runnervm8z2it with error code 0.
+
+powershell exited on runnervm8z2it with error code 0.
+LogonUI 8112, started 12/30/2026 12:13:18
+C:\Windows\system32\LogonUI.exe
+C:\Windows\System32\logoncontroller.dll
+C:\Windows\system32\Windows.UI.Logon.dll
