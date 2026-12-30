@@ -18,7 +18,7 @@ jobs:
           cat over/b2-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 252f9b73a1e8f56b515cf810a34fddaae3bdabf2"
+          git add -A; echo "tree $(git write-tree), wanted 30d21f9dd0e38fb49d2273874c652b73b4080f2a"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 2, in the making [skip ci]"; git push -f origin HEAD:beta-2
   tests:
@@ -112,7 +112,7 @@ jobs:
               $c | ConvertTo-Json -Depth 6 | Set-Content "$d/config.json"
               $t0 = Get-Date
               $script:p = Start-Process target/release/simple-shell.exe $extra -PassThru -RedirectStandardError "$PWD/shots/trace-$script:part.txt"
-              foreach ($k in 1..400) { if ([U.M]::FindWindow("SimpleShell.panel", $null) -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 20 }
+              foreach ($k in 1..400) { if ([U.M]::FindWindow("SimpleShell.panel", "SimpleOS") -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 20 }
               "bar there after $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
             }
             # ---- snow, the Dock, and the four new things
@@ -127,6 +127,11 @@ jobs:
             Keys @(0x0D); Start-Sleep 4; Shot "06-save"; [Windows.Forms.SendKeys]::SendWait("$PWD\shots\tea.simpledesk{ENTER}"); Start-Sleep 4; Shot "07-packed"
             "file $((Get-Item shots/tea.simpledesk -ErrorAction SilentlyContinue).Length)"
             Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue
+            # ---- a bar that makes way, and an app's documents in the Dock's menu
+            Quit; $script:part = "e"; $env:SS_SKY = ""; Start2 @{ bar_hide = 1 } "--shell"; Start-Sleep 6; Start-Process notepad $doc; Start-Sleep 6; $h = Main notepad; [U.M]::ShowWindow($h, 3) | Out-Null; At 500 400; Start-Sleep 4; Shot "15-gone"
+            At 500 0; Start-Sleep 2; Shot "16-back"; At 500 400; Start-Sleep 2; Shot "17-gone-again"
+            At 712 733; [U.M]::mouse_event(8, 0, 0, 0, 0); Start-Sleep -Milliseconds 80; [U.M]::mouse_event(16, 0, 0, 0, 0); Start-Sleep 3; Shot "18-docs"; Keys @(0x1B)
+            Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue; Quit; $script:part = "f"; $env:SS_SKY = "rain"; Start2 @{} "--shell"
             # ---- how a panel opens, picture by picture
             Start-Sleep 5; Click ($b.Width - 175) 15; foreach ($k in 1..6) { Shot "08-panel-$k" }; Start-Sleep 2; Shot "08-panel-z"; Keys @(0x1B); Start-Sleep 2
             Click 28 15; Start-Sleep 2; Shot "09-menu"; Keys @(0x1B); Start-Sleep 1
@@ -137,7 +142,7 @@ jobs:
             # ---- Settings, the App Store, joining a network
             $script:part = "c"; $env:SS_SKY = ""; $env:SS_OPEN = "settings:Performance,store"; Start2 @{} "--shell"; foreach ($k in 1..5) { Shot "12-open-$k" }; Start-Sleep 5; Shot "12-open-z"; Quit
             # ---- the lock screen lifts off
-            $script:part = "d"; $env:SS_OPEN = "none"; Start2 @{ boot_screen = $true; boot_lock = $true } "--startup"; Start-Sleep 14; Shot "13-lock"; At 500 400; Keys @(0x20); foreach ($k in 1..10) { Shot "14-off-$k" }; Start-Sleep 3; Shot "14-off-z"; Quit
+            $script:part = "d"; $env:SS_OPEN = "none"; Start2 @{ boot_screen = $true; boot_lock = $true } "--startup"; Start-Sleep 14; Shot "13-lock"; Click 500 400; foreach ($k in 1..10) { Shot "14-off-$k" }; Start-Sleep 3; Shot "14-off-z"; Quit
             Get-Content "$d/slow.log" -ErrorAction SilentlyContinue | Select-Object -Last 60
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
           } catch { "$_ $($_.ScriptStackTrace)" } } *>&1 | Tee-Object shots/log.txt
@@ -146,4 +151,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# beta 2, round 2
+# beta 2, round 3
