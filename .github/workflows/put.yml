@@ -18,7 +18,7 @@ jobs:
           cat over/b2-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 29a7901ee6c1b4cf3ae704eb3cdfc2aee3c3cd57"
+          git add -A; echo "tree $(git write-tree), wanted 252f9b73a1e8f56b515cf810a34fddaae3bdabf2"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 2, in the making [skip ci]"; git push -f origin HEAD:beta-2
   tests:
@@ -104,28 +104,41 @@ jobs:
           & { try {
             "screen $($b.Width)x$($b.Height)"
             $v = "0.8.0-beta.2"; $WIN = 0x5B; $CTRL = 0x11
-            # Apple's font by itself, and the Wi-Fi menu
-            $env:SS_TEST_WIFI = "1"; $env:SS_OPEN = "none"; Begin @{ seen_version = $v; sf = 1 }
-            Shot "01-before"
-            foreach ($i in 1..30) { if (Test-Path "$d/fonts/SF-Pro.ttf") { break }; Start-Sleep 5 }
-            Get-ChildItem "$d/fonts" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $($_.Length) after $($i * 5) s" }
-            Start-Sleep 3; Shot "02-sf"
-            foreach ($x in 215, 235, 255, 275, 195) { Click ($b.Width - $x) 15; Start-Sleep 2; Shot "03-bar-$x"; Keys @(0x1B); Start-Sleep 1 }
-            # a window that fills the screen, and the Dock over it
-            $t = "$PWD/lines.txt"; (1..70 | ForEach-Object { "$_  The quick brown fox jumps over the lazy dog, and runs on below the Dock where its glass bends every line of it. " * 2 }) | Set-Content $t
-            $n = Start-Process notepad $t -PassThru; Start-Sleep 6
-            $h = Main notepad; "notepad $(Rect $h)"
-            [U.M]::SetWindowPos($h, [IntPtr]::Zero, 60, 200, ($b.Width - 160), ($b.Height - 210), 4) | Out-Null; Start-Sleep 3; Shot "04-over"
-            [U.M]::ShowWindow($h, 3) | Out-Null; Start-Sleep 4; "maximized $(Rect $h)"; $wa = [Windows.Forms.SystemInformation]::WorkingArea; "work $wa"; Shot "05-max"
-            At ($b.Width / 2) ($b.Height - 40); Start-Sleep 2; Shot "06-label"
-            At 300 300
-            # the Windows key over an app in full screen
-            $f = Start-Process "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" "--no-first-run --kiosk about:blank --edge-kiosk-type=fullscreen --user-data-dir=$env:TEMP\edge1" -PassThru
-            Start-Sleep 10; Shot "07-full"
-            Keys @($WIN); foreach ($k in 1..6) { Start-Sleep -Milliseconds 700; Shot "08-key-$k" }
-            Keys @($WIN); Start-Sleep 2; Shot "09-again"
-            Stop-Process -Name msedge -Force -ErrorAction SilentlyContinue; Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue; Quit
-            foreach ($a in "store", "store:ours", "settings:Desktop & Dock") { $env:SS_OPEN = $a; Begin @{ seen_version = $v; sf = 2 }; Shot "10-$($a -replace '[^a-z]', '')"; Quit }
+            $env:SS_TRACE = "1"; $env:SS_OPEN = "none"
+            function Weight($w) { $q = Get-Process -Id $script:p.Id; "$w  working set $([int]($q.WorkingSet64 / 1MB)) MB, own memory $([int]($q.PrivateMemorySize64 / 1MB)) MB, processor $([math]::Round($q.TotalProcessorTime.TotalSeconds, 1)) s" }
+            function Start2($more, $extra) {
+              $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; boot_lock = $false; lite_auto = $false; lite = $false; wayfarer_asked = $true; seen_version = $v; corners = @("pack", "", "", ""); ribbon = $true; sf = 2; screen_time = $false }
+              foreach ($k in $more.Keys) { $c[$k] = $more[$k] }
+              $c | ConvertTo-Json -Depth 6 | Set-Content "$d/config.json"
+              $t0 = Get-Date
+              $script:p = Start-Process target/release/simple-shell.exe $extra -PassThru -RedirectStandardError "$PWD/shots/trace-$script:part.txt"
+              foreach ($k in 1..400) { if ([U.M]::FindWindow("SimpleShell.panel", $null) -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 20 }
+              "bar there after $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
+            }
+            # ---- snow, the Dock, and the four new things
+            $script:part = "a"; $env:SS_SKY = "snow"; Start2 @{} "--shell"; Start-Sleep 20; Weight "after 20 s"; Shot "01-snow"
+            $doc = "$([Environment]::GetFolderPath('MyDocuments'))\Essay on tea.txt"; "Tea is older than most countries." | Set-Content $doc
+            $rec = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Recent\Essay on tea.txt.lnk"); $rec.TargetPath = $doc; $rec.Save()
+            Start-Process notepad $doc; Start-Sleep 8; $h = Main notepad; [U.M]::SetWindowPos($h, [IntPtr]::Zero, 80, 90, 620, 420, 4) | Out-Null; [U.M]::SetForegroundWindow($h) | Out-Null; Start-Sleep 12
+            At 300 300; Keys @($WIN, 0xBF); Start-Sleep 4; Shot "02-what"; Keys @(0x1B); Start-Sleep 1
+            At ($b.Width / 2 - 180) ($b.Height - 45); Start-Sleep 1; Keys @($WIN, 0xBF); Start-Sleep 3; Shot "03-what-dock"; Keys @(0x1B); Start-Sleep 1; At 300 300
+            Start-Sleep 5; Keys @($WIN, 0x4A); Start-Sleep 3; Shot "04-ribbon"; Keys @(0x1B); Start-Sleep 1
+            [U.M]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1; At 0 0; Start-Sleep 4; At 600 500; Start-Sleep 1; Shot "05-pack"
+            Keys @(0x0D); Start-Sleep 4; Shot "06-save"; [Windows.Forms.SendKeys]::SendWait("$PWD\shots\tea.simpledesk{ENTER}"); Start-Sleep 4; Shot "07-packed"
+            "file $((Get-Item shots/tea.simpledesk -ErrorAction SilentlyContinue).Length)"
+            Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue
+            # ---- how a panel opens, picture by picture
+            Start-Sleep 5; Click ($b.Width - 175) 15; foreach ($k in 1..6) { Shot "08-panel-$k" }; Start-Sleep 2; Shot "08-panel-z"; Keys @(0x1B); Start-Sleep 2
+            Click 28 15; Start-Sleep 2; Shot "09-menu"; Keys @(0x1B); Start-Sleep 1
+            Weight "at the end"; Quit; $env:SS_SKY = "rain"
+            # ---- the packed desktop comes back
+            $script:part = "b"; $env:SS_OPEN = "$PWD\shots\tea.simpledesk"; Start2 @{ mode = "Dark" } "--shell"; Start-Sleep 12; Shot "10-open"; Keys @(0x0D); Start-Sleep 9; Shot "11-opened"; "notepad $(Rect (Main notepad))"
+            Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue; Quit
+            # ---- Settings, the App Store, joining a network
+            $script:part = "c"; $env:SS_SKY = ""; $env:SS_OPEN = "settings:Performance,store"; Start2 @{} "--shell"; foreach ($k in 1..5) { Shot "12-open-$k" }; Start-Sleep 5; Shot "12-open-z"; Quit
+            # ---- the lock screen lifts off
+            $script:part = "d"; $env:SS_OPEN = "none"; Start2 @{ boot_screen = $true; boot_lock = $true } "--startup"; Start-Sleep 14; Shot "13-lock"; At 500 400; Keys @(0x20); foreach ($k in 1..10) { Shot "14-off-$k" }; Start-Sleep 3; Shot "14-off-z"; Quit
+            Get-Content "$d/slow.log" -ErrorAction SilentlyContinue | Select-Object -Last 60
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
           } catch { "$_ $($_.ScriptStackTrace)" } } *>&1 | Tee-Object shots/log.txt
       - if: always()
@@ -133,4 +146,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# beta 2, round 1
+# beta 2, round 2
