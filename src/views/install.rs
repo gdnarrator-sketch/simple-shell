@@ -1,4 +1,4 @@
-//! The window of the downloaded program: it puts Simple Shell in its place and a shortcut where you find it.
+//! The window of the downloaded program: it puts SimpleOS in its place and a shortcut where you find it.
 use super::window::{begin, end};
 use crate::gfx::*;
 use crate::ui::*;
@@ -39,7 +39,7 @@ impl Install {
         }
         let (st, dk) = (ui.cx.cfg.icon_style, th.dark);
         ui.cx.icons.app(ui.c, "about", "", "", R::center(q.cx(), q.y + 92., 96., 96.), 1., st, dk);
-        ui.c.text(r(q.x, q.y + 152., q.w, 34.), "Simple Shell", F(26., BOLD), th.text, Al::C);
+        ui.c.text(r(q.x, q.y + 152., q.w, 34.), "SimpleOS", F(26., BOLD), th.text, Al::C);
         let v = crate::update::pretty(crate::update::VERSION);
         let sub = match &self.have {
             Some(h) if *h != v => format!("Version {v}. You have {h}"),

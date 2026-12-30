@@ -66,6 +66,15 @@ pub fn lift(p: &Pixmap, top: Col, bot: Col) -> Option<Pixmap> {
     let k = full(&o) / full(p).max(1.);
     (0.02..0.72).contains(&k).then_some(o)
 }
+/// Takes the shadow away where the drawing itself will be: glass shows what is behind it, not its own shadow.
+fn cut(s: &mut Pixmap, art: &Pixmap) {
+    if (s.width(), s.height()) != (art.width(), art.height()) { return }
+    for (q, a) in s.pixels_mut().iter_mut().zip(art.pixels()) {
+        let k = 255 - a.alpha() as u32;
+        let f = |v: u8| (v as u32 * k / 255) as u8;
+        *q = tiny_skia::PremultipliedColorU8::from_rgba(f(q.red()), f(q.green()), f(q.blue()), f(q.alpha())).unwrap_or(*q)
+    }
+}
 /// A picture on its tile. `own` says the tile's colors belong to the icon, so they color it in the dark style.
 pub fn draw(c: &mut Canvas, mut art: Pixmap, top: Col, bot: Col, own: bool, k: f32, d: Dress) {
     let mid = top.mix(bot, 0.5);
@@ -73,7 +82,8 @@ pub fn draw(c: &mut Canvas, mut art: Pixmap, top: Col, bot: Col, own: bool, k: f
     let gray = sat(mid) < 0.24;
     let night = d.st == IconStyle::Dark || (d.st == IconStyle::Default && d.dark && !own);
     // ---- the tile
-    c.shadow(TR, k, 4.6, 1.7, Col::BLACK.a(if night || d.dark { 0.34 } else { 0.24 }));
+    let clear = d.st == IconStyle::Clear && d.dark;
+    if !clear { c.shadow(TR, k, 4.6, 1.7, Col::BLACK.a(if night || d.dark { 0.34 } else { 0.24 })) }
     match d.st {
         IconStyle::Default if !night => {
             c.rr_grad(TR, k, top, bot, false);
@@ -87,7 +97,8 @@ pub fn draw(c: &mut Canvas, mut art: Pixmap, top: Col, bot: Col, own: bool, k: f
             c.rr_grad(TR, k, rgb(0x28282a), rgb(0x111112), false);
             c.stroke(TR.inset(0.3), k - 0.3, 0.6, Col::WHITE.a(0.14));
         }
-        IconStyle::Clear if d.dark => c.rr_grad(TR, k, rgb(0x2b2b2e).a(0.66), rgb(0x141416).a(0.76), false),
+        // measured from its owner's picture: a gray that leaves nearly half of what is behind
+        IconStyle::Clear if d.dark => c.rr_grad(TR, k, rgb(0x6b6b6b).a(0.537), rgb(0x616161).a(0.537), false),
         IconStyle::Clear => c.rr_grad(TR, k, Col::WHITE.a(0.62), rgb(0xe6eaf0).a(0.40), false),
         IconStyle::Tinted if d.dark => c.rr_grad(TR, k, d.tint.mix(rgb(0x26262a), 0.78).a(0.74), d.tint.mix(rgb(0x0e0e10), 0.86).a(0.82), false),
         IconStyle::Tinted => c.rr_grad(TR, k, d.tint.mix(Col::WHITE, 0.16), d.tint.mix(Col::BLACK, 0.06), false),
@@ -118,6 +129,19 @@ pub fn draw(c: &mut Canvas, mut art: Pixmap, top: Col, bot: Col, own: bool, k: f
                 }
             })
         }
+        IconStyle::Clear if d.dark => {
+            // all white; how bright a part was becomes how much of it is there
+            let shine = |c: Col| if pale { 1. - c.luma() } else { c.luma().max(sat(c) * 0.62) };
+            let mut l: Vec<f32> = art.pixels().iter().filter(|q| q.alpha() > 150).map(|q| { let q = q.demultiply(); shine(Col(q.red(), q.green(), q.blue(), 255)) }).collect();
+            l.sort_by(f32::total_cmp);
+            let at = |k: f32| l.get(((l.len() as f32 - 1.).max(0.) * k) as usize).copied().unwrap_or(1.);
+            // the brightest tenth is white, whatever it was
+            let (lo, hi) = (at(0.02).min(at(0.9) - 0.12), at(0.9).max(0.2));
+            each(&mut art, |c, a, y| {
+                let v = ((shine(c) - lo) / (hi - lo).max(0.12)).clamp(0., 1.);
+                (Col::WHITE, a * (0.42 + 0.52 * v) * (1.02 - 0.15 * y))
+            })
+        }
         IconStyle::Clear | IconStyle::Tinted => {
             let ink = match (d.st, d.dark) {
                 (IconStyle::Tinted, true) => d.tint.mix(Col::WHITE, 0.42),
@@ -138,12 +162,13 @@ pub fn draw(c: &mut Canvas, mut art: Pixmap, top: Col, bot: Col, own: bool, k: f
     let (w, h) = (art.width() as usize, art.height() as usize);
     let px = w as f32 / 100.;
     let mut l = Canvas::new(c.px.width(), c.px.height(), c.s);
-    if w >= 32 && !matches!(d.st, IconStyle::Clear) {
+    if w >= 32 && (clear || d.st != IconStyle::Clear) {
         let mut s = art.clone();
         each(&mut s, |_, a, _| (Col::BLACK, a));
         for (dy, o) in [(0.7, 0.10), (1.6, 0.08), (2.7, 0.05)] {
             l.image(&s, r(0., dy, 100., 100.), if night { o * 1.6 } else { o })
         }
+        if clear { cut(&mut l.px, &art) }
     }
     if d.glass && w >= 48 {
         // glass catches light along its upper edges and loses a little along the lower ones
@@ -164,9 +189,20 @@ pub fn draw(c: &mut Canvas, mut art: Pixmap, top: Col, bot: Col, own: bool, k: f
     l.image(&art, r(0., 0., 100., 100.), 1.);
     l.clip_window(TR.inset(-0.05), k);
     c.px.draw_pixmap(0, 0, l.px.as_ref(), &Default::default(), Default::default(), None);
+    if clear {
+        // one line of light along the top and the bottom, which runs out in the corners
+        for i in 0..24 {
+            let y = i as f32 / 24.;
+            let n = ((y + 0.02 - 0.5) * 2.).abs().powi(3);
+            c.push(r(0., TR.y - 0.5 + y * (TR.h + 1.), 100., (TR.h + 1.) / 24.), 1.);
+            c.stroke(TR.inset(0.75), k - 0.75, 1.5, Col::WHITE.a(0.05 + n * if y < 0.5 { 0.19 } else { 0.13 }));
+            c.pop()
+        }
+    }
     // ---- the tile's own edge
     if d.glass {
         let lit = match d.st {
+            IconStyle::Clear if d.dark => 0.,
             IconStyle::Clear | IconStyle::Tinted => 0.34,
             _ if night => 0.12,
             _ if pale => 0.,

@@ -20,11 +20,16 @@ pub fn sample(cfg: Config, w: f32, h: f32, s: f32) -> (Cx, Pixmap) {
     } };
     let bd = Backdrop::new(&Arc::new(wall.clone()), 0., 0., th.blur * s);
     let mut sys = Sys { volume: 0.62, audio: true, brightness: Some(0.8), battery: Some((84, false)), online: true, bluetooth: Some(true), cpu: 0.23, mem: 0.58, notes_ok: true, trash: 3, ..Default::default() };
-    sys.wifi = Some(Wifi { on: true, ssid: "Home".into(), bars: 3, nets: vec![Net { ssid: "Home".into(), bars: 3, secure: true, connected: true }, Net { ssid: "Cafe Guest".into(), bars: 2, secure: false, connected: false }] });
+    sys.wifi = Some(Wifi { on: true, ssid: "Home".into(), bars: 3, nets: vec![Net { ssid: "Home".into(), bars: 3, secure: true, connected: true, ..Default::default() }, Net { ssid: "Cafe Guest".into(), bars: 2, secure: false, connected: false, ..Default::default() }], ..Default::default() });
     sys.media = Some(Media { title: "Evening Tides".into(), artist: "The Lanterns".into(), playing: true, pos: 83., len: 214., seek: true, ..Default::default() });
     sys.outputs = vec![("a".into(), "Speakers (Realtek Audio)".into(), true), ("b".into(), "Headphones".into(), false)];
     sys.drives = simple_shell::plat::drives();
-    sys.host = Host { computer: "Studio PC".into(), user: "Alex".into(), cpu: "AMD Ryzen 7 7800X3D".into(), ram: "32 GB".into(), os: "11 Pro 25H2".into(), screen: "2560 × 1440".into() };
+    if std::env::var("SS_PAGE").is_ok_and(|p| p == "Storage") {
+        sys.drives = vec![simple_shell::sys::Drive { root: "C:\\".into(), name: "Windows".into(), total: 994_660_000_000, free: 463_660_000_000, ..Default::default() }, simple_shell::sys::Drive { root: "E:\\".into(), name: "Camera Card".into(), total: 128_000_000_000, free: 61_000_000_000, out: true }];
+        sys.kinds = [("Applications", 239.09), ("Developer", 1.77), ("Documents", 6.07), ("Games", 0.), ("Mail", 0.0051), ("iSender", 1.16), ("Movies", 0.4), ("Music", 0.0016), ("Photos", 0.2097), ("Trash", 0.9078), ("Windows", 28.2), ("System Data", 253.2)].map(|(n, g)| (n.to_string(), (g * 1e9) as u64)).to_vec();
+        sys.weighed = true
+    }
+    sys.host = Host { computer: "Studio PC".into(), user: "Alex".into(), cpu: "AMD Ryzen 7 7800X3D".into(), ram: "32 GB".into(), os: "11 Pro 25H2".into(), screen: "2560 × 1440".into(), model: "Tower 5000".into(), maker: "Dell Inc.".into() };
     let apps = ["Mail", "Photos", "Calendar", "Maps", "Terminal", "Notepad", "Calculator", "Camera", "Clock", "Microsoft Store", "Paint", "Weather", "Media Player", "Snipping Tool", "Task Manager", "Movies & TV", "Browser", "Editor", "Sound Recorder", "Control Panel", "Get Help", "Zed", "Krita", "Blender"];
     sys.apps = Arc::new(apps.iter().map(|n| App { key: n.to_string(), name: n.to_string(), path: n.to_string(), exe: String::new() }).collect());
     let win = |id, app: &str, t: &str, min| Win { id, title: t.into(), key: app.into(), exe: app.into(), app: app.into(), min, rect: (0, 0, 800, 600) };
@@ -186,7 +191,7 @@ fn bench(pw: f32, ph: f32, s: f32) {
             let mut v = dock::Dock::default();
             let b = dock::Dock::bounds(&cx);
             run(&mut cx, "dock", b, false, &mut |u| v.draw(u));
-            let mut v = control::Control::default();
+            let mut v = control::Control::open();
             let b = v.bounds(&cx);
             run(&mut cx, "control", b, false, &mut |u| v.draw(u));
             let mut v = launchpad::Launchpad::default();
@@ -207,6 +212,11 @@ fn bench(pw: f32, ph: f32, s: f32) {
         let mut v = sysmon::Sysmon::default();
         run(&mut cx, "monitor", r(100., 60., 948., 688.), true, &mut |u| { v.draw(u, 948., 688.); });
     }
+}
+/// Invented networks, so that no real ones end up in a picture
+fn networks() -> Wifi {
+                        let n = |s: &str, bars, lock: bool, known| Net { ssid: s.into(), bars, secure: lock, connected: s == "Harbor House", known, kind: if lock { "WPA2 Personal".into() } else { "Open".into() } };
+                        Wifi { on: true, ssid: "Harbor House".into(), bars: 3, nets: vec![n("Harbor House", 3, true, true), n("Library", 3, true, true), n("Attic", 2, true, false), n("Cafe Luna", 3, false, false), n("Flower Shop", 1, true, false), n("Garden 2.4", 2, true, false), n("Kite", 3, true, false), n("Moon Base", 1, true, false), n("Printer in the Hall", 2, true, false), n("River Hotel", 1, false, false), n("Third Floor", 2, true, false)], known: [("Grandma's House", "WPA2 Personal"), ("Harbor House", "WPA3 Personal"), ("Library", "WPA2 Personal"), ("River Hotel", "Open"), ("Sam's Phone", "WPA3 Personal")].map(|(a, b)| (a.to_string(), b.to_string())).into(), mac: "02:00:5e:10:20:30".into(), hotspot: Some((true, "Studio PC".into(), 1)) }
 }
 /// The project's own pictures: logo, banners and the sizes an app icon needs.
 fn art(out: &str) {
@@ -253,7 +263,7 @@ fn art(out: &str) {
         let x = 84. * u;
         let y = h / 2. - 150. * u;
         logo(&mut cx, &mut c, r(x - 14. * u, y - 14. * u, 150. * u, 150. * u));
-        c.text_at(x, y + 214. * u, "Simple Shell", F(78. * u, BOLD), Col::WHITE);
+        c.text_at(x, y + 214. * u, "SimpleOS", F(78. * u, BOLD), Col::WHITE);
         c.text_at(x + 3. * u, y + 262. * u, "One desktop, any look.", F(30. * u, MED), Col::WHITE.a(0.86));
         c.text_at(x + 3. * u, y + 302. * u, "Windows and macOS, written in Rust", F(21. * u, REG), Col::WHITE.a(0.62));
         c.px.save_png(format!("{out}/{name}.png")).unwrap();
@@ -352,7 +362,7 @@ fn film(out: &str, only: &str) {
         let mut pn = panel::Panel::default();
         let mut sm = start::Start::default();
         let mut mb = modview::ModBar::default();
-        let mut ct = control::Control::default();
+        let mut ct = control::Control::open();
         let b = match name { "dock" | "control" => dock::Dock::bounds(&cx), "neon" => modview::ModBar::bounds(&cx), _ => panel::Panel::bounds(&cx) };
         let b2 = if name == "control" { ct.bounds(&cx) } else { sm.bounds(&cx) };
         let mk = |b: R| { let mut c = Canvas::recording((b.w * s) as u32, (b.h * s) as u32, s); c.origin(b.x, b.y); c };
@@ -460,8 +470,8 @@ fn main() {
     let (w, h) = (1440., 900.);
     for look in Look::ALL.iter().copied() {
         for mode in [Mode::Light, Mode::Dark] {
-            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "setup12", "setup13", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg", "calc", "calc2", "stranger", "install", "cc", "desk", "store", "clips", "folder", "stage", "zones", "shot", "markup"] {
-                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg" | "calc" | "calc2" | "stranger" | "install" | "cc" | "desk" | "store" | "clips" | "folder" | "stage" | "zones" | "shot" | "markup") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
+            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "setup12", "setup13", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg", "calc", "calc2", "stranger", "install", "cc", "desk", "store", "clips", "folder", "stage", "zones", "shot", "markup", "press", "press2", "paint", "paint0", "clock1", "clock2", "clock3", "clock4", "clock5", "clock6", "clock7", "clock8", "clock9", "mail1", "mail2", "mail3", "under", "hold", "app", "airs", "spot", "join", "peek", "melt"] {
+                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg" | "calc" | "calc2" | "stranger" | "install" | "cc" | "desk" | "store" | "clips" | "folder" | "stage" | "zones" | "shot" | "markup" | "press" | "press2" | "paint" | "paint0" | "clock1" | "clock2" | "clock3" | "clock4" | "clock5" | "clock6" | "clock7" | "clock8" | "clock9" | "mail1" | "mail2" | "mail3" | "app" | "airs" | "spot" | "join" | "peek" | "melt") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
                     continue;
                 }
                 let name = format!("{:?}-{:?}-{scene}", look, mode).to_lowercase();
@@ -475,7 +485,10 @@ fn main() {
                     std::sync::Arc::new(t).enter(&mut cfg, "");
                 }
                 if std::env::var("SS_FLAT").is_ok() { cfg.liquid_glass = false }
+                if let Some(n) = std::env::var("SS_HUE").ok().and_then(|n| n.parse().ok()) { cfg.glass_hue = n }
+                if let Some(n) = std::env::var("SS_TIMER").ok().and_then(|n| n.parse::<i64>().ok()) { cfg.clocks.timers = vec![simple_shell::clocks::Timer { id: 1, name: "Tea".into(), total: n * 1500, end: simple_shell::clock::millis() + n * 1000, ..Default::default() }] }
                 if std::env::var("SS_TOP").is_ok() { cfg.panel_pos = simple_shell::config::PanelPos::Top }
+                if let Ok(k) = std::env::var("SS_ICON") { cfg.icon_style = match k.as_str() { "clear" => IconStyle::Clear, "dark" => IconStyle::Dark, "tinted" => IconStyle::Tinted, _ => IconStyle::Default } }
                 cfg.finder_view = if scene == "misc" { 1 } else { 0 };
                 let (mut cx, mut d) = sample(cfg, w, h, s);
                 if matches!(scene, "page" | "setup11") {
@@ -515,8 +528,28 @@ fn main() {
                 }
                 if matches!(scene, "perf" | "wayf" | "live") {
                     let (dw, dh) = settings::Settings::size(&cx.th);
+                    cx.sys.screens = vec![Screen { id: "1".into(), name: "Built-in Display".into(), own: true, main: true, w: 2560, h: 1600, rate: 165, rates: vec![165, 120, 60], scale: 150, best: 150, scales: vec![100, 125, 150, 175, 200, 225], sizes: vec![(2560, 1600), (1920, 1200), (1680, 1050), (1280, 800)], hdr: Some(true), nits: 600, wide: true, adapts: Some(true) }];
+                    if std::env::var_os("SS_TWO").is_some() { cx.sys.screens.push(Screen { id: "2".into(), name: "Studio 27".into(), w: 3840, h: 2160, rate: 60, rates: vec![144, 60], scale: 100, best: 150, scales: vec![100, 125, 150, 175, 200], ..Default::default() }) }
+                    if let Ok(n) = std::env::var("SS_DRIVE") {
+                        use simple_shell::drive::{Phase, Stand};
+                        cx.cfg.drive.root = "C:\\Users\\sam\\Simple Drive".into();
+                        if n != "0" {
+                            cx.cfg.drive.on = true;
+                            cx.cfg.drive.at = "s3.us-west-004.backblazeb2.com".into();
+                            cx.sys.drive = Stand { phase: if n == "2" { Phase::Asks(212, 460) } else { Phase::Fine }, files: 460, bytes: 7 << 30, pcs: vec!["LAPTOP".into(), "LIVING-ROOM".into()], at: simple_shell::clock::millis() / 1000 - 40, both: vec!["Trip/Plan (from LAPTOP).txt".into()], binned: 12 };
+                        }
+                    }
+                    cx.cfg.res_list = std::env::var_os("SS_LIST").is_some();
+                    {
+                        cx.sys.wifi = Some(networks());
+                        let u = &mut cx.sys.update;
+                        (u.version, u.size, u.notes) = ("0.8.1".into(), 24_600_000, "## 27.1\n\nThis update makes the Dock's glass faster and fixes problems with Wi-Fi.\n\n- The Dock uses less power while windows move under it\n- Networks with a long name fit into the list\n- Mail opens large messages without a pause".into());
+                        (u.win, u.list) = (UpState::Available, vec!["2026-12 Cumulative Update for Windows 11 (KB5072033)".into(), "Intel Net 23.110.0.5".into(), "Security Intelligence Update for Microsoft Defender".into()]);
+                    }
+                    if std::env::var_os("SS_NEW").is_some() { cx.sys.update.state = UpState::Available }
                     let mut v = settings::Settings::new(match scene { "perf" => "Performance", "wayf" => "Wayfarer", _ => "Wallpaper" });
                     if let Ok(p) = std::env::var("SS_PAGE") { v.show(&p) }
+                    if std::env::var_os("SS_MORE").is_some() { v.sheet() }
                     if let Some(s) = std::env::var_os("SS_SEALED") {
                         *simple_shell::sealed::TRY.lock().unwrap() = Some(s).filter(|p| p.len() > 1).map(Into::into);
                         assert!(simple_shell::sealed::wait(1));
@@ -526,7 +559,38 @@ fn main() {
                         eprintln!();
                         continue;
                     }
-                    let p = frames(&mut cx, r(0., 0., dw + 92., dh + 92.), Some((60., 40.)), &mut Input { focused: true, ..Default::default() }, |u| { v.draw(u, dw + 92., dh + 92.); });
+                    if let Some(n) = std::env::var("SS_ACC").ok().and_then(|n| n.parse().ok()) {
+                        cx.cfg.accent = n;
+                        cx.th = Theme::new(&cx.cfg);
+                        cx.icons.suit(&cx.th)
+                    }
+                    let mut i = Input { focused: std::env::var_os("SS_BLUR").is_none(), ..Default::default() };
+                    // the pointer, and how far it has scrolled
+                    if let Some(a) = std::env::var("SS_AT").ok().map(|a| a.split(',').filter_map(|n| n.parse::<f32>().ok()).collect::<Vec<_>>()).filter(|a| a.len() >= 2) {
+                        (i.inside, i.mouse) = (true, (a[0], a[1]));
+                        if let Some(w) = a.get(2) {
+                            let mut j = Input { wheel: -*w, ..Input { focused: true, inside: true, mouse: i.mouse, ..Default::default() } };
+                            frames(&mut cx, r(0., 0., dw + 92., dh + 92.), Some((60., 40.)), &mut j, |u| { v.draw(u, dw + 92., dh + 92.); });
+                        }
+                        if std::env::var_os("SS_CLICK").is_some() {
+                            for k in 0..2 {
+                                let mut j = Input { focused: true, inside: true, mouse: i.mouse, pressed: k == 0, down: k == 0, released: k == 1, ..Default::default() };
+                                frames(&mut cx, r(0., 0., dw + 92., dh + 92.), Some((60., 40.)), &mut j, |u| { v.draw(u, dw + 92., dh + 92.); });
+                            }
+                            let said = std::mem::take(&mut cx.cmds);
+                            if let Some(Popup::Menu(_, items, at)) = said.into_iter().find_map(|c| if let Cmd::Show(p) = c { Some(p) } else { None }) {
+                                let mut m = menu::Menu::new("picker", items, at, &cx);
+                                let q = m.bounds();
+                                let p = frames(&mut cx, q, None, &mut Input::default(), |u| m.draw(u));
+                                p.save_png(format!("{out}/{name}-menu.png")).unwrap()
+                            }
+                        }
+                    }
+                    let far = std::env::var("SS_SCROLL").ok().and_then(|n| n.parse::<f32>().ok());
+                    let p = frames(&mut cx, r(0., 0., dw + 92., dh + 92.), Some((60., 40.)), &mut i, |u| {
+                        if let Some(w) = far { u.m.scroll.values_mut().for_each(|e| e.1 = w) }
+                        v.draw(u, dw + 92., dh + 92.);
+                    });
                     p.save_png(format!("{out}/{name}.png")).unwrap();
                     println!("{name}");
                     continue;
@@ -592,9 +656,57 @@ fn main() {
                     let p = frames(cx, r(0., 0., ww, hh), Some((x, y)), &mut i, |u| f(u));
                     put(d, &p, x * cx.scale, y * cx.scale)
                 };
+                if scene == "hold" {
+                    let mut k = dock::Dock::default();
+                    let b = dock::Dock::bounds(&cx);
+                    frames(&mut cx, b, None, &mut Input::default(), |u| k.draw(u));
+                    let (x, y, _) = k.spots[&cx.cfg.dock_pins[2].key];
+                    let at = (x, y);
+                    let mut t = 0;
+                    let p = frames(&mut cx, b, None, &mut Input { inside: true, mouse: at, down: true, pressed: true, ..Default::default() }, |u| { t += 1; k.draw(u) });
+                    put(&mut d, &p, (b.x * s).round(), (b.y * s).round());
+                    let said = std::mem::take(&mut cx.cmds);
+                    println!("{} menus", said.iter().filter(|c| matches!(c, Cmd::Show(Popup::Menu(..)))).count());
+                    if let Some(Popup::Menu(o, items, at)) = said.into_iter().find_map(|c| if let Cmd::Show(p) = c { Some(p) } else { None }) {
+                        let mut m = menu::Menu::new(&o, items, at, &cx);
+                        let was = std::mem::replace(&mut cx.wall, Backdrop::new(&std::sync::Arc::new(d.clone()), 0., 0., cx.th.blur * s));
+                        let q = m.bounds();
+                        let p = frames(&mut cx, q, None, &mut Input::default(), |u| m.draw(u));
+                        put(&mut d, &p, (q.x * s).round(), (q.y * s).round());
+                        cx.wall = was
+                    }
+                    d.save_png(format!("{out}/{name}.png")).unwrap();
+                    println!("{name}");
+                    continue;
+                }
+                if scene == "under" {
+                    let mut f = finder::Finder::new("");
+                    win(&mut cx, &mut d, 60., 330., 760., 640., &mut |u| { f.draw(u, 760., 640.); });
+                    let mut v = settings::Settings::new("Appearance");
+                    win(&mut cx, &mut d, 640., 180., 807., 892., &mut |u| { v.draw(u, 807., 892.); });
+                    let b = dock::Dock::bounds(&cx);
+                    let was = std::mem::replace(&mut cx.wall, Backdrop::new(&std::sync::Arc::new(d.clone()), 0., 0., cx.th.blur * s));
+                    let mut k = dock::Dock::default();
+                    let p = frames(&mut cx, b, None, &mut Input::default(), |u| k.draw(u));
+                    put(&mut d, &p, (b.x * s).round(), (b.y * s).round());
+                    cx.wall = was;
+                    d.save_png(format!("{out}/{name}.png")).unwrap();
+                    println!("{name}");
+                    continue;
+                }
                 match scene {
                     "finder" | "misc" => {
                         let mut f = finder::Finder::new("");
+                        if let Some(v) = std::env::var("SS_VIEW").ok().and_then(|v| v.parse().ok()) { cx.cfg.finder_view = v }
+                        if std::env::var_os("SS_TAGS").is_some() {
+                            use simple_shell::labels;
+                            let home = simple_shell::plat::known("Home").unwrap_or_default();
+                            for (n, f) in ["Pictures", "Coast.jpg", "Documents"].iter().enumerate() { let l = [format!("{home}/{f}")]; if labels::of(&l[0]).is_empty() { labels::flip(&l, n as u8 * 2); if n == 1 { labels::flip(&l, 5) } } }
+                            if labels::smart().is_empty() { labels::keep(labels::Smart { id: 1, name: "Recent Pictures".into(), root: home, kind: 2, days: 30, ..Default::default() }) }
+                        }
+                        if let Ok(p) = std::env::var("SS_AT") { f = finder::Finder::new(&p) }
+                        f.film(&std::env::var("SS_PICK").unwrap_or_default(), &cx);
+                        for a in std::env::var("SS_DO").unwrap_or_default().split('|').filter(|a| !a.is_empty()) { f.act(a, &mut cx) }
                         win(&mut cx, &mut d, 180., 90., 1060., 640., &mut |u| {
                             f.draw(u, 1060., 640.);
                         });
@@ -718,7 +830,7 @@ fn main() {
                     "diag" | "diag2" => {
                         use simple_shell::diag::{self, Stage};
                         diag::begin(&["bars", "room", "game", "taskbar", "keys", "explorer", "tray", "wall", "glass", "save", "crash", "net", "isender", "update"], Stage::Looking);
-                        for (i, t) in [("bars", "They are on the screen"), ("room", "Maximized windows leave it free"), ("game", "No app is mistaken for a game"), ("taskbar", "Hidden"), ("keys", "The keyboard is heard"), ("explorer", "Running"), ("tray", "Apps can put them there"), ("wall", "Loaded"), ("glass", "NVIDIA GeForce RTX 4060"), ("save", "A test file could be written and read"), ("crash", "Nothing in the last two days"), ("net", "GitHub answers"), ("update", "Simple Shell 0.7.1")] { diag::ok(i, t) }
+                        for (i, t) in [("bars", "They are on the screen"), ("room", "Maximized windows leave it free"), ("game", "No app is mistaken for a game"), ("taskbar", "Hidden"), ("keys", "The keyboard is heard"), ("explorer", "Running"), ("tray", "Apps can put them there"), ("wall", "Loaded"), ("glass", "NVIDIA GeForce RTX 4060"), ("save", "A test file could be written and read"), ("crash", "Nothing in the last two days"), ("net", "GitHub answers"), ("update", "SimpleOS 0.7.1")] { diag::ok(i, t) }
                         diag::off("isender", "No account on this computer");
                         if scene == "diag2" {
                             diag::bad("room", "Windows gives their room to other windows, so maximized ones can cover them", true);
@@ -758,18 +870,45 @@ fn main() {
                 };
                 match scene {
                     "island" | "notch" => {
-                        let mut c = control::Control::default();
+                        let mut c = control::Control::open();
                         c.edit = scene == "island";
                         cx.cfg.controls.extend(["silent".into(), "isender".into(), format!("app:{}", cx.cfg.dock_pins[1].key)]);
                         let b = c.bounds(&cx);
                         pop(&mut cx, &mut d, b, &mut idle, &mut |u| c.draw(u));
                     }
                     "page" => {
+                        cx.sys.note_apps = [("Browser", 0), ("Calendar", 0), ("Chat", 1), ("Game Launcher", 2), ("Mail", 0), ("Music", 1)].map(|(n, w)| (n.to_string(), n.to_string(), w)).into();
+                        cx.sys.notes_ok = true;
                         cx.sys.perf.read = true;
                         cx.sys.perf.on = simple_shell::perf::ALL.iter().enumerate().map(|(i, t)| (t.id, i % 3 != 0)).collect();
                         let p = std::env::var("SS_PAGE").unwrap_or("Focus".into());
+                        if let Ok(l) = std::env::var("SS_SD") {
+                            simple_shell::sender::pretend(letters(&l));
+                            let day = simple_shell::clock::millis() / 86_400_000;
+                            let pc = |id: &str, name: &str, model: &str, laptop, d| simple_shell::config::Pc { id: id.into(), name: name.into(), model: model.into(), laptop, day: day - d };
+                            (cx.cfg.sync, cx.cfg.pc_id) = (true, "a".into());
+                            cx.cfg.pcs = vec![pc("a", "Studio PC", "Tower 5000", false, 0), pc("b", "Travel Laptop", "Slim 14", true, 0), pc("c", "Living Room", "Mini PC", false, 6)];
+                            if l == "family" { cx.cfg.family = vec![(simple_shell::sender::crypt::hex(&[7; 32]), "Mia#2041".into()), (simple_shell::sender::crypt::hex(&[90; 32]), "Jonas#7730".into())]; cx.cfg.signed = vec![("x".into(), "Chess Club".into())] }
+                        }
                         let mut st = settings::Settings::new(p.split('?').next().unwrap());
                         if let Some((_, q)) = p.split_once('?') { st.type_in(q) }
+                        if let Ok(n) = std::env::var("SS_TURN") { st.turn_to(if cx.th.dark { Mode::Light } else { Mode::Dark }, n.parse().unwrap()) }
+                        if let Ok(n) = std::env::var("SS_OPEN") { st.open_one(n.parse().unwrap()) }
+                        {
+                            use simple_shell::ways;
+                            let c = &mut cx.cfg;
+                            c.focuses = ways::first();
+                            (c.focuses[1].timed, c.focuses[2].timed, c.focuses[1].allow, c.focuses[3].with) = (true, true, vec!["Calendar".into(), "iSender".into()], vec!["game".into()]);
+                            (c.focus, c.focus_name) = (p == "Focus", "Work".into());
+                            c.words = [("omw", "On my way!"), ("ty", "Thank you so much, I really appreciate it."), ("adr", "12 Example Street, Lisbon")].map(|w| (w.0.into(), w.1.into())).into();
+                            (c.screen_time, c.limits) = (true, [("game".to_string(), 60u16)].into());
+                            cx.sys.known = [("game", "Space Miner"), ("notes", "Notes"), ("isender", "iSender"), ("cut", "Simple Cut Professional"), ("music", "Music")].map(|a| (a.0.to_string(), a.1.to_string())).into();
+                            let day = simple_shell::clock::now().date();
+                            for (n, k) in [1.0, 1.4, 0.7, 1.2, 0.9, 1.7, 0.3].iter().enumerate() {
+                                let d = (day - chrono::Duration::days(n as i64)).format("%Y-%m-%d").to_string();
+                                for (a, name, m) in [("wayfarer", "Wayfarer", 84.), ("cut", "Simple Cut Professional", 61.), ("isender", "iSender", 38.), ("music", "Music", 22.), ("notes", "Notes", 12.)] { cx.sys.spent.add(&d, a, name, (m * k * 60.) as u32); }
+                            }
+                        }
                         let (w, h) = settings::Settings::size(&cx.th);
                         let (w, h) = (w + 128., h + 128. + 200.);
                         win(&mut cx, &mut d, 20., -40., w, h, &mut |u| {
@@ -888,17 +1027,169 @@ fn main() {
                         let (sw, sh) = markup::Markup::SIZE;
                         for _ in 0..2 { win(&mut cx, &mut d, 100., 10., sw + 128., sh + 128., &mut |u| { v.draw(u, sw + 128., sh + 128.); }); }
                     }
+                    "melt" => {
+                        // one opening, picture by picture
+                        let mut c = control::Control::open();
+                        c.k = std::env::var("SS_AT").ok().and_then(|n| n.parse().ok()).unwrap_or(0.5);
+                        c.leave = std::env::var_os("SS_WHAT").is_some();
+                        let b = c.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| c.draw(u));
+                    }
                     "cc" => {
                         if std::env::var_os("SS_APPS").is_some() {
                             cx.sys.voices = [("Spotify", 0.8), ("Edge", 0.35), ("Discord", 1.0)].map(|(n, v)| Voice { key: n.into(), name: n.into(), exe: n.into(), volume: v, muted: n == "Edge" }).into();
                         }
-                        let mut c = control::Control::default();
+                        let mut c = control::Control::open();
                         c.apps = std::env::var_os("SS_APPS").is_some();
                         let b = c.bounds(&cx);
                         pop(&mut cx, &mut d, b, &mut idle, &mut |u| c.draw(u));
                     }
+                    "airs" => {
+                        cx.sys.wifi = Some(networks());
+                        cx.sys.using = vec![(false, "Recorder".into())];
+                        for (i, (sym, a, b)) in [("*music", 0x1f1f24, 0x3a3a44), ("*cloud", 0x2f8ef0, 0x63b6ff), ("*shield", 0x23a55a, 0x57d38c), ("gamepad-2", 0x6a4be0, 0x9a80ff)].into_iter().enumerate() {
+                            let mut c = Canvas::new(64, 64, 2.);
+                            c.rr_grad(r(0., 0., 32., 32.), 8., rgb(b), rgb(a), false);
+                            c.sym_w(sym, 16., 16., 20., Col::WHITE, 2.);
+                            cx.sys.tray.push(TrayIcon { id: i as u32, tip: format!("App {i}"), icon: Some(std::sync::Arc::new(c.px)), hidden: false })
+                        }
+                        let mut v = airs::Airs::new(w - 220.);
+                        if std::env::var_os("SS_WHAT").is_some() { v = v.open() }
+                        let b = v.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| v.draw(u));
+                    }
+                    "peek" => {
+                        let mut l = vec![];
+                        for (i, (a, b)) in [(0xf5f6f8, 0x3478f6), (0x1f2430, 0x7ad0ff), (0xfff4dc, 0xe08a1e)].into_iter().enumerate() {
+                            let mut c = Canvas::new(640, 420, 2.);
+                            c.rr(r(0., 0., 320., 210.), 9., rgb(a));
+                            c.rr(r(12., 34., 70., 164.), 6., rgb(b).a(0.25));
+                            for n in 0..6 { c.rr(r(96., 40. + n as f32 * 24., 200. - (n * 37 % 90) as f32, 10.), 5., rgb(b).a(0.55)) }
+                            for n in 0..3 { c.circle(14. + n as f32 * 13., 15., 4.5, [rgb(0xff5f57), rgb(0xfebc2e), rgb(0x28c840)][n]) }
+                            l.push((i as isize + 1, ["Plans for the garden", "Notes from Tuesday", "Shopping"][i].to_string(), Some(std::sync::Arc::new(c.px))))
+                        }
+                        *peek::OVER.lock().unwrap() = "x".into();
+                        let mut v = peek::Peek::new(&cx, "x", (w * 0.47, h - 96.), l);
+                        let b = v.bounds(&cx);
+                        let mut i = Input { inside: true, mouse: (w * 0.47 + 200., h - 170.), ..Default::default() };
+                        pop(&mut cx, &mut d, b, &mut i, &mut |u| { *peek::OVER.lock().unwrap() = "x".into(); v.draw(u) });
+                    }
+                    "join" => {
+                        cx.sys.wifi = Some(networks());
+                        let what = std::env::var("SS_WHAT").unwrap_or_default().replace('|', "\n");
+                        let mut v = join::Joiner::new(&what);
+                        let (w, h) = (join::Joiner::W + 128., 360. + 128.);
+                        win(&mut cx, &mut d, 400., 200., w, h, &mut |u| { v.draw(u, w, h); });
+                    }
+                    "spot" => {
+                        belongings();
+                        let mut sp = spotlight::Spotlight::new(Default::default());
+                        for (n, p) in [("Carbon.pdf", "/home/me/Documents"), ("Castle.jpg", "/home/me/Pictures"), ("Car Papers", "/home/me/Documents")] { sp.index.lock().unwrap().push((n.into(), format!("{p}/{n}"), !n.contains('.'))) }
+                        sp.pose(std::env::var("SS_PAGE").ok().and_then(|p| p.parse().ok()).unwrap_or(0));
+                        sp.q = std::env::var("SS_WHAT").unwrap_or_default();
+                        let b = sp.bounds(&cx);
+                        idle.focused = true;
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| { u.m.caret = 99; sp.draw(u) });
+                    }
+                    "app" => {
+                        let k = std::env::var("SS_PAGE").unwrap_or("notes".into());
+                        belongings();
+                        (cx.cfg.city, cx.cfg.city_at) = ("Lisbon".into(), (38.72, -9.14));
+                        let mut v = suite::Suite::new(&mut cx, &k, &std::env::var("SS_WHAT").unwrap_or_default()).expect("no such app");
+                        if k == "shortcuts" {
+                            use simple_shell::ways::{self, When};
+                            cx.cfg.focuses = ways::first();
+                            cx.cfg.recipes = ways::ideas();
+                            for (i, r) in cx.cfg.recipes.iter_mut().enumerate() { r.id = i as u64 + 1; }
+                            (cx.cfg.recipes[0].when, cx.cfg.recipes[1].key, cx.cfg.recipes[3].when) = (When::Time(450, 31), Some('W'), When::Time(1350, 127));
+                            cx.cfg.recipes[4].when = When::App("x".into(), "Meetings".into());
+                            if let Some(n) = std::env::var("SS_RUN").ok().and_then(|n| n.parse().ok()) { *ways::DOING.lock().unwrap() = Some((n, 2)) }
+                        }
+                        for w in std::env::var("SS_DO").unwrap_or_default().split('|').filter(|w| !w.is_empty()) { v.tool.act(&mut cx, w) }
+                        v.tool.pretend();
+                        let cut = std::env::var("SS_CUT").ok().and_then(|n| n.parse::<f32>().ok()).unwrap_or(0.);
+                        let (w, h) = (v.app.size.0 + 128., v.app.size.1 + 128. - cut);
+                        if cx.cfg.multi && cx.cfg.accent == 0 { cx.th.own_color(v.app.key) }
+                        let mut turn = 0;
+                        win(&mut cx, &mut d, 100., 0., w, h, &mut |u| {
+                            if std::env::var_os("SS_SETTLE").is_some() { turn += 1; if turn < 6 { std::thread::sleep(std::time::Duration::from_millis(500)); v.tool.fresh(); } }
+                            v.draw(u, w, h);
+                        });
+                    }
+                    "mail1" | "mail2" | "mail3" => {
+                        use simple_shell::post::*;
+                        let mut v = simple_shell::views::post::Post::new(&cx, "");
+                        if scene != "mail3" {
+                            cx.cfg.mail = vec![Account { name: "Sam Miller".into(), mail: "sam@example.com".into(), ..Default::default() }];
+                            let now = simple_shell::clock::millis() / 1000;
+                            let l = [("Ann Lee", "Saturday: boat or train?", 1200, false, false, true), ("City Library", "Your book is ready to pick up", 5400, false, false, false), ("Jonas", "Photos from the lake", 26_000, true, true, true), ("Garden Club", "Seeds, spades and the spring list", 90_000, true, false, false), ("Rail Tickets", "Your ticket for Friday, 8:14", 180_000, true, true, true), ("Mia Santos", "Re: The recipe you asked for, with the two changes my mother makes", 260_000, true, false, false), ("Power Company", "Your bill for December", 400_000, true, false, true), ("Choir", "New time from January on", 900_000, true, false, false)];
+                            let h = l.iter().enumerate().map(|(i, x)| Head { uid: 90 - i as u32, from: (x.0.into(), format!("{}@example.com", x.0.to_lowercase().replace(' ', "."))), to: "Sam Miller <sam@example.com>".into(), title: x.1.into(), at: now - x.2, seen: x.3, star: x.4, clip: x.5, answered: i == 5, start: ["Hi Sam, the weather looks fine for Saturday. We could take the boat at ten and have lunch on the island, or the train if you'd rather stay dry.", "The book you reserved has arrived. We keep it for you at the front desk until January 8.", "Here are the ones that came out well. The third is my favorite, with the fog still on the water.", "Bring what you can spare! We meet at the old greenhouse, and there is tea afterwards.", "Thank you for traveling with us. Your ticket is attached; please have it ready on your phone.", "She says less sugar, and never open the oven in the first half hour.", "Your bill is ready. The amount will be collected on January 5.", "We start at seven from January on, in the same room as always."][i].into(), ..Default::default() }).collect();
+                            v.pretend(h, Letter { text: "Hi Sam,\n\nthe weather looks fine for Saturday. We could take the boat at ten and have lunch on the island, or the train if you'd rather stay dry. The boat is slower, but the view is worth it.\n\nI put the route into a file for you. Tell me which one you like and I'll get the tickets.\n\nSee you soon\nAnn".into(), links: vec![("Timetable of the boats".into(), "https://boats.example/timetable".into())], clips: vec![Clip { name: "Route.pdf".into(), kind: "application/pdf".into(), bytes: vec![0; 240_000] }, Clip { name: "Island.jpg".into(), kind: "image/jpeg".into(), bytes: vec![0; 1_900_000] }], far: 2 });
+                            if scene == "mail2" { v.compose() }
+                        }
+                        let (pw, ph) = simple_shell::views::post::Post::SIZE;
+                        win(&mut cx, &mut d, 50., 20., pw + 128., ph + 128., &mut |u| { v.draw(u, pw + 128., ph + 128.); });
+                    }
+                    s if s.starts_with("clock") => {
+                        use simple_shell::clocks::*;
+                        let n: usize = s[5..].parse().unwrap_or(1);
+                        let mut v = simple_shell::views::clock::Clock::new(["World Clock", "World Clock", "Alarms", "Alarms", "Stopwatch", "Stopwatch", "Timers", "Timers", "Stopwatch"][n - 1]);
+                        let now = 1_798_589_725_000i64;
+                        v.stand = Some(now);
+                        let c = &mut cx.cfg.clocks;
+                        c.cities = ["Cupertino|United States", "New York|United States", "London|United Kingdom", "Tokyo|Japan"].map(String::from).into();
+                        let z = |_: i64| -18000;
+                        match n {
+                            2 => v.choose(),
+                            4 => {
+                                c.set(Alarm { id: 1, h: 6, m: 45, name: "Bake the bread".into(), days: 0b0111110, ..Default::default() }, now, z);
+                                c.set(Alarm { id: 2, h: 9, m: 30, days: 0b1000001, ..Default::default() }, now, z);
+                                for i in 4..8 { c.set(Alarm { id: i, h: 19, m: 34, ..Default::default() }, now, z) }
+                                c.set(Alarm { id: 3, h: 19, m: 40, name: "Take the bins out".into(), on: false, ..Default::default() }, now, z);
+                                if std::env::var_os("SS_LENS").is_some() { v.hold(745.) }
+                            }
+                            6 | 9 => c.watch = Watch { since: Some(now - 13_740), done: 0, laps: vec![2330, 3320, 4180, 5380, 6450, 6900, 7170, 7440, 7660, 7920, 8140, 10360, 13220] },
+                            8 => { c.count(900, "Tea", "ripple", now - 312_000); c.count(3600, "", "knock", now - 1000); c.timers[1].hold(now + 700_000) }
+                            _ => {}
+                        }
+                        if n == 9 {
+                            let real = simple_shell::clock::millis();
+                            cx.cfg.clocks.watch.since = Some(real - 13_740);
+                            let mut f = simple_shell::views::clock::Float::default();
+                            let b = simple_shell::views::clock::Float::bounds(&cx);
+                            let mut i = if std::env::var_os("SS_OVER").is_some() { Input { inside: true, mouse: (b.x + 60., b.y + 40.), ..Default::default() } } else { Input::default() };
+                            pop(&mut cx, &mut d, b, &mut i, &mut |u| f.draw(u));
+                        }
+                        let (pw, ph) = simple_shell::views::clock::Clock::SIZE;
+                        win(&mut cx, &mut d, 150., 20., pw + 128., ph + 128., &mut |u| { v.draw(u, pw + 128., ph + 128.); });
+                    }
+                    "paint" | "paint0" => {
+                        let mut v = simple_shell::views::paint::Paint::new("");
+                        v.keeps = false;
+                        if scene == "paint" { v.pretend() }
+                        let (pw, ph) = simple_shell::views::paint::Paint::SIZE;
+                        win(&mut cx, &mut d, 60., 20., pw + 128., ph + 128., &mut |u| { v.draw(u, pw + 128., ph + 128.); });
+                    }
+                    "press" | "press2" => {
+                        let mut v = simple_shell::views::press::Press::new();
+                        let now = 1_798_588_000i64.max(0);
+                        let t = [("A quiet winter market returns to the old harbor", "Forty stalls, one bakery that opens at four in the morning, and a ferry that waits for late shoppers.", "City Paper"), ("New night train links the coast with the mountains", "The first one leaves on Friday. Beds are sold out until March, seats are not.", "Public Radio"), ("Library lends out telescopes, and nobody brings them back late", "The waiting list is long, the sky is clear.", "City Paper"), ("Storm passes north of the islands", "Ferries run again from noon.", "The Observer"), ("Students rebuild a tram from 1926", "It took six years and one lucky find in a barn.", "Public Radio"), ("Why the bridge turns orange at dawn", "It isn't only the paint.", "The Observer"), ("Bakers agree on a price for bread", "Small shops had asked for it since autumn.", "City Paper")];
+                        let mut pics = vec![];
+                        let l = t.iter().enumerate().map(|(i, x)| {
+                            let pic = if i % 3 == 2 { String::new() } else { format!("https://p.example/{i}.jpg") };
+                            if !pic.is_empty() { pics.push((pic.clone(), Arc::new(wallpaper::draw(wallpaper::LAND[7 + i].0.id, i % 2 == 1, 640, 400)))) }
+                            simple_shell::press::Story { title: x.0.into(), about: x.1.into(), link: format!("https://n.example/{i}"), pic, from: x.2.into(), at: chrono::Utc::now().timestamp() - 1500 * (i as i64 * i as i64 + 1) }
+                        }).collect();
+                        let _ = now;
+                        cx.cfg.press.own = ["City Paper", "Public Radio", "The Observer"].iter().map(|n| (n.to_string(), format!("https://{}.example/feed", n.to_lowercase().replace(' ', "")))).collect();
+                        cx.cfg.press.land = "XX".into();
+                        v.pretend(l, pics, &cx);
+                        if scene == "press2" { cx.cfg.press.land = "GB".into(); v.pretend(vec![], vec![], &cx); v.sources() }
+                        let (pw, ph) = simple_shell::views::press::Press::SIZE;
+                        win(&mut cx, &mut d, 130., 20., pw + 128., ph + 128., &mut |u| { v.draw(u, pw + 128., ph + 128.); });
+                    }
                     "panels" => {
-                        let mut c = control::Control::default();
+                        let mut c = control::Control::open();
                         let b = c.bounds(&cx).off(-370., 0.);
                         let keep = cx.screen;
                         cx.screen.0 -= 370.;
@@ -939,8 +1230,9 @@ fn main() {
                             });
                             put(&mut d, &q, x * s, y * s);
                         }
-                        let mut sp = spotlight::Spotlight::new(Default::default());
-                        sp.q = "ca".into();
+                        let mut sp = if std::env::var_os("SS_APPS").is_some() { simple_shell::shelves::pretend(&["notepad", "photos", "terminal", "calendar", "camera"]); spotlight::Spotlight::apps(Default::default()) } else { spotlight::Spotlight::new(Default::default()) };
+                        if let Ok(k) = std::env::var("SS_APPS") { if let Ok(k) = k.parse() { sp.pose_apps(k) } }
+                        sp.q = std::env::var("SS_Q").unwrap_or(if sp.is_apps() { String::new() } else { "ca".into() });
                         let b = sp.bounds(&cx);
                         pop(&mut cx, &mut d, b, &mut idle, &mut |u| sp.draw(u));
                     }
@@ -985,6 +1277,7 @@ fn main() {
                 if scene == "panels" {
                     mb.open = Some("m:1".into())
                 }
+                if scene == "airs" { mb.open = Some("s:wifi".into()) }
                 pop(&mut cx, &mut d, bar, &mut idle, &mut |u| mb.draw(u, w));
                 if matches!(scene, "island" | "notch") {
                     islands(&mut cx, &mut d, scene == "notch", &pop)
@@ -1011,10 +1304,13 @@ fn islands(cx: &mut Cx, d: &mut Pixmap, notch: bool, pop: &dyn Fn(&mut Cx, &mut 
         let mut v = island::Island::pose(open);
         let keep = cx.screen;
         cx.screen.0 += n * keep.0;
+        let song = cx.sys.media.clone();
+        if open && std::env::var_os("SS_TIMER").is_some() { cx.sys.media = None }
         let b = island::Island::bounds(cx);
         let mut i = Input { inside: open, mouse: (b.x + 340., b.y + 40.), ..Default::default() };
         pop(cx, d, b, &mut i, &mut |u| v.draw(u));
-        cx.screen = keep
+        cx.screen = keep;
+        cx.sys.media = song
     }
 }
 
@@ -1072,7 +1368,7 @@ fn letters(what: &str) -> simple_shell::sender::engine::View {
     v.relays = [("wss://isender-relay.example.workers.dev", true), ("wss://relay.damus.io", true), ("wss://nos.lol", true), ("wss://offchain.pub", false)].map(|x| (x.0.to_string(), x.1)).to_vec();
     v.town.owner = me.clone();
     v.town.list = TeamList { admins: vec![maya.clone()], team: vec![j.clone()] };
-    v.town.releases(vec![("v0.5.11".into(), "Simple Shell 0.5.11 is here\n\n•  Icons and windows closer to the real ones\n•  Less memory".into(), now - 86400), ("v0.7.0".into(), "Simple Shell 0.7 is here\n\n•  iSender: private messages without anybody's server\n•  Theme Maker: build a theme without writing code\n•  Dynamic Island, own icons, own wallpapers\n•  Disk Map and a cleaner".into(), now - 3000)]);
+    v.town.releases(vec![("v0.5.11".into(), "SimpleOS 0.5.11 is here\n\n•  Icons and windows closer to the real ones\n•  Less memory".into(), now - 86400), ("v0.7.0".into(), "SimpleOS 0.7 is here\n\n•  iSender: private messages without anybody's server\n•  Theme Maker: build a theme without writing code\n•  Dynamic Island, own icons, own wallpapers\n•  Disk Map and a cleaner".into(), now - 3000)]);
     v.town.posts[0][1].react = [(j.clone(), "🎉"), (l.clone(), "🎉"), (me.clone(), "🔥")].map(|x| (x.0, x.1.to_string())).into_iter().collect();
     v.town.posts[2] = vec![m(&l, 50, "Morning everybody ☀️"), m(&k("Rico"), 44, "Is there a way to put the taskbar on top?"), m(&maya, 42, "Yes: Settings, Desktop & Dock, Position. It even hides when a window fills the screen."), m(&maya, 41, "And you can drag it to a set place"), m(&k("Rico"), 40, "🔥")];
     v.town.posts[2][2].reply = Some(v.town.posts[2][1].id.clone());
@@ -1092,4 +1388,28 @@ fn letters(what: &str) -> simple_shell::sender::engine::View {
         _ => {}
     }
     v
+}
+
+/// Something in every one of the everyday apps, for their pictures.
+fn belongings() {
+    use simple_shell::views::suite::{folder, notes, people::Person, plans::{self, *}, save};
+    let d = folder();
+    let now = simple_shell::clock::now();
+    let day = |n: i64, h: u32, m: u32| plans::wall((now.date() + chrono::Duration::days(n)).and_hms_opt(h, m, 0).unwrap());
+    let t = |id: u64, list: u64, title: &str, at: i64, timed: bool, flag: bool, note: &str, again: u8, done: i64| Task { id, list, title: title.into(), note: note.into(), at, timed, flag, again, done };
+    save("reminders", &Tasks { lists: vec![(1, "Reminders".into(), 0x2f7df6), (2, "Groceries".into(), 0x4cb34a), (3, "Garden".into(), 0xf78a1d)], tasks: vec![
+        t(1, 1, "Call the dentist", day(0, 9, 30), true, false, "", 0, 0), t(2, 3, "Water the plants", day(0, 18, 0), true, false, "The fern needs less", 2, 0), t(3, 1, "Send the photos to Mia", day(0, 0, 0), false, true, "", 0, 0),
+        t(4, 2, "Oat milk", 0, false, false, "", 0, 0), t(5, 2, "Two lemons", 0, false, false, "", 0, 0), t(6, 1, "Pack for the trip", day(3, 0, 0), false, true, "Rain jacket, charger, the blue book", 0, 0), t(7, 1, "Pay the rent", day(-1, 9, 0), true, false, "", 3, day(-1, 9, 0))] });
+    let e = |id: u64, cal: u64, title: &str, a: i64, b: i64, all: bool, place: &str, again: u8| Event { id, cal, title: title.into(), a, b, all, place: place.into(), again, alert: 10, ..Default::default() };
+    save("calendar", &Dates { books: vec![Book { id: 1, name: "Home".into(), hue: 0x2f7df6, ..Default::default() }, Book { id: 2, name: "Work".into(), hue: 0x9a56d6, ..Default::default() }, Book { id: 3, name: "Climbing Club".into(), hue: 0x4cb34a, ..Default::default() }], events: vec![
+        e(1, 2, "Stand-up", day(-20, 9, 30), day(-20, 9, 45), false, "", 2), e(2, 2, "Design review", day(0, 11, 0), day(0, 12, 30), false, "Room 4", 0), e(3, 1, "Lunch with Mia", day(0, 12, 0), day(0, 13, 0), false, "Café Luna", 0), e(4, 1, "Mountains", day(3, 0, 0), day(6, 0, 0), true, "", 0),
+        e(5, 3, "Bouldering", day(1, 18, 0), day(1, 20, 0), false, "Hall 2", 2), e(6, 1, "Jonas' birthday", day(-6, 0, 0), day(-5, 0, 0), true, "", 4), e(7, 2, "Planning", day(2, 14, 0), day(2, 15, 0), false, "", 0), e(8, 1, "Concert", day(-3, 20, 0), day(-3, 22, 30), false, "", 0), e(9, 2, "One on one", day(-2, 10, 0), day(-2, 10, 30), false, "", 0)] });
+    let p = |id: u64, a: &str, b: &str, firm: &str, tel: &str, mail: &str, home: &str, born: &str, star: bool| Person { id, first: a.into(), last: b.into(), firm: firm.into(), phones: vec![tel.into()], mails: vec![mail.into()], home: home.into(), born: born.into(), star, ..Default::default() };
+    save("contacts", &vec![p(1, "Mia", "Andersen", "Studio North", "+1 555 0134", "mia@example.com", "12 Harbor Lane, Portland", "1994-05-17", true), p(2, "Jonas", "Berg", "", "+1 555 0177", "jonas@example.com", "", "", false), p(3, "Amara", "Cole", "Cole & Co.", "+1 555 0102", "amara@example.com", "", "", true), p(4, "Leo", "Martins", "", "+1 555 0119", "leo@example.com", "", "", false), p(5, "Priya", "Shah", "Lakeside Clinic", "+1 555 0145", "priya@example.com", "", "", false)]);
+    let n = |id: u64, folder: u64, text: &str, pin: bool| notes::Note { id, folder, text: text.into(), at: simple_shell::clock::millis() / 1000 - id as i64 * 40_000, pin, gone: 0 };
+    save("notes", &notes::Book { folders: vec![(1, "Trips".into()), (2, "Recipes".into())], notes: vec![
+        n(1, 1, "Mountains in January\n\nFour days, three friends, one stove.\n\n☑ Book the hut\n☑ Ask Jonas about the car\n☐ Rain jacket\n☐ Headlamps, and batteries for them\n☐ Print the map\n\nThe last bus down leaves at 16:40. If the weather turns, there is a smaller hut halfway that is never locked.", true),
+        n(2, 2, "Lemon pasta\nZest first, then juice. Keep a cup of the water.", false), n(3, 0, "Book list\n• The blue one Mia talked about", false), n(4, 0, "Gift ideas\nA fern for Priya", false)] });
+    let _ = std::fs::write("/tmp/fern.rs", "/// Waters every plant that needs it, and says how many did.\npub fn water(plants: &mut [Plant], today: Day) -> usize {\n    let mut done = 0;\n    for p in plants.iter_mut() {\n        // ferns like it wet, everything else can wait a while\n        let every = if p.name == \"fern\" { 2 } else { 7 };\n        if today - p.last >= every {\n            p.last = today;\n            done += 1\n        }\n    }\n    done\n}\n");
+    let _ = d;
 }

@@ -5,6 +5,7 @@ use super::window;
 use crate::custom::{self, Custom};
 use crate::gfx::*;
 use crate::live;
+use crate::looks::Look;
 use crate::sender::engine::{Do, Engine, Phase, View};
 use crate::sender::shop::{Offer, Sort};
 use crate::sender::town::Role;
@@ -29,6 +30,8 @@ enum Page {
 #[derive(Clone)]
 enum Card {
     Theme(String, Arc<Custom>),
+    /// A whole look of ours
+    Look(Look),
     Scene(&'static wallpaper::Pic),
     Live(usize),
     Offer(Arc<Offer>),
@@ -331,6 +334,7 @@ impl Store {
         match page {
             Page::Sort(Sort::Theme) => {
                 let ex = self.examples.get_or_insert_with(|| custom::examples().into_iter().map(|(s, t)| (s, Arc::new(t))).collect());
+                ours.extend(Look::ALL.iter().filter(|l| !l.built_in() && has(&format!("{} {}", l.name(), l.blurb()))).map(|l| Card::Look(*l)));
                 ours.extend(ex.iter().filter(|(_, t)| has(&t.name)).map(|(s, t)| Card::Theme(s.clone(), t.clone())))
             }
             Page::Sort(Sort::Wallpaper) => ours.extend(wallpaper::LAND.iter().map(|x| &x.0).chain(wallpaper::DRAWN.iter().map(|x| &x.0)).filter(|p| has(p.name)).map(Card::Scene)),
@@ -369,6 +373,7 @@ impl Store {
         let th = ui.cx.th.clone();
         match x {
             Card::Theme(s, t) => mini_theme(ui, t, s, th.dark, b),
+            Card::Look(l) => super::setup::mini(ui, *l, th.dark, b),
             Card::Scene(p) => {
                 let p = if b.w > 320. {
                     let k = format!("store-big-{}-{}", p.id, th.dark);
@@ -415,9 +420,10 @@ impl Store {
     }
     fn words(x: &Card) -> (String, String) {
         match x {
-            Card::Theme(_, t) => (t.name.clone(), "Simple Shell".into()),
-            Card::Scene(p) => (p.name.into(), "Simple Shell".into()),
-            Card::Live(i) => (live::ALL[*i].0.into(), "Simple Shell".into()),
+            Card::Theme(_, t) => (t.name.clone(), "SimpleOS".into()),
+            Card::Look(l) => (l.name().into(), "SimpleOS".into()),
+            Card::Scene(p) => (p.name.into(), "SimpleOS".into()),
+            Card::Live(i) => (live::ALL[*i].0.into(), "SimpleOS".into()),
             Card::Offer(o) => (o.name.clone(), if o.by.is_empty() { "Somebody".into() } else { o.by.clone() }),
         }
     }
@@ -449,7 +455,7 @@ impl Store {
         ui.c.text(r(a.x + pad, y + 36., a.w - 2. * pad, 20.), sub, F(13., REG), th.text2, Al::L);
         y += 74.;
         let mut open = None;
-        let groups = if both { vec![("From the Community", &l), ("From Simple Shell", &ours)] } else { vec![("", &l)] };
+        let groups = if both { vec![("From the Community", &l), ("From SimpleOS", &ours)] } else { vec![("", &l)] };
         for (n, list) in groups {
             if !n.is_empty() && !(list.is_empty() && n == "From the Community") {
                 ui.c.text(r(a.x + pad, y, a.w, 22.), n, F(15., SEMI), th.text, Al::L);
@@ -514,6 +520,7 @@ impl Store {
         ui.c.text(r(b.x, y, b.w - 260., 30.), &name, F(22., BOLD), th.text, Al::L);
         let (sub, about) = match &x {
             Card::Offer(o) => (format!("By {by}   ·   {}", size(o.size)), o.about.clone()),
+            Card::Look(l) => (format!("By {by}   ·   {}", l.blurb()), format!("{}. It gets updates only now and then.", l.traits())),
             Card::Theme(_, t) => (format!("By {by}   ·   From {}", t.base().name()), t.about.clone()),
             Card::Scene(_) => (format!("By {by}"), "One picture for light and one for dark mode.".into()),
             Card::Live(i) => (format!("By {by}   ·   Drawn live by your graphics card"), format!("{}.", live::ALL[*i].1)),
@@ -523,6 +530,20 @@ impl Store {
         let b1 = r(b.right() - 120., y + 4., 120., 32.);
         let b2 = r(b1.x - 128., b1.y, 120., 32.);
         let o = match x {
+            Card::Look(l) => {
+                let (here, on) = (ui.cx.cfg.looks.contains(&l), ui.cx.cfg.look == l && ui.cx.cfg.custom.is_empty());
+                if ui.button(hid("st-use", 0), b1, if on { "In Use" } else if here { "Use" } else { "Get" }, !on) && !on {
+                    if here {
+                        custom::leave(&mut ui.cx.cfg);
+                        ui.cx.cfg.look = l;
+                        self.say("It's on. Settings > Themes brings macOS 27 back")
+                    } else {
+                        ui.cx.cfg.take_look(l);
+                        self.say("It's yours. Press Use to put it on")
+                    }
+                }
+                return;
+            }
             Card::Theme(s, _) => {
                 let on = ui.cx.cfg.custom == s;
                 if ui.button(hid("st-use", 0), b1, if on { "In Use" } else { "Use" }, !on) && !on {

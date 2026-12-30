@@ -6,7 +6,7 @@
 2. Try it with no apps open, and with twenty.
 3. Try a Mac look and a Windows look, since the height of the top bar changes.
 4. Make sure a `start` button and a `tray` button can be found.
-5. Watch **System Monitor**. If Simple Shell uses more than a few percent while nothing moves, lower `fps`.
+5. Watch **System Monitor**. If SimpleOS uses more than a few percent while nothing moves, lower `fps`.
 
 ## Pack it
 

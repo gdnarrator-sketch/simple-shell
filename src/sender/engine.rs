@@ -24,7 +24,7 @@ const REPORT: u32 = 1519;
 const CLEAR: u32 = 1520;
 pub const APP: u32 = 30078;
 /// What 0.7.0 wrote into a public profile.
-const ABOUT: &str = "On iSender, the messenger of Simple Shell";
+const ABOUT: &str = "On iSender, the messenger of SimpleOS";
 /// Bytes of a picture that fit through every relay with both envelopes around them.
 const CHUNK: usize = 20_000;
 pub const MOST_PEOPLE: usize = 10;
@@ -172,7 +172,7 @@ impl View {
     }
     /// Who a message of the community is from, as everybody sees it.
     pub fn by(&self, m: &Msg) -> String {
-        if m.from.is_empty() { "Simple Shell".into() } else if self.speaks(m) { "iSender".into() } else { self.name(&m.from) }
+        if m.from.is_empty() { "SimpleOS".into() } else if self.speaks(m) { "iSender".into() } else { self.name(&m.from) }
     }
     pub fn title(&self, c: &Chat) -> String {
         if !c.title.is_empty() {
@@ -1686,7 +1686,7 @@ impl Work {
             }
             Do::Born(y, m) => {
                 if guard::age(y, m) < guard::LEAST {
-                    self.fail("iSender is for people of 13 and older. Everything else in Simple Shell is yours all the same.")
+                    self.fail("iSender is for people of 13 and older. Everything else in SimpleOS is yours all the same.")
                 } else if self.read(|v| v.born.is_none()) {
                     self.mark(Line::Born(y, m));
                     if self.read(|v| v.band().minor()) {
@@ -1876,7 +1876,7 @@ impl Work {
             }
             Do::Join(n, p, born) => {
                 if guard::age(born.0, born.1) < guard::LEAST {
-                    self.fail("iSender is for people of 13 and older. Everything else in Simple Shell is yours all the same.");
+                    self.fail("iSender is for people of 13 and older. Everything else in SimpleOS is yours all the same.");
                     return true;
                 }
                 let n = match good_name(&n) { Ok(n) => n, Err(e) => { self.fail(e); return true } };

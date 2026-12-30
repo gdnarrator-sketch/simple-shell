@@ -30,9 +30,9 @@ A color wasn't understood. Colors need quotes and a `#`, as in `"#ff8800"`.
 
 - Right-click an empty part of the taskbar and choose **Turn Off This Mod**.
 - Or open search and type **Settings**.
-- On Windows, **Ctrl + Alt + Shift + F12** closes Simple Shell and brings the normal desktop back.
+- On Windows, **Ctrl + Alt + Shift + F12** closes SimpleOS and brings the normal desktop back.
 - Start it with `simple-shell --safe` to leave every mod off for that session.
 
-## Simple Shell feels slow
+## SimpleOS feels slow
 
 Open `slow.log` in the settings folder (`%APPDATA%\SimpleShell` on Windows, `~/Library/Application Support/SimpleShell` on a Mac). Each line is a moment when drawing was held up, and by what. Include it when you report a problem. It holds only times and the names of parts of the shell.

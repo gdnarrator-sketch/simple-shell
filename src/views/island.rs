@@ -86,9 +86,12 @@ impl Island {
         let bar = th.bar_h;
         let (h0, y0) = if notch { (bar.max(26.) + 2., 0.) } else if bar > 0. { ((bar - 4.).max(22.), 2.) } else { (32., 7.) };
         // a paused song stays for a while, then the island goes away; a notch always stays
-        let here = md.is_some() && (playing || self.quiet < 45.) || self.say.is_some() || self.open > 0.01;
+        let ms = crate::clock::millis();
+        let timer = ui.cx.cfg.clocks.timers.iter().filter(|t| t.left.is_none() && t.end > ms).min_by_key(|t| t.end).map(|t| ((t.end - ms) as f32 / 1000., (t.end - ms) as f32 / t.total.max(1) as f32));
+        let song = md.is_some() && (playing || self.quiet < 45.);
+        let here = song || timer.is_some() || self.say.is_some() || self.open > 0.01;
         self.shown = ui.anim(hid("is-here", 0), (here || notch) as u8 as f32, 16.);
-        let w0 = if self.say.is_some() { 232. } else if md.is_some() && (playing || self.quiet < 45.) { if self.fresh > 0. { (measure(&self.song, F(12.5, SEMI)) + 104.).clamp(236., 330.) } else if notch { 236. } else { 196. } } else if notch { 156. } else { h0 };
+        let w0 = if self.say.is_some() { 232. } else if md.is_some() && (playing || self.quiet < 45.) { if self.fresh > 0. { (measure(&self.song, F(12.5, SEMI)) + 104.).clamp(236., 330.) } else if notch { 236. } else { 196. } } else if timer.is_some() { if notch { 204. } else { 128. } } else if notch { 156. } else { h0 };
         let w0 = ui.anim(hid("is-w", 0), w0, 18.);
         let k = self.open;
         let ease = 1. - (1. - k).powi(3);
@@ -120,7 +123,7 @@ impl Island {
         if hot || self.over > 0. {
             ui.m.animating = self.over < 0.2 || self.away < 0.4 && self.away > 0. || ui.m.animating;
         }
-        ui.m.blink = playing || self.say.is_some() || md.is_some() || self.over > 0.;
+        ui.m.blink = playing || timer.is_some() || self.say.is_some() || md.is_some() || self.over > 0.;
         // the bars dance at a dozen pictures a second, the time ticks at four
         ui.m.pace = if playing && k < 0.5 && !calm && !ui.cx.cfg.lite { 0.080 } else if self.say.is_some() || self.over > 0. { 0.05 } else { 0.24 };
         if self.shown < 0.02 {
@@ -174,6 +177,32 @@ impl Island {
             ui.c.sym_w(s, q.x + 20., q.cy(), 15., c.a(a), 2.3);
             ui.c.text(r(q.x + 34., q.y, q.w - 48., q.h), &t, F(12.5, SEMI), c.a(a), Al::Rt);
             return;
+        }
+        let orange = rgb(0xff9f0a);
+        // a timer that runs: a ring that empties, and with music on in a bubble of its own beside it
+        let ring = |ui: &mut Ui, x: f32, y: f32, d: f32, k: f32| {
+            let up = -std::f32::consts::FRAC_PI_2;
+            ui.c.ring(x, y, d, 2., orange.a(0.28));
+            ui.c.arc(x, y, d, up, up + std::f32::consts::TAU * k.clamp(0.01, 0.999), 2., orange)
+        };
+        if let Some((left, part)) = timer {
+            if song {
+                if k < 0.5 {
+                    let b = R::center(q.right() + 7. + h0 / 2., q.y + h0 / 2., h0, h0);
+                    let o = ui.click(hid("is-timer", 0), b);
+                    ui.c.circle(b.cx(), b.cy(), h0 / 2., Col::BLACK);
+                    ring(ui, b.cx(), b.cy(), h0 / 2. - 4.5, part);
+                    let t = if left >= 60. { format!("{}", (left / 60.).ceil() as i32) } else { format!("{}", left.ceil() as i32) };
+                    ui.c.text(b, &t, F(10., SEMI), orange, Al::C);
+                    if o.clicked { ui.cx.send(Cmd::App("clock".into(), "timers".into())) }
+                }
+            } else {
+                let o = ui.click(hid("is-timer", 0), q);
+                ring(ui, q.x + h0 / 2. + 1., q.cy(), h0 / 2. - 6., part);
+                ui.c.text(r(q.x + 34., q.y, q.w - 46., q.h), &clock(left.ceil()), F(13., SEMI), orange, Al::Rt);
+                if o.clicked { ui.cx.send(Cmd::App("clock".into(), "timers".into())) }
+                return
+            }
         }
         let Some(m) = md else { return };
         let tint = self.color(&m);

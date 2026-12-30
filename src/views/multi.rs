@@ -12,6 +12,9 @@ impl Settings {
         if mac {
             return;
         }
+        f.head(ui, "Desktops");
+        let g = f.group(ui, &[46.])[0];
+        c.desks = sw(ui, g, "Several desktops", "Each with its own windows. Win Ctrl D makes one, Win Ctrl and an arrow goes to the next", c.desks);
         f.head(ui, "Stage Manager");
         let g = f.group(ui, &[46.])[0];
         c.stage = sw(ui, g, "Stage Manager", "The app you use has the middle, the others wait at the side", c.stage);

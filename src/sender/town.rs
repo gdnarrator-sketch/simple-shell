@@ -1,4 +1,4 @@
-//! The community: one public place for everybody who uses Simple Shell, with five channels. What is said here is
+//! The community: one public place for everybody who uses SimpleOS, with five channels. What is said here is
 //! signed, not secret. Who runs it is written in the project's own repository, so nobody can appoint themselves.
 use super::crypt::*;
 use super::engine::{Msg, Person};
@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 pub const POST: u32 = 42;
 /// name, symbol, what it is for, and whether only the team writes there
 pub const CHANNELS: &[(&str, &str, &str, bool)] = &[
-    ("updates", "rocket", "Every new version of Simple Shell, as it comes out", true),
+    ("updates", "rocket", "Every new version of SimpleOS, as it comes out", true),
     ("announcements", "bell", "News from the team", true),
     ("general", "message-circle", "Talk about anything. Pictures are welcome", false),
     ("help", "circle-help", "Ask, and somebody who knows will answer", false),
@@ -203,7 +203,7 @@ impl Town {
             self.hear(&e);
         }
     }
-    /// New versions of Simple Shell are posted by themselves, from the project's own list.
+    /// New versions of SimpleOS are posted by themselves, from the project's own list.
     pub fn releases(&mut self, l: Vec<(String, String, i64)>) {
         for (tag, text, at) in l {
             let id = hex(&sha(format!("isender release {tag}").as_bytes()));

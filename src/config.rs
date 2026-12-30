@@ -52,19 +52,70 @@ pub enum PanelHide {
     Filled,
     Always,
 }
+/// One of somebody's PCs.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Pc {
+    pub id: String,
+    pub name: String,
+    pub model: String,
+    pub laptop: bool,
+    /// The day it was last used, counted from 1970
+    pub day: i64,
+}
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub look: Look,
     pub mode: Mode,
     pub accent: usize,
+    /// Apps that were asked to open at sign-in from the Dock
+    pub login: Vec<String>,
+    /// Say so when there are Wi-Fi networks but none this PC knows
+    pub wifi_ask: bool,
+    /// This version goes in during the night
+    pub tonight: String,
+    /// Every app keeps a color of its own, as long as none is chosen
+    pub multi: bool,
+    /// Behind selected text: 0 automatic, then the accent colors, 9 for `mark_own`
+    pub mark: usize,
+    pub mark_own: [u8; 3],
+    /// Folders: 0 automatic, then the accent colors, 9 for `folder_own`
+    pub folder_color: usize,
+    pub folder_own: [u8; 3],
+    /// Symbols in sidebars: 0 small, 1 medium, 2 large
+    pub side_size: u8,
+    /// Windows take on a breath of the wallpaper's color
+    pub wall_tint: bool,
+    /// Scroll bars: 0 by mouse or touchpad, 1 when scrolling, 2 always
+    pub bars: u8,
+    /// A click beside the handle: 0 goes on by a page, 1 to that spot
+    pub bar_jump: bool,
     /// 0 = ultra clear, 1 = fully tinted
     pub glass: f32,
     /// How much of what is behind the glass is hidden, on top of the slider
     pub glass_veil: f32,
+    /// A color for the glass: 0 none, 1 to 7 the usual ones, 8 their own
+    pub glass_hue: u8,
+    pub glass_own: String,
     /// Off: the looks made of Liquid Glass are drawn like the one in `flat_look`
     pub liquid_glass: bool,
     pub flat_look: Look,
+    /// The looks that came from the Theme Store
+    pub looks: Vec<Look>,
+    /// The News app: country, sources, saved stories
+    pub press: crate::press::Choice,
+    /// The Clock app: cities, alarms, timers, the stopwatch
+    pub clocks: crate::clocks::Clocks,
+    pub drive: crate::drive::Setup,
+    /// Mailboxes. Their passwords are in Windows' vault
+    pub mail: Vec<crate::post::Account>,
+    /// Sizes of the display as a list of numbers
+    pub res_list: bool,
+    /// White gets a little warmer towards the evening
+    pub tone: bool,
+    /// What a display that is connected shows: empty asks, or clone, extend, external, keep
+    pub on_tv: String,
     pub icon_style: IconStyle,
     /// Light or dark, for clear and tinted icons
     pub icon_shade: Mode,
@@ -75,7 +126,7 @@ pub struct Config {
     /// Each look keeps a wallpaper of its own
     pub wall_each: bool,
     pub look_walls: std::collections::BTreeMap<String, String>,
-    /// People's own icons: an app, and the name of a picture of ours. "logo" is the Simple Shell mark
+    /// People's own icons: an app, and the name of a picture of ours. "logo" is the SimpleOS mark
     pub icons: std::collections::BTreeMap<String, String>,
     /// Pictures of their own that were used lately, newest first
     pub photos: Vec<String>,
@@ -84,6 +135,10 @@ pub struct Config {
     pub dock_mag_size: f32,
     pub dock_pos: DockPos,
     pub dock_autohide: bool,
+    /// The wheel over an icon changes how loud that app is
+    pub dock_wheel: bool,
+    /// Pictures of an app's windows while the pointer rests on its icon
+    pub dock_peek: bool,
     pub dock_indicators: bool,
     pub dock_recents: bool,
     pub dock_bounce: bool,
@@ -105,11 +160,26 @@ pub struct Config {
     /// The dark screen with the time, minutes until it comes, and what it shows
     pub aod: bool,
     pub aod_after: u32,
+    /// What moves on the screen when nobody is there: a live scene, "Pictures", or nothing; after how many minutes
+    pub saver: String,
+    pub saver_after: u32,
+    pub saver_clock: bool,
+    /// Easier to see: no transparency, stronger lines and letters, other colors for the whole screen, and zoom keys
+    pub solid: bool,
+    pub contrast: bool,
+    pub filter: u8,
+    pub zoom: bool,
     pub aod_media: bool,
     pub aod_battery: bool,
     /// 0 is Sunday
     pub week_start: u32,
     pub awake: bool,
+    /// What was thrown away is erased after so many days; 0 never
+    pub trash_days: u32,
+    /// Apps of ours that were got from the App Store
+    pub got: Vec<String>,
+    /// The App Store was put into the Dock once
+    pub pins_store: bool,
     pub unplug: bool,
     /// Minutes between reminders to look up, or 0
     pub breaks: u32,
@@ -119,6 +189,14 @@ pub struct Config {
     pub emoji_font: bool,
     /// Simple account: the same settings on every PC
     pub sync: bool,
+    /// The PCs of this account, which tell each other about themselves with the settings
+    pub pcs: Vec<Pc>,
+    /// Which of them this one is
+    pub pc_id: String,
+    /// The people somebody calls family: key, and name with number
+    pub family: Vec<(String, String)>,
+    /// Apps that may know the account's name: id, and what they are called
+    pub signed: Vec<(String, String)>,
     /// When the shell starts, for messages, and for what Windows has to say
     pub sound_boot: bool,
     pub sound_chat: bool,
@@ -148,6 +226,10 @@ pub struct Config {
     pub sets: Vec<crate::zones::Set>,
     /// Stage Manager: the app in use in the middle, the others at the side
     pub stage: bool,
+    /// Several desktops: whether, what they are called, and which apps have one of their own (255 is all)
+    pub desks: bool,
+    pub desk_names: Vec<String>,
+    pub desk_apps: std::collections::BTreeMap<String, u8>,
     /// Print Screen opens our screenshot tool
     pub shot_keys: bool,
     pub hide_desktop_icons: bool,
@@ -170,8 +252,25 @@ pub struct Config {
     pub wobble: f32,
     /// Nothing pops up or pings, from any app
     pub silent: bool,
+    /// Kinds of Focus, which one is on, whether it came by itself, and what it changed: the mode and the silence
+    pub focuses: Vec<crate::ways::Mode>,
+    pub focus_name: String,
+    pub focus_own: bool,
+    pub focus_was: Option<(Mode, bool)>,
+    /// Counts how long each app is in front, and how many minutes a day some may have
+    pub screen_time: bool,
+    pub limits: std::collections::BTreeMap<String, u16>,
+    pub limits_ask: bool,
+    /// What Spotlight leaves out
+    pub spot_off: Vec<String>,
+    /// Short words and what they become
+    pub words: Vec<(String, String)>,
+    /// Shortcuts of several steps
+    pub recipes: Vec<crate::ways::Recipe>,
     pub launch_at_login: bool,
     pub finder_view: u8,
+    /// Folders that are shown in a way of their own
+    pub finder_views: std::collections::BTreeMap<String, u8>,
     pub finder_hidden: bool,
     pub finder_pathbar: bool,
     pub finder_extensions: bool,
@@ -254,7 +353,7 @@ pub struct Config {
     pub news: bool,
     /// Offer experimental builds instead of finished ones
     pub update_test: bool,
-    // ---- Simple Shell Defender
+    // ---- SimpleOS Defender
     pub guard_on: bool,
     pub guard_startup: bool,
     /// Opened apps get no administrator rights without a yes
@@ -292,11 +391,33 @@ impl Default for Config {
             accent: 0,
             glass: 0.5,
             glass_veil: 0.,
+            glass_hue: 0,
+            glass_own: "#3aa0a8".into(),
             liquid_glass: true,
             flat_look: Look::Sequoia,
+            looks: vec![],
+            press: Default::default(),
+            clocks: Default::default(),
+            drive: Default::default(),
+            mail: vec![],
+            res_list: false,
+            tone: false,
+            on_tv: String::new(),
             icon_style: IconStyle::Default,
             icon_shade: Mode::Auto,
             icon_tint: 0,
+            login: vec![],
+            wifi_ask: true,
+            tonight: String::new(),
+            multi: true,
+            mark: 0,
+            mark_own: [90, 160, 255],
+            folder_color: 0,
+            folder_own: [90, 160, 255],
+            side_size: 1,
+            wall_tint: true,
+            bars: 0,
+            bar_jump: false,
             wallpaper: None,
             wall_each: true,
             look_walls: Default::default(),
@@ -307,6 +428,8 @@ impl Default for Config {
             dock_mag_size: 86.,
             dock_pos: DockPos::Bottom,
             dock_autohide: false,
+            dock_wheel: true,
+            dock_peek: false,
             dock_indicators: true,
             dock_recents: true,
             dock_bounce: true,
@@ -324,16 +447,30 @@ impl Default for Config {
             panel_pos: PanelPos::Bottom,
             aod: false,
             aod_after: 5,
+            saver: String::new(),
+            saver_after: 10,
+            saver_clock: true,
+            solid: false,
+            contrast: false,
+            filter: 0,
+            zoom: true,
             aod_media: true,
             aod_battery: false,
             week_start: 0,
             awake: false,
+            trash_days: 0,
+            got: vec![],
+            pins_store: false,
             unplug: false,
             breaks: 0,
             scroll_volume: true,
             font: String::new(),
             emoji_font: false,
             sync: false,
+            pcs: vec![],
+            pc_id: String::new(),
+            family: vec![],
+            signed: vec![],
             sound_boot: true,
             sound_chat: true,
             sound_system: true,
@@ -360,6 +497,9 @@ impl Default for Config {
             snap_layout: 0,
             sets: vec![],
             stage: false,
+            desks: true,
+            desk_names: vec![],
+            desk_apps: Default::default(),
             shot_keys: true,
             hide_desktop_icons: false,
             desktop_left: None,
@@ -368,13 +508,24 @@ impl Default for Config {
             reduce_motion: false,
             focus: false,
             silent: false,
+            focuses: vec![],
+            focus_name: String::new(),
+            focus_own: false,
+            focus_was: None,
+            screen_time: false,
+            limits: Default::default(),
+            limits_ask: false,
+            spot_off: vec![],
+            words: vec![],
+            recipes: vec![],
             wobbly: false,
             wobble: 0.6,
             launch_at_login: false,
             finder_view: 0,
+            finder_views: Default::default(),
             finder_hidden: false,
-            finder_pathbar: true,
-            finder_extensions: false,
+            finder_pathbar: false,
+            finder_extensions: true,
             archives_own: true,
             term_size: 13.,
             term_shell: String::new(),
@@ -475,7 +626,7 @@ impl Config {
     }
     /// Whether the chosen look is one of those made of Liquid Glass.
     pub fn glassy(&self) -> bool {
-        matches!(self.look, Look::GoldenGate | Look::Tahoe)
+        matches!(self.look, Look::GoldenGate | Look::Tahoe | Look::SimpleOS)
     }
     /// Every pinned app, also the ones in folders.
     pub fn pins(&self) -> impl Iterator<Item = &Pin> {
@@ -532,13 +683,14 @@ impl Config {
             self.dock_pins.retain(|p| p.key != k)
         }
     }
-    /// Puts the apps that come with Simple Shell into the Dock, once, and Wayfarer in front of them as soon as it is there.
+    /// Puts the apps that come with SimpleOS into the Dock, once, and Wayfarer in front of them as soon as it is there.
     pub fn pin_core(&mut self, wayfarer: Option<&str>) {
         if let Some(p) = wayfarer.filter(|_| !self.pins_core) {
             if !self.dock_pins.iter().any(|x| x.name == "Wayfarer" || x.path.eq_ignore_ascii_case(p)) {
                 self.dock_pins.insert(0, Pin { key: p.to_lowercase(), name: "Wayfarer".into(), path: p.into() })
             }
         }
+        if !std::mem::replace(&mut self.pins_store, true) && !self.dock_pins.iter().any(|x| x.key == "store") { self.dock_pins.push(Pin { key: "store".into(), name: "App Store".into(), path: String::new() }) }
         if !self.pins_core {
             self.pins_core = true;
             for (k, n) in [("isender", "iSender"), ("maps", "Maps"), ("terminal", "Terminal"), ("space", "Disk Map"), ("sysmon", "System Monitor")] {
@@ -566,6 +718,18 @@ impl Config {
     }
     /// Reads settings, leaving out any this version doesn't know. Going back to an older version keeps the rest.
     pub fn read(s: &str) -> Config {
+        let mut c = Config::parse(s);
+        // whoever comes from SimpleOS keeps the look they had
+        c.take_look(c.look);
+        c
+    }
+    /// Adds a look from the store, if it isn't here already.
+    pub fn take_look(&mut self, l: Look) {
+        if !l.built_in() && !self.looks.contains(&l) {
+            self.looks.push(l)
+        }
+    }
+    fn parse(s: &str) -> Config {
         if let Ok(c) = serde_json::from_str(s) {
             return c;
         }
@@ -607,6 +771,10 @@ impl Config {
         } else {
             self.wallpaper = w
         }
+    }
+    /// The color the glass has, if any
+    pub fn glass_ink(&self) -> Option<crate::gfx::Col> {
+        match self.glass_hue { 0 => None, i @ 1..=7 => Some(crate::gfx::rgb(crate::theme::ACCENTS[i as usize].1)), _ => crate::tweak::hex(&self.glass_own) }
     }
     pub fn quiet(&self) -> bool {
         self.focus || self.silent

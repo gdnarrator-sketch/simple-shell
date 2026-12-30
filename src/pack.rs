@@ -1,4 +1,4 @@
-//! Simple Shell's archiver: opens ZIP, 7z and the TAR family, makes ZIP files, and leaves the rest to the reader
+//! SimpleOS's archiver: opens ZIP, 7z and the TAR family, makes ZIP files, and leaves the rest to the reader
 //! that Windows and macOS bring along. Work is spread over the processor's cores and nothing leaves its folder.
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -102,11 +102,11 @@ pub(crate) fn words(e: impl std::fmt::Display) -> String {
     let e = e.to_string();
     let l = e.to_lowercase();
     if l.contains("zip bomb") {
-        "This is a zip bomb: far more keeps coming out of it than any real archive holds. Simple Shell stopped and removed what it had unpacked.".into()
+        "This is a zip bomb: far more keeps coming out of it than any real archive holds. SimpleOS stopped and removed what it had unpacked.".into()
     } else if l.contains("stopped") {
         "Stopped".into()
     } else if l.contains("password") || l.contains("encrypt") {
-        "It's protected with a password, which Simple Shell can't open yet.".into()
+        "It's protected with a password, which SimpleOS can't open yet.".into()
     } else if l.contains("space") {
         "There isn't enough room on this disk.".into()
     } else {
@@ -270,7 +270,7 @@ pub(crate) fn pour(p: &Path, base: &str, l: &str, root: &Path, job: &Job) -> Res
         // SAFETY: only read, and every length in it is checked by the readers
         let m = unsafe { memmap2::Mmap::map(&f) }.map_err(words)?;
         if let Some(w) = crate::bomb::found(&m) {
-            return Err(format!("{w}. Simple Shell left it closed."));
+            return Err(format!("{w}. SimpleOS left it closed."));
         }
     }
     if l.ends_with(".zip") || l.ends_with(".7z") {
@@ -291,7 +291,7 @@ pub(crate) fn pour(p: &Path, base: &str, l: &str, root: &Path, job: &Job) -> Res
 /// Unpacks next to the archive, or into `dir`: one thing comes out as itself, several in a folder of their own.
 fn extract(p: &Path, dir: &Path, job: &Job) -> Result<PathBuf, String> {
     let name = p.file_name().and_then(|n| n.to_str()).ok_or("Its name can't be read.")?;
-    let base = stem(name).ok_or("This isn't an archive Simple Shell knows.")?;
+    let base = stem(name).ok_or("This isn't an archive SimpleOS knows.")?;
     let l = name.to_lowercase();
     let root = free(dir, &format!("{base}.extracting"), "");
     std::fs::create_dir(&root).map_err(|e| format!("Couldn't write there: {e}"))?;

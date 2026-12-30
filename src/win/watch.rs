@@ -2,7 +2,7 @@
 use super::{apps, Upd};
 use crate::sys::*;
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::*};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering::*};
 use std::sync::{Arc, Mutex, OnceLock};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -20,6 +20,10 @@ pub static SYSMON: AtomicBool = AtomicBool::new(true);
 pub static SKIN: AtomicBool = AtomicBool::new(true);
 /// Win+A and friends open ours
 pub static COMBOS: AtomicBool = AtomicBool::new(true);
+/// The Windows key with plus, minus and 0 zooms
+pub static ZOOM: AtomicBool = AtomicBool::new(false);
+/// Windows' keys for its virtual desktops move between ours
+pub static DESKS: AtomicBool = AtomicBool::new(false);
 /// Ctrl+Q quits the app in front
 pub static CTRLQ: AtomicBool = AtomicBool::new(true);
 /// Somebody wants to know when a window is dragged
@@ -55,6 +59,8 @@ pub enum Hot {
     Key(crate::ui::Key),
     /// The Windows key with another
     Combo(Combo),
+    /// Ctrl, Alt and the key of a shortcut
+    Recipe(char),
     /// Volume keys: steps, or 0 for mute
     Volume(i8),
 }
@@ -70,6 +76,12 @@ pub enum Combo {
     Snap(u8),
     Clips,
     Shot,
+    /// The desktop beside this one, a new one, and away with this one
+    Desk(i8),
+    DeskNew,
+    /// Nearer, away, or 0 for as it is
+    Zoom(i8),
+    DeskShut,
 }
 struct State {
     id: apps::Ident,
@@ -176,7 +188,14 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
         super::desk::conceal(h);
         return;
     }
+    if ev == EVENT_SYSTEM_MOVESIZEEND {
+        if FENCED.swap(false, Relaxed) { let _ = unsafe { ClipCursor(None) }; }
+        MOVED.store(h.0 as isize, Relaxed);
+        REFRESH.store(true, Relaxed);
+        return;
+    }
     if ev == EVENT_SYSTEM_MOVESIZESTART {
+        fence(h);
         if GRABS.load(Relaxed) {
             TX.get().unwrap().send(Upd::Grabbed(h.0 as isize))
         }
@@ -186,6 +205,7 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
         let _ = unsafe { ShowWindowAsync(h, SW_HIDE) };
         return;
     }
+    if matches!(ev, EVENT_OBJECT_LOCATIONCHANGE | EVENT_OBJECT_HIDE | EVENT_OBJECT_SHOW | EVENT_SYSTEM_MINIMIZESTART | EVENT_SYSTEM_MINIMIZEEND | EVENT_SYSTEM_FOREGROUND) { super::beneath::stir() }
     if matches!(ev, EVENT_OBJECT_LOCATIONCHANGE | EVENT_OBJECT_HIDE | EVENT_SYSTEM_MINIMIZESTART | EVENT_OBJECT_DESTROY) {
         // keep title bars glued to their windows without waiting for a full refresh
         let known = ST.with(|s| s.try_borrow().map_or(false, |s| s.as_ref().map_or(false, |s| s.decos.contains(&(h.0 as isize)))));
@@ -201,6 +221,32 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
         }
     }
     REFRESH.store(true, Relaxed);
+}
+/// The window somebody has just let go of
+pub static MOVED: AtomicIsize = AtomicIsize::new(0);
+static FENCED: AtomicBool = AtomicBool::new(false);
+/// While a window is dragged the pointer can't go so high that the window would slide under the bar at the top:
+/// the picture behind that bar is always in sight.
+fn fence(h: HWND) {
+    let Some(a) = super::desk::wanted().filter(|a| a.top > 0) else { return };
+    if GAME.load(Relaxed) || SETUP.load(Relaxed) { return }
+    unsafe {
+        let (vx, vy) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
+        let (vw, vh) = (GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
+        // with a screen above this one there has to be a way up; what is dropped too high is put right afterwards
+        if vy < 0 { return }
+        let mut c = POINT::default();
+        if GetCursorPos(&mut c).is_err() || c.x < 0 || c.x >= GetSystemMetrics(SM_CXSCREEN) { return }
+        let f = apps::frame(h);
+        // bringing a side or the bottom of it in or out goes nowhere near the bar
+        let edge = 12 * GetSystemMetrics(SM_CXSCREEN).max(1920) / 1920;
+        let top = (c.y - f.top).abs() <= edge;
+        if !top && (c.y > f.bottom - edge || c.x < f.left + edge || c.x > f.right - edge) { return }
+        // dragging a maximized window makes it small first, and hangs it on the pointer by its title bar
+        let deep = if IsZoomed(h).as_bool() { 0 } else { (c.y - f.top).clamp(0, 400) };
+        let q = RECT { left: vx, top: (a.top + deep).min(c.y.max(a.top)), right: vx + vw, bottom: vy + vh };
+        FENCED.store(ClipCursor(Some(&q)).is_ok(), Relaxed)
+    }
 }
 /// Starts window tracking.
 pub fn spawn(tx: super::Tx, list: Arc<Mutex<Arc<Vec<App>>>>, margin: i32) {
@@ -231,6 +277,71 @@ fn hot(h: Hot) {
     if let Some(t) = TX.get() {
         t.send(Upd::Hot(h))
     }
+}
+/// Short words and what they become. While there are none, nobody looks at what is typed.
+static WORDS: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
+static LISTEN: AtomicBool = AtomicBool::new(false);
+/// The keys of shortcuts, one bit each from 0 to Z
+static RECIPES: AtomicU64 = AtomicU64::new(0);
+pub fn words(l: &[(String, String)], keys: Vec<char>) {
+    RECIPES.store(keys.iter().filter(|k| ('0'..='Z').contains(k)).fold(0, |a, k| a | 1 << (*k as u8 - b'0')), Relaxed);
+    let mut w = WORDS.lock().unwrap_or_else(|e| e.into_inner());
+    if *w != l { *w = l.to_vec() }
+    LISTEN.store(!l.is_empty(), Relaxed)
+}
+thread_local! { static TYPED: RefCell<(crate::ways::Typed, u32, isize)> = RefCell::default(); }
+/// A key goes by while there are short words. True when it ended one, which is then written instead.
+fn heard(k: &KBDLLHOOKSTRUCT, vk: VIRTUAL_KEY, ctrl: bool) -> bool {
+    if matches!(vk, VK_SHIFT | VK_LSHIFT | VK_RSHIFT | VK_CAPITAL | VK_LCONTROL | VK_RCONTROL | VK_CONTROL | VK_MENU | VK_LMENU | VK_RMENU | VK_PACKET) { return false }
+    TYPED.with(|t| {
+        let Ok(mut t) = t.try_borrow_mut() else { return false };
+        let t = &mut *t;
+        let fg = unsafe { GetForegroundWindow() };
+        // another window, or a pause: that's a new word
+        if fg.0 as isize != t.2 || k.time.wrapping_sub(t.1) > 5000 { t.0.forget() }
+        (t.1, t.2) = (k.time, fg.0 as isize);
+        if vk == VK_BACK { t.0.back(); return false }
+        let alt = k.flags.0 & LLKHF_ALTDOWN.0 != 0;
+        if (ctrl || alt) && !(ctrl && alt) { t.0.forget(); return false }
+        let mut s = [0u8; 256];
+        let mut b = [0u16; 8];
+        let n = unsafe {
+            let down = |v: VIRTUAL_KEY| GetAsyncKeyState(v.0 as i32) < 0;
+            if down(VK_SHIFT) { s[VK_SHIFT.0 as usize] = 0x80 }
+            if ctrl { s[VK_CONTROL.0 as usize] = 0x80 }
+            if alt { s[VK_MENU.0 as usize] = 0x80 }
+            s[VK_CAPITAL.0 as usize] = (GetKeyState(VK_CAPITAL.0 as i32) & 1) as u8;
+            let hkl = GetKeyboardLayout(GetWindowThreadProcessId(fg, None));
+            // 4: only looks, so accents that wait for their letter still get it
+            ToUnicodeEx(k.vkCode, k.scanCode, &s, &mut b, 4, Some(hkl))
+        };
+        let c = if n == 1 { char::from_u32(b[0] as u32) } else { None };
+        let Some(c) = c.filter(|c| !c.is_control() || matches!(c, '\r' | '\t')) else { t.0.forget(); return false };
+        let w = WORDS.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((n, text)) = t.0.letter(c, &w) else { return false };
+        drop(w);
+        if secret(fg) { return false }
+        std::thread::spawn(move || write(n, &text, c));
+        true
+    })
+}
+/// Whether the field with the cursor hides what is typed.
+fn secret(fg: HWND) -> bool {
+    unsafe {
+        let mut i = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+        GetGUIThreadInfo(GetWindowThreadProcessId(fg, None), &mut i).is_ok() && !i.hwndFocus.is_invalid() && apps::class(i.hwndFocus).to_lowercase().contains("edit") && GetWindowLongW(i.hwndFocus, GWL_STYLE) & 0x20 != 0
+    }
+}
+/// Takes the short word away and writes the long one, with the letter that ended it.
+fn write(n: usize, text: &str, end: char) {
+    let key = |vk: VIRTUAL_KEY, scan: u16, f: KEYBD_EVENT_FLAGS| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: f, ..Default::default() } } };
+    let mut l = vec![];
+    let mut hit = |v| { l.push(key(v, 0, KEYBD_EVENT_FLAGS(0))); l.push(key(v, 0, KEYEVENTF_KEYUP)) };
+    for _ in 0..n { hit(VK_BACK) }
+    let mut put = |s: &str, l: &mut Vec<INPUT>| for u in s.encode_utf16() { if u == 10 { l.push(key(VK_RETURN, 0, KEYBD_EVENT_FLAGS(0))); l.push(key(VK_RETURN, 0, KEYEVENTF_KEYUP)); continue } l.push(key(VIRTUAL_KEY(0), u, KEYEVENTF_UNICODE)); l.push(key(VIRTUAL_KEY(0), u, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)) };
+    put(&text.replace('\r', ""), &mut l);
+    match end { '\r' => put("\n", &mut l), '\t' => { l.push(key(VK_TAB, 0, KEYBD_EVENT_FLAGS(0))); l.push(key(VK_TAB, 0, KEYEVENTF_KEYUP)) } c => put(&c.to_string(), &mut l) }
+    unsafe { SendInput(&l, std::mem::size_of::<INPUT>() as i32); }
 }
 fn press(v: VIRTUAL_KEY) {
     let k = |f| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: v, dwFlags: f, ..Default::default() } } };
@@ -345,11 +456,29 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     if down {
         ALONE.store(false, Relaxed)
     }
+    // AltGr counts as both, and writes letters
+    if ctrl && k.flags.0 & LLKHF_ALTDOWN.0 != 0 && (0x30..=0x5A).contains(&k.vkCode) && RECIPES.load(Relaxed) & (1 << (k.vkCode - 0x30)) != 0 && unsafe { GetAsyncKeyState(VK_RMENU.0 as i32) } >= 0 {
+        if down { hot(Hot::Recipe(k.vkCode as u8 as char)) }
+        return eat;
+    }
+    if down && LISTEN.load(Relaxed) && !WIN.load(Relaxed) && heard(k, vk, ctrl) { return eat }
     if WIN.load(Relaxed) {
         // the up event can be missed across the lock screen, so ask Windows
         if unsafe { (GetAsyncKeyState(VK_LWIN.0 as i32) | GetAsyncKeyState(VK_RWIN.0 as i32)) >= 0 } {
             WIN.store(false, Relaxed);
             return pass();
+        }
+        if DESKS.load(Relaxed) && ctrl && k.flags.0 & LLKHF_ALTDOWN.0 == 0 {
+            if let Some(c) = match vk { VK_LEFT => Some(Combo::Desk(-1)), VK_RIGHT => Some(Combo::Desk(1)), VK_F4 => Some(Combo::DeskShut), _ if k.vkCode == 0x44 => Some(Combo::DeskNew), _ => None } {
+                if down { mask(); hot(Hot::Combo(c)) }
+                return eat;
+            }
+        }
+        if ZOOM.load(Relaxed) && !ctrl && k.flags.0 & LLKHF_ALTDOWN.0 == 0 {
+            if let Some(n) = match vk { VK_OEM_PLUS | VK_ADD => Some(1), VK_OEM_MINUS | VK_SUBTRACT => Some(-1), VK_0 | VK_NUMPAD0 => Some(0), _ => None } {
+                if down { mask(); hot(Hot::Combo(Combo::Zoom(n))) }
+                return eat;
+            }
         }
         let free = !ctrl && unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) } >= 0 && k.flags.0 & LLKHF_ALTDOWN.0 == 0;
         if COMBOS.load(Relaxed) && free {

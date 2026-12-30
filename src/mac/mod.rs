@@ -663,6 +663,7 @@ impl Shell {
             Popup::Stranger(s) => V::Stranger(stranger::Asks::new(*s)),
             Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: Some((t, *c)) }),
             Popup::MissionControl | Popup::Clips => return,
+            Popup::Networks(_) => return,
             Popup::Folder(k, at) => {
                 let at = if at == (0., 0.) {
                     let (c, s) = (cursor(self.cx.scale), self.cx.scale);

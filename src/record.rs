@@ -228,6 +228,19 @@ impl Canvas {
     }
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn log(&mut self, op: Op) {
+        // glass that is coming up or going: first only what bends the light, then only what is on it
+        let op = match (self.melt, op) {
+            (Some(Melt::Glass(k, soft)), op) => match op {
+                Op::Glass(q, r, b, g) => Op::Glass(q, r, b, g.weaker(k, soft)),
+                Op::Over(p, a, q, r, g) => Op::Over(p, a, q, r, g.weaker(k, soft)),
+                Op::Speech(q, r, t, b, g, c) => Op::Speech(q, r, t, b, g.weaker(k, soft), c.a(k)),
+                Op::Shadow(q, r, b, y, c) => Op::Shadow(q, r, b, y, c.a(k)),
+                op @ (Op::Clip(..) | Op::Push { .. } | Op::Pop | Op::PopScaled(..) | Op::Veil(..)) => op,
+                _ => return,
+            },
+            (Some(Melt::Rest), Op::Glass(..) | Op::Over(..) | Op::Speech(..) | Op::Shadow(..) | Op::Veil(..)) => return,
+            (_, op) => op,
+        };
         let s = self.s;
         let pts = |p: &[(f32, f32)], w: f32| {
             let (mut a, mut b) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));

@@ -2,7 +2,7 @@
   "id": "simple.settings",
   "name": "Settings",
   "version": "1.0",
-  "author": "Simple Shell",
+  "author": "SimpleOS",
   "about": "Everything you can change.",
   "size": [720, 620],
   "min": [560, 420],

@@ -7,7 +7,7 @@ impl Settings {
         let th = ui.cx.th.clone();
         let p = ui.cx.sys.perf.clone();
         let mac = crate::plat::mac();
-        self.hero(ui, f, if mac { "Keeps Simple Shell light, and out of the way of games." } else { "Each switch changes one Windows setting. Nothing is hidden, and “Put everything back” undoes it all. How much a switch helps depends on your PC and your game, so try one at a time." });
+        self.hero(ui, f, if mac { "Keeps SimpleOS light, and out of the way of games." } else { "Each switch changes one Windows setting. Nothing is hidden, and “Put everything back” undoes it all. How much a switch helps depends on your PC and your game, so try one at a time." });
         // ---- lite
         f.head(ui, "Lite mode");
         let g = f.group(ui, &[46., 46.]);
@@ -36,9 +36,9 @@ impl Settings {
         if mac {
             return;
         }
-        c.game_priority = sw(ui, g[1], "Give the game a higher priority", "And Simple Shell the lowest. Ends with the game", c.game_priority);
+        c.game_priority = sw(ui, g[1], "Give the game a higher priority", "And SimpleOS the lowest. Ends with the game", c.game_priority);
         c.game_power = sw(ui, g[2], "High performance power plan", "Only when plugged in. Your own plan comes back after", c.game_power);
-        c.game_quiet = sw(ui, g[3], "Hold notifications", "From Simple Shell and its plugins", c.game_quiet);
+        c.game_quiet = sw(ui, g[3], "Hold notifications", "From SimpleOS and its plugins", c.game_quiet);
         // ---- Windows' own settings
         if !p.read {
             f.head(ui, "Windows settings");
@@ -64,7 +64,7 @@ impl Settings {
             ui.cx.send(Cmd::PerfSet(adv.clone()))
         }
         if act(ui, g[1], "Put everything back", "Every setting here returns to what it was before", "Undo All") && !p.busy {
-            ui.cx.send(Cmd::Show(Popup::Alert("Put every setting back?".into(), "They return to what they were before Simple Shell changed them.".into(), "Undo All".into(), Box::new(Cmd::PerfSet(vec![])))))
+            ui.cx.send(Cmd::Show(Popup::Alert("Put every setting back?".into(), "They return to what they were before SimpleOS changed them.".into(), "Undo All".into(), Box::new(Cmd::PerfSet(vec![])))))
         }
         let mut last = "";
         let mut rows: Vec<&Tweak> = vec![];
@@ -97,7 +97,7 @@ impl Settings {
         flush(ui, f, last, &mut rows);
         self.changes(ui, f);
         f.head(ui, "What isn't here");
-        f.y += ui.c.para(r(f.x, f.y, f.w, 18.), "Turning off Windows Defender, memory integrity or security updates can add a few frames too. Simple Shell doesn't offer it, because it leaves your PC open. Neither do switches that are passed around online but do nothing on today's Windows, such as bigger icon caches, “unlocked” bandwidth or processor scheduling numbers.", F(12.5, REG), th.text2, 18., 6, Al::L) + 10.;
+        f.y += ui.c.para(r(f.x, f.y, f.w, 18.), "Turning off Windows Defender, memory integrity or security updates can add a few frames too. SimpleOS doesn't offer it, because it leaves your PC open. Neither do switches that are passed around online but do nothing on today's Windows, such as bigger icon caches, “unlocked” bandwidth or processor scheduling numbers.", F(12.5, REG), th.text2, 18., 6, Al::L) + 10.;
     }
     /// Windows' own settings that belong on this page, and the way to the rest.
     pub(super) fn from_windows(&mut self, ui: &mut Ui, f: &mut Form, page: &str) {
@@ -108,11 +108,11 @@ impl Settings {
         let l: Vec<&Tweak> = if page == "Performance" { vec![] } else { perf::ALL.iter().filter(|t| t.page == page && p.on.iter().any(|x| x.0 == t.id)).collect() };
         let k: Vec<_> = perf::LINKS.iter().filter(|l| l.0 == page).collect();
         if !l.is_empty() {
-            f.head(ui, if page == "Privacy & Security" { "What Windows and apps may know" } else { "Windows" });
+            f.head(ui, if page == "Privacy & Security" { "What Windows and apps may know" } else if page == "Appearance" && ui.cx.th.liquid { "Windows' Own Apps" } else { "Windows" });
             self.switches(ui, f, &l)
         }
         if !k.is_empty() {
-            f.head(ui, "More");
+            f.head(ui, if page == "Appearance" && ui.cx.th.liquid { "In Windows' Settings" } else { "More" });
             self.links(ui, f, &k)
         }
     }
@@ -170,14 +170,14 @@ impl Settings {
         f.head(ui, "In place of Windows");
         let g = f.group(ui, &[46., 46., 46., 46., 46.]);
         c.own_tray = sw(ui, g[0], "Take the taskbar's place", "Apps put their tray icons here instead of in the Windows taskbar", c.own_tray);
-        c.win_keys = sw(ui, g[1], "Windows key shortcuts", "Win+A, E, I, N, S, X, D and the arrows open Simple Shell's versions", c.win_keys);
+        c.win_keys = sw(ui, g[1], "Windows key shortcuts", "Win+A, E, I, N, S, X, D and the arrows open SimpleOS's versions", c.win_keys);
         c.ctrl_q = sw(ui, g[2], "Quit apps with Ctrl+Q", "The app in front, then the next one. When none is left, you can sign out", c.ctrl_q);
         c.own_osd = sw(ui, g[3], "Volume display", "Drawn in your style when you press the volume keys", c.own_osd);
         let was = c.close_explorer;
         let on = sw(ui, g[4], "Close Windows' desktop completely", "Frees more memory, but Store apps and their notifications stop", was);
         if on != was {
             if on {
-                ui.cx.send(Cmd::Show(Popup::Alert("Close Windows' desktop?".into(), "File Explorer's taskbar and desktop shut down while Simple Shell runs. Apps from the Microsoft Store, Windows Settings and Windows notifications won't work until you turn this off or quit.".into(), "Close It".into(), Box::new(Cmd::CloseExplorer))))
+                ui.cx.send(Cmd::Show(Popup::Alert("Close Windows' desktop?".into(), "File Explorer's taskbar and desktop shut down while SimpleOS runs. Apps from the Microsoft Store, Windows Settings and Windows notifications won't work until you turn this off or quit.".into(), "Close It".into(), Box::new(Cmd::CloseExplorer))))
             } else {
                 c.close_explorer = false
             }
@@ -186,7 +186,7 @@ impl Settings {
     pub(super) fn wayfarer(&mut self, ui: &mut Ui, f: &mut Form, c: &mut Config) {
         let th = ui.cx.th.clone();
         let w = ui.cx.sys.wayfarer.clone();
-        self.hero(ui, f, "Wayfarer is a private browser that takes on Simple Shell's look and follows its lite mode. It comes in two editions that you can switch between.");
+        self.hero(ui, f, "Wayfarer is a private browser that takes on SimpleOS's look and follows its lite mode. It comes in two editions that you can switch between.");
         if let Some(p) = &w.path {
             f.head(ui, "Installed");
             let g = f.group(ui, &[52.])[0];

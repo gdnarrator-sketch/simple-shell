@@ -22,9 +22,12 @@ fn take(p: PWSTR) -> Option<String> {
     }
 }
 /// Everything in the Start menu, Store apps included.
-/// The apps that come with Simple Shell.
+/// Which of ours were got from the App Store.
+pub static GOT: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(vec![]);
+/// The apps that come with SimpleOS.
 pub fn own() -> Vec<App> {
-    crate::sys::APPS.iter().map(|(k, n)| App { key: (*k).into(), name: (*n).into(), ..Default::default() }).chain(crate::sse::added()).collect()
+    let got = GOT.lock().unwrap().clone();
+    crate::sys::APPS.iter().filter(|a| !crate::sys::EXTRAS.contains(&a.0) || got.iter().any(|g| g == a.0)).map(|(k, n)| App { key: (*k).into(), name: (*n).into(), ..Default::default() }).chain(crate::sse::added()).collect()
 }
 pub fn installed() -> Vec<App> {
     com();
@@ -54,7 +57,7 @@ pub fn installed() -> Vec<App> {
     };
     v.retain(|a| !junk(a));
     for a in &mut v {
-        // Simple Shell has a Terminal and Maps of its own
+        // SimpleOS has a Terminal and Maps of its own
         if matches!(a.name.as_str(), "Terminal" | "Maps") {
             a.name = format!("Windows {}", a.name)
         }
@@ -234,7 +237,7 @@ pub fn windows(id: &mut Ident, apps: &[App], margin: i32) -> Vec<Win> {
             let k = if matches!(k, "news" | "diag") { "about" } else { k };
             r = RECT { left: r.left + margin, top: r.top + margin, right: r.right - margin, bottom: r.bottom - margin };
             let one = if k == "sse" { crate::sse::OPEN.lock().unwrap().get(&(h.0 as isize)).cloned() } else { None };
-            if let Some((k, n)) = one { (k, String::new(), n) } else { (k.to_string(), String::new(), match k { "finder" => "Finder", "settings" => "System Settings", "sysmon" => "System Monitor", "docs" => "Documentation", "maker" => "Theme Maker", "markup" => "Screenshot", "movie" => "Movie", k => crate::sys::APPS.iter().find(|a| a.0 == k).map_or("Simple Shell", |a| a.1) }.to_string()) }
+            if let Some((k, n)) = one { (k, String::new(), n) } else { (k.to_string(), String::new(), match k { "finder" => "Finder", "settings" => "System Settings", "sysmon" => "System Monitor", "docs" => "Documentation", "maker" => "Theme Maker", "markup" => "Screenshot", "movie" => "Movie", k => crate::sys::APPS.iter().find(|a| a.0 == k).map_or("SimpleOS", |a| a.1) }.to_string()) }
         } else {
             let mut pid = 0;
             unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };

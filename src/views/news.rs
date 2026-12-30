@@ -8,14 +8,14 @@ use crate::ui::*;
 
 /// What this version brings, one short line each.
 const NEW: [(&str, &str); 9] = [
-    ("droplet", "Liquid Glass, Remastered"),
-    ("sliders-horizontal", "As Much Glass as You Like, or None"),
+    ("rocket", "A New Name: SimpleOS 27"),
+    ("newspaper", "News From Your Country"),
+    ("brush", "Simple Paint, With Animation"),
+    ("alarm-clock", "Clock, With a Stopwatch for Games"),
+    ("monitor", "Displays: Size, Speed and Color"),
+    ("palette", "Every Other Look in the Theme Store"),
+    ("sliders-horizontal", "Settings in a New Order"),
     ("film", "Videos With Glass Controls"),
-    ("panels-top-left", "Stage Manager"),
-    ("scan", "Hot Corners, Snap Zones, Window Sets"),
-    ("folder", "Folders in the Dock"),
-    ("clipboard", "Clipboard History"),
-    ("camera", "Screenshots and Recordings"),
     ("wrench", "Bug Fixes"),
 ];
 /// The best of alpha 1, for people who come from an older one.
@@ -23,11 +23,11 @@ const FIRST: [(&str, &str); 3] = [("palette", "Theme Store"), ("layout-dashboard
 /// What is new for whoever comes from this version.
 fn rows(from: &str) -> Vec<(&'static str, String)> {
     let mut v: Vec<_> = NEW.iter().map(|x| (x.0, x.1.to_string())).collect();
-    if !from.starts_with("0.75") {
-        v.truncate(6);
+    if !from.starts_with("0.75") && !from.starts_with("0.8") {
+        v.truncate(7);
         drop(v.splice(0..0, FIRST.iter().map(|x| (x.0, x.1.to_string()))));
     }
-    if !from.starts_with("0.7") {
+    if !from.starts_with("0.7") && !from.starts_with("0.8") {
         v.insert(0, ("message-circle", "iSender and Theme Maker, from 0.7".into()))
     }
     v
@@ -80,7 +80,7 @@ impl News {
         };
         // ---- the words
         let mut y = hero.bottom() + 15.;
-        ui.c.text(r(q.x, y, q.w, 26.), &format!("Simple Shell {}", crate::update::pretty(crate::update::VERSION)), F(20., BOLD), th.text, Al::C);
+        ui.c.text(r(q.x, y, q.w, 26.), &format!("SimpleOS {}", crate::update::pretty(crate::update::VERSION)), F(20., BOLD), th.text, Al::C);
         ui.c.text(r(q.x, y + 26., q.w, 16.), "Here's what's new", F(12.5, REG), th.text2, Al::C);
         y += 59.;
         for (i, (icon, t)) in rows(&ui.cx.cfg.came_from).iter().enumerate() {

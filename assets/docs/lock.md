@@ -25,4 +25,4 @@ Open **Settings > Lock Screen** and press **Preview**. Esc leaves.
 
 ## What this screen is
 
-It is the welcome page Simple Shell shows after you have signed in to your computer. It never asks for a password, and any key or click leaves it, whatever a mod draws. The real lock stays with Windows or macOS, where no mod can reach it.
+It is the welcome page SimpleOS shows after you have signed in to your computer. It never asks for a password, and any key or click leaves it, whatever a mod draws. The real lock stays with Windows or macOS, where no mod can reach it.

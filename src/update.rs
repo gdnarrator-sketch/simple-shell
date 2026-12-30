@@ -3,8 +3,17 @@ use sha2::{Digest, Sha256};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The way people say a version: 0.55.0-beta.2 is "0.55 beta 2".
+/// The way people say a version: 0.55.0-beta.2 is "0.55 beta 2". Inside, SimpleOS 27 counts on from Simple Shell:
+/// 0.8.0-beta.1 is "27 Beta 1", and 0.8.1 is "27.1".
 pub fn pretty(v: &str) -> String {
+    let v = v.trim_start_matches('v');
+    if let Some(r) = v.strip_prefix("0.8").filter(|r| r.is_empty() || r.starts_with('.') || r.starts_with('-')) {
+        let (n, t) = r.split_once('-').unwrap_or((r, ""));
+        let n = if n == ".0" { "" } else { n };
+        let mut t = t.replace('.', " ");
+        if let Some(c) = t.get_mut(..1) { c.make_ascii_uppercase() }
+        return format!("27{n} {t}").trim_end().into();
+    }
     let (n, t) = v.split_once('-').map_or((v, ""), |(a, b)| (a, b));
     let n = n.strip_suffix(".0").filter(|n| n.contains('.')).unwrap_or(n);
     if t.is_empty() { n.into() } else { format!("{n} {}", t.replace('.', " ")) }
@@ -150,6 +159,8 @@ mod tests {
         assert!(newer("0.7.0-beta.1", "0.55.0-beta.2") && newer("0.7.0", "0.55.0") && newer("0.7.0", "0.7.0-beta.3") && newer("0.7.1", "0.7.0") && newer("0.7.0-beta.1", "0.5.11") && !newer("0.55.0", "0.7.0"));
         assert!(newer("0.75.0-alpha.1", "0.7.1") && newer("0.75.0-alpha.2", "0.75.0-alpha.1") && newer("0.75.0-beta.1", "0.75.0-alpha.12") && newer("0.75.0", "0.75.0-beta.3") && newer("0.8.0-beta.1", "0.75.0") && newer("1.0.0", "0.95.0"));
         assert_eq!((pretty("0.55.0-beta.2"), pretty("0.5.11"), pretty("0.55.0"), pretty("1.0.0")), ("0.55 beta 2".into(), "0.5.11".into(), "0.55".into(), "1.0".into()));
+        assert_eq!((pretty("0.8.0-beta.1"), pretty("v0.8.0"), pretty("0.8.1"), pretty("0.75.0")), ("27 Beta 1".into(), "27".into(), "27.1".into(), "0.75".into()));
+        assert!(newer("0.8.0-beta.1", "0.75.0"));
         assert!(offer("0.5.11", "0.5.5-beta.2", false) && !offer("0.5.11", "0.5.5-beta.2", true) && !offer("0.5.11", "0.5.11", false) && !offer("0.5.1", "0.5.11", false));
         assert!(!newer("0.3.0", "0.3.0") && !newer("0.3", "0.3.0") && !newer("junk", "0.1"));
         assert_eq!(repo("https://github.com/xan/simple-shell/"), Some("xan/simple-shell".into()));

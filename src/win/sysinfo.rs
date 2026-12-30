@@ -132,7 +132,8 @@ fn set_brightness(v: f32) {
         None
     });
 }
-fn wifi() -> Option<Wifi> {
+/// Runs `f` with the first wireless adapter.
+fn wlan<T>(f: impl FnOnce(HANDLE, &WLAN_INTERFACE_INFO) -> T) -> Option<T> {
     unsafe {
         let (mut h, mut ver) = (HANDLE::default(), 0);
         if WlanOpenHandle(2, None, &mut ver, &mut h) != 0 {
@@ -142,48 +143,187 @@ fn wifi() -> Option<Wifi> {
         let mut l = std::ptr::null_mut();
         if WlanEnumInterfaces(h, None, &mut l) == 0 && !l.is_null() {
             if (*l).dwNumberOfItems > 0 {
-                let i = &*(*l).InterfaceInfo.as_ptr();
-                let on = i.isState != wlan_interface_state_not_ready;
-                let mut w = Wifi { on, ..Default::default() };
-                let linked = i.isState == wlan_interface_state_connected;
-                let mut nl = std::ptr::null_mut();
-                if on && WlanGetAvailableNetworkList(h, &i.InterfaceGuid, 0, None, &mut nl) == 0 && !nl.is_null() {
-                    let v = std::slice::from_raw_parts((*nl).Network.as_ptr(), (*nl).dwNumberOfItems as usize);
-                    for n in v {
-                        let s = &n.dot11Ssid;
-                        let ssid = String::from_utf8_lossy(&s.ucSSID[..s.uSSIDLength.min(32) as usize]).to_string();
-                        if ssid.is_empty() {
-                            continue;
-                        }
-                        let bars = match n.wlanSignalQuality { 67.. => 3, 34..=66 => 2, _ => 1 };
-                        let c = n.dwFlags & 1 != 0;
-                        if c {
-                            w.ssid = ssid.clone();
-                            w.bars = bars
-                        }
-                        match w.nets.iter_mut().find(|x| x.ssid == ssid) {
-                            Some(x) => {
-                                x.bars = x.bars.max(bars);
-                                x.connected |= c
-                            }
-                            None => w.nets.push(Net { ssid, bars, secure: n.bSecurityEnabled.as_bool(), connected: c }),
-                        }
-                    }
-                    WlanFreeMemory(nl as *const _);
-                }
-                if linked && w.ssid.is_empty() {
-                    // Windows hides names from apps when location access is off
-                    w.ssid = "Connected".into();
-                    w.bars = 3
-                }
-                w.nets.sort_by(|a, b| (b.connected, b.bars).cmp(&(a.connected, a.bars)));
-                out = Some(w)
+                out = Some(f(h, &*(*l).InterfaceInfo.as_ptr()))
             }
             WlanFreeMemory(l as *const _);
         }
         WlanCloseHandle(h, None);
         out
     }
+}
+/// The networks Windows has saved. They hardly ever change, so they are read once in a while.
+fn saved(h: HANDLE, g: &GUID) -> Vec<(String, String)> {
+    static LAST: std::sync::Mutex<(Option<std::time::Instant>, Vec<(String, String)>)> = std::sync::Mutex::new((None, vec![]));
+    let mut last = LAST.lock().unwrap();
+    if last.0.is_some_and(|t| t.elapsed().as_secs() < 20) && !STALE.swap(false, Relaxed) { return last.1.clone() }
+    let mut v = vec![];
+    unsafe {
+        let mut l = std::ptr::null_mut();
+        if WlanGetProfileList(h, g, None, &mut l) == 0 && !l.is_null() {
+            for p in std::slice::from_raw_parts((*l).ProfileInfo.as_ptr(), (*l).dwNumberOfItems as usize) {
+                let n = &p.strProfileName;
+                let n = String::from_utf16_lossy(&n[..n.iter().position(|c| *c == 0).unwrap_or(n.len())]);
+                let mut x = PWSTR::null();
+                let mut kind = "Secured";
+                if WlanGetProfile(h, g, &HSTRING::from(n.as_str()), None, &mut x, None, None) == 0 && !x.is_null() {
+                    let t = x.to_string().unwrap_or_default();
+                    kind = crate::wifi::within(&t, "authentication").map_or("Secured", crate::wifi::said);
+                    WlanFreeMemory(x.0 as *const _)
+                }
+                v.push((n, kind.to_string()))
+            }
+            WlanFreeMemory(l as *const _)
+        }
+    }
+    *last = (Some(std::time::Instant::now()), v.clone());
+    v
+}
+static STALE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+use std::sync::atomic::Ordering::Relaxed;
+fn number(g: &GUID) -> String {
+    use windows::Win32::NetworkManagement::IpHelper::*;
+    unsafe {
+        let mut r = MIB_IF_ROW2::default();
+        if ConvertInterfaceGuidToLuid(g, &mut r.InterfaceLuid).0 != 0 || GetIfEntry2(&mut r).0 != 0 { return String::new() }
+        r.PhysicalAddress[..(r.PhysicalAddressLength as usize).min(8)].iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(":")
+    }
+}
+fn wifi() -> Option<Wifi> {
+    wlan(|h, i| unsafe {
+        let on = i.isState != wlan_interface_state_not_ready;
+        let mut w = Wifi { on, hotspot: hotspot(), known: saved(h, &i.InterfaceGuid), mac: number(&i.InterfaceGuid), ..Default::default() };
+        let linked = i.isState == wlan_interface_state_connected;
+        let mut nl = std::ptr::null_mut();
+        if on && WlanGetAvailableNetworkList(h, &i.InterfaceGuid, 0, None, &mut nl) == 0 && !nl.is_null() {
+            let v = std::slice::from_raw_parts((*nl).Network.as_ptr(), (*nl).dwNumberOfItems as usize);
+            for n in v {
+                let s = &n.dot11Ssid;
+                let ssid = String::from_utf8_lossy(&s.ucSSID[..s.uSSIDLength.min(32) as usize]).to_string();
+                if ssid.is_empty() {
+                    continue;
+                }
+                let bars = match n.wlanSignalQuality { 67.. => 3, 34..=66 => 2, _ => 1 };
+                let (c, known) = (n.dwFlags & 1 != 0, n.dwFlags & 2 != 0 || w.known.iter().any(|k| k.0 == ssid));
+                if c {
+                    w.ssid = ssid.clone();
+                    w.bars = bars
+                }
+                match w.nets.iter_mut().find(|x| x.ssid == ssid) {
+                    Some(x) => {
+                        x.bars = x.bars.max(bars);
+                        x.connected |= c;
+                        x.known |= known
+                    }
+                    None => w.nets.push(Net { ssid, bars, secure: n.bSecurityEnabled.as_bool(), connected: c, known, kind: crate::wifi::kind(n.dot11DefaultAuthAlgorithm.0, n.dot11DefaultCipherAlgorithm.0).into() }),
+                }
+            }
+            WlanFreeMemory(nl as *const _);
+        }
+        if linked && w.ssid.is_empty() {
+            // Windows hides names from apps when location access is off
+            w.ssid = "Connected".into();
+            w.bars = 3
+        }
+        w.nets.sort_by(|a, b| (b.connected, b.bars).cmp(&(a.connected, a.bars)));
+        w
+    })
+}
+fn tether() -> Result<windows::Networking::NetworkOperators::NetworkOperatorTetheringManager> {
+    use windows::Networking::{Connectivity::NetworkInformation, NetworkOperators::NetworkOperatorTetheringManager};
+    NetworkOperatorTetheringManager::CreateFromConnectionProfile(&NetworkInformation::GetInternetConnectionProfile()?)
+}
+/// This PC as a hotspot. Nobody has one without a connection to share.
+fn hotspot() -> Option<(bool, String, u32)> {
+    use windows::Networking::NetworkOperators::TetheringOperationalState as S;
+    type Known = (Option<std::time::Instant>, Option<(bool, String, u32)>);
+    static LAST: std::sync::Mutex<Known> = std::sync::Mutex::new((None, None));
+    let mut last = LAST.lock().unwrap();
+    if last.0.is_some_and(|t| t.elapsed().as_secs() < 15) && !AIR.swap(false, Relaxed) { return last.1.clone() }
+    let read = || -> Result<(bool, String, u32)> {
+        let t = tether()?;
+        Ok((t.TetheringOperationalState()? == S::On, t.GetCurrentAccessPointConfiguration()?.Ssid()?.to_string(), t.ClientCount().unwrap_or(0)))
+    };
+    *last = (Some(std::time::Instant::now()), read().ok());
+    last.1.clone()
+}
+static AIR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Listens to one sentence with Windows' own speech recognition, and says what it was.
+pub fn hear() -> std::result::Result<String, String> {
+    use windows::Media::SpeechRecognition::{SpeechRecognitionResultStatus as S, SpeechRecognizer};
+    com();
+    let go = || -> Result<(S, String)> {
+        let r = SpeechRecognizer::new()?;
+        let c = r.CompileConstraintsAsync()?.join()?;
+        if c.Status()? != S::Success { return Ok((c.Status()?, String::new())) }
+        let a = r.RecognizeAsync()?.join()?;
+        Ok((a.Status()?, a.Text()?.to_string()))
+    };
+    match go() {
+        Ok((S::Success, t)) => Ok(t),
+        Ok((S::UserCanceled | S::TimeoutExceeded, _)) => Ok(String::new()),
+        Ok((S::MicrophoneUnavailable, _)) => Err("There is no microphone, or apps may not use it. Look in Settings > Privacy & Security.".into()),
+        Err(e) if e.code().0 as u32 == 0x8004_5509 => Err("Windows' speech recognition is off. It can be turned on in Windows' own settings under Privacy & security > Speech.".into()),
+        Ok((s, _)) => Err(format!("Windows couldn't make sense of it ({}).", s.0)),
+        Err(e) => Err(e.message()),
+    }
+}
+/// Looks for networks, joins, leaves or forgets one. `what` is such as `join:Name`.
+pub fn wifi_do(what: &str, tx: Tx) {
+    let (k, v) = what.split_once(':').map_or((what.to_string(), String::new()), |(a, b)| (a.to_string(), b.to_string()));
+    std::thread::spawn(move || {
+        com();
+        let news = |tx: &Tx| { STALE.store(true, Relaxed); tx.send(Upd::Wifi(wifi())) };
+        match k.as_str() {
+            "scan" => {
+                wlan(|h, i| unsafe { WlanScan(h, &i.InterfaceGuid, None, None, None) });
+                // Windows takes up to four seconds
+                for _ in 0..4 { std::thread::sleep(Duration::from_millis(1100)); news(&tx) }
+            }
+            "hotspot" => {
+                let done = tether().and_then(|t| if v == "on" { t.StartTetheringAsync()?.join() } else { t.StopTetheringAsync()?.join() });
+                let ok = done.as_ref().is_ok_and(|r| r.Status().is_ok_and(|s| s == windows::Networking::NetworkOperators::TetheringOperationStatus::Success));
+                AIR.store(true, Relaxed);
+                if !ok && v == "on" { tx.send(Upd::Tell("Couldn't turn on the hotspot".into(), "Windows says no to it. A hotspot needs an internet connection to share, and a Wi-Fi adapter that can do it.".into())) }
+                news(&tx)
+            }
+            "leave" => { wlan(|h, i| unsafe { WlanDisconnect(h, &i.InterfaceGuid, None) }); std::thread::sleep(Duration::from_millis(500)); news(&tx) }
+            "forget" => { wlan(|h, i| unsafe { WlanDeleteProfile(h, &i.InterfaceGuid, &HSTRING::from(v.as_str()), None) }); std::thread::sleep(Duration::from_millis(400)); news(&tx) }
+            "join" | "new" => {
+                let (name, xml) = if k == "join" { (v, None) } else {
+                    let Ok(j) = serde_json::from_str::<crate::wifi::Join>(&v) else { return };
+                    let Some(x) = crate::wifi::profile(&j.name, &j.kind, &j.word, j.hidden) else { return tx.send(Upd::Tell("Can't join this network".into(), "The name or the password can't be right for it.".into())) };
+                    (j.name, Some(x))
+                };
+                let was = wifi().map(|w| w.ssid).unwrap_or_default();
+                let ok = wlan(|h, i| unsafe {
+                    let n = HSTRING::from(name.as_str());
+                    if let Some(x) = &xml {
+                        let mut why = 0;
+                        if WlanSetProfile(h, &i.InterfaceGuid, 0, &HSTRING::from(x.as_str()), None, true, None, &mut why) != 0 { return false }
+                    }
+                    let p = WLAN_CONNECTION_PARAMETERS { wlanConnectionMode: wlan_connection_mode_profile, strProfile: PCWSTR(n.as_ptr()), pDot11Ssid: std::ptr::null_mut(), pDesiredBssidList: std::ptr::null_mut(), dot11BssType: dot11_BSS_type_infrastructure, dwFlags: 0 };
+                    WlanConnect(h, &i.InterfaceGuid, &p, None) == 0
+                }).unwrap_or(false);
+                let mut there = false;
+                for _ in 0..if ok { 30 } else { 0 } {
+                    std::thread::sleep(Duration::from_millis(500));
+                    let w = wifi();
+                    there = w.as_ref().is_some_and(|w| w.ssid == name && w.nets.iter().any(|n| n.connected && n.ssid == name));
+                    if there { break }
+                }
+                if !there {
+                    // a password that is wrong isn't worth keeping
+                    if xml.is_some() { wlan(|h, i| unsafe { WlanDeleteProfile(h, &i.InterfaceGuid, &HSTRING::from(name.as_str()), None) }); }
+                    if !was.is_empty() && was != name { wlan(|h, i| unsafe { let n = HSTRING::from(was.as_str()); let p = WLAN_CONNECTION_PARAMETERS { wlanConnectionMode: wlan_connection_mode_profile, strProfile: PCWSTR(n.as_ptr()), pDot11Ssid: std::ptr::null_mut(), pDesiredBssidList: std::ptr::null_mut(), dot11BssType: dot11_BSS_type_infrastructure, dwFlags: 0 }; WlanConnect(h, &i.InterfaceGuid, &p, None) }); }
+                    let seen = wifi().is_some_and(|w| w.nets.iter().any(|n| n.ssid == name));
+                    let why = if !seen { "The network could not be found." } else if xml.is_some() { "The password may be wrong. Check it and try again." } else { "It didn't answer. You may be too far away from it." };
+                    tx.send(Upd::Do(Cmd::App("join".into(), format!("fail:{name}\n{why}"))))
+                }
+                news(&tx)
+            }
+            _ => {}
+        }
+    });
 }
 fn radio(k: RadioKind) -> Result<Option<Radio>> {
     let v = Radio::GetRadiosAsync()?.join()?;
@@ -268,6 +408,62 @@ fn notes() -> Result<Vec<Note>> {
     o.truncate(40);
     Ok(o)
 }
+/// The names of the keys inside a key of the person's own part of the registry.
+pub fn reg_keys(k: &str) -> Vec<String> {
+    let mut v = vec![];
+    unsafe {
+        let mut h = HKEY::default();
+        if RegOpenKeyExW(HKEY_CURRENT_USER, &hs(k), None, KEY_READ, &mut h).is_err() { return v }
+        for i in 0..400 {
+            let mut b = [0u16; 512];
+            let mut n = 512u32;
+            if RegEnumKeyExW(h, i, Some(PWSTR(b.as_mut_ptr())), &mut n, None, None, None, None).is_err() { break }
+            v.push(String::from_utf16_lossy(&b[..n as usize]))
+        }
+        let _ = RegCloseKey(h);
+    }
+    v
+}
+fn reg_long(k: &str, v: &str) -> Option<u64> {
+    unsafe {
+        let (mut d, mut n) = (0u64, 8u32);
+        RegGetValueW(HKEY_CURRENT_USER, &hs(k), &hs(v), RRF_RT_REG_QWORD, None, Some(&mut d as *mut _ as *mut _), Some(&mut n)).ok().ok()?;
+        Some(d)
+    }
+}
+/// Which apps have the microphone or the camera open: Windows writes down when each began, and that it hasn't stopped.
+pub fn using() -> Vec<(bool, String)> {
+    let base = "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore";
+    let mut v = vec![];
+    for (cam, what) in [(true, "webcam"), (false, "microphone")] {
+        let k = format!("{base}\\{what}");
+        let old = format!("{k}\\NonPackaged");
+        let apps = reg_keys(&k).into_iter().filter(|a| a != "NonPackaged").map(|a| (format!("{k}\\{a}"), a.split('_').next().unwrap_or("").rsplit('.').next().unwrap_or("").to_string()));
+        let exes = reg_keys(&old).into_iter().map(|a| (format!("{old}\\{a}"), a.rsplit('#').next().unwrap_or("").trim_end_matches(".exe").to_string()));
+        for (k, name) in apps.chain(exes) {
+            if reg_long(&k, "LastUsedTimeStop") == Some(0) && reg_long(&k, "LastUsedTimeStart").is_some_and(|t| t > 0) { v.push((cam, name)) }
+        }
+    }
+    v
+}
+const NOTES: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings";
+/// How each app may say something, as Windows keeps it.
+fn note_apps() -> Vec<(String, u8)> {
+    reg_keys(NOTES).into_iter().map(|a| {
+        let k = format!("{NOTES}\\{a}");
+        let way = if reg_dword(&k, "Enabled") == Some(0) { 2 } else if reg_dword(&k, "ShowBanner") == Some(0) { 1 } else { 0 };
+        (a, way)
+    }).collect()
+}
+pub fn note_way(id: &str, way: u8) {
+    // only apps Windows itself has listed
+    if !reg_keys(NOTES).iter().any(|a| a == id) { return }
+    let k = format!("{NOTES}\\{id}");
+    let set = |n: &str, v: u32| unsafe { let _ = RegSetKeyValueW(HKEY_CURRENT_USER, &hs(&k), &hs(n), REG_DWORD.0, Some(&v as *const u32 as *const _), 4); };
+    set("Enabled", (way < 2) as u32);
+    set("ShowBanner", (way == 0) as u32);
+    set("ShowInActionCenter", 1)
+}
 pub fn reg_str(root: HKEY, k: &str, v: &str) -> Option<String> {
     unsafe {
         let mut b = [0u16; 256];
@@ -282,6 +478,18 @@ pub fn reg_dword(k: &str, v: &str) -> Option<u32> {
         RegGetValueW(HKEY_CURRENT_USER, &hs(k), &hs(v), RRF_RT_REG_DWORD, None, Some(&mut d as *mut _ as *mut _), Some(&mut n)).ok().ok()?;
         Some(d)
     }
+}
+/// The number the maker gave this computer, from what its firmware says about it.
+pub fn serial() -> Option<String> {
+    use windows::Win32::System::SystemInformation::{GetSystemFirmwareTable, RSMB};
+    let b = unsafe {
+        let n = GetSystemFirmwareTable(RSMB, 0, None);
+        let mut b = vec![0u8; n as usize];
+        let k = GetSystemFirmwareTable(RSMB, 0, Some(&mut b)) as usize;
+        b.truncate(k);
+        b
+    };
+    crate::sys::serial(b.get(8..)?)
 }
 fn host() -> Host {
     let e = |k: &str| std::env::var(k).unwrap_or_default();
@@ -301,6 +509,9 @@ fn host() -> Host {
         // ProductName still says 10 on Windows 11, so go by build number
         os: format!("{} {ed} {}", if build >= 22000 { 11 } else { 10 }, reg_str(HKEY_LOCAL_MACHINE, nt, "DisplayVersion").unwrap_or_default()),
         screen: format!("{w} × {h}"),
+        maker: reg_str(HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\BIOS", "SystemManufacturer").unwrap_or_default().trim().into(),
+        // makers who left it empty wrote one of these
+        model: ["SystemFamily", "SystemProductName"].iter().rev().filter_map(|k| reg_str(HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\BIOS", k)).map(|m| m.trim().to_string()).find(|m| m.len() > 2 && !["system product name", "to be filled", "default string", "o.e.m.", "not applicable", "system family"].iter().any(|b| m.to_lowercase().contains(b))).unwrap_or_default(),
     }
 }
 fn load(prev: &mut (u64, u64)) -> f32 {
@@ -434,11 +645,13 @@ pub fn spawn(tx: Tx) {
                 }
                 t.send(Upd::Load(load(&mut cpu), m.dwMemoryLoad as f32 / 100.));
             }
+            if n % 2 == 0 { t.send(Upd::Using(using())) }
             if n % 5 == 0 {
                 t.send(Upd::Outputs(outputs().unwrap_or_default()));
                 t.send(Upd::Trash(shellio::trash_count()));
             }
             if n % 15 == 0 {
+                t.send(Upd::NoteApps(note_apps()));
                 t.send(Upd::Drives(shellio::drives()));
             }
             n += 1;
@@ -603,4 +816,29 @@ fn run(c: Cmd) {
             _ => {}
         }
     }
+}
+/// The games shops have installed here.
+pub fn games() -> Vec<crate::games::Game> {
+    use crate::games::{epic, steam, Game};
+    use windows::Win32::System::Registry::*;
+    let mut l = vec![];
+    if let Some(p) = reg_str(HKEY_CURRENT_USER, "Software\\Valve\\Steam", "SteamPath") { l.extend(steam(std::path::Path::new(&p.replace('/', "\\")))) }
+    if let Ok(d) = std::env::var("ProgramData") { l.extend(epic(&std::path::Path::new(&d).join("Epic\\EpicGamesLauncher\\Data\\Manifests"))) }
+    // GOG and Roblox tell the registry
+    unsafe {
+        let mut k = HKEY::default();
+        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, &hs("SOFTWARE\\WOW6432Node\\GOG.com\\Games"), None, KEY_READ, &mut k).is_ok() {
+            for i in 0..500 {
+                let (mut b, mut n) = ([0u16; 64], 64u32);
+                if RegEnumKeyExW(k, i, Some(windows::core::PWSTR(b.as_mut_ptr())), &mut n, None, None, None, None).is_err() { break }
+                let id = String::from_utf16_lossy(&b[..n as usize]);
+                let g = |v: &str| reg_str(HKEY_LOCAL_MACHINE, &format!("SOFTWARE\\WOW6432Node\\GOG.com\\Games\\{id}"), v).unwrap_or_default();
+                if g("dependsOn").is_empty() && !g("exe").is_empty() { l.push(Game { id: format!("gog:{id}"), name: g("gameName"), from: "GOG".into(), start: g("exe"), dir: g("path"), ..Default::default() }) }
+            }
+            let _ = RegCloseKey(k);
+        }
+    }
+    if let Some(p) = std::env::var("LOCALAPPDATA").ok().map(|d| std::path::PathBuf::from(d).join("Roblox")).filter(|p| p.join("Versions").is_dir()) { l.push(Game { id: "roblox".into(), name: "Roblox".into(), from: "Roblox".into(), start: "roblox://".into(), dir: p.to_string_lossy().into_owned(), ..Default::default() }) }
+    if let Some(p) = std::env::var("APPDATA").ok().map(|d| std::path::PathBuf::from(d).join(".minecraft")).filter(|p| p.is_dir()) { l.push(Game { id: "minecraft".into(), name: "Minecraft".into(), from: "Mojang".into(), start: "minecraft://".into(), dir: p.to_string_lossy().into_owned(), ..Default::default() }) }
+    l
 }

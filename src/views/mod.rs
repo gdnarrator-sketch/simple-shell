@@ -3,6 +3,7 @@ pub mod account;
 pub mod boot;
 pub mod control;
 pub mod clips;
+pub mod clock;
 pub mod folder;
 pub mod stage;
 pub mod shot;
@@ -27,6 +28,18 @@ pub mod desktop;
 pub mod movie;
 pub mod panel;
 pub mod player;
+pub mod paint;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod drop;
+pub mod airs;
+pub mod peek;
+pub mod join;
+pub mod post;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod edit;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod suite;
+pub mod press;
 pub mod sender;
 pub mod setup;
 pub mod start;

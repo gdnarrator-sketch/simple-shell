@@ -9,5 +9,5 @@ fn main() {
 }
 #[cfg(not(any(windows, target_os = "macos")))]
 fn main() {
-    eprintln!("Simple Shell runs on Windows and macOS. Use the `preview` binary to render its screens here.");
+    eprintln!("SimpleOS runs on Windows and macOS. Use the `preview` binary to render its screens here.");
 }

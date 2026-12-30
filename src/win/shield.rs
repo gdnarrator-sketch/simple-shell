@@ -1,4 +1,4 @@
-//! Simple Shell Defender on Windows: looks at new files and at programs before they start, keeps the quarantine,
+//! SimpleOS Defender on Windows: looks at new files and at programs before they start, keeps the quarantine,
 //! and notices when something adds itself to start-up. It runs beside Windows' own antivirus and asks it too.
 use super::shellio::{com, hs};
 use super::{Tx, Upd};
@@ -168,7 +168,7 @@ fn installed_av(name: &str, d: &[u8]) -> bool {
         // the shapes Microsoft documents for the Antimalware Scan Interface
         let (init, scan, done): (Init, Scan, Done) = (std::mem::transmute(init), std::mem::transmute(scan), std::mem::transmute(done));
         let mut c = std::ptr::null_mut();
-        if init(w!("Simple Shell Defender"), &mut c).is_err() {
+        if init(w!("SimpleOS Defender"), &mut c).is_err() {
             return false;
         }
         let mut r = 0;
@@ -233,7 +233,7 @@ fn reasons(f: &Finding) -> String {
     f.why.iter().take(3).map(|w| format!("{w}.")).collect::<Vec<_>>().join(" ")
 }
 
-/// Called before Simple Shell opens something. False when it must not start, or not yet.
+/// Called before SimpleOS opens something. False when it must not start, or not yet.
 pub fn gate(p: &str) -> bool {
     if !ON.load(Relaxed) {
         return true;
@@ -314,7 +314,7 @@ pub fn apart(p: &str) -> bool {
             if let Some(t) = OUT.get() {
                 t.send(Upd::Pop(Popup::Choice(
                     "Are you SURE you trust this?".into(),
-                    format!("“{n}” wants to change Windows itself, which can affect everything on your PC. {by} Simple Shell Defender will tell you what it leaves behind."),
+                    format!("“{n}” wants to change Windows itself, which can affect everything on your PC. {by} SimpleOS Defender will tell you what it leaves behind."),
                     "Open".into(),
                     Box::new(Cmd::Guard(Guard::Trust(e.clone(), a.clone(), d.clone(), false))),
                     "Always Open".into(),

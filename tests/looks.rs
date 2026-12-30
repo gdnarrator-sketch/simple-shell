@@ -18,7 +18,7 @@ fn cx(look: Look, mode: Mode) -> Cx {
         brightness: Some(0.5),
         battery: Some((50, true)),
         bluetooth: Some(true),
-        wifi: Some(Wifi { on: true, ssid: "x".into(), bars: 2, nets: vec![Net { ssid: "x".into(), bars: 2, secure: true, connected: true }] }),
+        wifi: Some(Wifi { on: true, ssid: "x".into(), bars: 2, nets: vec![Net { ssid: "x".into(), bars: 2, secure: true, connected: true, ..Default::default() }], ..Default::default() }),
         notes: vec![Note { id: 1, app: "a".into(), title: "t".into(), body: "b".into(), time: "now".into() }],
         notes_ok: true,
         ..Default::default()
@@ -113,6 +113,23 @@ fn flyouts_and_startup_survive_anything() {
         let mut n = notify::Notify::default();
         let b = n.bounds(&x);
         harmless(look, "clock", &poke(&mut x, b, true, 6, |u| n.draw(u)));
+        // Spotlight, empty, with something typed, and in each of its parts
+        for part in 0..5 {
+            let mut s = spotlight::Spotlight::new(Default::default());
+            s.pose(part);
+            if part == 0 { s.q = "ca".into() }
+            let b = s.bounds(&x);
+            harmless(look, "spotlight", &poke(&mut x, b, true, 13 + part as u32, |u| s.draw(u)));
+        }
+        x.sys.wifi = Some(simple_shell::sys::Wifi { on: true, nets: (0..9).map(|i| simple_shell::sys::Net { ssid: format!("Net {i}"), bars: i % 4, secure: i % 2 == 0, known: i < 3, kind: "WPA2 Personal".into(), ..Default::default() }).collect(), hotspot: Some((false, "PC".into(), 0)), ..Default::default() });
+        let mut a = airs::Airs::new(900.).open();
+        let b = a.bounds(&x);
+        harmless(look, "networks", &poke(&mut x, b, true, 21, |u| a.draw(u)));
+        for what in ["", "list", "word:{\"name\":\"a\",\"kind\":\"WPA2 Personal\",\"word\":\"\",\"hidden\":false}", "fail:a\nb"] {
+            let mut j = join::Joiner::new(what);
+            let b = r(0., 0., join::Joiner::W + 128., 488.);
+            harmless(look, "join", &poke(&mut x, b, true, 23, |u| { j.draw(u, b.w, b.h); }));
+        }
         for p in [boot::Phase::Boot, boot::Phase::Lock, boot::Phase::Welcome, boot::Phase::Update] {
             let mut x = cx(look, Mode::Light);
             let mut s = boot::Boot::at(p);

@@ -324,7 +324,7 @@ impl Docs {
             };
             self.side(ui, r(p.x, q.y + if mac { 54. } else { tb + 4. }, p.w, p.bottom() - q.y - if mac { 58. } else { tb + 8. }));
             let b = r(if mac { q.x + sw + 10. } else { q.x + 8. }, q.y + tb / 2. - 15., 32., 30.);
-            step = ui.tool(hid("docb", 0), b, "chevron-left", false, self.back.is_empty()).clicked;
+            step = if mac && th.liquid && !self.back.is_empty() { window::back(ui, hid("docb", 0), b.cx() + 2., b.cy()) } else { ui.tool(hid("docb", 0), b, "chevron-left", false, self.back.is_empty()).clicked };
             let t = r(if mac { b.right() + 8. } else { b.right() + 4. }, q.y, 300., tb);
             ui.c.text(if mac { r(t.x, t.y, 320., t.h) } else { t }, if mac { INDEX[self.page].1 } else { "Documentation" }, F(if mac { 15. } else { 13.5 }, if matches!(th.fam, Fam::Mac | Fam::Gnome) { BOLD } else { REG }), th.text, Al::L);
             let cy = if mac { q.y + lights_at(&th).1 } else { q.y + tb / 2. };

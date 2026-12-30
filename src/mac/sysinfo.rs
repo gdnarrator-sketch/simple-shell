@@ -200,6 +200,8 @@ pub fn host() -> Host {
         ram: format!("{} GB", ram >> 30),
         os: format!("macOS {}", v.trim()),
         screen: String::new(),
+        model: ctl("hw.model"),
+        maker: "Apple".into(),
     }
 }
 

@@ -7,7 +7,7 @@ import { bytesToHex } from "@noble/hashes/utils";
 
 // kind: how many days it is kept. Whatever isn't here isn't taken.
 const DAYS = 86400;
-const KEEP = { 0: 0, 7: 180, 42: 365, 1059: 60, 1515: 180, 10050: 0, 30078: 0 };
+const KEEP = { 0: 0, 7: 180, 42: 365, 1059: 60, 1515: 180, 20078: 0, 10050: 0, 30078: 0 };
 const MOST_BYTES = 140_000;
 const MOST_ROWS = 400;
 
@@ -114,6 +114,8 @@ export class Relay extends DurableObject {
   webSocketError() {}
   /** Stores an event. False when it was there already, or something newer is. */
   keep(e) {
+    // heard by those who are there, and never written down
+    if (e.kind >= 20000 && e.kind < 30000) return true;
     if (this.sql.exec("SELECT 1 FROM e WHERE id = ?", e.id).toArray().length) return false;
     const d = named(e.kind) ? (e.tags.find((t) => t[0] === "d")?.[1] ?? "").slice(0, 100) : "";
     if (once(e.kind) || named(e.kind)) {

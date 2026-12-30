@@ -81,6 +81,31 @@ pub fn draw(c: &mut Canvas, v: &str, q: R) {
     c.pop();
     c.stroke(q, rad, 0.7, light(0.28));
 }
+/// The round picture of a version, as a coin with only its number on it.
+pub fn coin(c: &mut Canvas, v: &str, x: f32, y: f32, rad: f32) {
+    let (n, step) = number(v);
+    let q = R::center(x, y, 2. * rad, 2. * rad);
+    // gold for 27; later ones move on from there
+    let h = (34. + (n - 80) as f32 * 47. - step as f32 * 7.).rem_euclid(360.);
+    c.shadow(q, rad, 5., 1.2, Col::BLACK.a(0.22));
+    c.rr_grad(q, rad, hue(h + 8., 0.95, 0.66), hue(h - 12., 0.86, 0.30), true);
+    c.push(q, 1.);
+    let (cx, cy) = (x + rad * 0.3, y + rad * 1.3);
+    for i in -4i32..=4 {
+        let a = (i as f32 * 15. - 100.).to_radians();
+        let w = 6.6f32.to_radians();
+        let l = rad * 2.6;
+        c.poly(&[(cx, cy), (cx + l * (a - w).cos(), cy + l * (a - w).sin()), (cx + l * (a + w).cos(), cy + l * (a + w).sin())], Col::WHITE.a(if i % 2 == 0 { 0.17 } else { 0.05 }))
+    }
+    let t = crate::update::pretty(v);
+    let a = t.split([' ', '.']).next().unwrap_or("").to_string();
+    let f = F(rad * 1.05, BOLD);
+    c.text(R::center(x + 0.4, y + 1., 2. * rad, 2. * rad), &a, f, Col::BLACK.a(0.28), Al::C);
+    c.text(q, &a, f, Col::WHITE, Al::C);
+    c.clip_window(q, rad);
+    c.pop();
+    c.stroke(q.inset(0.4), rad, 0.8, Col::WHITE.a(0.30))
+}
 #[cfg(test)]
 mod tests {
     #[test]

@@ -275,6 +275,7 @@ pub fn desktop_icons(show: bool) {
 }
 /// Puts the Windows desktop back exactly as it was. Safe to call more than once.
 pub fn restore() {
+    super::desks::bring_back();
     super::sounds::back();
     super::tray::stop();
     super::perf::stop();
@@ -366,8 +367,8 @@ pub fn clear(r: Box4, screen: (i32, i32), a: Box4, big: bool, lip: i32) -> Optio
         let over = r.0 < a.0 - lip - 2 || r.1 < a.1 - lip - 2 || r.2 > a.2 + lip + 2 || r.3 > a.3 + lip + 2;
         return over.then_some((a.0 - lip, a.1 - lip, a.2 + lip, a.3 + lip));
     }
-    if a.1 <= 0 || r.1 >= a.1 || r.1 < -a.1 - 40 {
-        return None; // no bar up there, below it, or pushed out of the way on purpose
+    if a.1 <= 0 || r.1 >= a.1 {
+        return None; // no bar up there, or below it
     }
     let h = r.3 - r.1;
     // as tall as the screen: it takes the room there is

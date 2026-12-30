@@ -1,7 +1,7 @@
 {
   "id": "orbit-lock",
   "name": "Orbit Lock",
-  "author": "Simple Shell",
+  "author": "SimpleOS",
   "version": "1.0",
   "description": "A lock screen where hours, minutes and seconds travel round each other.",
   "fps": 4,

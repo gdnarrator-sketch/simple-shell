@@ -1,4 +1,4 @@
-//! What the downloaded program does first: it puts Simple Shell in its place, with shortcuts, and opens it there.
+//! What the downloaded program does first: it puts SimpleOS in its place, with shortcuts, and opens it there.
 use super::shellio::{com, hs, known};
 use super::surface::Surface;
 use super::{hw, Ev, EVS};
@@ -32,8 +32,8 @@ fn home() -> PathBuf {
     PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join("Programs").join("Simple Shell")
 }
 fn links() -> [Option<PathBuf>; 2] {
-    let menu = std::env::var("APPDATA").ok().map(|d| PathBuf::from(d).join("Microsoft\\Windows\\Start Menu\\Programs\\Simple Shell.lnk"));
-    [menu, known("Desktop").map(|d| PathBuf::from(d).join("Simple Shell.lnk"))]
+    let menu = std::env::var("APPDATA").ok().map(|d| PathBuf::from(d).join("Microsoft\\Windows\\Start Menu\\Programs\\SimpleOS.lnk"));
+    [menu, known("Desktop").map(|d| PathBuf::from(d).join("SimpleOS.lnk"))]
 }
 fn link(at: &Path, exe: &Path) -> Result<()> {
     unsafe {
@@ -50,6 +50,19 @@ fn shortcuts(exe: &Path, desktop: bool) {
     for p in menu.into_iter().chain(desk.filter(|_| desktop)) {
         let _ = link(&p, exe);
     }
+    renamed()
+}
+/// The shortcuts from before the new name. Where one was, the new one takes its place.
+fn old() -> [Option<PathBuf>; 2] {
+    links().map(|p| p.map(|p| p.with_file_name("Simple Shell.lnk")))
+}
+pub fn renamed() {
+    let Ok(me) = std::env::current_exe() else { return };
+    for (o, n) in old().into_iter().zip(links()) {
+        if let (Some(o), Some(n)) = (o, n) {
+            if o.exists() && (n.exists() || link(&n, &me).is_ok()) { let _ = std::fs::remove_file(o); }
+        }
+    }
 }
 /// Once, for people who had it before there was a setup: a shortcut to wherever it is.
 pub fn once() {
@@ -65,7 +78,7 @@ pub fn once() {
 }
 /// The shortcuts go along with everything else when it is uninstalled.
 pub fn forget() {
-    for p in links().into_iter().flatten() {
+    for p in links().into_iter().chain(old()).flatten() {
         let _ = std::fs::remove_file(p);
     }
     let _ = std::fs::remove_file(crate::config::dir().join("shortcut"));
@@ -147,7 +160,7 @@ fn install(desktop: bool, say: &dyn Fn(f32, &str)) -> Res<PathBuf> {
     say(0.9, "Making the shortcut");
     shortcuts(&exe, desktop);
     let _ = std::fs::write(crate::config::dir().join("shortcut"), "");
-    say(1., "Opening Simple Shell");
+    say(1., "Opening SimpleOS");
     Ok(exe)
 }
 /// Without the window, for tests and administrators: `--install`, with `--no-shortcut` if none is wanted.
@@ -188,7 +201,7 @@ pub fn show() -> bool {
     let (sw, sh, s) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), GetDpiForSystem() as f32 / 96.) };
     let (w, h) = (SIZE.0 + 2. * M, SIZE.1 + 2. * M);
     let (pw, ph) = ((w * s) as i32, (h * s) as i32);
-    let Ok(mut p) = Surface::new(w!("SimpleShell.panel"), "Simple Shell Setup", (sw - pw) / 2, (sh - ph) / 2, pw, ph, s, WS_EX_APPWINDOW, false) else { return true };
+    let Ok(mut p) = Surface::new(w!("SimpleShell.panel"), "SimpleOS Setup", (sw - pw) / 2, (sh - ph) / 2, pw, ph, s, WS_EX_APPWINDOW, false) else { return true };
     let wall = Backdrop::scaled(&std::sync::Arc::new(crate::wallpaper::render(cfg.look, th.dark, 160, 100)), 0., 0., 8., 8.);
     let id = unsafe { GetCurrentThreadId() };
     let mut cx = Cx { cfg, th, sys: Default::default(), cmds: vec![], icons: IconStore::new(move || unsafe { let _ = PostThreadMessageW(id, WM_APP, WPARAM(0), LPARAM(0)); }), wall: wall.clone(), walls: Default::default(), screen: (sw as f32 / s, sh as f32 / s), scale: s, picture: None, runner: None, mods: Default::default() };
@@ -300,7 +313,7 @@ pub fn show() -> bool {
                         wake();
                         std::thread::sleep(Duration::from_millis(160))
                     });
-                    let _ = tx.send(r.map(|e| (1., "Opening Simple Shell".into(), Some(e))));
+                    let _ = tx.send(r.map(|e| (1., "Opening SimpleOS".into(), Some(e))));
                     wake()
                 });
             }

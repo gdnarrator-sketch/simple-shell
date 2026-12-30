@@ -732,7 +732,7 @@ impl Maker {
         let mut s = Settings::new("Themes");
         // the options that only exist in this kind of desktop
         let keep = ui.cx.th.clone();
-        ui.cx.th = Theme { fam: base.fam(), cin: base == Look::Cinnamon, mate: base == Look::Mate, eleven: base == Look::Win11, look: base, ..keep.clone() };
+        ui.cx.th = Theme { fam: base.fam(), cin: matches!(base, Look::Cinnamon | Look::Budgie), mate: base == Look::Mate, eleven: base == Look::Win11, look: base, ..keep.clone() };
         let shown = ui.cx.th.clone();
         self.choose(ui, f, |ui, f, c| {
             // drawn in the current look, whatever desktop they are for
@@ -930,37 +930,61 @@ pub(super) fn icon_styles(ui: &mut Ui, f: &mut Form, c: &mut Config) {
             c.icon_style = s
         }
     }
-    if more && g.len() > 1 {
-        lab(ui, g[1], "Light or dark", "");
+    if more && g.len() > 1 { icon_more(ui, &g[1..], c) }
+}
+/// What goes with clear and tinted icons.
+pub(super) fn icon_more(ui: &mut Ui, g: &[R], c: &mut Config) {
+    let th = ui.cx.th.clone();
+    let t = Theme::new(&Config { mode: ui.cx.cfg.mode, ..c.clone() });
+    if !g.is_empty() {
+        lab(ui, g[0], "Light or dark", "");
         for (i, (n, m)) in [("Light", Mode::Light), ("Dark", Mode::Dark), ("Auto", Mode::Auto)].into_iter().enumerate() {
-            let x = g[1].right() - (3 - i) as f32 * 66.;
+            let x = g[0].right() - (3 - i) as f32 * 66.;
             let on = c.icon_shade == m;
-            ui.c.circle(x + 8., g[1].cy(), 7.5, if on { th.accent } else { th.ctl.a(1.5) });
+            ui.c.circle(x + 8., g[0].cy(), 7.5, if on { th.accent } else { th.ctl.a(1.5) });
             if on {
-                ui.c.circle(x + 8., g[1].cy(), 3., Col::WHITE)
+                ui.c.circle(x + 8., g[0].cy(), 3., Col::WHITE)
             }
-            ui.c.text(r(x + 20., g[1].y, 44., g[1].h), n, F(13., REG), th.text, Al::L);
-            if ui.click(hid(n, 742), r(x, g[1].y, 62., g[1].h)).clicked {
+            ui.c.text(r(x + 20., g[0].y, 44., g[0].h), n, F(13., REG), th.text, Al::L);
+            if ui.click(hid(n, 742), r(x, g[0].y, 62., g[0].h)).clicked {
                 c.icon_shade = m
             }
         }
     }
-    if c.icon_style == IconStyle::Tinted && g.len() > 2 {
-        lab(ui, g[2], "Icon color", "");
+    if c.icon_style == IconStyle::Tinted && g.len() > 1 {
+        lab(ui, g[1], "Icon color", "");
         for i in 0..=ACCENTS.len() {
-            let x = g[2].right() - 11. - (ACCENTS.len() - i) as f32 * 25.;
+            let x = g[1].right() - 11. - (ACCENTS.len() - i) as f32 * 25.;
             let col = if i == 0 { t.accent } else { rgb(ACCENTS[i - 1].1) };
-            ui.c.circle(x, g[2].cy(), 8.5, col);
+            ui.c.circle(x, g[1].cy(), 8.5, col);
             if i == 0 {
-                ui.c.text(R::center(x, g[2].cy(), 17., 17.), "A", F(10., BOLD), Col::WHITE, Al::C);
+                ui.c.text(R::center(x, g[1].cy(), 17., 17.), "A", F(10., BOLD), Col::WHITE, Al::C);
             }
             if c.icon_tint == i {
-                ui.c.ring(x, g[2].cy(), 11., 1.8, col)
+                ui.c.ring(x, g[1].cy(), 11., 1.8, col)
             }
-            if ui.click(hid("ictint", i), R::center(x, g[2].cy(), 23., 23.)).clicked {
+            if ui.click(hid("ictint", i), R::center(x, g[1].cy(), 23., 23.)).clicked {
                 c.icon_tint = i
             }
         }
+    }
+}
+/// Four small tiles at the right end of a row, one for each style.
+pub(super) fn icon_tiles(ui: &mut Ui, q: R, c: &mut Config) {
+    let th = ui.cx.th.clone();
+    let t = Theme::new(&Config { mode: ui.cx.cfg.mode, ..c.clone() });
+    for (i, (n, s)) in [("Default", IconStyle::Default), ("Dark", IconStyle::Dark), ("Clear", IconStyle::Clear), ("Tinted", IconStyle::Tinted)].into_iter().enumerate() {
+        let b = R::center(q.right() - 18. - (3 - i) as f32 * 51.3, q.y + 28., 29.5, 29.5);
+        let on = c.icon_style == s;
+        if s == IconStyle::Clear { ui.c.rr_grad(b.inset(1.), 6.5, rgb(0x86888c), rgb(0x6d6f73), false) }
+        let old = (ui.cx.icons.fam, ui.cx.icons.glass, ui.cx.icons.tint, ui.cx.icons.shade);
+        (ui.cx.icons.fam, ui.cx.icons.glass, ui.cx.icons.tint, ui.cx.icons.shade) = (Fam::Mac, t.icon_glass, t.icon_tint, t.icon_shade);
+        if ui.cx.icons.tint != old.2 || ui.cx.icons.shade != old.3 || ui.cx.icons.glass != old.1 { ui.cx.icons.clear_masters() }
+        ui.cx.icons.app(ui.c, "weather", "weather", "", b.inset(-1.5), 1., s, th.dark);
+        (ui.cx.icons.fam, ui.cx.icons.glass, ui.cx.icons.tint, ui.cx.icons.shade) = old;
+        if on { ui.c.stroke(b.inset(-3.), 10., 2.8, th.accent) }
+        ui.c.text(R::center(b.cx(), q.y + 54., 60., 16.), n, F(11.3, if on { BOLD } else { REG }), if on { th.text } else { th.text2 }, Al::C);
+        if ui.click(hid(n, 7), R::center(b.cx(), q.y + 38., 50., 58.)).clicked { c.icon_style = s }
     }
 }
 
@@ -968,7 +992,7 @@ pub(super) fn icon_styles(ui: &mut Ui, f: &mut Form, c: &mut Config) {
 pub(super) fn own_icons(ui: &mut Ui, f: &mut Form, c: &mut Config, maker: bool) {
     let th = ui.cx.th.clone();
     f.head(ui, "Your own icons");
-    let mut l: Vec<(String, String, String)> = vec![("logo".into(), "Simple Shell".into(), String::new())];
+    let mut l: Vec<(String, String, String)> = vec![("logo".into(), "SimpleOS".into(), String::new())];
     l.extend(["finder", "apps", "settings", "trash"].map(|k| (k.to_string(), ui.cx.th.app_name(k).to_string(), String::new())));
     l.extend(ui.cx.cfg.pins().map(|p| (p.key.clone(), p.name.clone(), p.path.clone())));
     // ones that were changed and aren't in the Dock now

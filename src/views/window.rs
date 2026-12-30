@@ -80,14 +80,75 @@ pub fn capsule(ui: &mut Ui, q: R) {
     if !th.liquid {
         return;
     }
-    // toolbar groups are floating glass: a soft lift, a lit top edge, a shaded lower one
     let rad = q.h / 2.;
-    ui.c.shadow(q, rad, 9., 1.5, Col::BLACK.a(if th.dark { 0.35 } else { 0.13 }));
-    ui.c.rr(q, rad, if th.dark { rgb(0x37373b) } else { rgb(0xfdfdfe) });
-    ui.c.stroke(q, rad, 0.6, if th.dark { Col::WHITE.a(0.16) } else { Col::BLACK.a(0.07) });
-    ui.c.push(r(q.x, q.y, q.w, q.h * 0.5), 1.);
-    ui.c.stroke(q.inset(0.6), rad, 1., Col::WHITE.a(if th.dark { 0.24 } else { 0.95 }));
-    ui.c.pop();
+    if !ui.i.focused {
+        // in a window behind others they lie flat
+        ui.c.rr(q, rad, if th.dark { rgb(0x3e3f3f) } else { rgb(0xf0f0f0) });
+        ui.c.stroke(q, rad, 0.6, if th.dark { Col::BLACK.a(0.45) } else { Col::BLACK.a(0.13) });
+        return
+    }
+    // Measured from its designer's own drawing. Dark: a flat middle, light caught along the top and the bottom that
+    // runs out toward the sides, where a dark line takes over. Light: white at the edges, a gray line at the sides.
+    if th.dark {
+        ui.c.rr(q, rad, rgb(0x404141));
+        for (i, w, a) in [(3., 2.6, 0.022), (1.4, 0.8, 0.045), (0.75, 0.5, 0.17), (0.25, 0.5, 0.33)] { rim(ui, q, i, w, |n| Col::WHITE.a(a * n.powi(4))) }
+        rim(ui, q, -0.2, 0.5, |n| Col::BLACK.a(0.62 * (1. - n * n)))
+    } else {
+        ui.c.shadow(q, rad, 7., 2., Col::BLACK.a(0.035));
+        ui.c.rr(q, rad, rgb(0xf9f9f9));
+        for (i, w, a) in [(5.2, 2.8, 0.35), (2.9, 2.2, 0.6), (1.1, 1.8, 0.95)] { rim(ui, q, i, w, |n| Col::WHITE.a(a * n * n)) }
+        rim(ui, q, 0.25, 0.5, |n| Col::BLACK.a(0.075 + 0.16 * (1. - n).powi(3)))
+    }
+}
+/// A line around a capsule whose color depends on where it looks: 1 straight up or down, 0 to the sides.
+fn rim(ui: &mut Ui, q: R, inset: f32, wd: f32, col: impl Fn(f32) -> Col) {
+    let q = q.inset(inset);
+    let k = q.h / 2.;
+    let (l, z) = (q.x + k, (q.right() - k).max(q.x + k));
+    if z > l { for y in [q.y, q.bottom()] { ui.c.rect(r(l, y - wd / 2., z - l, wd), col(1.)) } }
+    const N: usize = 9;
+    for i in 0..N {
+        let (a, b) = ([i, i + 1]).map(|n| n as f32 / N as f32 * std::f32::consts::FRAC_PI_2).into();
+        let c = col(((a + b) / 2.).cos());
+        for (x, sx) in [(l, -1.), (z, 1.)] { for sy in [-1., 1.] {
+            // pieces that end where the next begins, so no spot is painted twice
+            let at = |t: f32, e: f32| (x + sx * (k + e) * t.sin(), q.cy() + sy * (k + e) * t.cos());
+            let e = wd / 2.;
+            ui.c.poly(&[at(a, -e), at(a, e), at(b, e), at(b, -e)], c)
+        } }
+    }
+}
+
+/// The arrow of every page, as its designer drew it: arms of 6.4 points at right angles, 1.8 thick.
+pub fn chev(ui: &mut Ui, x: f32, cy: f32, fwd: bool, ink: Col) { ui.c.sym_w(if fwd { "chevron-right" } else { "chevron-left" }, x, cy, 25.6, ink, 1.7) }
+pub const PAIR: f32 = 73.5;
+/// Back and forward in one piece of glass that begins at `x`. Says which one was clicked: true for forward.
+pub fn pair(ui: &mut Ui, x: f32, cy: f32, key: &str, back: bool, fwd: bool) -> Option<bool> {
+    let th = ui.cx.th.clone();
+    let q = r(x, cy - 18., PAIR, 36.);
+    capsule(ui, q);
+    ui.c.rect(r(q.x + 36.35, cy - 10., 0.8, 20.), th.text.a(if th.dark { 0.27 } else { 0.2 }));
+    let ink = if th.dark { Col::WHITE } else { Col::BLACK };
+    let mut hit = None;
+    for (n, on) in [back, fwd].into_iter().enumerate() {
+        let b = r(q.x + n as f32 * PAIR / 2., q.y, PAIR / 2., q.h);
+        let k = if on { ui.click(hid(key, 700 + n), b) } else { Resp::default() };
+        if k.hover || k.held { ui.c.rr(R::center(b.cx(), cy, 32., 28.), 14., th.text.a(if k.held { 0.12 } else { 0.05 })) }
+        chev(ui, q.x + if n == 0 { 18.2 } else { 54.9 }, cy, n == 1, ink.a(if on { 1. } else { 0.31 }));
+        if k.clicked { hit = Some(n == 1) }
+    }
+    hit
+}
+/// Only the way back, in a round piece of glass. The other looks have their own button for it.
+pub fn back(ui: &mut Ui, id: u64, x: f32, cy: f32) -> bool {
+    let th = ui.cx.th.clone();
+    if !th.liquid { return ui.tool(id, R::center(x, cy, 30., 30.), "chevron-left", false, false).clicked }
+    let q = R::center(x, cy, 36., 36.);
+    capsule(ui, q);
+    let k = ui.click(id, q);
+    if k.hover || k.held { ui.c.circle(x, cy, 14., th.text.a(if k.held { 0.12 } else { 0.05 })) }
+    chev(ui, x - 0.9, cy, false, if th.dark { Col::WHITE } else { Col::BLACK });
+    k.clicked
 }
 
 // ---------------------------------------------------------------- alert
@@ -135,7 +196,7 @@ impl Alert {
                 ui.c.glass(q, 7., &bd, th.glass_bar);
                 ui.c.stroke(q, 7., 1., Col::BLACK.a(0.55));
                 ui.c.stroke(q.inset(1.), 6., 1., Col::WHITE.a(0.5));
-                ui.c.text(r(q.x + 12., q.y + 3., 300., 22.), "Simple Shell", F(12.5, REG), Col::BLACK.a(0.85), Al::L);
+                ui.c.text(r(q.x + 12., q.y + 3., 300., 22.), "SimpleOS", F(12.5, REG), Col::BLACK.a(0.85), Al::L);
                 let i = r(q.x + 7., q.y + 27., q.w - 14., q.h - 34.);
                 ui.c.rect(i, th.win);
                 ui.c.rect(r(i.x, i.bottom() - foot + 6., i.w, foot - 6.), th.win_alt);
@@ -144,7 +205,7 @@ impl Alert {
             _ => {
                 ui.panel(q, 6., Glass { tint: th.toolbar, ..th.glass_menu });
                 ui.c.rect(r(q.x, q.y + 28., q.w, 1.), th.sep);
-                ui.c.text(r(q.x, q.y, q.w, 28.), "Simple Shell", F(13., REG), th.text, Al::C);
+                ui.c.text(r(q.x, q.y, q.w, 28.), "SimpleOS", F(13., REG), th.text, Al::C);
                 y += 18.;
             }
         }
@@ -334,7 +395,7 @@ impl About {
         let first = if th.look.blurb().starts_with("OS X") { "OS X " } else { "macOS " };
         let fw = ui.c.text(r(x, q.y + 77., 300., 34.), first, F(27., SEMI), th.text, Al::L);
         ui.c.text(r(x + fw + 1., q.y + 77., 320., 34.), &format!("{} look", th.look.name()), big, th.text, Al::L);
-        ui.c.text(r(x, q.y + 108., 300., 16.), &format!("Simple Shell {}", crate::update::pretty(crate::update::VERSION)), F(11.5, REG), th.text, Al::L);
+        ui.c.text(r(x, q.y + 108., 300., 16.), &format!("SimpleOS {}", crate::update::pretty(crate::update::VERSION)), F(11.5, REG), th.text, Al::L);
         let host = ui.cx.sys.host.clone();
         ui.c.text(r(x, q.y + 139., 320., 18.), &pc_name(ui.cx), F(12., SEMI), th.text, Al::L);
         let rows = [("Processor", host.cpu), ("Memory", host.ram), ("Display", host.screen), (if crate::plat::mac() { "macOS" } else { "Windows" }, host.os)];
@@ -365,7 +426,7 @@ impl About {
         for (o, c) in [(1.4, Col::WHITE.a(0.9)), (0., rgb(if th.dark { 0xb9bbc0 } else { 0x8b8e95 }))] {
             ui.c.sym_w("shell", q.cx(), q.y + 86. + o, 84., c, 2.6)
         }
-        ui.c.text(r(q.x, q.y + 130., q.w, 32.), "Simple Shell", F(25., BOLD), th.text, Al::C);
+        ui.c.text(r(q.x, q.y + 130., q.w, 32.), "SimpleOS", F(25., BOLD), th.text, Al::C);
         ui.c.text(r(q.x, q.y + 163., q.w, 18.), &format!("Version {}", crate::update::pretty(crate::update::VERSION)), F(12., REG), th.text2, Al::C);
         if ui.button(hid("supd", 0), R::center(q.cx(), q.y + 197., 124., 20.), "Software Update…", false) {
             ui.cx.send(Cmd::Settings("Software Update".into()))
@@ -400,7 +461,7 @@ impl About {
         ui.cx.icons.app(ui.c, "about", "", "", R::center(q.cx(), q.y + 100., 128., 128.), 1., st, dk);
         let host = ui.cx.sys.host.clone();
         ui.c.text(r(q.x + 10., q.y + 170., q.w - 20., 28.), &pc_name(ui.cx), F(22., BOLD), th.text, Al::C);
-        ui.c.text(r(q.x, q.y + 197., q.w, 16.), &crate::plat::os(&format!("Simple Shell {} on Windows", crate::update::pretty(crate::update::VERSION))), F(11., REG), th.text2, Al::C);
+        ui.c.text(r(q.x, q.y + 197., q.w, 16.), &crate::plat::os(&format!("SimpleOS {} on Windows", crate::update::pretty(crate::update::VERSION))), F(11., REG), th.text2, Al::C);
         let rows = [("Chip", &host.cpu), ("Memory", &host.ram), ("Display", &host.screen), (if crate::plat::mac() { "macOS" } else { "Windows" }, &host.os)];
         for (i, (a, b)) in rows.iter().enumerate() {
             let y = q.y + 226. + i as f32 * 19.;

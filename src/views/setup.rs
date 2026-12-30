@@ -28,7 +28,7 @@ const HI: usize = 13;
 fn place(s: usize) -> usize {
     [HELLO, REGION, THEME, LOOK, GLASS, NAME, GREET, ACCOUNT, OPTIONS, TUNE, BROWSER, WORK, HI, DONE].iter().position(|x| *x == s).unwrap_or(0)
 }
-const STEPS: [(usize, &str); 8] = [(REGION, "Region"), (THEME, "Desktop style"), (LOOK, "Appearance"), (NAME, "About you"), (ACCOUNT, "Account"), (OPTIONS, "Options"), (TUNE, "Performance"), (BROWSER, "Browser")];
+const STEPS: [(usize, &str); 7] = [(REGION, "Region"), (LOOK, "Appearance"), (NAME, "About you"), (ACCOUNT, "Account"), (OPTIONS, "Options"), (TUNE, "Performance"), (BROWSER, "Browser")];
 const WORDS: [&str; 6] = ["hello", "hola", "bonjour", "ciao", "hallo", "olá"];
 /// Name, 24-hour clock
 const REGIONS: [(&str, &str, bool); 40] = [
@@ -38,6 +38,13 @@ const REGIONS: [(&str, &str, bool); 40] = [
     ("New Zealand", "NZ", false), ("Nigeria", "NG", true), ("Norway", "NO", true), ("Philippines", "PH", false), ("Poland", "PL", true), ("Portugal", "PT", true), ("Romania", "RO", true), ("South Africa", "ZA", true),
     ("South Korea", "KR", false), ("Spain", "ES", true), ("Sweden", "SE", true), ("Switzerland", "CH", true), ("Türkiye", "TR", true), ("Ukraine", "UA", true), ("United Kingdom", "GB", true), ("United States", "US", false),
 ];
+/// Every country there is a choice of: name, two letters.
+pub fn countries() -> impl Iterator<Item = (&'static str, &'static str)> {
+    REGIONS.iter().map(|r| (r.0, r.1))
+}
+pub fn country(k: &str) -> &'static str {
+    REGIONS.iter().find(|r| r.1 == k).map_or("Choose…", |r| r.0)
+}
 pub struct Setup {
     step: usize,
     t: f32,
@@ -47,7 +54,7 @@ pub struct Setup {
     sent: bool,
     /// 1 forwards, -1 backwards: which way content slides in
     dir: f32,
-    /// Only the browser question, for people who already have Simple Shell
+    /// Only the browser question, for people who already have SimpleOS
     solo: bool,
     /// 0 Firefox edition, 1 Chromium edition, 2 neither
     pick: usize,
@@ -221,7 +228,7 @@ impl Setup {
             }
             Fam::Win7 => {
                 let q = R::center(f.cx(), c, 460., 150.);
-                aero(ui, q, "Set Up Simple Shell");
+                aero(ui, q, "Set Up SimpleOS");
                 ui.c.text(r(q.x + 24., q.y + 44., 400., 26.), t, F(16., REG), rgb(0x003399).mix(Col::WHITE, if th.dark { 0.6 } else { 0. }), Al::L);
                 let b = r(q.x + 24., q.y + 82., q.w - 48., 16.);
                 ui.c.rr_grad(b, 3., rgb(0xe6e6e6), rgb(0xcfcfcf), false);
@@ -345,7 +352,7 @@ impl Setup {
             GLASS => ("Liquid Glass", "Slide from clear to tinted to reveal content beneath or add more opacity."),
             LOOK => ("Make it yours", "Choose light or dark, and an accent color."),
             TUNE => ("Get the most from your PC", "Windows settings that help games and speed. You can change each one later in Settings."),
-            BROWSER if self.solo => ("Would you like to install Wayfarer?", "A private browser that matches your desktop. New with this version of Simple Shell."),
+            BROWSER if self.solo => ("Would you like to install Wayfarer?", "A private browser that matches your desktop. New with this version of SimpleOS."),
             BROWSER => ("Choose your browser", "Wayfarer matches your desktop and keeps trackers out. Your current browser stays."),
             ACCOUNT if self.acc.signed() => ("Your Simple account", "One account for iSender and all your PCs."),
             ACCOUNT => ("Your Simple account", "For messages in iSender, and the same settings on all your PCs. No email needed."),
@@ -425,7 +432,7 @@ impl Setup {
                 ui.c.shadow(q, 6., 50., 14., Col::BLACK.a(0.45));
                 ui.c.rr(q, 6., th.win);
                 ui.c.rr4(r(q.x, q.y, q.w, 34.), [6., 6., 0., 0.], th.toolbar);
-                ui.c.text(r(q.x, q.y, q.w, 34.), "Welcome to Simple Shell", F(13., REG), th.text, Al::C);
+                ui.c.text(r(q.x, q.y, q.w, 34.), "Welcome to SimpleOS", F(13., REG), th.text, Al::C);
                 let s = r(q.x, q.y + 34., 200., q.h - 34.);
                 ui.c.rr4(s, [0., 0., 0., 6.], th.toolbar);
                 ui.c.rect(r(s.right(), s.y, 1., s.h), th.sep);
@@ -496,7 +503,7 @@ impl Setup {
             }
             Fam::Win7 => {
                 let q = R::center(f.cx(), f.cy(), (f.w - 60.).min(820.), (f.h - 50.).min(660.));
-                aero(ui, q, "Set Up Simple Shell");
+                aero(ui, q, "Set Up SimpleOS");
                 let th = ui.cx.th.clone();
                 let b = R::center(q.x + 24., q.y + 16., 24., 24.);
                 let resp = ui.click(hid("subk", 0), b);
@@ -545,8 +552,8 @@ impl Setup {
             let to = if act > 0 {
                 match self.step {
                     ACCOUNT => OPTIONS,
-                    REGION => THEME,
-                    THEME => LOOK,
+                    // every other look is in the Theme Store
+                    REGION | THEME => LOOK,
                     LOOK if ui.cx.cfg.glassy() && ui.cx.cfg.over.is_none() => GLASS,
                     LOOK | GLASS => NAME,
                     NAME => GREET,
@@ -561,6 +568,7 @@ impl Setup {
                     ACCOUNT => NAME,
                     NAME if ui.cx.cfg.glassy() && ui.cx.cfg.over.is_none() => GLASS,
                     GLASS => LOOK,
+                    LOOK => REGION,
                     s => s - 1,
                 }
             };
@@ -595,7 +603,7 @@ impl Setup {
                     }
                 }
             }
-            if act == 1 && self.step == THEME {
+            if act == 1 && matches!(self.step, REGION | THEME) {
                 self.picked = true
             }
             self.go(ui, to)
@@ -928,7 +936,7 @@ impl Setup {
         let mut rows: Vec<(&str, &str, &str, bool)> = vec![
             ("app-window", "Restyle window title bars", "Standard Windows apps match your chosen style", g.mac_titlebars),
             ("menu", "Restyle right-click and drop-down menus", "Replaces classic Windows menus with matching ones", g.skin_menus),
-            ("monitor", "Use Simple Shell's desktop", "Icons and desktop menu are drawn by the shell", g.own_desktop),
+            ("monitor", "Use SimpleOS's desktop", "Icons and desktop menu are drawn by the shell", g.own_desktop),
             ("activity", "Use System Monitor instead of Task Manager", "Opens with Ctrl+Shift+Esc", g.sysmon_hotkey),
             ("keyboard", "Shell keyboard shortcuts", "Windows key, Win+Space and Alt+Tab", g.mac_shortcuts),
             ("power", "Open when I sign in", "Starts for your account only", g.launch_at_login),
@@ -939,7 +947,7 @@ impl Setup {
         let n = rows.len() as f32;
         if mac {
             rows[0] = ("menu", "Show the front app's menus", "Needs Accessibility permission, which macOS will ask about", g.mac_app_menus);
-            rows[1] = ("dock", "Hide the Mac's own Dock", "It comes back when Simple Shell quits", g.mac_hide_dock);
+            rows[1] = ("dock", "Hide the Mac's own Dock", "It comes back when SimpleOS quits", g.mac_hide_dock);
             rows[3] = ("app-window", "Keep windows clear of the shell", "Filled windows stop above the Dock or taskbar", g.mac_keep_clear);
             rows[4].2 = "Option+Space opens search";
         }

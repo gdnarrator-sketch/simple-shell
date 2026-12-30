@@ -325,8 +325,11 @@ impl Settings {
     }
     pub(super) fn themes(&mut self, ui: &mut Ui, f: &mut Form, c: &mut Config) {
         let th = ui.cx.th.clone();
-        for (t, fams) in [("Mac", &[Fam::Mac][..]), ("Linux", &[Fam::Plasma, Fam::Gnome]), ("Windows", &[Fam::Win10, Fam::Win7])] {
-            let v: Vec<Look> = Look::ALL.iter().copied().filter(|l| fams.contains(&l.fam())).collect();
+        let mut gone = None;
+        for (t, v) in [("Built In", vec![Look::GoldenGate, Look::SimpleOS]), ("From the Theme Store", c.looks.clone())] {
+            if v.is_empty() {
+                continue
+            }
             f.head(ui, t);
             let gap = 14.;
             let w = (f.w - gap) / 2.;
@@ -342,13 +345,24 @@ impl Settings {
                 } else if resp.hover {
                     ui.c.stroke(b.inset(-2.), 10., 1.4, th.text.a(0.25))
                 }
-                let nm = format!("{} {}", l.name(), if fams[0] == Fam::Mac { "" } else { l.version() });
+                let nm = if *l == Look::GoldenGate { "macOS 27".to_string() } else if l.built_in() || l.fam() == Fam::Mac { l.name().to_string() } else { format!("{} {}", l.name(), l.version()) };
                 let nw = ui.c.text(r(b.x + 2., b.bottom() + 6., b.w, 17.), nm.trim(), F(13., SEMI), th.text, Al::L);
                 if on {
                     ui.c.sym_w("check", b.x + nw + 14., b.bottom() + 15., 13., th.accent, 3.2);
                 }
                 // what sets it apart, so two that look alike can be told apart
                 ui.c.para(r(b.x + 2., b.bottom() + 23., b.w - 2., 14.), l.traits(), F(11., REG), th.text2, 14., 2, Al::L);
+                // one from the store can go again
+                let x = R::center(b.right() - 14., b.y + 14., 22., 22.);
+                if !l.built_in() && !on && resp.hover {
+                    let p = ui.click(hid(l.name(), 724), x);
+                    ui.c.circle(x.cx(), x.cy(), 10., Col::BLACK.a(if p.hover { 0.7 } else { 0.5 }));
+                    ui.c.sym_w("x", x.cx(), x.cy(), 11., Col::WHITE, 2.8);
+                    if p.clicked {
+                        gone = Some(*l);
+                        continue
+                    }
+                }
                 if resp.clicked && !on {
                     crate::custom::leave(c);
                     c.look = *l;
@@ -356,9 +370,12 @@ impl Settings {
             }
             f.y += v.len().div_ceil(2) as f32 * (h + 64.) + 2.;
         }
+        if let Some(l) = gone {
+            c.looks.retain(|x| *x != l)
+        }
         f.y += 6.;
         let g = f.group(ui, &[46.])[0];
-        if act(ui, g, "Theme Store", "Themes and wallpapers by other people, looked at by our team", "Open") {
+        if act(ui, g, "Theme Store", "20 more looks by us, and themes and wallpapers by other people", "Open") {
             ui.cx.send(Cmd::App("themestore".into(), String::new()))
         }
         for (title, mine) in [("Your themes", crate::custom::all()), ("Made in the Theme Maker", crate::custom::examples())] {

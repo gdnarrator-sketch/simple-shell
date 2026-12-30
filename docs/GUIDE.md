@@ -4,7 +4,7 @@ The details behind the [README](../README.md). Everything here is about Windows 
 
 ## Run
 
-Run `Simple-Shell-Setup.exe`. It puts Simple Shell into `%LOCALAPPDATA%\Programs\Simple Shell`, adds it to
+Run `Simple-Shell-Setup.exe`. It puts SimpleOS into `%LOCALAPPDATA%\Programs\SimpleOS`, adds it to
 the Start menu, and leaves a shortcut on your desktop. No administrator rights are needed. After that the
 downloaded file can go. The `.zip` holds the same program without that step.
 
@@ -14,7 +14,7 @@ page. Styles can be changed later in Settings > Themes.
 
 | Do this | How |
 |---|---|
-| Quit and restore Windows | logo menu > Quit Simple Shell; in bottom-panel styles, right-click the panel |
+| Quit and restore Windows | logo menu > Quit SimpleOS; in bottom-panel styles, right-click the panel |
 | Emergency exit, even if the shell is stuck | Ctrl+Alt+Shift+F12 |
 | Undo everything by hand | `simple-shell.exe --restore` |
 | Start with Windows | System Settings > General > Open at login |
@@ -28,11 +28,11 @@ crashes or hangs, and gives the desktop back after three failures in a minute.
 
 ## Shortcuts
 
-Ctrl+Shift+Esc: System Monitor (Task Manager is still on Ctrl+Alt+Del). Win: launcher. Win+Space: Spotlight. Win+Tab: Mission Control. Alt+Tab: app switcher.
+Ctrl+Shift+Esc: System Monitor (Task Manager is still on Ctrl+Alt+Del). Win: Spotlight in the glass looks (Ctrl+1 in it shows every app), the launcher in the others. Win+Space: Spotlight. Win+Tab: Mission Control. Alt+Tab: app switcher.
 In Finder: Space = Quick Look, F2/Enter = rename, Del = Trash, Ctrl+1/2/3 = views, Ctrl+Shift+N = new folder.
 Turn the global keys off under System Settings > Keyboard.
 
-With Settings > Desktop & Dock (or Taskbar) > "Windows key shortcuts" on, Win+A, N, S, Q, E, I, X, D, M and Win+arrows open Simple Shell's panels, and
+With Settings > Desktop & Dock (or Taskbar) > "Windows key shortcuts" on, Win+A, N, S, Q, E, I, X, D, M and Win+arrows open SimpleOS's panels, and
 the volume keys show its volume display. Win+L, Ctrl+Alt+Del and everything else stay Windows' own.
 
 ## Windows
@@ -52,20 +52,37 @@ Recordings are MP4 files in Videos > Screen Recordings, without sound. End one w
 
 ## Clipboard history
 
-**Win+V**, once you have turned it on. Type to search, Enter to paste, and pin what should stay when you clear the list. It is kept in memory only, so it is gone when Simple Shell closes. What password managers mark as private is never kept.
+**Win+V**, once you have turned it on. Type to search, Enter to paste, and pin what should stay when you clear the list. It is kept in memory only, so it is gone when SimpleOS closes. What password managers mark as private is never kept.
+
+## Several desktops
+
+Win+Ctrl+D makes a desktop, Win+Ctrl+Left and Right go to the one beside it, Win+Ctrl+F4 takes it away and moves its windows over. Win+Tab shows them all along the top: drag a window onto one, or press the plus. In the Dock, right-click an app > Options > Assign To keeps it on one desktop or on all of them.
+
+Windows on other desktops are hidden, not closed. If SimpleOS is ever stopped in the middle, they come back when it starts again, or when you leave it. Turn desktops off in Settings > Windows & Hot Corners.
+
+## Focus, Screen Time and Shortcuts
+
+- **Settings > Focus**: each kind lets through whom you choose, can come at a time or while an app is in front, and can switch to dark. The moon in the bar changes it
+- **Settings > Screen Time** is off until you turn it on. It writes down how long each app was in front, for 30 days, in `%APPDATA%\SimpleShell\time.json`, and nowhere else
+- **Shortcuts** runs its steps from top to bottom: open something, set the volume, start a Focus, say a sentence. One can run by a click, with Ctrl+Alt and a key, at a time, when you sign in, or when an app opens
+- **Settings > Keyboard > Text Replacement**: type the short word and a space. SimpleOS looks only at the last few letters, never saves them, and doesn't look at all while the list is empty
+
+## Zoom and colors
+
+Win and + makes the screen larger around the pointer, Win and - smaller, Win and 0 goes back. Color filters, contrast and transparency are in Settings > Accessibility.
 
 ## Performance
 
-Settings > Performance (in Default: the Simple Shell tray icon > Performance). Each switch changes one Windows setting and
+Settings > Performance (in Default: the SimpleOS tray icon > Performance). Each switch changes one Windows setting and
 shows what that setting is now. The first time one is changed, its old value is noted in `%APPDATA%\SimpleShell\tweaks.json`;
-"Put everything back" uses that. Quitting Simple Shell does not undo them, because they are your settings. Switches that say
+"Put everything back" uses that. Quitting SimpleOS does not undo them, because they are your settings. Switches that say
 "Asks for approval" need an administrator; a few count only after a restart.
 
 Not offered: turning off Windows Defender, memory integrity or security updates.
 
 ## Default
 
-The Default look leaves the taskbar, Start menu and wallpaper alone. Simple Shell is then an icon in the tray, with the
+The Default look leaves the taskbar, Start menu and wallpaper alone. SimpleOS is then an icon in the tray, with the
 Performance page, Wayfarer, updates and all other looks a click away.
 
 ## Each look is its own system
@@ -77,7 +94,7 @@ settings. Icons, menus, dialogs, tray and clock panels follow the same rule.
 
 ## Startup and lock screens
 
-Settings > Lock Screen. With "Open Simple Shell when I sign in" on, a startup screen and a lock
+Settings > Lock Screen. With "Open SimpleOS when I sign in" on, a startup screen and a lock
 screen in the current look appear right after Windows signs you in. The lock page has no password
 box, because Windows has already checked yours; Lock in the menus always uses Windows' real lock.
 
@@ -92,7 +109,7 @@ box, because Windows has already checked yours; Lock in the menus always uses Wi
 
 Settings > Software Update.
 
-- **Simple Shell** reads the latest release of the GitHub repository named there. It installs only
+- **SimpleOS** reads the latest release of the GitHub repository named there. It installs only
   when you press Update Now, only over HTTPS, and only if the file matches GitHub's SHA-256. If the
   new version keeps crashing, the old one is put back.
 - **Windows** lists and installs updates through Microsoft's Windows Update service, with a progress
@@ -103,15 +120,15 @@ Settings > Software Update.
 To publish an update: raise `version` in `Cargo.toml`, add a section to `CHANGELOG.md`, then press
 Actions > Release > Run workflow on GitHub.
 
-If a new version closes twice right after an update, Simple Shell puts the one before back in place, tells you, and doesn't offer that version again by itself.
+If a new version closes twice right after an update, SimpleOS puts the one before back in place, tells you, and doesn't offer that version again by itself.
 
-## Simple Shell Defender
+## SimpleOS Defender
 
-Settings > Security (in the Windows looks: Update & Security > Simple Shell Defender). It works beside the antivirus Windows
+Settings > Security (in the Windows looks: Update & Security > SimpleOS Defender). It works beside the antivirus Windows
 has and asks it too; it never turns it off, and it doesn't replace it.
 
 - New files in Downloads, on the desktop, in the temporary folder and in start-up are looked at once they are complete.
-  Programs are looked at before Simple Shell opens them, and once when they start by other means.
+  Programs are looked at before SimpleOS opens them, and once when they start by other means.
 - What raises a question: a name that hides what the file is, commands that delete backups or switch protection off, programs
   that collect passwords and have a place to send them, code that goes into other programs. Unsigned, new or rare never do.
 - Only what is certain goes to quarantine by itself: your antivirus knows it, or ten or more engines on VirusTotal do.
@@ -125,11 +142,11 @@ It has no driver, so a program that is already running can act before it is noti
 
 ### Opened apps
 
-Apps you open from Simple Shell get your everyday rights and nothing more: no administrator rights, and no power to shut the PC down or change its clock. They can still use your files and their own settings, so everyday apps work as always. There is no cost while they run.
+Apps you open from SimpleOS get your everyday rights and nothing more: no administrator rights, and no power to shut the PC down or change its clock. They can still use your files and their own settings, so everyday apps work as always. There is no cost while they run.
 
-When an app asks for administrator rights, Simple Shell asks you first: **Are you SURE you trust this?** It names who signed the app. If you open it, Simple Shell compares Windows before and after, and tells you when a service, a driver or a web address redirection was added.
+When an app asks for administrator rights, SimpleOS asks you first: **Are you SURE you trust this?** It names who signed the app. If you open it, SimpleOS compares Windows before and after, and tells you when a service, a driver or a web address redirection was added.
 
-Left exactly as they were: Windows' own programs, Store apps (Windows keeps those apart itself), command lines, game launchers, and games with an anti-cheat driver. Apps opened from outside Simple Shell, and documents that open in an app, start the way Windows starts them. The switch is in **Settings > Security**.
+Left exactly as they were: Windows' own programs, Store apps (Windows keeps those apart itself), command lines, game launchers, and games with an anti-cheat driver. Apps opened from outside SimpleOS, and documents that open in an app, start the way Windows starts them. The switch is in **Settings > Security**.
 
 ## iSender
 
@@ -218,7 +235,7 @@ The weather comes from [Open-Meteo](https://open-meteo.com), and only for the ci
 - **Settings > Plugins**: menu bar items, widgets and search answers.
 
 The documentation opens from both panes inside the shell. The same pages are in
-[`assets/docs`](../assets/docs). Start with [Make things for Simple Shell](../assets/docs/start.md),
+[`assets/docs`](../assets/docs). Start with [Make things for SimpleOS](../assets/docs/start.md),
 or read [What mods can't do](../assets/docs/safety.md).
 
 ## If it feels slow
@@ -253,9 +270,9 @@ folders. `cargo run --release --bin preview -- out 2` renders every theme to PNG
 |---|---|
 | Search | Option+Space |
 | Launcher | Control+Option+Space |
-| Quit and restore the Dock | logo menu > Quit Simple Shell |
+| Quit and restore the Dock | logo menu > Quit SimpleOS |
 | Emergency exit | Control+Option+Shift+F12 |
-| Undo everything by hand | `"/Applications/Simple Shell.app/Contents/MacOS/simple-shell" --restore` |
+| Undo everything by hand | `"/Applications/SimpleOS.app/Contents/MacOS/simple-shell" --restore` |
 
 It hides the Mac's Dock while it runs, and in the looks with a taskbar it also slides the menu bar
 away. The old settings are saved first and put back on quit. macOS asks before allowing:

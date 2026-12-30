@@ -68,7 +68,7 @@ A theme is a `mod.json` with a `theme` part. There is no script.
 
 ## Terminal and Maps
 
-A theme can also color the apps that come with Simple Shell. Without these, both follow the look by themselves.
+A theme can also color the apps that come with SimpleOS. Without these, both follow the look by themselves.
 
 | Setting | What it changes |
 |---|---|

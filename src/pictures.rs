@@ -1,4 +1,4 @@
-//! People's own pictures: icons for apps, the Simple Shell icon, and wallpapers that belong to a look or a theme.
+//! People's own pictures: icons for apps, the SimpleOS icon, and wallpapers that belong to a look or a theme.
 //! Whatever comes in is read and written again by us, so what is kept is a plain picture: no place, no camera, no
 //! hidden extras. Files are named after what is in them.
 use crate::gfx::*;
@@ -49,7 +49,7 @@ fn read(p: &Path) -> Result<Vec<u8>, String> {
     }
     std::fs::read(p).map_err(|_| "The file couldn't be read.".into())
 }
-const NOT: &str = "That isn't a picture Simple Shell can open.";
+const NOT: &str = "That isn't a picture SimpleOS can open.";
 /// Any picture as an icon: whole, in the middle of a square, with its see-through parts.
 pub fn icon_of(b: &[u8]) -> Result<String, String> {
     let p = decode(b, 512).ok_or(NOT)?;

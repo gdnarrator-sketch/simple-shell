@@ -1,10 +1,11 @@
-//! Simple Shell: a desktop shell for Windows and macOS that can look like either, or like Linux.
+//! SimpleOS: a desktop shell for Windows and macOS that can look like either, or like Linux.
 //! Everything except `win` and `mac` is platform independent and can be rendered off-screen.
 #![deny(unreachable_patterns)]
 pub mod backup;
 pub mod bomb;
 pub mod bridge;
 pub mod clock;
+pub mod clocks;
 #[cfg(target_arch = "wasm32")]
 pub mod guest;
 #[cfg(not(target_arch = "wasm32"))]
@@ -19,6 +20,9 @@ pub mod disk;
 pub mod cure;
 pub mod custom;
 pub mod docs;
+pub mod beneath;
+pub mod wifi;
+pub mod drive;
 pub mod maps;
 pub mod mods;
 pub mod tweak;
@@ -36,7 +40,22 @@ pub mod looks;
 pub mod perf;
 pub mod pack;
 pub mod pictures;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod design;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod cut;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod room;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod fetch;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod market;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod kinds;
+pub mod paint;
 pub mod plat;
+pub mod post;
+pub mod press;
 pub mod plugins;
 #[cfg(unix)]
 pub mod pty;
@@ -67,7 +86,13 @@ pub mod sound;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod sse;
 pub mod sync;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod pdf;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod games;
 pub mod sys;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod tags;
 pub mod term;
 pub mod theme;
 pub mod tiles;
@@ -83,3 +108,7 @@ pub mod mac;
 #[cfg(windows)]
 pub mod win;
 pub mod wobble;
+pub mod ways;
+pub mod labels;
+pub mod spaces;
+pub mod shelves;

@@ -1,4 +1,4 @@
-//! Simple Shell's own sounds. They are made here out of plain math, so there is nothing to ship and nothing borrowed.
+//! SimpleOS's own sounds. They are made here out of plain math, so there is nothing to ship and nothing borrowed.
 use std::collections::HashMap;
 use std::f32::consts::TAU;
 use std::sync::{Mutex, OnceLock};
@@ -21,6 +21,8 @@ pub const ALL: &[(&str, &str)] = &[
     ("bin", "Trash emptied"),
     ("permission", "Permission asked"),
 ];
+/// What an alarm or a timer can sound like. Each is one turn, and starts over until somebody stops it.
+pub const RINGS: &[(&str, &str)] = &[("ripple", "Ripple"), ("sunup", "Sunup"), ("marimba", "Marimba"), ("lantern", "Lantern"), ("knock", "Knock"), ("beacon", "Beacon")];
 struct Tape {
     l: Vec<f32>,
     r: Vec<f32>,
@@ -236,6 +238,37 @@ pub fn wav(name: &str) -> Option<Vec<u8>> {
             }
             t
         }
+        "ripple" => {
+            let mut t = Tape::new(2.4);
+            for (i, n) in [72, 79, 84, 88, 84, 79].iter().enumerate() { t.note(i as f32 * 0.11, *n, 0.42 - (i as f32 - 2.5).abs() * 0.05, 0.9, Bell, (i as f32 - 2.5) * 0.14) }
+            t
+        }
+        "sunup" => {
+            let mut t = Tape::new(2.6);
+            for (i, n) in [60, 64, 67, 71].iter().enumerate() { t.note(i as f32 * 0.24, *n, 0.4, 0.9, Pad, 0.) }
+            t.note(0.96, 83, 0.26, 0.9, Bell, 0.2);
+            t
+        }
+        "marimba" => {
+            let mut t = Tape::new(2.0);
+            for (i, n) in [67, 71, 74, 79, 74, 71, 74, 83].iter().enumerate() { t.note(i as f32 * 0.14, *n, 0.5, 0.35, Wood, if i % 2 == 0 { -0.2 } else { 0.2 }) }
+            t
+        }
+        "lantern" => {
+            let mut t = Tape::new(2.8);
+            for (i, n) in [81, 76, 73, 69].iter().enumerate() { t.note(i as f32 * 0.3, *n, 0.4, 1.0, Bell, 0.15 - i as f32 * 0.1) }
+            t
+        }
+        "knock" => {
+            let mut t = Tape::new(1.8);
+            for at in [0., 0.16, 0.6, 0.76] { t.note(at, 55, 0.6, 0.22, Wood, 0.); t.note(at, 67, 0.25, 0.16, Wood, 0.) }
+            t
+        }
+        "beacon" => {
+            let mut t = Tape::new(1.6);
+            for i in 0..4 { t.note(i as f32 * 0.17, if i % 2 == 0 { 88 } else { 81 }, 0.5, 0.22, Bell, 0.) }
+            t
+        }
         _ => return None,
     };
     Some(t.finish(0.22, 0.5))
@@ -271,7 +304,7 @@ mod tests {
     use super::*;
     #[test]
     fn every_sound_is_one() {
-        for (n, _) in ALL {
+        for (n, _) in ALL.iter().chain(RINGS) {
             let b = wav(n).unwrap();
             assert_eq!((&b[..4], u32::from_le_bytes(b[40..44].try_into().unwrap()) as usize), (&b"RIFF"[..], b.len() - 44));
             let s: Vec<i16> = b[44..].chunks(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();

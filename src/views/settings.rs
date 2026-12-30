@@ -22,34 +22,59 @@ pub mod prefs;
 pub mod multi;
 #[path = "grid.rs"]
 pub mod grid;
+#[path = "drive.rs"]
+mod drive;
+#[path = "displays.rs"]
+mod displays;
+#[path = "look.rs"]
+mod look;
+#[path = "nets.rs"]
+mod nets;
+#[path = "renew.rs"]
+mod renew;
+#[path = "storage.rs"]
+mod storage;
+#[path = "me.rs"]
+mod me;
+#[path = "care.rs"]
+mod care;
+#[path = "ways.rs"]
+mod ways;
 
 pub const PANES: &[(&str, &str, u32)] = &[
     ("Wi-Fi", "wifi", 0x0a7aff),
     ("Bluetooth", "bluetooth", 0x0a7aff),
     ("Network", "globe", 0x0a7aff),
+    ("VPN", "globe-lock", 0x0a7aff),
     ("Battery", "battery", 0x34c759),
     ("General", "settings", 0x8e8e93),
+    ("Accessibility", "person-standing", 0x0a7aff),
+    ("Appearance", "contrast", 0x1c1c1e),
+    ("Desktop & Dock", "dock", 0x1c1c1e),
+    ("Displays", "sun", 0x0a7aff),
+    ("Control Center", "sliders-horizontal", 0x8e8e93),
+    ("Wallpaper", "image", 0x1fb6e6),
+    ("Widgets", "layout-dashboard", 0xff9500),
+    ("Screen Saver", "monitor", 0x30b0c7),
     ("Themes", "palette", 0xe0559a),
     ("Customize", "sliders-horizontal", 0xaf52de),
     ("Mods", "layers", 0x5e5ce6),
-    ("Appearance", "contrast", 0x1c1c1e),
-    ("Control Center", "sliders-horizontal", 0x8e8e93),
-    ("Desktop & Dock", "dock", 0x1c1c1e),
-    ("Displays", "sun", 0x0a9aff),
-    ("Wallpaper", "image", 0x32ade6),
-    ("Widgets", "layout-dashboard", 0xff9500),
     ("Notifications", "bell", 0xff3b30),
     ("Sound", "volume-2", 0xff2d55),
     ("Focus", "moon", 0x5e5ce6),
-    ("Finder", "folder", 0x0a9aff),
-    ("Keyboard", "keyboard", 0x8e8e93),
-    ("Plugins", "puzzle", 0xff9500),
+    ("Screen Time", "hourglass", 0x5e5ce6),
     ("Lock Screen", "app-window", 0x1c1c1e),
-    ("Software Update", "refresh-cw", 0x8e8e93),
     ("Privacy & Security", "lock", 0x0a7aff),
-    ("Performance", "gauge", 0x34c759),
-    ("Wayfarer", "compass", 0x6a5cf0),
     ("Security", "shield", 0x34c759),
+    ("Simple Drive", "cloud", 0x1f8fff),
+    ("Finder", "folder", 0x0a9aff),
+    ("Spotlight", "search", 0x8e8e93),
+    ("Internet Accounts", "at-sign", 0x0a7aff),
+    ("Keyboard", "keyboard", 0x8e8e93),
+    ("Performance", "gauge", 0x34c759),
+    ("Plugins", "puzzle", 0xff9500),
+    ("Wayfarer", "compass", 0x6a5cf0),
+    ("Software Update", "refresh-cw", 0x8e8e93),
     ("About", "info", 0x8e8e93),
     ("Storage", "hard-drive", 0x8e8e93),
     ("Date & Time", "clock-3", 0x0a7aff),
@@ -63,12 +88,49 @@ pub const PANES: &[(&str, &str, u32)] = &[
     ("Windows & Hot Corners", "panels-top-left", 0x0a84ff),
     ("Screenshots & Clipboard", "camera", 0x5e5ce6),
     ("Simple Account", "user", 0x5a6cf0),
+    ("SimpleCare & Warranty", "heart", 0x1c1c1e),
+    ("Simple Drop & Continuity", "share", 0x0a7aff),
+    ("AutoFill & Passwords", "key-round", 0x8e8e93),
+    ("Startup Disk", "hard-drive", 0x8e8e93),
+    ("Personal Information", "id-card", 0x8e8e93),
+    ("Sign-In & Security", "key-round", 0x8e8e93),
+    ("Payment & Shipping", "credit-card", 0x8e8e93),
+    ("Family", "users", 0x3f8dff),
+    ("Media & Purchases", "shopping-bag", 0x0a7aff),
+    ("Sign in with Simple", "user", 0x1c1c1e),
 ];
+/// The filled drawings of the newest looks, by page.
+fn solid(n: &str) -> Option<&'static str> {
+    Some(match n {
+        "Wi-Fi" => "t-wifi", "Network" => "t-globe", "VPN" => "t-vpn", "Battery" => "t-battery", "General" => "t-gear", "Accessibility" => "t-person", "Appearance" => "t-half",
+        "Personal Information" => "t-idcard", "Sign-In & Security" => "t-keyshield", "Payment & Shipping" => "t-paycard", "Family" => "t-family",
+        "Desktop & Dock" => "t-desk", "Displays" => "t-sun", "Control Center" => "t-switches", "Wallpaper" => "t-flower", "Notifications" => "t-bell",
+        "Sound" => "t-speaker", "Focus" => "t-moon", "Screen Time" => "t-hourglass", "Internet Accounts" => "t-at", "Lock Screen" | "Privacy & Security" => "t-lock", "Security" => "t-shield", "Simple Drive" => "t-cloud", "Finder" => "t-folder", "Keyboard" => "t-keys",
+        _ => return None,
+    })
+}
 fn pane(n: &str) -> usize {
     PANES.iter().position(|p| p.0 == n).unwrap_or(0)
 }
 pub struct Settings {
     pub pane: usize,
+    /// The displays were asked what they can do since this page opened
+    seen: bool,
+    /// Which display, when there are more
+    screen: usize,
+    /// Every size of the display in the list
+    sizes: bool,
+    /// The sheet over the window
+    more: bool,
+    /// Which sheet that is: 0 displays, 1 an update, 2 automatic, 3 beta, 4 known networks, 5 this network, 6 Windows' updates, 7 a password
+    card: u8,
+    /// The network that is being joined
+    join: crate::wifi::Join,
+    /// When Windows was last asked to look for networks
+    looked: i64,
+    /// The disk was asked what fills it since this window opened
+    weighed: bool,
+    dr: drive::Form2,
     search: String,
     back: Vec<usize>,
     fwd: Vec<usize>,
@@ -86,7 +148,16 @@ pub struct Settings {
     asked: bool,
     /// Uninstalling deletes the settings too
     wipe: bool,
+    /// Light or dark was chosen, and how long ago; the screen turns in a moment
+    turning: Option<(Mode, f32)>,
+    /// The kind of Focus that is open
+    mode: Option<usize>,
+    /// What stands in small fields before it counts: times, or a new short word
+    typed: [String; 3],
+    /// Which day of Screen Time is looked at
+    back_days: usize,
     acc: super::account::Account,
+    me: me::Mine,
 }
 pub(super) struct Form {
     x: f32,
@@ -97,7 +168,7 @@ pub(super) struct Form {
 }
 /// Pane titles in the current style's own words.
 fn title_of(th: &crate::theme::Theme, n: &'static str) -> &'static str {
-    if th.fam == Fam::Mac { n } else { prefs::label(th.fam, n) }
+    if th.fam != Fam::Mac { prefs::label(th.fam, n) } else if th.gate() && n == "Control Center" { "Menu Bar" } else if th.liquid && n == "Login Items" { "Login Items & Extensions" } else { n }
 }
 /// Windows 11 lays its forms out as cards, the way GNOME's are built.
 fn form(ui: &Ui) -> crate::theme::Theme {
@@ -138,12 +209,16 @@ impl Form {
         ui.c.text(r(self.x + dx, self.y, self.w, h), t, f, c, al);
         self.y += h + if th.fam == Fam::Mac { 7. } else { 4. };
     }
-    fn group(&mut self, ui: &mut Ui, h: &[f32]) -> Vec<R> {
+    fn group(&mut self, ui: &mut Ui, h: &[f32]) -> Vec<R> { self.rows(ui, h, false) }
+    /// Rows that are exactly this high.
+    fn tall(&mut self, ui: &mut Ui, h: &[f32]) -> Vec<R> { self.rows(ui, h, true) }
+    fn rows(&mut self, ui: &mut Ui, h: &[f32], exact: bool) -> Vec<R> {
         let th = form(ui);
         // each system spaces its rows differently
         let hs: Vec<f32> = h
             .iter()
             .map(|h| match th.fam {
+                _ if exact => *h,
                 Fam::Mac if (33. ..46.).contains(h) => if th.liquid { 38. } else { 37. },
                 Fam::Win10 if *h < 45. => h + 20.,
                 Fam::Win10 if *h < 50. => h + 32.,
@@ -366,14 +441,15 @@ pub fn glass_slider(ui: &mut Ui, q: R, v: &mut f32) {
     let th = ui.cx.th.clone();
     let (a, b) = (q.x + 9., q.right() - 9.);
     for (x, full) in [(a, false), (b, true)] {
-        let (m, n) = (R::center(x - 2., q.cy() - 2., 9.5, 9.5), R::center(x + 1.6, q.cy() + 1.6, 9.5, 9.5));
+        // two rounded plates, the front one before the corner of the other
+        let (m, n) = (R::center(x - 1.2, q.cy() - 0.4, 12.5, 9.8), R::center(x + 1.6, q.cy() + 1.4, 12.5, 9.8));
         if full {
-            ui.c.rr(m, 2.6, th.text2);
-            ui.c.rr(n.inset(-1.), 3.4, if th.dark { rgb(0x2a2a2c) } else { rgb(0xf2f2f3) });
-            ui.c.rr(n, 2.6, th.text2)
+            ui.c.rr(m, 3.4, th.text2);
+            ui.c.rr(n.inset(-1.), 5., th.pane.mix(Col(th.group.0, th.group.1, th.group.2, 255), th.group.3 as f32 / 255.));
+            ui.c.rr(n, 4.2, th.text2)
         } else {
-            ui.c.stroke(n, 2.6, 1.1, th.text2);
-            ui.c.line(&[(m.x + 0.5, m.bottom() - 1.), (m.x + 0.5, m.y + 2.), (m.x + 2., m.y + 0.5), (m.right() - 1., m.y + 0.5)], 1.1, th.text2)
+            ui.c.stroke(n, 4.2, 1.1, th.text2);
+            ui.c.line(&[(n.x - 1.4, m.bottom() - 0.6), (m.x + 0.6, m.bottom() - 1.6), (m.x + 0.5, m.y + 2.6), (m.x + 2.6, m.y + 0.5), (m.right() - 2.8, m.y + 0.5), (m.right() - 0.6, n.y - 1.2)], 1.1, th.text2)
         }
     }
     let s = r(q.x + 24., q.cy() - 15., q.w - 48., 30.);
@@ -398,8 +474,10 @@ fn side_tile(ui: &mut Ui, t: R, c: Col) {
         IconStyle::Tinted => (th.icon_tint.mix(Col::WHITE, 0.14), th.icon_tint),
         _ => (c.mix(Col::WHITE, 0.22), c),
     };
+    // a small shadow lifts it off the list, a little stronger below
+    ui.c.shadow(t, k, 2.4, 0.7, Col::BLACK.a(if th.dark { 0.42 } else { 0.30 }));
     ui.c.rr_grad(t, k, a, b, false);
-    ui.c.stroke(t, k, 0.5, Col::BLACK.a(0.10));
+    ui.c.stroke(t.inset(0.25), k - 0.25, 0.5, if th.fam == Fam::Mac { Col::WHITE.a(0.16) } else { Col::BLACK.a(0.10) });
 }
 impl Settings {
     pub fn size(th: &crate::theme::Theme) -> (f32, f32) {
@@ -408,7 +486,7 @@ impl Settings {
         }
         match th.fam {
             // the real windows' sizes
-            Fam::Mac if th.look == Look::GoldenGate => (740., 690.),
+            Fam::Mac if th.gate() => (715., 800.),
             Fam::Mac if th.liquid => (723., 625.),
             Fam::Mac => (715., 625.),
             Fam::Win10 => (1000., 680.),
@@ -418,11 +496,20 @@ impl Settings {
         }
     }
     pub fn new(p: &str) -> Settings {
-        let mut s = Settings { pane: pane("Appearance"), search: String::new(), back: vec![], fwd: vec![], home: p.is_empty(), searching: false, town: String::new(), open: 0, mixing: None, key: String::new(), asked: false, wipe: false, acc: super::account::Account::new(false) };
+        let mut s = Settings { pane: pane("Appearance"), seen: false, screen: 0, sizes: false, more: false, card: 0, join: Default::default(), looked: 0, weighed: false, dr: Default::default(), search: String::new(), back: vec![], fwd: vec![], home: p.is_empty(), searching: false, town: String::new(), open: 0, mixing: None, key: String::new(), asked: false, wipe: false, turning: None, mode: None, typed: Default::default(), back_days: 0, acc: super::account::Account::new(false), me: Default::default() };
         s.show(p);
         s.back.clear();
         s
     }
+    /// Opens the sheet of Displays, for pictures.
+    pub fn sheet(&mut self) {
+        self.card = std::env::var("SS_MORE").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+        if self.card == 7 { self.join = crate::wifi::Join { name: "Cafe Luna".into(), kind: "WPA2 Personal".into(), ..Default::default() } }
+        self.more = true
+    }
+    /// Opens something on the page, for pictures.
+    pub fn open_one(&mut self, n: usize) { self.mode = Some(n) }
+    pub fn turn_to(&mut self, m: Mode, t: f32) { self.turning = Some((m, -t)) }
     /// Fills the search field, for pictures.
     pub fn type_in(&mut self, q: &str) {
         self.search = q.into()
@@ -436,6 +523,7 @@ impl Settings {
         }
     }
     fn to(&mut self, i: usize) {
+        self.seen = false;
         if i != self.pane {
             self.back.push(self.pane);
             self.fwd.clear();
@@ -452,6 +540,10 @@ impl Settings {
         }
         self.back.retain(|p| *p != usize::MAX);
         self.fwd.retain(|p| *p != usize::MAX);
+        // under a sheet nothing notices the pointer
+        let real = ui.i;
+        static CALM: std::sync::OnceLock<Input> = std::sync::OnceLock::new();
+        if self.more { ui.i = CALM.get_or_init(|| Input { focused: true, ..Default::default() }) }
         let own = ui.cx.cfg.tweak.colors.contains_key("window") || ui.cx.cfg.mod_tweak.colors.contains_key("window");
         let q = window::begin(ui, w, h, ui.i.focused, if own { th.win } else { th.pane });
         let sw_ = th.side_w;
@@ -471,35 +563,41 @@ impl Settings {
         let (_, rr) = ui.button_room(false);
         // measured from the middle of each arrow
         let (a, z) = (q.x + sw_ + if th.liquid { 26. } else { 28. }, q.x + sw_ + if th.liquid { 63. } else { 64. });
-        if th.liquid {
-            window::capsule(ui, r(q.x + sw_ + 8., cy - 18.5, 74., 37.));
-            ui.c.rect(r((a + z) / 2., cy - 9., 0.7, 18.), th.text.a(0.14))
-        }
         let bx = q.x + sw_ + if th.liquid { 9. } else { 4. };
-        if ui.tool(hid("sb", 0), R::center(a, cy, 32., 30.), "chevron-left", false, self.back.is_empty()).clicked {
-            if let Some(p) = self.back.pop() {
-                self.fwd.push(self.pane);
-                self.pane = p
-            }
+        let hit = if th.liquid { window::pair(ui, q.x + sw_ + 8., cy, "set", !self.back.is_empty(), !self.fwd.is_empty()) } else {
+            let b = ui.tool(hid("sb", 0), R::center(a, cy, 32., 30.), "chevron-left", false, self.back.is_empty()).clicked;
+            let f = ui.tool(hid("sf", 0), R::center(z, cy, 32., 30.), "chevron-right", false, self.fwd.is_empty()).clicked;
+            if b { Some(false) } else { f.then_some(true) }
+        };
+        match hit {
+            Some(false) => if let Some(p) = self.back.pop() { self.fwd.push(self.pane); self.pane = p },
+            Some(true) => if let Some(p) = self.fwd.pop() { self.back.push(self.pane); self.pane = p },
+            None => {}
         }
-        if ui.tool(hid("sf", 0), R::center(z, cy, 32., 30.), "chevron-right", false, self.fwd.is_empty()).clicked {
-            if let Some(p) = self.fwd.pop() {
-                self.back.push(self.pane);
-                self.pane = p
-            }
-        }
-        ui.c.text(r(bx + 84., cy - 14., 300., 28.), title_of(&th, PANES[self.pane].0), F(15., SEMI), th.text.a(0.92), Al::L);
+        ui.c.text(r(bx + 84., cy - 14., 300., 28.), if th.gate() && PANES[self.pane].0 == "General" { "Simple Settings" } else { title_of(&th, PANES[self.pane].0) }, F(15., SEMI), th.text.a(0.92), Al::L);
         // ---- sidebar
         let p = sidebar(ui, q, sw_);
         let mut y = q.y + if th.liquid { 61. } else { 53. };
         let sf = r(p.x + th.side_in, y, p.w - 2. * th.side_in, if th.liquid { 29. } else { 28. });
-        // Golden Gate only outlines it
-        if th.look == Look::GoldenGate { ui.c.rr(sf, sf.h / 2., Col::WHITE.a(if th.dark { 0.04 } else { 0.35 })); ui.c.stroke(sf, sf.h / 2., 0.8, th.text.a(0.13)) } else { ui.c.rr(sf, th.side_search_r, th.ctl) }
-        if th.look != Look::GoldenGate && th.sidebar != crate::theme::Sidebar::Floating {
+        let gate = th.gate();
+        if !gate {
+        ui.c.rr(sf, th.side_search_r, th.ctl);
+        if th.sidebar != crate::theme::Sidebar::Floating {
             ui.c.stroke(sf, th.side_search_r, 0.7, th.text.a(0.07));
         }
         ui.c.sym_w("search", sf.x + 15., sf.cy(), 13.5, th.text2, 2.5);
         ui.field(hid("setq", 0), r(sf.x + 20., sf.y, sf.w - 26., sf.h), &mut self.search, "Search", F(13., REG), true);
+        }
+        // everything under the search field moves, and goes away beneath it
+        let sid = hid("sets", 0);
+        let (whole, under) = (r(p.x, sf.cy(), p.w, p.bottom() - sf.cy() - 1.), ui.i);
+        let long = ui.m.anim.get(&hid("setsh", 0)).copied().unwrap_or(whole.h);
+        let mut gone = 0.;
+        if gate {
+            gone = ui.scroll_begin(sid, whole, long);
+            y -= gone;
+            if sf.has(ui.i.mouse) { ui.i = CALM.get_or_init(|| Input { focused: true, ..Default::default() }) }
+        }
         y += if th.liquid { 37. } else { 36.5 };
         let user = r(p.x + th.side_in, y, p.w - 2. * th.side_in, 46.);
         let on = self.pane == pane("Simple Account");
@@ -512,6 +610,17 @@ impl Settings {
             self.to(pane("Simple Account"))
         }
         y += 46. + th.side_gap;
+        if th.gate() && ui.cx.sys.update.state == UpState::Available && self.search.is_empty() {
+            // a new version waits
+            let b = r(p.x + th.side_in, y - 4., p.w - 2. * th.side_in, 28.);
+            let k = ui.click(hid("set-new", 0), b);
+            if k.hover { ui.c.rr(b, th.side_sel_r, th.text.a(0.05)) }
+            ui.c.text(r(b.x + 7., b.y, b.w - 34., b.h), "Software Update Available", F(12.8, MED), th.text, Al::L);
+            ui.c.circle(b.right() - 13., b.cy(), 8.6, rgb(0xff1f2d));
+            ui.c.text(R::center(b.right() - 13., b.cy(), 18., 18.), "1", F(11., SEMI), Col::WHITE, Al::C);
+            if k.clicked { self.to(pane("Software Update")) }
+            y += 28. + th.side_gap * 0.6
+        }
         let lv = r(p.x, y, p.w, p.bottom() - y - 4.);
         let sq = self.search.to_lowercase();
         let rows: Vec<usize> = (0..PANES.len()).filter(|i| !(crate::plat::mac() && PANES[*i].0 == "Security")).filter(|i| if sq.is_empty() { general::parent(PANES[*i].0).is_none() && PANES[*i].0 != "Simple Account" } else { PANES[*i].0.to_lowercase().contains(&sq) }).collect();
@@ -523,11 +632,9 @@ impl Settings {
             const FIRST: [&str; 18] = ["Wi-Fi", "Bluetooth", "Network", "Notifications", "Sound", "Focus", "General", "Appearance", "Themes", "Customize", "Mods", "Control Center", "Privacy & Security", "Desktop & Dock", "Displays", "Wallpaper", "Widgets", "Battery"];
             rows.sort_by_key(|i| FIRST.iter().position(|n| *n == PANES[*i].0).unwrap_or(FIRST.len()));
         }
-        let gap = |i: usize| if sq.is_empty() && (matches!(PANES[i].0, "General" | "Notifications" | "Finder" | "Plugins") || early && PANES[i].0 == "Desktop & Dock") { th.side_gap } else { 0. };
+        let gap = |i: usize| if sq.is_empty() && (matches!(PANES[i].0, "General" | "Themes" | "Notifications" | "Privacy & Security" | "Simple Drive") || early && PANES[i].0 == "Desktop & Dock") { th.side_gap } else { 0. };
         let tot = rows.iter().map(|i| th.side_row + gap(*i)).sum::<f32>() + 10.;
-        let sid = hid("sets", 0);
-        let off = ui.scroll_begin(sid, lv, tot);
-        let mut y = lv.y - off;
+        let mut y = if gate { y } else { lv.y - ui.scroll_begin(sid, lv, tot) };
         for i in rows {
             y += gap(i);
             let b = r(p.x + th.side_in, y, p.w - 2. * th.side_in, th.side_row);
@@ -540,17 +647,48 @@ impl Settings {
             let (n, s, c) = PANES[i];
             let t = R::center(b.x + 6. + th.side_icon / 2., b.cy(), th.side_icon, th.side_icon);
             side_tile(ui, t, rgb(c));
-            if s == "wifi" { super::menubar::wifi(ui.c, t.cx(), t.cy() + 3.8, 0.70, 3, Col::WHITE) } else { ui.c.sym_w(s, t.cx(), t.cy(), 14., Col::WHITE, 2.2) }
-            ui.c.text(r(b.x + 11. + th.side_icon, b.y, b.w - 34., b.h), title_of(&th, n), F(13., if th.liquid { MED } else { REG }), if on { Col::WHITE } else { th.text }, Al::L);
+            match solid(n).filter(|_| th.gate()) {
+                Some(d) => for (y, k) in [(0.6, Col::BLACK.a(0.12)), (0., Col::WHITE)] { ui.c.sym_w(d, t.cx(), t.cy() + y, if s == "wifi" { 15. } else { 16. }, k, 2.) },
+                None if s == "wifi" => super::menubar::wifi(ui.c, t.cx(), t.cy() + 3.8, 0.70, 3, Col::WHITE),
+                None => ui.c.sym_w(s, t.cx(), t.cy(), 14., Col::WHITE, 2.2),
+            }
+            ui.c.text(r(b.x + 11. + th.side_icon, b.y, b.w - 34., b.h), title_of(&th, n), F(13., if on && th.gate() { BOLD } else if th.liquid { MED } else { REG }), if on { Col::WHITE } else { th.text }, Al::L);
             if ui.click(hid(n, 70), b).clicked {
                 self.to(i)
             }
         }
-        ui.scroll_end(sid, lv, tot);
+        if gate {
+            ui.m.anim.insert(hid("setsh", 0), y + gone - whole.y + 10.);
+            ui.i = under;
+            ui.scroll_end(sid, whole, long);
+            // only an outline, until something passes under it
+            let k = (gone / 12.).min(1.);
+            let over = if th.dark { rgb(0x4b4d4f) } else { rgb(0xfcfcfc) };
+            ui.c.rr(sf, sf.h / 2., over.a(k));
+            ui.c.rr(sf, sf.h / 2., Col::WHITE.a(if th.dark { 0.05 } else { 0.35 }));
+            ui.c.stroke(sf, sf.h / 2., 0.8, th.text.a(0.13 + 0.08 * k));
+            ui.c.sym_w("search", sf.x + 15., sf.cy(), 13.5, th.text2, 2.5);
+            ui.field(hid("setq", 0), r(sf.x + 20., sf.y, sf.w - 26., sf.h), &mut self.search, "Search", F(13., REG), true);
+        } else {
+            ui.scroll_end(sid, lv, tot)
+        }
         let (lx, ly) = lights_at(&th);
         let _ = lx;
         let mut out = ui.buttons(q, q.y + if rr > 0. { if th.fam == Fam::Gnome { 26. } else { 16. } } else { ly }, ui.i.focused, th.fam == Fam::Mac);
+        ui.i = real;
+        if self.more {
+            out = 0;
+            match self.card {
+                1 | 6 => self.renew_card(ui, q),
+                2 | 3 => self.renew_how(ui, q),
+                4 => self.wifi_more(ui, q),
+                5 => self.wifi_card(ui, q),
+                7 => self.wifi_join(ui, q),
+                _ => self.advanced(ui, q),
+            }
+        }
         window::end(ui, q);
+        if self.more { return 0 }
         if out == 3 {
             out = 0 // fixed-size window
         }
@@ -596,7 +734,7 @@ impl Settings {
         match th.fam {
             Fam::Mac => {
                 f.head(ui, &format!("{} options", th.look.name()));
-                let n = if c.look == Look::GoldenGate { vec![54., 38.] } else { vec![38.] };
+                let n = if c.look.built_in() { vec![54., 38.] } else { vec![38.] };
                 let g = f.group(ui, &n);
                 if n.len() == 2 {
                     lab(ui, g[0], "Liquid Glass tint", "");
@@ -710,7 +848,7 @@ impl Settings {
         let th = ui.cx.th.clone();
         self.hero(ui, f, "Plugins are small scripts made by the community. They run in a sandbox: no files, no network and no other programs, beyond what each one lists here.");
         let list = ui.cx.sys.plugins.clone();
-        f.head(ui, "From Simple Shell");
+        f.head(ui, "From SimpleOS");
         self.top(ui, f, c);
         f.head(ui, "Installed");
         if list.is_empty() {
@@ -962,7 +1100,9 @@ impl Settings {
         if !ui.cx.sys.perf.read && !std::mem::replace(&mut self.asked, true) {
             ui.cx.send(Cmd::PerfRead)
         }
-        self.from_windows(ui, f, PANES[self.pane].0)
+        self.from_windows(ui, f, PANES[self.pane].0);
+        if PANES[self.pane].0 == "Appearance" && ui.cx.th.liquid && !ui.cx.th.prefs_grid { self.looks_end(ui, f) }
+        if PANES[self.pane].0 == "Wi-Fi" && ui.cx.th.liquid && !ui.cx.th.prefs_grid { self.wifi_end(ui, f) }
     }
     /// The Dock's settings, laid out as in the version the look comes from.
     fn dock_page(&mut self, ui: &mut Ui, f: &mut Form, c: &mut Config) {
@@ -1052,6 +1192,11 @@ impl Settings {
         c.dock_bounce = sw(ui, g[1], "Animate opening applications", "", c.dock_bounce);
         c.dock_indicators = sw(ui, g[2], "Show indicators for open applications", "", c.dock_indicators);
         c.dock_recents = sw(ui, g[3], "Show suggested and recent apps in Dock", "", c.dock_recents);
+        if !crate::plat::mac() {
+            let g = f.group(ui, &[46., 46.]);
+            c.dock_peek = sw(ui, g[0], "Show pictures of an app's windows", "While the pointer rests on its icon. A click on the app in front shows them too", c.dock_peek);
+            c.dock_wheel = sw(ui, g[1], "Change an app's volume with the wheel", "Over its icon, for this app only", c.dock_wheel);
+        }
     }
     fn page(&mut self, ui: &mut Ui, f: &mut Form) {
         let th = ui.cx.th.clone();
@@ -1064,6 +1209,9 @@ impl Settings {
             "Customize" => self.customize(ui, f, &mut c),
             "Mods" => self.mods(ui, f, &mut c),
             "Simple Account" => self.account(ui, f, &mut c),
+            "SimpleCare & Warranty" | "Simple Drop & Continuity" | "AutoFill & Passwords" | "Startup Disk" => self.care(ui, f, &mut c),
+            "Personal Information" | "Sign-In & Security" | "Payment & Shipping" | "Family" | "Media & Purchases" | "Sign in with Simple" => self.mine_page(ui, f, &mut c),
+            "Appearance" if th.liquid => self.looks(ui, f, &mut c),
             "Appearance" => {
                 // the newest ones give each color its own large dot
                 let wide = th.liquid;
@@ -1160,7 +1308,10 @@ impl Settings {
                 let g = f.group(ui, &[46.])[0];
                 c.reduce_motion = sw(ui, g, "Reduce motion", if th.fam == Fam::Mac { "Turns off magnification easing, bounces and the genie effect" } else { "Turns off sliding, fading and window effects" }, c.reduce_motion);
             }
-            "Wallpaper" => self.wallpapers(ui, f, &mut c),
+            "Wallpaper" => {
+                if !crate::plat::mac() { let g = f.group(ui, &[40.])[0]; self.way(ui, g, "Screen Saver") }
+                self.wallpapers(ui, f, &mut c)
+            }
             "Widgets" => self.widgets(ui, f, &mut c),
             "Desktop & Dock" => {
                 if th.fam.panel() {
@@ -1189,10 +1340,10 @@ impl Settings {
                 if crate::plat::mac() {
                     f.head(ui, "This Mac");
                     let g = f.group(ui, &[46.; 6]);
-                    c.mac_hide_dock = sw(ui, g[0], "Hide the Mac's own Dock", "It comes back when Simple Shell quits", c.mac_hide_dock);
+                    c.mac_hide_dock = sw(ui, g[0], "Hide the Mac's own Dock", "It comes back when SimpleOS quits", c.mac_hide_dock);
                     c.mac_app_menus = sw(ui, g[1], "Show the front app's menus", "Needs Accessibility permission", c.mac_app_menus);
                     c.mac_keep_clear = sw(ui, g[2], "Keep filled windows clear of the shell", "Shortens windows that would sit under the Dock or taskbar", c.mac_keep_clear);
-                    c.own_desktop = sw(ui, g[3], "Use Simple Shell's desktop", "Draws the wallpaper, icons and desktop menu itself", c.own_desktop);
+                    c.own_desktop = sw(ui, g[3], "Use SimpleOS's desktop", "Draws the wallpaper, icons and desktop menu itself", c.own_desktop);
                     c.hide_desktop_icons = sw(ui, g[4], "Hide desktop icons", "Leaves the desktop clear; the files stay in Desktop", c.hide_desktop_icons);
                     {
                         let l = super::desktop::left(&c, th.fam == Fam::Mac);
@@ -1213,7 +1364,7 @@ impl Settings {
                         ui.cx.send(Cmd::ClassicMenus(i == 1))
                     }
                 }
-                c.own_desktop = sw(ui, g[3], "Use Simple Shell's desktop", "Draws the icons and the desktop menu itself", c.own_desktop);
+                c.own_desktop = sw(ui, g[3], "Use SimpleOS's desktop", "Draws the icons and the desktop menu itself", c.own_desktop);
                 c.hide_desktop_icons = sw(ui, g[4], "Hide desktop icons", "Leaves the desktop clear; the files stay in Desktop", c.hide_desktop_icons);
                 {
                         let l = super::desktop::left(&c, th.fam == Fam::Mac);
@@ -1251,6 +1402,7 @@ impl Settings {
             multi::WINDOWS => self.windows_page(ui, f, &mut c),
             multi::SHOTS => self.shots_page(ui, f, &mut c),
             n if general::parent(n).is_some() && n != "Software Update" => self.sub(ui, f, &mut c),
+            "Wi-Fi" if th.liquid => self.wifi(ui, f, &mut c),
             "Wi-Fi" => {
                 self.hero(ui, f, "Set up Wi-Fi to wirelessly connect your PC to the internet. Turn on Wi-Fi, then choose a network to join.");
                 match ui.cx.sys.wifi.clone() {
@@ -1326,23 +1478,35 @@ impl Settings {
                 }
                 win_link(ui, g[1], "Power mode and sleep", "", "ms-settings:powersleep");
             }
-            "Displays" => {
-                let g = f.group(ui, &[40., 54., 40., 40.]);
-                lab(ui, g[0], "Main display", "");
-                let s = ui.cx.sys.host.screen.clone();
-                val(ui, g[0], &s);
-                lab(ui, g[1], "Brightness", "");
-                match ui.cx.sys.brightness {
-                    Some(mut v) => {
-                        if ui.slider(hid("dbr", 0), r(g[1].right() - 240., g[1].y, 240., 54.), &mut v) {
-                            ui.cx.sys.brightness = Some(v);
-                            ui.cx.send(Cmd::Brightness(v))
-                        }
-                    }
-                    None => val(ui, g[1], "Not adjustable on this display"),
+            "Displays" => self.displays(ui, f, &mut c),
+            "Simple Drive" => self.drive(ui, f, &mut c),
+            "VPN" => {
+                self.hero(ui, f, "Connect to a private network, at work or at home.");
+                let g = f.group(ui, &[40.])[0];
+                win_link(ui, g, "Connections", "", "ms-settings:network-vpn");
+            }
+            "Accessibility" => {
+                self.hero(ui, f, "Make this PC easier to see, hear and use.");
+                f.head(ui, "Vision");
+                let g = f.group(ui, &[46., 46., 46.]);
+                c.reduce_motion = sw(ui, g[0], "Reduce motion", "Less movement when windows and menus open", c.reduce_motion);
+                c.solid = sw(ui, g[1], "Reduce transparency", "Solid colors behind menus, the Dock and sidebars", c.solid);
+                c.contrast = sw(ui, g[2], "Increase contrast", "Darker letters and clearer lines", c.contrast);
+                if !crate::plat::mac() {
+                    let g = f.group(ui, &[46., 40.]);
+                    c.zoom = sw(ui, g[0], "Zoom", "The Windows key with + and - makes the screen larger around the pointer, with 0 it goes back", c.zoom);
+                    const L: [&str; 7] = ["None", "Grayscale", "Inverted", "For red-blindness", "For green-blindness", "For blue-blindness", "Warm and dim"];
+                    lab(ui, g[1], "Color filter", "");
+                    ui.picker(hid("acc-f", 0), g[1].right(), g[1].cy(), L[c.filter as usize % 7], || L.iter().enumerate().map(|(n, t)| Item::new(t, Cmd::App("filter".into(), n.to_string())).on(n == c.filter as usize)).collect());
                 }
-                win_link(ui, g[2], "Resolution and scaling", "", "ms-settings:display");
-                win_link(ui, g[3], if th.fam == Fam::Mac { "Night Shift" } else { "Night light" }, "", "ms-settings:nightlight");
+                let g = f.group(ui, &[40., 40., 40., 40.]);
+                for (g, (n, u)) in g.iter().zip([("Text size", "textsize"), ("Pointer size and color", "mousepointer"), ("Contrast themes", "highcontrast"), ("Magnifier", "magnifier")]) { win_link(ui, *g, n, "", &format!("ms-settings:easeofaccess-{u}")) }
+                f.head(ui, "Hearing and Speech");
+                let g = f.group(ui, &[40., 40., 40., 40.]);
+                for (g, (n, u)) in g.iter().zip([("Narrator", "narrator"), ("Captions", "closedcaptioning"), ("Sound", "audio"), ("Speech", "speechrecognition")]) { win_link(ui, *g, n, "", &format!("ms-settings:easeofaccess-{u}")) }
+                f.head(ui, "Hands");
+                let g = f.group(ui, &[40., 40.]);
+                for (g, (n, u)) in g.iter().zip([("Keyboard", "keyboard"), ("Mouse", "mouse")]) { win_link(ui, *g, n, "", &format!("ms-settings:easeofaccess-{u}")) }
             }
             "Sound" => {
                 f.head(ui, "Output");
@@ -1375,10 +1539,10 @@ impl Settings {
                     }
                 }
                 self.voices(ui, f);
-                f.head(ui, "Simple Shell's Sounds");
+                f.head(ui, "SimpleOS's Sounds");
                 let win = !crate::plat::mac();
                 let g = f.group(ui, if win { &[46., 46., 46.] } else { &[46., 46.] });
-                for (i, (n, d, what)) in [("Startup sound", "A short welcome when Simple Shell starts with the computer", "boot"), ("Message sounds", "When you send and receive in iSender", "receive"), ("Warnings and notices", "Windows' sounds in our voice, until you quit", "warning")].iter().enumerate().take(g.len()) {
+                for (i, (n, d, what)) in [("Startup sound", "A short welcome when SimpleOS starts with the computer", "boot"), ("Message sounds", "When you send and receive in iSender", "receive"), ("Warnings and notices", "Windows' sounds in our voice, until you quit", "warning")].iter().enumerate().take(g.len()) {
                     let b = r(g[i].right() - 86., g[i].cy() - 12., 28., 24.);
                     if ui.tool(hid("sndp", i), b, "play", false, false).clicked {
                         crate::sound::play(what)
@@ -1399,26 +1563,36 @@ impl Settings {
                 }
                 let g = f.group(ui, &[46., 40.]);
                 let ok = ui.cx.sys.notes_ok;
-                win_link(ui, g[0], "Notification access", if ok { "Allowed" } else { "Simple Shell can't read notifications yet" }, "ms-settings:privacy-notifications");
-                win_link(ui, g[1], "Per-app settings", "", "ms-settings:notifications");
+                win_link(ui, g[0], "Notification access", if ok { "Allowed" } else { "SimpleOS can't read notifications yet" }, "ms-settings:privacy-notifications");
+                win_link(ui, g[1], "More in Windows' settings", "", "ms-settings:notifications");
+                let l = ui.cx.sys.note_apps.clone();
+                if !l.is_empty() {
+                    f.head(ui, "Apps");
+                    let g = f.group(ui, &vec![38.; l.len()]);
+                    const WAYS: [&str; 3] = ["Banners", "Only Notification Center", "None"];
+                    for (i, (q, (id, name, way))) in g.iter().zip(&l).enumerate() {
+                        ui.c.text(r(q.x, q.y, q.w - 210., q.h), &fit(name, F(13., REG), q.w - 210., false), F(13., REG), th.text, Al::L);
+                        ui.picker(hid("noteway", i), q.right() - 3.5, q.cy(), WAYS[*way as usize % 3], || WAYS.iter().enumerate().map(|(w, t)| Item::new(t, Cmd::App("note-way".into(), format!("{w}:{id}"))).on(w as u8 == *way)).collect());
+                    }
+                }
+            }
+            "Focus" if !crate::plat::mac() => {
+                if self.mode.is_none() { self.hero(ui, f, "Holds back what pops up while you work, sleep or play. Each kind lets through whom you choose, and can come by itself.") }
+                self.focuses(ui, f, &mut c)
             }
             "Focus" => {
-                self.hero(ui, f, if th.fam == Fam::Mac { "Focus shows a moon in the menu bar and holds back Notification Center updates." } else { "Holds back pop-up notifications until you turn it off." });
-                let g = f.group(ui, &[40., 40.]);
-                c.focus = sw(ui, g[0], "Focus", "", c.focus);
-                if !crate::plat::mac() {
-                    f.head(ui, "Silent mode");
-                    let g = f.group(ui, &[58.])[0];
-                    c.silent = sw(ui, g, "Silent mode", "No pop-ups or pings. Music, games and calls stay on", c.silent);
-                    f.y += ui.c.para(r(f.x, f.y, f.w, 17.), "Notifications still collect in the background, and Simple Shell Defender can still warn you. Sounds that an app plays itself, like a chat app's own ping, are part of that app's audio and stay.", F(12., REG), th.text2, 17., 4, Al::L) + 12.;
-                }
-                win_link(ui, g[1], &crate::plat::os("Windows Do Not Disturb"), "", "ms-settings:quiethours");
+                self.hero(ui, f, "Focus shows a moon in the menu bar and holds back Notification Center updates.");
+                let g = f.group(ui, &[40.])[0];
+                c.focus = sw(ui, g, "Focus", "", c.focus);
             }
+            "Screen Time" => self.screen_time(ui, f, &mut c),
+            "Spotlight" => self.spot(ui, f, &mut c),
+            "Internet Accounts" => self.nets_accounts(ui, f, &mut c),
             "Finder" => {
                 let mac = th.fam == Fam::Mac;
                 let g = f.group(ui, if mac { &[38., 38., 54., 38.] } else { &[38., 38., 54.] });
                 let a = f.group(ui, &[46.])[0];
-                c.archives_own = sw(ui, a, "Open archives here", "ZIP, 7z, RAR and TAR open with Simple Shell's archiver", c.archives_own);
+                c.archives_own = sw(ui, a, "Open archives here", "ZIP, 7z, RAR and TAR open with SimpleOS's archiver", c.archives_own);
                 c.finder_extensions = sw(ui, g[0], "Show all filename extensions", "", c.finder_extensions);
                 c.finder_hidden = sw(ui, g[1], "Show hidden files", "", c.finder_hidden);
                 if mac {
@@ -1438,9 +1612,9 @@ impl Settings {
                 let g = f.group(ui, &[46.])[0];
                 c.sysmon_hotkey = sw(ui, g, "System Monitor on Ctrl+Shift+Esc", "Opens in place of Task Manager", c.sysmon_hotkey);
                 }
-                let mut k = vec![(if th.fam == Fam::Mac { "Spotlight" } else { "Search" }, "⊞ Space"), (th.app_name("apps"), "⊞"), ("Switch apps", "Alt Tab"), ("Window overview", "⊞ Tab"), ("Quit the app in front", "Ctrl Q"), ("Quit Simple Shell", "Ctrl Alt Shift F12")];
+                let mut k = vec![(if th.fam == Fam::Mac { "Spotlight" } else { "Search" }, "⊞ Space"), (th.app_name("apps"), "⊞"), ("Switch apps", "Alt Tab"), ("Window overview", "⊞ Tab"), ("Quit the app in front", "Ctrl Q"), ("Quit SimpleOS", "Ctrl Alt Shift F12")];
                 if crate::plat::mac() {
-                    k = vec![(if th.fam == Fam::Mac { "Spotlight" } else { "Search" }, "⌥ Space"), (th.app_name("apps"), "⌃⌥ Space"), ("Quit Simple Shell", "⌃⌥⇧ F12")]
+                    k = vec![(if th.fam == Fam::Mac { "Spotlight" } else { "Search" }, "⌥ Space"), (th.app_name("apps"), "⌃⌥ Space"), ("Quit SimpleOS", "⌃⌥⇧ F12")]
                 }
                 if th.fam == Fam::Mac && k.len() > 4 { k.insert(4, ("Quick Look", "Space")) }
                 let g = f.group(ui, &vec![32.; k.len()]);
@@ -1448,13 +1622,14 @@ impl Settings {
                     lab(ui, *q, a, "");
                     val(ui, *q, b)
                 }
+                if !crate::plat::mac() { self.words(ui, f, &mut c) }
                 let g = f.group(ui, &[40.])[0];
                 win_link(ui, g, "Keyboard and languages", "", "ms-settings:regionlanguage");
             }
             "Lock Screen" => {
                 f.head(ui, "When you sign in");
                 let g = f.group(ui, &[46., 46., 46., 46., 40.]);
-                c.launch_at_login = sw(ui, g[0], "Open Simple Shell when I sign in", "Starts for your account only", c.launch_at_login);
+                c.launch_at_login = sw(ui, g[0], "Open SimpleOS when I sign in", "Starts for your account only", c.launch_at_login);
                 c.boot_screen = sw(ui, g[1], "Show this style's startup screen", &crate::plat::os("Appears right after Windows signs you in"), c.boot_screen);
                 c.boot_lock = sw(ui, g[2], "Show its lock screen too", &crate::plat::os("Waits for a click or key. It has no password: Windows already checked it"), c.boot_lock);
                 if crate::plat::mac() {
@@ -1491,6 +1666,7 @@ impl Settings {
             "Security" => {
                 self.security(ui, f, &mut c)
             }
+            "Software Update" if th.liquid => self.renew(ui, f, &mut c),
             "Software Update" => {
                 let u = ui.cx.sys.update.clone();
                 let v = crate::update::pretty(crate::update::VERSION);
@@ -1501,9 +1677,9 @@ impl Settings {
                 let (t, b) = match &u.state {
                     UpState::Idle => (format!("Version {v}"), if c.update_repo.trim().is_empty() { "Enter a repository below to get updates".into() } else { "Not checked yet".to_string() }),
                     UpState::Checking => ("Checking for updates…".into(), format!("You have version {v}")),
-                    UpState::Current => ("Simple Shell is up to date".into(), format!("Version {v}  ·  Checked {}", u.checked)),
-                    UpState::Available => (format!("Simple Shell {}", crate::update::pretty(&u.version)), format!("{}  ·  You have {v}", crate::plat::size_str(u.size))),
-                    UpState::Working => (format!("Simple Shell {}", crate::update::pretty(shown)), if u.msg.is_empty() { "Installing…".into() } else { u.msg.clone() }),
+                    UpState::Current => ("SimpleOS is up to date".into(), format!("Version {v}  ·  Checked {}", u.checked)),
+                    UpState::Available => (format!("SimpleOS {}", crate::update::pretty(&u.version)), format!("{}  ·  You have {v}", crate::plat::size_str(u.size))),
+                    UpState::Working => (format!("SimpleOS {}", crate::update::pretty(shown)), if u.msg.is_empty() { "Installing…".into() } else { u.msg.clone() }),
                     UpState::Failed(e) => ("The update didn't work".into(), e.clone()),
                 };
                 // what is new, without the marks GitHub's text has
@@ -1550,10 +1726,10 @@ impl Settings {
                 if ui.button(hid("newsb", 0), r(g[1].right() - 90., g[1].cy() - 12., 90., 24.), "Show…", false) {
                     ui.cx.send(Cmd::Show(crate::sys::Popup::News))
                 }
-                f.head(ui, "Simple Shell Core Apps");
+                f.head(ui, "SimpleOS Core Apps");
                 let rows = CORE.len().div_ceil(2);
                 let g = f.group(ui, &[34. + rows as f32 * 36.])[0];
-                ui.c.text(r(g.x, g.y + 6., g.w, 20.), "They are part of Simple Shell, so one update brings them all along.", F(12., REG), th.text2, Al::L);
+                ui.c.text(r(g.x, g.y + 6., g.w, 20.), "They are part of SimpleOS, so one update brings them all along.", F(12., REG), th.text2, Al::L);
                 for (i, k) in CORE.iter().enumerate() {
                     let q = r(g.x + (i % 2) as f32 * g.w / 2., g.y + 30. + (i / 2) as f32 * 36., g.w / 2. - 8., 34.);
                     let name = match *k { "finder" => th.app_name("finder"), "settings" => th.app_name("settings"), "sysmon" => "System Monitor", "maker" => "Theme Maker", "docs" => "Documentation", k => APPS.iter().find(|a| a.0 == k).map_or("", |a| a.1) };
@@ -1620,7 +1796,7 @@ impl Settings {
                 self.hero(ui, f, &crate::plat::os("Location, camera, microphone and device security are managed by Windows."));
                 let mut g = f.group(ui, &[40., 40., 40.]);
                 if crate::plat::mac() {
-                    win_link(ui, g[0], "Accessibility", "Lets Simple Shell move windows and show app menus", "mac:accessibility");
+                    win_link(ui, g[0], "Accessibility", "Lets SimpleOS move windows and show app menus", "mac:accessibility");
                     win_link(ui, g[1], "Screen Recording", "Optional. Shows window titles", "mac:screen");
                     win_link(ui, g[2], "Files and folders", "", "mac:files");
                     g = f.group(ui, &[40., 40., 40.]);

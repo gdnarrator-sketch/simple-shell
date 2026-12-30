@@ -123,7 +123,7 @@ pub const KNOBS: &[Knob] = &[
 ];
 /// Choices a theme may bring along. Nothing here says anything about the person or changes the system.
 pub const CHOICES: &[&str] = &[
-    "dock_size", "dock_mag", "dock_mag_size", "dock_pos", "dock_autohide", "dock_indicators", "dock_recents", "dock_bounce", "minimize_effect_genie", "icon_style", "icon_shade", "icon_tint", "glass", "menubar_background", "menubar_autohide", "battery_percent", "clock_seconds",
+    "dock_size", "dock_mag", "dock_mag_size", "dock_pos", "dock_autohide", "dock_indicators", "dock_recents", "dock_bounce", "minimize_effect_genie", "icon_style", "icon_shade", "icon_tint", "multi", "mark", "mark_own", "folder_color", "folder_own", "side_size", "wall_tint", "glass", "menubar_background", "menubar_autohide", "battery_percent", "clock_seconds",
     "clock_date", "plasma_floating", "plasma_opacity", "plasma_labels", "plasma_height", "gnome_dash", "gnome_buttons", "gnome_hot_corner", "gnome_center_clock", "w10_search", "w10_transparent", "w10_accent_bar", "w10_labels", "w10_ribbon", "w7_glass", "w7_strength",
     "w7_labels", "w7_small", "cin_labels", "cin_height", "mate_bottom", "panel_pos", "panel_at", "panel_hide", "finder_bar", "island", "island_notch", "wobbly", "wobble", "hide_desktop_icons", "mode", "icons",
 ];
@@ -185,7 +185,7 @@ impl Custom {
         if s.len() > 256 << 10 {
             return Err("That file is too big for a theme.".into());
         }
-        let c: Custom = serde_json::from_str(s).map_err(|_| "That isn't a Simple Shell theme.".to_string())?;
+        let c: Custom = serde_json::from_str(s).map_err(|_| "That isn't a SimpleOS theme.".to_string())?;
         if Look::from_id(&c.based_on).is_none() {
             return Err("It starts from a look this version doesn't have.".into());
         }
@@ -240,7 +240,7 @@ impl Custom {
     /// Reads a shared file. Its pictures are opened and written again by us, under names of ours.
     pub fn open(d: &[u8]) -> Result<Custom, String> {
         use std::io::Read;
-        const NO: &str = "That isn't a Simple Shell theme.";
+        const NO: &str = "That isn't a SimpleOS theme.";
         if !d.starts_with(b"PK") {
             return Custom::parse(std::str::from_utf8(d).map_err(|_| NO)?);
         }

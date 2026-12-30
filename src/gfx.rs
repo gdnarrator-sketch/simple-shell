@@ -448,6 +448,26 @@ pub fn measure(s: &str, f: F) -> f32 {
     FONTS.with(|x| x.borrow_mut().shape(s, f).1)
 }
 /// Shorten with an ellipsis so the string fits `w`.
+/// How light turns to dark: quick to start, soft at the end (the curve .25, .1, .25, 1).
+pub fn ease(t: f32) -> f32 {
+    if t <= 0. { return 0. }
+    if t >= 1. { return 1. }
+    let at = |u: f32, a: f32, b: f32| { let v = 1. - u; 3. * v * v * u * a + 3. * v * u * u * b + u * u * u };
+    let (mut lo, mut hi) = (0f32, 1f32);
+    for _ in 0..22 { let u = (lo + hi) / 2.; if at(u, 0.25, 0.25) < t { lo = u } else { hi = u } }
+    at((lo + hi) / 2., 0.1, 1.)
+}
+#[cfg(test)]
+mod curve {
+    /// Read off the recording of how it should look: seconds since it began, and how much of the way was done.
+    #[test]
+    fn light_turns_to_dark_as_recorded() {
+        for (s, p) in [(0.028, 0.049), (0.045, 0.094), (0.062, 0.151), (0.078, 0.231), (0.112, 0.392), (0.137, 0.537), (0.153, 0.603), (0.17, 0.665), (0.203, 0.754), (0.253, 0.843), (0.303, 0.909), (0.353, 0.959), (0.403, 0.982)] {
+            let e = super::ease(s / 0.45);
+            assert!((e - p as f32).abs() < 0.035, "at {s} s: {e} instead of {p}")
+        }
+    }
+}
 pub fn fit(s: &str, f: F, w: f32, middle: bool) -> String {
     if measure(s, f) <= w + 0.5 {
         return s.to_string();
@@ -508,7 +528,7 @@ pub fn wrap(s: &str, f: F, w: f32, max: usize) -> Vec<String> {
 // ---------------------------------------------------------------- symbols
 
 thread_local! { static MARK: RefCell<Option<Rc<Pixmap>>> = const { RefCell::new(None) }; static MARKS: RefCell<HashMap<u32, Rc<Pixmap>>> = RefCell::new(HashMap::new()); }
-/// Another picture in place of the Simple Shell mark, everywhere it appears.
+/// Another picture in place of the SimpleOS mark, everywhere it appears.
 pub fn own_mark(p: Option<Rc<Pixmap>>) {
     MARK.with(|m| *m.borrow_mut() = p);
     MARKS.with(|m| m.borrow_mut().clear())
@@ -738,7 +758,20 @@ pub struct Glass {
     /// How the sides of the rim look: 0 = as bright as the top, 1 = a thin dark line
     pub side: f32,
 }
+/// Which half of a panel is being drawn while its glass comes up.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Melt {
+    /// The glass itself, this strong from 0 to 1; true if what is around it is blurred already
+    Glass(f32, bool),
+    /// Everything on it
+    Rest,
+}
 impl Glass {
+    /// The same glass on its way: it bends less, is clearer, and its rim is fainter. At 0 there is none.
+    pub fn weaker(self, k: f32, soft: bool) -> Glass {
+        let least = if soft { self.frost.min(0.5) } else { 0. };
+        Glass { tint: self.tint.a(k), lens: self.lens * k, rim: self.rim * k, sat: 1. + (self.sat - 1.) * k, frost: least + (self.frost - least) * k, side: self.side * k }
+    }
     /// Whether it leans towards its own color where the picture behind would make its text hard to read.
     /// Smoky glass with white on it is dark enough by itself.
     fn minds(&self) -> bool {
@@ -921,6 +954,8 @@ struct Bend {
 // ---------------------------------------------------------------- canvas
 
 pub struct Canvas {
+    /// Set while glass comes up
+    pub melt: Option<Melt>,
     pub px: Pixmap,
     pub s: f32,
     /// Device-pixel position of this surface on the screen (for backdrops).
@@ -1009,7 +1044,7 @@ fn rnd(v: f32) -> f32 {
 }
 impl Canvas {
     pub fn new(w: u32, h: u32, s: f32) -> Canvas {
-        Canvas { px: Pixmap::new(w.max(1), h.max(1)).unwrap(), s, screen: (0., 0.), ox: 0., oy: 0., rec: None, lean: None, stack: vec![] }
+        Canvas { px: Pixmap::new(w.max(1), h.max(1)).unwrap(), s, screen: (0., 0.), ox: 0., oy: 0., rec: None, melt: None, lean: None, stack: vec![] }
     }
     /// Copies the picture out as BGRA.
     pub fn bgra(&self, dst: &mut [u32]) {
@@ -1030,6 +1065,8 @@ impl Canvas {
         }
         self.px.data_mut().fill(0);
     }
+    /// The top-left corner of the surface, in points
+    pub fn left_top(&self) -> (f32, f32) { (self.ox / self.s, self.oy / self.s) }
     /// Makes logical (x, y) the top-left corner of the surface.
     pub fn origin(&mut self, x: f32, y: f32) {
         self.ox = (x * self.s).round();
@@ -1270,7 +1307,7 @@ impl Canvas {
     }
     pub fn sym_w(&mut self, name: &str, cx: f32, cy: f32, size: f32, col: Col, sw: f32) {
         if name == "shell" {
-            // Simple Shell's own mark, unless they brought another
+            // SimpleOS's own mark, unless they brought another
             let own = MARK.with(|m| m.borrow().clone());
             if let Some(p) = own {
                 let z = size * 1.2;

@@ -1,4 +1,4 @@
-//! The performance tweaks Simple Shell offers. This list is all there is: the part that runs as
+//! The performance tweaks SimpleOS offers. This list is all there is: the part that runs as
 //! administrator takes nothing but ids from it.
 
 /// A Windows setting the person can change here, and what we'd suggest.
@@ -63,6 +63,9 @@ pub static ALL: &[Tweak] = &[
     p("Desktop & Dock", "snapassist", "Suggest what to put beside it", "After you snap a window", false),
     p("Desktop & Dock", "snapbar", "Layouts on the maximize button", "Shown when you point at it", false),
     p("Desktop & Dock", "shake", "Shake to minimize others", "Shake a window's title bar", false),
+    p("Displays", "easycursor", "Pointer moves easily between displays", "Also where one is larger than the other", false),
+    p("Displays", "winplaces", "Remember where windows were", "When a display is connected again, on Windows 11", false),
+    p("Displays", "winaway", "Minimize windows of a display that is taken away", "On Windows 11", false),
     p("Displays", "dpifix", "Fix blurry apps", "Sharpens older apps after the scale changes", false),
     p("Notifications", "toasts", "Notifications from apps", "Windows' pop-ups from every app", false),
     p("Notifications", "notelock", "On the lock screen", "", false),

@@ -387,7 +387,7 @@ impl Terminal {
             }
             if let Some((a, b)) = sel.filter(|(a, b)| i >= a.0 && i <= b.0) {
                 let (x0, x1) = (if i == a.0 { a.1 } else { 0 }, if i == b.0 { b.1 + 1 } else { g.0 as usize });
-                ui.c.rect(r(v.x + x0 as f32 * cw, y, (x1.max(x0) - x0) as f32 * cw, ch), th.accent.a(0.35))
+                ui.c.rect(r(v.x + x0 as f32 * cw, y, (x1.max(x0) - x0) as f32 * cw, ch), th.mark)
             }
         }
         if s.s.cursor && t.back == 0 {

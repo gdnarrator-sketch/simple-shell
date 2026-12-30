@@ -115,17 +115,21 @@ pub struct Theme {
     /// App icons made of layered glass rather than solid pieces
     pub icon_glass: bool,
     pub icon_tint: Col,
+    /// Behind selected text
+    pub mark: Col,
+    /// Folders, when they aren't blue
+    pub folder: Option<Col>,
     pub icon_shade: Option<bool>,
 }
 pub const ACCENTS: [(&str, u32, u32); 8] = [
-    ("Blue", 0x007aff, 0x0a84ff),
-    ("Purple", 0x9a4bc4, 0xb566dd),
-    ("Pink", 0xf0468d, 0xf7599c),
-    ("Red", 0xe0383e, 0xff5257),
-    ("Orange", 0xf0801a, 0xf8932b),
-    ("Yellow", 0xe5ae00, 0xffc726),
-    ("Green", 0x4fa83a, 0x62ba46),
-    ("Graphite", 0x82828a, 0x8c8c94),
+    ("Blue", 0x006dfd, 0x1a78ff),
+    ("Purple", 0x883289, 0x99459b),
+    ("Pink", 0xf44493, 0xf34392),
+    ("Red", 0xdb3035, 0xfd464c),
+    ("Orange", 0xf57517, 0xf47618),
+    ("Yellow", 0xfdbe20, 0xfdbb00),
+    ("Green", 0x57b03d, 0x56af3c),
+    ("Graphite", 0x8c8c8c, 0x818181),
 ];
 /// Window tints for the Windows 7 style.
 pub const AERO: [(&str, u32); 8] = [
@@ -149,7 +153,7 @@ impl Theme {
             dark,
             liquid: false,
             eleven: matches!(look, Look::Win11 | Look::Default),
-            cin: look == Look::Cinnamon,
+            cin: matches!(look, Look::Cinnamon | Look::Budgie),
             mate: look == Look::Mate,
             stock: look == Look::Default,
             accent: n, win_r: z, sidebar: Sidebar::Classic, menu_r: z, item_r: z, panel_r: z, module_r: z, ctl_r: z,
@@ -162,7 +166,7 @@ impl Theme {
             glass_side: g, glass_dock: g, glass_bar: g, glass_menu: g, glass_module: g, glass_control: g,
             dock_r: z, dock_top: z, dock_bot: z, dock_side: z, dock_gap: z, dock_edge: z, dock_sep: z,
             era: z, prefs_grid: false, win_tint: z, tinted: None,
-            glass_slider: false, over_pic: false, icon_glass: false, icon_tint: n, icon_shade: None,
+            glass_slider: false, over_pic: false, icon_glass: false, icon_tint: n, icon_shade: None, mark: n, folder: None,
         }
     }
     /// How tall System Preferences' bar is.
@@ -171,7 +175,17 @@ impl Theme {
     }
     /// Tahoe put a symbol before nearly every menu item. The next version kept them for places and settings.
     pub fn every_icon(&self) -> bool {
-        self.liquid && self.look != Look::GoldenGate
+        self.liquid && !self.gate()
+    }
+    /// With no accent chosen, an app may have a color of its own.
+    pub fn own_color(&mut self, app: &str) {
+        if self.fam != Fam::Mac || !self.liquid { return }
+        let n = match app { "press" => 3, "paint" => 4, "themestore" => 1, "notes" => 5, "reminders" => 4, "calendar" => 3, "music" => 2, "tips" | "games" => 1, "reader" | "contacts" => 4, "voice" => 3, _ => return };
+        self.accent = rgb(if self.dark { ACCENTS[n].2 } else { ACCENTS[n].1 });
+    }
+    /// Golden Gate, and our own look that is made from it.
+    pub fn gate(&self) -> bool {
+        self.look.built_in()
     }
     pub fn flat(&self) -> bool {
         self.era >= 1.
@@ -227,6 +241,13 @@ impl Theme {
             let ac = ACCENTS[c.accent.min(7)];
             th.accent = rgb(if dark { ac.2 } else { ac.1 })
         }
+        if let (true, Some(ink)) = (th.liquid, c.glass_ink()) {
+            for (i, g) in [&mut th.glass_dock, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_control, &mut th.glass_bar, &mut th.glass_side].into_iter().enumerate() {
+                // clear glass takes the color as a breath, milky glass keeps how milky it is
+                let a = (g.tint.3 as f32 / 255.).max(0.20);
+                g.tint = g.tint.a(1.).mix(if dark { ink.mix(Col::BLACK, 0.45) } else { ink.mix(Col::WHITE, 0.35) }, if i == 5 { 0.28 } else { 0.55 }).a(a)
+            }
+        }
         if th.liquid && c.glass_veil > 0. {
             let v = c.glass_veil.min(1.);
             for g in [&mut th.glass_dock, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_control, &mut th.glass_side, &mut th.glass_bar] {
@@ -239,7 +260,7 @@ impl Theme {
         // ---- what the person chose for this kind of desktop
         let alpha = |g: &mut Glass, a: f32| g.tint = Col(g.tint.0, g.tint.1, g.tint.2, (a * 255.) as u8);
         match th.fam {
-            Fam::Plasma if th.cin && c.over.as_ref().is_none_or(|o| !o.look.contains_key("panel_h")) => th.panel_h = c.cin_height,
+            Fam::Plasma if th.cin && th.look != Look::Budgie && c.over.as_ref().is_none_or(|o| !o.look.contains_key("panel_h")) => th.panel_h = c.cin_height,
             Fam::Plasma if th.cin => {}
             Fam::Plasma if th.mate => {
                 if !c.mate_bottom {
@@ -291,7 +312,7 @@ impl Theme {
         if th.stock {
             (th.bar_h, th.panel_h) = (0., 0.)
         }
-        if c.lite {
+        if c.lite || c.solid {
             // flat and opaque: nothing to blur, nothing to blend
             let base = if dark { rgb(0x1a1a1d) } else { Col::WHITE };
             for g in [&mut th.glass_side, &mut th.glass_dock, &mut th.glass_bar, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_control] {
@@ -300,10 +321,31 @@ impl Theme {
             }
             th.shadow_blur = th.shadow_blur.min(24.);
         }
+        if c.contrast {
+            th.text2 = th.text2.mix(th.text, 0.6).a((th.text2.3 as f32 / 255. * 1.35).min(1.));
+            th.text3 = th.text3.mix(th.text, 0.5).a((th.text3.3 as f32 / 255. * 1.6).min(1.));
+            th.sep = th.text.a(0.34);
+            th.ctl = th.ctl.mix(th.text, 0.08).a((th.ctl.3 as f32 / 255. * 1.5).min(1.));
+        }
         th.icon_shade = match c.icon_shade { Mode::Auto => None, m => Some(m == Mode::Dark) };
         // a mod's changes first, then the person's own, which always win
         c.mod_tweak.apply(&mut th);
         c.tweak.apply(&mut th);
+        let pick = |n: usize, own: [u8; 3]| match n {
+            0 => None,
+            1..=8 => Some(rgb(if dark { ACCENTS[n - 1].2 } else { ACCENTS[n - 1].1 })),
+            _ => Some(Col(own[0], own[1], own[2], 255)),
+        };
+        th.mark = pick(c.mark, c.mark_own).unwrap_or(th.accent).a(if dark { 0.5 } else { 0.34 });
+        th.folder = if th.fam == Fam::Mac { pick(c.folder_color, c.folder_own).or((th.liquid && c.accent != 0).then_some(th.accent)) } else { None };
+        if th.fam == Fam::Mac && !th.prefs_grid {
+            match c.side_size {
+                0 => (th.side_icon, th.side_row) = (th.side_icon * 0.8, th.side_row - 4.),
+                1 => {}
+                _ => (th.side_icon, th.side_row) = (th.side_icon * 1.2, th.side_row + 5.),
+            }
+        }
+        if !c.wall_tint { th.win_tint = 0. }
         th.icon_tint = if c.icon_tint == 0 { th.accent } else { rgb(ACCENTS[c.icon_tint.min(8) - 1].1) };
         th
     }

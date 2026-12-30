@@ -57,7 +57,7 @@ impl Diag {
         let (sy, ink, a, b) = if run.stage == Stage::Mending {
             ("wrench", th.accent, "Solving…".to_string(), "This takes a few seconds.".to_string())
         } else if !done {
-            ("stethoscope", th.accent, "Checking Simple Shell…".into(), format!("{} of {n}", (0..n).filter(|i| mark(*i) != Mark::Wait).count()))
+            ("stethoscope", th.accent, "Checking SimpleOS…".into(), format!("{} of {n}", (0..n).filter(|i| mark(*i) != Mark::Wait).count()))
         } else if sick.is_empty() {
             ("circle-check", green, if run.stage == Stage::Tried { "Solved. Everything is OK".into() } else { "Everything is OK".into() }, "Still something odd? Copy the report and send it to us.".into())
         } else {
@@ -116,7 +116,7 @@ impl Diag {
         let by = q.bottom() - 20. - bh;
         let busy = !done || run.stage == Stage::Mending;
         let ask = done && mendable && run.stage != Stage::Mending;
-        let line = if busy { "" } else if ask && run.stage == Stage::Tried { "Some of it is still there. Would you like Simple Shell to try once more?" } else if ask { "Would you like Simple Shell to try to solve these issues?" } else if !sick.is_empty() { "This can't be solved from here. Copy the report and send it to us." } else { "" };
+        let line = if busy { "" } else if ask && run.stage == Stage::Tried { "Some of it is still there. Would you like SimpleOS to try once more?" } else if ask { "Would you like SimpleOS to try to solve these issues?" } else if !sick.is_empty() { "This can't be solved from here. Copy the report and send it to us." } else { "" };
         ui.c.text(r(q.x + 22., by - 30., q.w - 44., 20.), line, F(13., SEMI), th.text, Al::L);
         if !busy {
             if ui.button(hid("dg-c", 0), r(q.x + 20., by, 116., bh), if self.copied > 0. { "Copied" } else { "Copy Report" }, false) {

@@ -68,6 +68,10 @@ pub struct Mem {
     pub caret: usize,
     pub sel_all: bool,
     pub press_at: (f32, f32),
+    /// A touchpad was used last: it scrolls by parts of a step
+    pub pad: bool,
+    /// Where the handle of a scroll bar is held, below 0 when it isn't
+    pub grip: f32,
     pub animating: bool,
     /// A caret is showing: redraw a few times a second rather than every frame
     pub blink: bool,
@@ -240,6 +244,24 @@ impl<'a> Ui<'a> {
         self.m.anim.entry(id).or_insert(from);
         self.anim(id, to, rate)
     }
+    /// Draws something made of glass that is only partly there. It doesn't just fade: at first the light hardly bends in
+    /// it, then the edges swell, the color and the bright rim come, and what is on it shows up along with them.
+    pub fn melt(&mut self, k: f32, soft: bool, area: R, draw: &mut dyn FnMut(&mut Ui)) {
+        if k >= 1. || !self.cx.th.liquid || self.c.rec.is_none() { return if k > 0. { draw(self) } }
+        if k <= 0. { return }
+        static NOBODY: std::sync::OnceLock<Input> = std::sync::OnceLock::new();
+        let (i, dt) = (self.i, self.dt);
+        // the first round only lays the glass, so nothing may be clicked and no time may pass in it
+        (self.i, self.dt) = (NOBODY.get_or_init(Input::default), 0.);
+        self.c.melt = Some(Melt::Glass(k, soft));
+        draw(self);
+        (self.i, self.dt) = (i, dt);
+        self.c.melt = Some(Melt::Rest);
+        self.c.push(area, (k * 1.05).min(1.));
+        draw(self);
+        self.c.pop();
+        self.c.melt = None
+    }
     pub fn to_screen(&self, x: f32, y: f32) -> (f32, f32) {
         (self.c.screen.0 + x * self.c.s, self.c.screen.1 + y * self.c.s)
     }
@@ -279,6 +301,7 @@ impl<'a> Ui<'a> {
         let over = self.i.inside && q.has(self.i.mouse);
         let e = self.m.scroll.entry(id).or_insert((0., 0., 0.));
         if over && self.i.wheel != 0. {
+            self.m.pad = self.i.wheel.fract() != 0.;
             e.1 -= self.i.wheel * 72.;
             e.2 = 1.6;
         }
@@ -306,20 +329,32 @@ impl<'a> Ui<'a> {
             let max = content - q.h;
             let sid = id ^ 0x55aa;
             let resp = self.click(sid, bar);
-            if resp.down || (self.m.active == sid && self.i.down) {
-                let t = ((self.i.mouse.1 - q.y - h / 2.) / (q.h - h)).clamp(0., 1.);
-                let e = self.m.scroll.get_mut(&id).unwrap();
-                e.1 = t * max;
-                e.0 = e.1;
-                e.2 = 1.6;
-            }
+            let (always, by) = (self.cx.cfg.bars == 2, self.i.mouse.1);
+            let within = self.i.inside && q.has(self.i.mouse);
             let e = self.m.scroll.get_mut(&id).unwrap();
-            if near {
-                e.2 = 1.6
+            if resp.down {
+                let y = q.y + (q.h - h) * (e.0 / max).clamp(0., 1.);
+                self.m.grip = if (y..y + h).contains(&by) { by - y } else if self.cx.cfg.bar_jump { h / 2. } else {
+                    // on by what fits in the window, less a line or two
+                    e.1 = (e.1 + (q.h - 30.).max(20.) * if by < y { -1. } else { 1. }).clamp(0., max);
+                    -1.
+                }
+            }
+            if (resp.down || (self.m.active == sid && self.i.down)) && self.m.grip >= 0. {
+                e.1 = ((by - q.y - self.m.grip) / (q.h - h)).clamp(0., 1.) * max;
+                e.0 = e.1;
+            }
+            if resp.down || self.m.active == sid && self.i.down { e.2 = 1.6 }
+            // with a mouse they show as soon as it is over the list, with a touchpad only in use
+            let pad = self.m.pad || self.cx.cfg.bars == 1;
+            if always || near && (!pad || e.2 > 0.) || within && !pad && self.cx.th.fam == Fam::Mac {
+                e.2 = e.2.max(if near { 1.6 } else { 0.3 })
             }
             if e.2 > 0. {
-                e.2 -= self.dt;
-                self.m.animating = true;
+                if !always {
+                    e.2 -= self.dt;
+                    self.m.animating |= !(within && !pad) || near;
+                }
                 let a = e.2.clamp(0., 0.3) / 0.3;
                 let y = q.y + 3. + (q.h - h - 6.) * (e.0 / max).clamp(0., 1.);
                 let w = if near { 9. } else { 6. };
@@ -497,9 +532,10 @@ impl<'a> Ui<'a> {
             self.c.rr(k, 4., if th.dark { rgb(0xcfcfcf) } else { Col::WHITE });
             return ch;
         }
-        let tr = r(q.x, q.cy() - 2., q.w, 4.);
-        self.c.rr(tr, 2., th.ctl.a(1.6).mix(th.text, 0.06));
-        self.c.rr(r(tr.x, tr.y, (q.w * *v).max(4.), 4.), 2., th.accent);
+        let t = if th.liquid { 6. } else { 4. };
+        let tr = r(q.x, q.cy() - t / 2., q.w, t);
+        self.c.rr(tr, t / 2., th.ctl.a(1.6).mix(th.text, 0.06));
+        self.c.rr(r(tr.x, tr.y, (q.w * *v).max(t), t), t / 2., th.accent);
         let kx = q.x + q.w * *v;
         match th.fam {
             Fam::Win10 if th.eleven => {
@@ -521,7 +557,7 @@ impl<'a> Ui<'a> {
             }
             _ => {}
         }
-        let k = if th.liquid { R::center(kx.clamp(q.x + 9., q.right() - 9.), q.cy(), 24., 16.) } else { R::center(kx, q.cy(), 18., 18.) };
+        let k = if th.liquid { R::center(kx.clamp(q.x + 9., q.right() - 9.), q.cy(), 20., 16.) } else { R::center(kx, q.cy(), 18., 18.) };
         self.c.shadow(k, k.h / 2., 5., 1., Col::BLACK.a(0.35));
         self.c.rr(k, k.h / 2., Col::WHITE);
         if act && th.liquid {
@@ -534,7 +570,7 @@ impl<'a> Ui<'a> {
     pub fn button(&mut self, id: u64, q: R, label: &str, primary: bool) -> bool {
         let resp = self.click(id, q);
         let th = self.cx.th.clone();
-        let rad = th.ctl_r.min(q.h / 2.);
+        let rad = if th.gate() { 6.5 } else { th.ctl_r.min(q.h / 2.) };
         if th.fam == Fam::Win7 {
             // glossy two-tone button
             let base = if primary || resp.hover { rgb(0xbee6fd) } else { rgb(0xf0f0f0) }.mix(Col::BLACK, if th.dark { 0.55 } else { 0. });
@@ -609,7 +645,8 @@ impl<'a> Ui<'a> {
             self.c.rr(q, rad, th.hover)
         }
         let col = if off { th.text3 } else { th.text.a(0.82) };
-        self.c.sym_w(sym, q.cx(), q.cy(), 17., col, 1.9);
+        // the arrows of the glass looks have a shape of their own
+        if th.liquid && matches!(sym, "chevron-left" | "chevron-right") { self.c.sym_w(sym, q.cx(), q.cy(), if q.h >= 28. { 25.6 } else { 21. }, col, 1.75) } else { self.c.sym_w(sym, q.cx(), q.cy(), 17., col, 1.9) }
         resp
     }
     pub fn segmented(&mut self, id: u64, q: R, items: &[&str], sel: usize, icons: bool) -> Option<usize> {
@@ -681,8 +718,8 @@ impl<'a> Ui<'a> {
             self.c.rr(q, if th.liquid { 11. } else { 5. }, th.ctl);
         }
         self.c.text(r(q.x + 9., q.y, w - 28., 22.), label, F(13., REG), th.text, Al::L);
-        let b = if th.liquid { R::center(q.right() - 11., cy, 18., 18.) } else { R::center(q.right() - 9., cy, 14., 16.) };
-        self.c.rr(b, if th.liquid { 9. } else { 4. }, th.ctl);
+        let b = if th.liquid { R::center(q.right() - 10., cy, 20., 20.) } else { R::center(q.right() - 9., cy, 14., 16.) };
+        self.c.rr(b, if th.liquid { 10. } else { 4. }, th.ctl);
         self.c.sym_w("chevrons-up-down", b.cx(), cy, 11., th.text, 2.6);
         if resp.clicked {
             let (x, y) = self.to_screen(q.x - 6., q.y - 4.);
@@ -801,7 +838,7 @@ impl<'a> Ui<'a> {
             let shift = if foc { (measure(&before, f) - t.w + 4.).max(0.) } else { 0. };
             self.clip_push(t);
             if foc && self.m.sel_all {
-                self.c.rr(r(t.x, q.cy() - f.0 * 0.68, measure(s, f), f.0 * 1.36), 2., th.accent.a(0.32));
+                self.c.rr(r(t.x, q.cy() - f.0 * 0.68, measure(s, f), f.0 * 1.36), 2., th.mark);
             }
             if foc {
                 self.c.text_at(t.x - shift, q.cy() + f.0 * 0.364, s, f, th.text)
@@ -965,6 +1002,12 @@ impl<'a> Ui<'a> {
             if resp.clicked {
                 out = i as u8 + 1
             }
+            if th.liquid {
+                self.bead(cx, cy, d, *a, i, focused || over);
+                if resp.held { self.c.circle(cx, cy, d / 2., Col::BLACK.a(0.22)) }
+                if over { self.bead_sign(cx, cy, d, *a, i) }
+                continue;
+            }
             if th.aqua() {
                 // glass beads: a dark collar, light pooling low, a highlight on top
                 let a = if focused || over { *a } else { rgb(0xc9c9cb) };
@@ -1005,5 +1048,51 @@ impl<'a> Ui<'a> {
             }
         }
         out
+    }
+    /// The light and the dark end of a glass button, its edge and its sign.
+    fn bead_of(&self, a: Col, i: usize) -> [Col; 4] {
+        if self.cx.cfg.accent == 7 {
+            return if self.cx.th.dark { [0x8b8b90, 0xa4a4a9, 0xc9c9ce, 0x2c2c30] } else { [0x97979c, 0xb6b6bb, 0x4c4c52, 0x3b3b40] }.map(rgb);
+        }
+        if [0xec6765, 0xf2ca44, 0x65c466].map(rgb)[i] != a {
+            // a theme's own colors
+            return [a, a.mix(Col::WHITE, 0.22), if self.cx.th.dark { a.mix(Col::WHITE, 0.6) } else { a.mix(Col::BLACK, 0.45) }, a.mix(Col::BLACK, 0.5)];
+        }
+        if self.cx.th.dark {
+            [[0xe25c4e, 0xdf7367, 0xffaa9e, 0x8a0000], [0xf0b500, 0xf7d055, 0xfff48a, 0xa04a00], [0x4cb900, 0x71c152, 0xb4f790, 0x0d5c00]][i].map(rgb)
+        } else {
+            [[0xe97366, 0xe58f87, 0xb40a0a, 0x9e0000], [0xf0bc50, 0xf7d564, 0x911808, 0xbf4c00], [0x7ccc49, 0xa7d887, 0x085109, 0x177d00]][i].map(rgb)
+        }
+    }
+    /// One window button: a small lens, darker at its sides in light windows, lit above and below in dark ones.
+    fn bead(&mut self, x: f32, y: f32, d: f32, a: Col, i: usize, awake: bool) {
+        let dark = self.cx.th.dark;
+        let [top, bot, edge, _] = if awake { self.bead_of(a, i) } else if dark { [0x4a4b4d, 0x595a5c, 0x8a8b8e, 0].map(rgb) } else { [0xeff0f3, 0xf6f7f9, 0x98989d, 0].map(rgb) };
+        let k = d / 2.;
+        if awake && !dark { self.c.circle(x, y + 0.9, k + 0.5, bot.a(0.16)) }
+        self.c.rr_grad(R::center(x, y, d, d), k, top, bot, false);
+        let n = 28;
+        for j in 0..n {
+            use std::f32::consts::TAU;
+            let (p, q) = (j as f32 / n as f32 * TAU, (j as f32 + 1.) / n as f32 * TAU);
+            let m = (p + q) / 2.;
+            let s = if dark { m.sin().abs().powf(5.) * 0.95 } else { m.cos().abs().powf(2.2) * 0.95 + 0.05 };
+            if s > 0.03 { self.c.line(&[(x + (k - 0.3) * p.cos(), y + (k - 0.3) * p.sin()), (x + (k - 0.3) * q.cos(), y + (k - 0.3) * q.sin())], 0.65, edge.a(s)) }
+        }
+    }
+    fn bead_sign(&mut self, x: f32, y: f32, d: f32, a: Col, i: usize) {
+        let ink = self.bead_of(a, i)[3];
+        let k = d / 14.;
+        match i {
+            0 => for s in [-1., 1.] { self.c.line(&[(x - 2.6 * k, y - 2.6 * k * s), (x + 2.6 * k, y + 2.6 * k * s)], 2. * k, ink) },
+            1 => self.c.line(&[(x - 3. * k, y), (x + 3. * k, y)], 2. * k, ink),
+            _ => {
+                let e = 3. * k;
+                for s in [-1., 1.] {
+                    let p = [(x + e * s, y + e * s), (x - 1.9 * k * s, y + e * s), (x + e * s, y - 1.9 * k * s)];
+                    self.c.poly(&p, ink)
+                }
+            }
+        }
     }
 }

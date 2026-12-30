@@ -71,6 +71,8 @@ pub struct IconStore {
     pub tint: Col,
     pub shade: Option<bool>,
     mine: std::collections::BTreeMap<String, String>,
+    /// The color of folders, when it isn't the usual one
+    pub dir: Option<Col>,
     /// What is in the folders of the Dock
     pub folders: std::collections::BTreeMap<String, Vec<crate::config::Pin>>,
     /// Draws the next ones upside down, for reflections
@@ -144,8 +146,9 @@ impl IconStore {
             self.era = th.era as u8;
             self.masters.clear()
         }
-        if (self.glass, self.tint, self.shade) != (th.icon_glass, th.icon_tint, th.icon_shade) {
-            (self.glass, self.tint, self.shade) = (th.icon_glass, th.icon_tint, th.icon_shade);
+        if (self.glass, self.tint, self.shade, self.dir) != (th.icon_glass, th.icon_tint, th.icon_shade, th.folder) {
+            (self.glass, self.tint, self.shade, self.dir) = (th.icon_glass, th.icon_tint, th.icon_shade, th.folder);
+            DIR.with(|d| d.set(th.folder));
             self.masters.clear()
         }
         SET.store(if th.cin { 1 } else if th.mate { 2 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
@@ -167,7 +170,7 @@ impl IconStore {
                 wake();
             });
         }
-        IconStore { raw: HashMap::new(), open: Shelf::new(8 << 20), masters: Shelf::new(16 << 20), pending: HashSet::new(), tx, rx, fam: Fam::Mac, own: false, glass: true, tint: rgb(0x0a72f5), shade: None, mine: Default::default(), folders: Default::default(), flip: false, era: 0 }
+        IconStore { raw: HashMap::new(), open: Shelf::new(8 << 20), masters: Shelf::new(16 << 20), pending: HashSet::new(), tx, rx, fam: Fam::Mac, own: false, glass: true, tint: rgb(0x0a72f5), shade: None, dir: None, mine: Default::default(), folders: Default::default(), flip: false, era: 0 }
     }
     /// Collects finished loads; true when something new arrived.
     pub fn pump(&mut self) -> bool {
@@ -293,7 +296,7 @@ impl IconStore {
             // a new day, a new picture
             cache += &chrono::Datelike::day(&chrono::Local::now()).to_string()
         }
-        let dark = if matches!(st, IconStyle::Clear | IconStyle::Tinted) { self.shade.unwrap_or(dark) } else { dark };
+        let dark = match st { IconStyle::Clear => self.shade.unwrap_or(true), IconStyle::Tinted => self.shade.unwrap_or(dark), _ => dark };
         let mk = (cache.clone(), px, st as u8 | (self.fam as u8) << 2 | set() << 5, dark);
         if self.flip {
             let fk = (format!("~{cache}"), px, mk.2, dark);
@@ -634,9 +637,8 @@ fn draw_tile(c: &mut Canvas, key: &str, name: &str, raw: Option<&Pixmap>, d: Dre
         return;
     }
     if key == "about" {
-        let mut l = Canvas::new(c.px.width(), c.px.height(), c.s);
-        l.sym_w("shell", 50., 49., 52., Col::WHITE, 1.9);
-        return tiles::draw(c, l.px, rgb(0x6cb8f8), rgb(0x4a5cf0), true, k, d);
+        let (p, a, b) = tiles::art("simpleos", c.px.width()).expect("the logo is part of the program");
+        return tiles::draw(c, p, a, b, true, k, d);
     }
     let blank = || Canvas::new(c.px.width(), c.px.height(), c.s);
     let Some(p) = raw else {
@@ -836,6 +838,10 @@ fn folder(c: &mut Canvas, q: R, sym: &str, fam: Fam) {
         Fam::Mac => mac_folder(c, q, sym, 0),
     }
 }
+thread_local! {
+    /// The chosen color of folders
+    static DIR: std::cell::Cell<Option<Col>> = const { std::cell::Cell::new(None) };
+}
 /// Folders of the Macs: 0 Big Sur to Sequoia, 1 Yosemite to Catalina, 2 Mavericks, 3 Tahoe on.
 fn mac_folder(c: &mut Canvas, q: R, sym: &str, kind: u8) {
     let (w, h) = (q.w, q.h);
@@ -845,7 +851,10 @@ fn mac_folder(c: &mut Canvas, q: R, sym: &str, kind: u8) {
         3 => (0x5da8d9, 0x8accef, 0x63afde, 0x4a90c4, 7.),
         _ => (0x4a94cf, 0x8dcef8, 0x79c0ef, 0x589fd2, 6.),
     };
-    let (back, a, b, ink) = (rgb(back), rgb(a), rgb(b), rgb(ink));
+    let (back, a, b, ink) = match DIR.with(|d| d.get()) {
+        Some(c) => (c.mix(Col::BLACK, 0.14), c.mix(Col::WHITE, 0.36), c.mix(Col::WHITE, 0.08), c.mix(Col::BLACK, 0.24)),
+        None => (rgb(back), rgb(a), rgb(b), rgb(ink)),
+    };
     let old = matches!(kind, 1 | 2);
     c.shadow(r(q.x + 1., q.y + h * 0.12, w - 2., h * 0.88), k, 5., 2., Col::BLACK.a(if old { 0.22 } else { 0.28 }));
     // the tab leans into the back
@@ -1049,5 +1058,16 @@ mod tests {
             }
         }
         out.px.save_png("/tmp/sheet.png").unwrap();
+    }
+}
+
+/// A round of all colors, for "one of your own".
+pub fn wheel(c: &mut Canvas, x: f32, y: f32, r: f32) {
+    use std::f32::consts::TAU;
+    let hue = |h: f32| { let f = |n: f32| { let k = (n + h * 6.) % 6.; 255. * (1. - k.min(4. - k).clamp(0., 1.)) }; Col(f(5.) as u8, f(3.) as u8, f(1.) as u8, 255) };
+    for i in 0..36 {
+        let a = |i: f32| i / 36. * TAU;
+        let (p, q) = (a(i as f32 - 0.08), a(i as f32 + 1.08));
+        c.poly(&[(x, y), (x + r * p.cos(), y + r * p.sin()), (x + r * q.cos(), y + r * q.sin())], hue(i as f32 / 36.).mix(Col::WHITE, 0.12))
     }
 }

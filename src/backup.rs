@@ -1,5 +1,5 @@
 //! Everything someone made their own, in one file: settings, themes, pictures, mods and plugins. Nothing secret goes
-//! in: no keys, no messages, nothing Simple Shell Defender put away.
+//! in: no keys, no messages, nothing SimpleOS Defender put away.
 use crate::config::{dir, Config};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ fn files(d: &Path, at: &str, out: &mut Vec<(String, PathBuf)>, deep: u8) {
 /// Writes the file into `to` and says what it's called.
 pub fn save(c: &Config, to: &Path) -> Result<PathBuf, String> {
     let bad = |e: std::io::Error| format!("The file couldn't be written: {e}");
-    let p = (1..).map(|i| to.join(format!("Simple Shell backup {}{}.zip", chrono::Local::now().format("%Y-%m-%d"), if i == 1 { String::new() } else { format!(" {i}") }))).find(|p| !p.exists()).unwrap();
+    let p = (1..).map(|i| to.join(format!("SimpleOS backup {}{}.zip", chrono::Local::now().format("%Y-%m-%d"), if i == 1 { String::new() } else { format!(" {i}") }))).find(|p| !p.exists()).unwrap();
     let mut z = zip::ZipWriter::new(std::fs::File::create(&p).map_err(bad)?);
     let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let mut l = vec![];
@@ -51,7 +51,7 @@ fn fine(n: &str) -> bool {
 }
 /// Reads a backup into `to`. Returns its settings; the files are in place by then.
 pub fn load(d: &[u8], to: &Path) -> Result<Config, String> {
-    const NO: &str = "That isn't a Simple Shell backup.";
+    const NO: &str = "That isn't a SimpleOS backup.";
     if let Some(w) = crate::bomb::found(d) {
         return Err(w + ".");
     }

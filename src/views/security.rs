@@ -1,20 +1,20 @@
-//! The page of Simple Shell Defender in Settings.
+//! The page of SimpleOS Defender in Settings.
 use super::*;
 
 impl Settings {
     pub(super) fn security(&mut self, ui: &mut Ui, f: &mut Form, c: &mut Config) {
         let th = ui.cx.th.clone();
         if crate::plat::mac() {
-            self.hero(ui, f, "Simple Shell Defender is part of the Windows version. Your Mac is looked after by XProtect and Gatekeeper.");
+            self.hero(ui, f, "SimpleOS Defender is part of the Windows version. Your Mac is looked after by XProtect and Gatekeeper.");
             return;
         }
         let s = ui.cx.sys.shield.clone();
         // ---- how things stand
         let av = s.antivirus;
         let (col, t, b) = if !c.guard_on {
-            (rgb(0x8e8e93), "Simple Shell Defender is off", "Windows' own antivirus still protects your PC".to_string())
+            (rgb(0x8e8e93), "SimpleOS Defender is off", "Windows' own antivirus still protects your PC".to_string())
         } else if av == Some(false) {
-            (rgb(0xff9f0a), "Turn your antivirus back on", "Simple Shell Defender helps it, but can't replace it".into())
+            (rgb(0xff9f0a), "Turn your antivirus back on", "SimpleOS Defender helps it, but can't replace it".into())
         } else {
             (rgb(0x30b45a), "Your PC is looked after", match s.checked {
                 0 => "Works together with Windows' own antivirus".into(),
@@ -138,6 +138,6 @@ impl Settings {
             }
         }
         f.head(ui, "Good to know");
-        f.y += ui.c.para(r(f.x, f.y, f.w, 18.), "Simple Shell Defender looks for disguised files, commands that destroy backups or switch off protection, and programs that collect passwords. No antivirus catches everything, so keep Windows' own switched on, and keep a backup.", F(12.5, REG), th.text2, 18., 5, Al::L) + 10.;
+        f.y += ui.c.para(r(f.x, f.y, f.w, 18.), "SimpleOS Defender looks for disguised files, commands that destroy backups or switch off protection, and programs that collect passwords. No antivirus catches everything, so keep Windows' own switched on, and keep a backup.", F(12.5, REG), th.text2, 18., 5, Al::L) + 10.;
     }
 }

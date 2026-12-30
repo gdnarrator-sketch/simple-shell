@@ -1,5 +1,5 @@
 //! Typefaces that go with a look. The ones here are free and come from Google's font collection when somebody asks for
-//! them, checked against a fingerprint; they are used inside Simple Shell only and not installed anywhere.
+//! them, checked against a fingerprint; they are used inside SimpleOS only and not installed anywhere.
 use crate::config::{dir, Config, Look};
 use sha2::Digest;
 use std::path::PathBuf;

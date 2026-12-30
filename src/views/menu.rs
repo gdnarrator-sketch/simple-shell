@@ -16,6 +16,15 @@ pub struct Menu {
     pub levels: Vec<Level>,
     flash: Option<(usize, f32)>,
     armed: bool,
+    /// The Dock's menus point at their icon
+    tip: Option<(f32, f32)>,
+}
+/// The icon in the Dock whose menu is open.
+pub static OF: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+impl Drop for Menu {
+    fn drop(&mut self) {
+        if self.owner.starts_with("dock") { OF.lock().unwrap_or_else(|e| e.into_inner()).clear() }
+    }
 }
 fn item_h(i: &Item, row: f32) -> f32 {
     if i.sep {
@@ -28,7 +37,7 @@ fn item_h(i: &Item, row: f32) -> f32 {
 }
 /// Some items carry their symbol in every version, such as the places in Go.
 fn pictured(i: &Item, th: &crate::theme::Theme) -> bool {
-    i.icon.starts_with('!') || th.menu_icons && !i.icon.is_empty()
+    i.icon.starts_with(['!', '#']) || th.menu_icons && !i.icon.is_empty()
 }
 fn width(items: &[Item], th: &crate::theme::Theme) -> f32 {
     let ic = items.iter().any(|i| pictured(i, th));
@@ -77,8 +86,19 @@ impl Menu {
             x -= w / 2.;
             y -= h;
         }
+        let mut tip = None;
+        let w = if owner.starts_with("dock-") && cx.th.fam == Fam::Mac {
+            // it stands a little to the side, like a word somebody says
+            let t = (at.0 / cx.scale, at.1 / cx.scale);
+            tip = Some(t);
+            let w = w.max(200.);
+            (x, y) = match owner { "dock-l" => (t.0 + 9., t.1 - 27.), "dock-r" => (t.0 - 9. - w, t.1 - 27.), _ => (t.0 - 27., t.1 - 9. - h) };
+            w
+        } else { w };
         let q = fit_screen(r(x, y, w, h), cx);
-        Menu { owner: owner.into(), levels: vec![Level { items, q, hot: None, keys: false }], flash: None, armed: false }
+        // one that had to move too far points nowhere
+        let tip = tip.filter(|t| match owner { "dock-l" | "dock-r" => t.1 > q.y + 18. && t.1 < q.bottom() - 18., _ => t.0 > q.x + 18. && t.0 < q.right() - 18. });
+        Menu { owner: owner.into(), levels: vec![Level { items, q, hot: None, keys: false }], flash: None, armed: false, tip }
     }
     pub fn bounds(&self) -> R {
         let mut b = self.levels[0].q;
@@ -145,6 +165,10 @@ impl Menu {
                 ui.c.push(r(l.q.x - 60., l.q.y, l.q.w + 120., l.q.h + 60.), 1.);
                 ui.panel(r(l.q.x, l.q.y - 12., l.q.w, l.q.h + 12.), th.menu_r, th.glass_menu);
                 ui.c.pop()
+            } else if let Some(t) = self.tip.filter(|_| li == 0) {
+                let bd = ui.bd.clone();
+                ui.c.shadow(l.q, th.menu_r, 26., 6., Col::BLACK.a(if th.dark { 0.42 } else { 0.24 }));
+                ui.c.speech(l.q, th.menu_r, t, &bd, Glass { lens: th.glass_menu.lens.min(0.7), ..th.glass_menu }, Col::BLACK.a(if th.dark { 0.55 } else { 0.24 }))
             } else {
                 ui.panel(l.q, th.menu_r, th.glass_menu)
             }
@@ -222,7 +246,12 @@ impl Menu {
                 if ic {
                     // on the Mac, words without an icon start where the icons do
                     let dx = th.menu_icon - th.menu_text;
-                    if pictured(&it, &th) || th.fam != Fam::Mac {
+                    if let Some(c) = it.icon.strip_prefix('#') {
+                        let c = rgb(u32::from_str_radix(c, 16).unwrap_or(0));
+                        ui.c.circle(x + 7., q.cy(), 6.5, c);
+                        ui.c.ring(x + 7., q.cy(), 6.2, 0.6, Col::BLACK.a(0.12));
+                        x += 21.
+                    } else if pictured(&it, &th) || th.fam != Fam::Mac {
                         ui.c.sym_w(it.icon.trim_start_matches('!'), if th.fam == Fam::Mac { x + dx - 16. } else { x + 8. }, q.cy(), 15., ink.a(0.9), 2.);
                         x += dx;
                     }

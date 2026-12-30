@@ -28,16 +28,21 @@ pub struct Want {
     pub scene: Option<What>,
     pub fps: u32,
     pub still: bool,
+    /// In front of everything, as a screen saver
+    pub top: bool,
 }
-static WANT: Mutex<Want> = Mutex::new(Want { scene: None, fps: 30, still: false });
+static WANT: Mutex<Want> = Mutex::new(Want { scene: None, fps: 30, still: false, top: false });
 static NEWS: Condvar = Condvar::new();
 static BORN: std::sync::Once = std::sync::Once::new();
 static WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+static TOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Tells the painter what to show. Cheap to call often.
 pub fn want(w: Want) {
     let any = w.scene.is_some();
+    let top = w.top;
+    if TOP.swap(top, std::sync::atomic::Ordering::Relaxed) && !top { sink() }
     {
         let mut g = WANT.lock().unwrap();
         if *g == w {
@@ -58,7 +63,7 @@ pub fn failed() -> bool {
 /// The desktop just moved to the bottom: go below it again.
 pub fn sink() {
     let h = WINDOW.load(std::sync::atomic::Ordering::Relaxed);
-    if h != 0 {
+    if h != 0 && !TOP.load(std::sync::atomic::Ordering::Relaxed) {
         unsafe {
             let _ = SetWindowPos(HWND(h as *mut _), Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
         }
@@ -73,8 +78,10 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
             WM_CLOSE => LRESULT(0),
             WM_WINDOWPOSCHANGING => {
                 let p = &mut *(l.0 as *mut WINDOWPOS);
-                p.hwndInsertAfter = HWND_BOTTOM;
-                p.flags &= !SWP_NOZORDER;
+                if !TOP.load(std::sync::atomic::Ordering::Relaxed) {
+                    p.hwndInsertAfter = HWND_BOTTOM;
+                    p.flags &= !SWP_NOZORDER
+                }
                 LRESULT(0)
             }
             _ => DefWindowProcW(h, msg, w, l),
@@ -205,6 +212,14 @@ impl Stage {
         }
     }
 }
+/// Up in front while it is a screen saver. Our clock lies above it.
+fn lift(h: HWND) {
+    if TOP.load(std::sync::atomic::Ordering::Relaxed) { unsafe { let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }
+    else { unsafe { let _ = SetWindowPos(h, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } sink() }
+    LIFTED.store(true, std::sync::atomic::Ordering::Relaxed)
+}
+/// The scene has come up or gone down, so what belongs above it has to be put there once more.
+pub static LIFTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn run() {
     let mut stage: Option<Stage> = None;
     // starts where the still picture is, so the change goes unnoticed
@@ -212,6 +227,7 @@ fn run() {
     let mut last = Instant::now();
     let mut idle = Instant::now();
     let mut tries = 0;
+    let mut up = false;
     loop {
         let w = WANT.lock().unwrap().clone();
         let Some(n) = &w.scene else {
@@ -238,6 +254,7 @@ fn run() {
                         let _ = ShowWindow(s.h, SW_SHOWNOACTIVATE);
                     }
                     sink();
+                    lift(s.h);
                     stage = Some(s);
                     tries = 0;
                     FAILED.store(false, std::sync::atomic::Ordering::Relaxed)
@@ -264,6 +281,7 @@ fn run() {
             }
         }
         let s = stage.as_ref().unwrap();
+        if w.top != up { up = w.top; lift(s.h) }
         let (sw, sh) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
         let mut q = RECT::default();
         unsafe {

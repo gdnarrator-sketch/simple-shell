@@ -1,0 +1,8 @@
+{
+  "based_on": "cinnamon", "name": "Budgie", "version": "10", "blurb": "Linux desktop", "traits": "One slim dark panel, green accents, a menu with groups", "scene": "beams", "accent": ["#3f9f57", "#65c97e"],
+  "win_r": 4, "menu_r": 3, "item_r": 3, "panel_r": 3, "module_r": 4, "ctl_r": 3, "panel_h": 37,
+  "win": ["#ffffff", "#1e2023"], "win_alt": ["#f5f5f6", "#1a1c1f"], "toolbar": ["#e9eaec", "#292d33"],
+  "glass_side": { "color": ["#f2f2f3", "#1b1d20"] },
+  "glass_dock": { "color": "#151515", "alpha": 1 }, "glass_bar": { "color": "#151515", "alpha": 1 },
+  "glass_menu": { "color": ["#fafafa", "#2f343f"], "alpha": 1 }, "glass_module": { "color": ["#ffffff", "#242424"], "alpha": 1 }
+}

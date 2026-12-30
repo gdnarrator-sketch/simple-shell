@@ -6,7 +6,7 @@ Open it from **Settings > Themes > Theme Maker**, from **Edit** under one of you
 
 ## Make your first theme
 
-1. On **Start**, pick a look to begin from. Every look in Simple Shell is there, exactly as it is, plus six finished themes to take apart.
+1. On **Start**, pick a look to begin from. Every look in SimpleOS is there, exactly as it is, plus six finished themes to take apart.
 2. Go through the pages on the left and move things. Turn on **Show on my desktop** to wear the theme while you work.
 3. Choose **Light**, **Dark** or **Both** at the top, to change the two versions on their own or together.
 4. On **Save and share**, name it and press **Save**. It then appears in **Settings > Themes**.
@@ -143,13 +143,13 @@ Each piece of glass has its own color, how solid it is, how solid it gets with *
 
 Under it you choose one of four icon styles (default, dark, clear or tinted) and the tint.
 
-You can also bring your own icons: for the Simple Shell mark in the corner, for the file manager, the app launcher, Settings and the trash, and for every app in the Dock or taskbar. Click one on the page and pick a picture. HEIC, ICO, PNG, WEBP, JPG, GIF, BMP, TIFF, SVG, ICNS, TGA and QOI all work, and see-through parts stay see-through. They travel with the theme.
+You can also bring your own icons: for the SimpleOS mark in the corner, for the file manager, the app launcher, Settings and the trash, and for every app in the Dock or taskbar. Click one on the page and pick a picture. HEIC, ICO, PNG, WEBP, JPG, GIF, BMP, TIFF, SVG, ICNS, TGA and QOI all work, and see-through parts stay see-through. They travel with the theme.
 
 ### Wallpaper
 
 Any built-in picture, or one of your own. A HEIC file is best, since one file can hold a picture for light mode and one for dark. You can also choose the two on their own.
 
-A picture you choose here travels with the theme. Simple Shell writes it again first, so the place, date and camera that photos carry inside are left out.
+A picture you choose here travels with the theme. SimpleOS writes it again first, so the place, date and camera that photos carry inside are left out.
 
 ### Behavior
 
@@ -159,6 +159,9 @@ These come along with a theme and go away with it. When someone turns the theme 
 |---|---|
 | `mode` | Light, dark, or by the time of day |
 | `icon_style`, `icon_shade`, `icon_tint` | How app icons look |
+| `multi`, `mark`, `mark_own` | A color of its own for every app, and the color behind selected text |
+| `folder_color`, `folder_own` | The color of folders: 0 is automatic, 1 to 8 are the accent colors, 9 is your own |
+| `side_size`, `wall_tint` | How large symbols in sidebars are, and whether windows take on a breath of the wallpaper |
 | `glass` | How solid all glass is |
 | `dock_size`, `dock_mag`, `dock_mag_size` | Icon size, and how much icons grow under the pointer |
 | `dock_pos`, `dock_autohide` | Which edge the Dock is on, and whether it hides |
@@ -195,7 +198,7 @@ They are in **Settings > Themes** and on the Theme Maker's **Start** page. Nothi
 
 **Save and share** writes one `.sstheme` file to your Downloads folder, with your pictures inside if it has any. Send it to anyone. They open it with **Open a theme file…** on the same page, or put it in the `themes` folder.
 
-A theme file holds settings and pictures, and nothing else. It can't run code, open files, use the network or see who you are, and Simple Shell drops anything in it that it doesn't know or that is out of range. So a theme from a stranger can be ugly, but it can't be dangerous.
+A theme file holds settings and pictures, and nothing else. It can't run code, open files, use the network or see who you are, and SimpleOS drops anything in it that it doesn't know or that is out of range. So a theme from a stranger can be ugly, but it can't be dangerous.
 
 ## For the curious
 

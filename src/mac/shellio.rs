@@ -48,13 +48,13 @@ pub fn drives() -> Vec<Drive> {
         let link = std::fs::read_link(e.path()).map_or(false, |t| t == Path::new("/"));
         let root = if link { "/".to_string() } else { e.path().to_string_lossy().into() };
         if let Some((total, free)) = space(&root).filter(|s| s.0 > 0) {
-            v.push(Drive { root, name, total, free })
+            v.push(Drive { root, name, total, free, out: true })
         }
     }
     v.sort_by_key(|d| d.root != "/");
     if v.is_empty() {
         let (total, free) = space("/").unwrap_or((1, 0));
-        v.push(Drive { root: "/".into(), name: "Macintosh HD".into(), total, free })
+        v.push(Drive { root: "/".into(), name: "Macintosh HD".into(), total, free, out: false })
     }
     v
 }

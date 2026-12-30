@@ -283,11 +283,11 @@ impl Toast {
     }
     /// Offers a new version and stays until it is answered.
     pub fn update(version: &str) -> Toast {
-        Toast { icon: "download".into(), ask: Some(Cmd::UpdateInstall), ..Toast::new("Software Update", "Do you wish to update?", &format!("Simple Shell {} is ready to install.", crate::update::pretty(version))) }
+        Toast { icon: "download".into(), ask: Some(Cmd::UpdateInstall), ..Toast::new("Software Update", "Do you wish to update?", &format!("SimpleOS {} is ready to install.", crate::update::pretty(version))) }
     }
-    /// A word from Simple Shell Defender, with a question if there is one: the label and action of each button.
+    /// A word from SimpleOS Defender, with a question if there is one: the label and action of each button.
     pub fn shield(title: &str, body: &str, ask: Option<((String, Cmd), (String, Cmd))>) -> Toast {
-        let mut t = Toast { icon: "shield".into(), ..Toast::new("Simple Shell Defender", title, body) };
+        let mut t = Toast { icon: "shield".into(), ..Toast::new("SimpleOS Defender", title, body) };
         if let Some((y, n)) = ask {
             t.words = (y.0, n.0);
             (t.ask, t.no) = (Some(y.1), Some(n.1))
@@ -388,7 +388,8 @@ impl Toast {
                 ui.c.circle(c.cx(), c.cy(), 9.5, (if th.dark { rgb(0x4a4a4d) } else { rgb(0xe6e6e8) }).a(t));
                 ui.c.sym_w("x", c.cx(), c.cy(), 11., th.text.a(0.75 * t), 2.8);
                 if ui.click(hid("tst", 9), c).clicked {
-                    no = true
+                    // closing the word of an alarm stops it
+                    if self.icon == "alarm-clock" { yes = true } else { no = true }
                 }
             }
         }

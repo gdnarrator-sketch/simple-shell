@@ -1,5 +1,54 @@
 # What's new
 
+## 27 Beta 1
+
+The first version of **SimpleOS**, which carries on from Simple Shell. This is a beta: a lot in it is new and has met few PCs so far. Inside it is version 0.8. Your settings, themes, plugins and `.sse` apps come along, and so does the look you use.
+
+- **SimpleOS 27 wears the newest macOS look.** Our own SimpleOS look is one click away in Settings > Themes. Every other look is free in the Theme Store, with a new one: Budgie
+- **News**: the front page of your country, from its own papers and broadcasters. Your PC asks them itself, nobody sorts the stories for you, and you can add any feed
+- **Simple Paint**: brushes, layers and filling, and frames that turn into a film. Export as PNG, JPEG, GIF or MP4, free and at full size
+- **Clock**: the world with day and night, alarms, several timers at once, and a stopwatch with laps. The stopwatch can stay in front of a game in full screen: Ctrl+Alt+S starts and stops it, Ctrl+Alt+L is a lap
+- **Settings in a new order**, with filled icons. **Displays** shows your screens and sets the size of everything, HDR and the refresh rate. Simple Motion is the fastest your display can do
+- **Mail**: your own mailboxes in one window, straight from your provider. Pictures from the internet stay out, so nobody can tell that you read something. Summarize picks the sentences that matter, on your PC
+- **Simple Drive**: a folder that is the same on all your PCs, encrypted before it leaves them, in storage you choose. It asks before many files disappear, and never takes over your Desktop or Documents
+- **Fifteen everyday apps**, all on your PC and without an account: **Notes**, **Reminders** (it understands “tomorrow 9am”), **Calendar** (follows other calendars, reads .ics files), **Contacts**, **Weather**, **Music**, **Photos** with simple edits that never touch the original, **Text Editor** with colors for code, **Reader** for PDFs, e-books and comics with marks and your signature, **Recorder**, **Camera**, **Passwords** with the codes of two-step sign-in, **Games** and **Tips**. Right-click a file in Finder to open it in the one made for it
+- **Simple Account** has a page of its own: your information, sign-in and security, Family, your devices, and which apps know your name. **Sign in with Simple** lets an `.sse` app ask for your name, and only you say yes
+- **General is tidier**: Lock Screen, Security, Performance, Plugins and Wayfarer moved into it, beside the new SimpleCare & Warranty, AutoFill & Passwords and Startup Disk
+- **The bar on top is clear**: the wallpaper shows through it as it is, and no window can slide under it any more
+- **A new Spotlight**, and the Windows key opens it. It finishes what you type, finds apps, files, notes, reminders, dates and people, runs actions such as dark mode or a screenshot, and keeps what you copied. Tab goes on inside the app
+- **The apps that sit beside Windows' clock** are in the bar, with their own menus, so you never need Windows' taskbar
+- **A new Wi-Fi menu**: known and other networks, this PC as a hotspot, and joining by name
+- **Glass swells instead of fading**: Control Center, menus and other panels bend the light a little at first, then more and more, until the glass is all there
+- **Simple Design**: frames, shapes, a pen for curves, text on lines, pictures, layers, auto layout, combined shapes, color adjustments and blending, in one simple window. **Liquid Glass is a property** of every shape, with sliders for refraction, depth, frost, dispersion and light. Click through a design like a real app, copy CSS or SVG, export PNG, JPEG or SVG. A helper on your PC makes screens and changes them when you ask
+- **Small pictures of an app's windows** above its icon in the Dock, if you turn them on
+- **A light in the bar** says when an app uses your microphone or camera, and which one
+- **The wheel over an icon in the Dock** makes only that app louder or quieter
+- **Your timer runs in the island**, and in a bubble beside it while music plays
+- **Glass in a color of your choice**, and banners, a quiet list or nothing for each app that sends notifications
+- **Moving a file onto one of the same name** asks in our own window: replace, keep both or stop
+- **The Dock's glass bends what is under it**, windows and films included, not only the wallpaper. Hold an icon and its menu comes up, the same one a right click opens
+- **New window buttons**, clear ones in windows behind others, and gray ones with the Graphite color
+- **Appearance** has colors for selected text and folders, the size of sidebar symbols, and when scroll bars show
+- **Wi-Fi** in Settings shows known and other networks, joins and forgets them. **Software Update** can wait until the night
+- **Simple Tone**: white gets a little warmer as the day ends
+- **A new logo**, in the bar, on the start screen and on the program itself
+- **Finder, drawn anew**: Recents and Shared at the side, folders that open in place, groups, a gallery, tags in seven colors, and smart folders that fill themselves. **Applications** shows every app; drop an `.sse` file on it to add one
+- **The Apps button** opens all your apps under a search field, by sort, with the ones you use most on top. Typing finds notes, dates and files too
+- **From light to dark without a jump**: the whole screen dissolves into the new look, other apps included
+- **Several desktops**, each with its own windows. Win+Ctrl+D makes one, Win+Ctrl and an arrow goes to the next. Drag windows between them in Mission Control, and give an app a desktop of its own in the Dock
+- **Focus** in different kinds: who still gets through, when it comes by itself, and whether the screen goes dark with it
+- **Shortcuts**: several steps with one click, a key, at a time, or when an app opens
+- **Screen Time** for each app, with limits. It is counted on your PC and stays there
+- **Text replacement**: short words that become long ones, in every app
+- **Screen savers** from the live wallpapers or your own pictures, **zoom** with Win and +, color filters, stronger contrast and less transparency
+- **Clear icons** that let the wallpaper through
+- **App Store**: Simple Design, Simple Cut Professional and well-known Windows apps, with updates in one place. Windows apps come through winget, from their makers
+- **Simple Cut Professional**: a video editor that is easy to start with. Choose its layout: our own, or one that feels like the big editors. Titles, transitions, color wheels, sound that ducks under voices, film without loss, and a helper that works on your PC
+- **Simple Player**: all your videos in one place. It goes on where you stopped, and brings in films from a link if you may have them
+- **Work on a design together**: share a code, and everybody's pointer and changes show up live, encrypted. No limit on people
+- **Storage** shows what fills your disk, by kind, and can empty the Recycle Bin by itself
+- SimpleOS is for Windows only
+
 ## 0.75
 
 The biggest version so far, and the last one of Simple Shell. **SimpleOS** carries on from 0.8, on Windows, with the newest macOS look and everything you added: your themes, plugins and `.sse` apps. Simple Shell stays here for everybody who loves it, and what you have installed keeps working.

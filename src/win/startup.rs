@@ -1,4 +1,4 @@
-//! What opens at sign-in, Simple Shell's own entry among the installed apps, and the way out.
+//! What opens at sign-in, SimpleOS's own entry among the installed apps, and the way out.
 use super::shellio::hs;
 use super::update::{elevated, wait_for};
 use crate::config::dir;
@@ -49,6 +49,25 @@ pub fn list() -> Vec<StartApp> {
     v.sort_by_key(|s| s.name.to_lowercase());
     v
 }
+/// Lets an app open at sign-in, or takes that back. Only an entry made here is ever removed.
+pub fn own(name: &str, path: &str, on: bool) -> bool {
+    let name: String = name.chars().filter(|c| !c.is_control() && *c != '\\').take(80).collect();
+    if name.is_empty() || name == "SimpleShell" || path.contains('"') { return false }
+    // programs start by themselves, everything else the way a double-click would
+    let line = if path.to_lowercase().ends_with(".exe") { format!("\"{path}\"") } else { format!("explorer.exe \"{path}\"") };
+    let was = super::sysinfo::reg_str(HKEY_CURRENT_USER, RUN, &name);
+    unsafe {
+        if on {
+            if was.is_some_and(|w| w != line) { return false }
+            let v: Vec<u16> = line.encode_utf16().chain([0]).collect();
+            let ok = RegSetKeyValueW(HKEY_CURRENT_USER, &hs(RUN), &hs(&name), REG_SZ.0, Some(v.as_ptr() as *const _), v.len() as u32 * 2).is_ok();
+            if ok { set(&format!("me|Run|{name}"), true); }
+            ok
+        } else {
+            was != Some(line) || RegDeleteKeyValueW(HKEY_CURRENT_USER, &hs(RUN), &hs(&name)).is_ok()
+        }
+    }
+}
 /// Switches one on or off the way Task Manager does. Nothing is deleted.
 pub fn set(id: &str, on: bool) -> bool {
     let mut p = id.splitn(3, '|');
@@ -73,9 +92,9 @@ pub fn register() {
         let v: Vec<u16> = v.encode_utf16().chain([0]).collect();
         let _ = RegSetKeyValueW(HKEY_CURRENT_USER, &hs(APP), &hs(n), REG_SZ.0, Some(v.as_ptr() as *const _), v.len() as u32 * 2);
     };
-    put("DisplayName", "Simple Shell");
+    put("DisplayName", "SimpleOS");
     put("DisplayVersion", crate::update::pretty(crate::update::VERSION).as_ref());
-    put("Publisher", "Simple Shell");
+    put("Publisher", "SimpleOS");
     put("DisplayIcon", &me);
     put("URLInfoAbout", "https://github.com/gdnarrator-sketch/simple-shell");
     put("UninstallString", &format!("\"{me}\" --uninstall"));
@@ -113,9 +132,9 @@ pub fn leave(wipe: bool) {
         }
         let to = std::env::temp_dir().join(format!("simple-shell-removed-{}.exe", std::process::id()));
         if std::fs::rename(&me, to).is_err() {
-            let t = hs(&format!("Simple Shell is off, and its settings in Windows are gone. The program itself is still here; you can delete it now:\n\n{}", me.display()));
+            let t = hs(&format!("SimpleOS is off, and its settings in Windows are gone. The program itself is still here; you can delete it now:\n\n{}", me.display()));
             unsafe {
-                MessageBoxW(None, &t, w!("Simple Shell"), MB_OK | MB_ICONINFORMATION);
+                MessageBoxW(None, &t, w!("SimpleOS"), MB_OK | MB_ICONINFORMATION);
             }
         }
     }
@@ -128,7 +147,7 @@ pub fn asked() {
             let _ = PostMessageW(Some(h), WM_APP + 41, Default::default(), Default::default());
             return;
         }
-        let r = MessageBoxW(None, w!("Uninstall Simple Shell?\n\nYour settings and themes stay on this PC in case you come back. Windows Defender keeps protecting it."), w!("Simple Shell"), MB_YESNO | MB_ICONQUESTION);
+        let r = MessageBoxW(None, w!("Uninstall SimpleOS?\n\nYour settings and themes stay on this PC in case you come back. Windows Defender keeps protecting it."), w!("SimpleOS"), MB_YESNO | MB_ICONQUESTION);
         if r != IDYES {
             return;
         }
@@ -136,7 +155,7 @@ pub fn asked() {
     super::desk::restore();
     if let Err(e) = undo() {
         unsafe {
-            MessageBoxW(None, &hs(&e), w!("Simple Shell"), MB_OK | MB_ICONWARNING);
+            MessageBoxW(None, &hs(&e), w!("SimpleOS"), MB_OK | MB_ICONWARNING);
         }
         return;
     }

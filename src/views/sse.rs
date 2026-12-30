@@ -4,7 +4,7 @@ use crate::config::Fam;
 use crate::gfx::*;
 use crate::plugins::Effect;
 use crate::sse::{App, Info, Package, Wish};
-use crate::sys::Cmd;
+use crate::sys::{Cmd, Popup};
 use crate::theme::Theme;
 use crate::ui::*;
 use std::sync::mpsc;
@@ -111,6 +111,7 @@ impl Sse {
                             Wish::Title(t) => self.title = t,
                             Wish::Notify(t, b) => self.wants.push(Effect::Notify(self.info.name.clone(), t, b)),
                             Wish::Open(u) => self.wants.push(Effect::Open(u)),
+                            Wish::SignIn => ui.cx.send(ask_name(&self.info)),
                             Wish::Copy(t) => ui.cx.send(Cmd::CopyText(t)),
                         }
                     }
@@ -137,4 +138,10 @@ impl Sse {
         end(ui, q);
         act
     }
+}
+/// The question whether an app may know the account's name.
+fn ask_name(i: &crate::sse::Info) -> Cmd {
+    let signed = crate::sender::get().is_some_and(|e| e.view.lock().unwrap().phase == crate::sender::engine::Phase::Ready);
+    if !signed { return Cmd::Show(Popup::Alert("Sign in with Simple".into(), format!("{} would like to know who you are. You need a Simple account for that.", i.name), "Set Up…".into(), Box::new(Cmd::Settings("Simple Account".into())))) }
+    Cmd::Show(Popup::Alert(format!("Sign in to {} with Simple?", i.name), "It gets your name with its number, and nothing else: no password, no messages, no birthday, no key. You can take it back in Settings under Simple Account.".into(), "Sign In".into(), Box::new(Cmd::App("sse-name".into(), format!("{}\n{}", i.id, i.name)))))
 }

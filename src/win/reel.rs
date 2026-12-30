@@ -174,6 +174,37 @@ fn record(q: (i32, i32, i32, i32), path: &Path, end: &AtomicBool) -> Result<()> 
         out.w.Finalize()
     }
 }
+/// Pictures one after the other, each for as long as `fps` says.
+pub fn film(to: &Path, l: &[Arc<crate::gfx::Pixmap>], fps: f32) -> std::result::Result<(), String> {
+    super::shellio::com();
+    let Some(f) = l.first() else { return Err("there are no frames".into()) };
+    let (w, h) = size(f.width() as i32, f.height() as i32);
+    let go = || -> Result<()> {
+        let o = Writer::new(to, w, h)?;
+        let mut px = vec![255u8; (w * h * 4) as usize];
+        let all = (l.len() as f32 / fps * RATE as f32).ceil().max(1.) as usize;
+        let mut was = usize::MAX;
+        for n in 0..all {
+            let i = ((n as f32 / RATE as f32 * fps) as usize).min(l.len() - 1);
+            if i != was {
+                // on white, and in the size the encoder can do
+                let mut p = crate::gfx::Pixmap::new(w, h).ok_or(Error::from(E_OUTOFMEMORY))?;
+                p.fill(tiny_skia::Color::WHITE);
+                let t = tiny_skia::Transform::from_scale(w as f32 / f.width() as f32, h as f32 / f.height() as f32);
+                let q = tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, ..Default::default() };
+                p.draw_pixmap(0, 0, (*l[i]).as_ref(), &q, t, None);
+                for (d, s) in px.chunks_exact_mut(4).zip(p.data().chunks_exact(4)) { d.copy_from_slice(&[s[2], s[1], s[0], 255]) }
+                was = i
+            }
+            o.add(n as i64 * 10_000_000 / RATE as i64, |d| crate::film::nv12(&px, w as usize, h as usize, d))?
+        }
+        unsafe { o.w.Finalize() }
+    };
+    go().map_err(|e| {
+        let _ = std::fs::remove_file(to);
+        if e.code() == HRESULT::from_win32(ERROR_MOD_NOT_FOUND.0) { "this edition of Windows has no video encoder. Microsoft's free Media Feature Pack adds it".into() } else { e.message() }
+    })
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,6 +238,21 @@ mod tests {
         let (a, b) = (at(160, 40), at(160, 200));
         eprintln!("{a:?} {b:?}");
         assert!(a.0 > 190 && a.2 < 70 && b.2 > 190 && b.0 < 70, "{a:?} {b:?}");
+    }
+    #[test]
+    fn paintings_become_a_film() {
+        let p = std::env::temp_dir().join(format!("ss-paint-{}.mp4", std::process::id()));
+        let mut a = crate::gfx::Pixmap::new(300, 200).unwrap();
+        a.fill(tiny_skia::Color::from_rgba8(230, 20, 20, 255));
+        match film(&p, &[Arc::new(a)], 4.) {
+            Ok(()) => {
+                let f = crate::win::film::frame(&p).unwrap();
+                let c = f.pixel(150, 100).unwrap();
+                assert!((f.width(), f.height()) == (300, 200) && c.red() > 190 && c.blue() < 70)
+            }
+            Err(e) => eprintln!("no encoder here: {e}"),
+        }
+        let _ = std::fs::remove_file(p);
     }
     #[test]
     fn records_the_screen() {

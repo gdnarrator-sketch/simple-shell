@@ -244,6 +244,11 @@ fn flow(ch: &[char], f: F, w: f32) -> Vec<(usize, usize)> {
 }
 /// Writing on several lines. Enter sends, Shift and Enter begins a new line. Gives back whether to send.
 fn area(ui: &mut Ui, id: u64, q: R, s: &mut String, hint: &str, f: F, lh: f32) -> bool {
+    paper(ui, id, q, s, hint, f, lh, false)
+}
+/// The same for whole letters, where Enter is a new line.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn paper(ui: &mut Ui, id: u64, q: R, s: &mut String, hint: &str, f: F, lh: f32, long: bool) -> bool {
     let th = ui.cx.th.clone();
     let resp = ui.click(id, q);
     let mut ch: Vec<char> = s.chars().collect();
@@ -271,7 +276,7 @@ fn area(ui: &mut Ui, id: u64, q: R, s: &mut String, hint: &str, f: F, lh: f32) -
             false
         };
         let put = |ch: &mut Vec<char>, m: &mut Mem, c: char| {
-            if ch.len() < 4000 {
+            if ch.len() < if long { 100_000 } else { 4000 } {
                 ch.insert(m.caret, c);
                 m.caret += 1
             }
@@ -281,7 +286,7 @@ fn area(ui: &mut Ui, id: u64, q: R, s: &mut String, hint: &str, f: F, lh: f32) -
             let n = line_at(ui.m.caret, &l);
             let x = measure(&ch[l[n].0..ui.m.caret.clamp(l[n].0, l[n].1.max(l[n].0))].iter().collect::<String>(), f);
             match k {
-                Key::Enter if ui.i.shift => {
+                Key::Enter if ui.i.shift || long => {
                     wipe(&mut ch, ui.m);
                     put(&mut ch, ui.m, '\n')
                 }
@@ -345,7 +350,7 @@ fn area(ui: &mut Ui, id: u64, q: R, s: &mut String, hint: &str, f: F, lh: f32) -
         let b = r(q.x, q.y + (i - top) as f32 * lh, q.w, lh);
         let t: String = ch[l.0..l.1].iter().collect();
         if on && ui.m.sel_all {
-            ui.c.rr(r(b.x, b.y, measure(&t, f), lh), 2., th.accent.a(0.32))
+            ui.c.rr(r(b.x, b.y, measure(&t, f), lh), 2., th.mark)
         }
         ui.c.text_at(b.x, b.cy() + f.0 * 0.364, &t, f, th.text);
         if on && !ui.m.sel_all && line_at(caret, &lines) == i && crate::clock::millis() / 530 % 2 == 0 {
@@ -578,7 +583,7 @@ impl Sender {
                     let p = if self.secret { std::mem::take(&mut self.pass) } else { String::new() };
                     self.e.send(Do::Join(n, p, b))
                 }
-                _ => self.err("iSender is for people of 13 and older. Everything else in Simple Shell is yours all the same."),
+                _ => self.err("iSender is for people of 13 and older. Everything else in SimpleOS is yours all the same."),
             }
         }
         if text_link(ui, hid("sd-l", 0), q.cx(), y + 72., "I already have an account") {
@@ -1384,7 +1389,7 @@ impl Sender {
     fn channels(&mut self, ui: &mut Ui, l: R, v: &View) {
         let th = ui.cx.th.clone();
         let mut y = l.y + 4.;
-        ui.c.text(r(l.x + 18., y, l.w - 30., 24.), "Simple Shell community", F(11.5, SEMI), th.text2, Al::L);
+        ui.c.text(r(l.x + 18., y, l.w - 30., 24.), "SimpleOS community", F(11.5, SEMI), th.text2, Al::L);
         y += 26.;
         for (i, (n, s, _, team)) in CHANNELS.iter().enumerate() {
             let b = r(l.x + 8., y, l.w - 16., 36.);
@@ -1921,7 +1926,7 @@ impl Sender {
                 let kid = v.band().minor();
                 let b = card(ui, q, 460., if kid { 396. } else { 310. });
                 ui.c.text(r(b.x + 20., b.y + 22., b.w - 40., 26.), &format!("Report {}", v.name(&k)), F(17.5, SEMI), th.text, Al::C);
-                ui.c.para(r(b.x + 36., b.y + 52., b.w - 72., 18.), if kid { "The administrators see what this person wrote, but not who reported it. You did nothing wrong." } else { "The administrators of Simple Shell see what this person wrote and decide what happens." }, F(12.8, REG), th.text2, 18., 3, Al::C);
+                ui.c.para(r(b.x + 36., b.y + 52., b.w - 72., 18.), if kid { "The administrators see what this person wrote, but not who reported it. You did nothing wrong." } else { "The administrators of SimpleOS see what this person wrote and decide what happens." }, F(12.8, REG), th.text2, 18., 3, Al::C);
                 let l = ["Sexual or inappropriate", "Harassing or threatening me", "Spam or a scam", "Pretends to be somebody else"];
                 for (i, t) in l.iter().enumerate() {
                     let g = r(b.x + 30., b.y + 98. + i as f32 * 34., b.w - 60., 32.);

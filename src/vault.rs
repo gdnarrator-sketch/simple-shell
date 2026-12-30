@@ -1,5 +1,5 @@
 //! Small secrets kept where the system keeps passwords: Windows' credential vault, or the Mac's keychain.
-/// Everything Simple Shell keeps there is under names that begin like this.
+/// Everything SimpleOS keeps there is under names that begin like this.
 #[cfg(any(windows, target_os = "macos"))]
 const NAME: &str = "SimpleShell";
 
@@ -88,8 +88,9 @@ mod os {
 }
 pub use os::{drop, get, put};
 /// The names in use, so uninstalling can take them along.
-pub const KEYS: &[&str] = &["isender"];
+pub const KEYS: &[&str] = &["isender", "drive", "drive-key"];
 pub fn forget() {
+    for a in crate::config::Config::load().mail { drop(&format!("mail:{}", a.mail)) }
     for k in KEYS {
         drop(k)
     }

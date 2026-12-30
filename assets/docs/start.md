@@ -1,4 +1,4 @@
-# Make things for Simple Shell
+# Make things for SimpleOS
 
 There are two kinds of add-on. Both are a folder with two small text files, so any text editor will do.
 

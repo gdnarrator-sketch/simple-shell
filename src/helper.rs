@@ -21,6 +21,7 @@ pub enum Hint {
     Break(u32),
     Charged(u8),
     Dark,
+    Saver,
 }
 impl Helpers {
     /// Called about once a second. `idle` is how long nobody has touched anything, `busy` that a game, a film or a
@@ -51,7 +52,8 @@ impl Helpers {
             _ => {}
         }
         let plugged = s.battery.is_none_or(|b| b.1);
-        if c.aod && !busy && (plugged || c.aod_battery) && idle >= Duration::from_secs(c.aod_after.max(1) as u64 * 60) {
+        if !c.saver.is_empty() && !busy && plugged && idle >= Duration::from_secs(c.saver_after.max(1) as u64 * 60) { v.push(Hint::Saver) }
+        else if c.aod && !busy && (plugged || c.aod_battery) && idle >= Duration::from_secs(c.aod_after.max(1) as u64 * 60) {
             v.push(Hint::Dark)
         }
         v

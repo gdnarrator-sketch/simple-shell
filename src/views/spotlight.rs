@@ -2,6 +2,8 @@ use crate::gfx::*;
 use crate::sys::*;
 use crate::ui::*;
 use std::sync::{Arc, Mutex};
+mod glass;
+mod grid;
 
 pub struct Hit {
     group: &'static str,
@@ -24,6 +26,23 @@ pub struct Spotlight {
     kinds: Vec<&'static str>,
     sel: usize,
     pub index: Index,
+    /// The glass one: seconds since it opened, how far its list is out, and which part or app it looks in
+    t: f32,
+    shown: f32,
+    part: usize,
+    inside: Option<(String, String)>,
+    /// The second lines of the answers
+    subs: Vec<String>,
+    mine: Option<Vec<glass::Mine>>,
+    /// One of the four parts was chosen with the arrow keys
+    picked: bool,
+    /// The microphone is on
+    hears: bool,
+    /// Opened from the Apps button: all apps are under it. Which sort of them, how far the sorts are moved, and the menu
+    grid: bool,
+    sort: Option<usize>,
+    chips: f32,
+    menu: bool,
 }
 /// Walks the user's folders in the background so file search is instant.
 pub fn build_index(ix: Index) {
@@ -171,6 +190,8 @@ impl Spotlight {
         h
     }
     pub fn bounds(&self, cx: &Cx) -> R {
+        if self.grid { return Self::grid_bounds(cx) }
+        if cx.th.liquid && cx.th.fam == crate::config::Fam::Mac { return Self::glass_bounds(cx) }
         if cx.th.aqua() {
             // a menu under the bar's magnifier
             return r(cx.screen.0 - 560., cx.th.bar_h, 560., (cx.screen.1 - cx.th.bar_h - 10.).min(700.));
@@ -417,6 +438,7 @@ impl Spotlight {
         }
     }
     pub fn draw(&mut self, ui: &mut Ui) {
+        if ui.cx.th.liquid && ui.cx.th.fam == crate::config::Fam::Mac { return self.draw_glass(ui) }
         let th = ui.cx.th.clone();
         let b = self.bounds(ui.cx);
         if self.q != self.last {

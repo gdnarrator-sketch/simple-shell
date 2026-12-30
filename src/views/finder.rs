@@ -5,6 +5,7 @@ use crate::plat;
 use crate::sys::*;
 use crate::config::Fam;
 use crate::theme::Sidebar;
+use crate::labels;
 use crate::ui::*;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -14,14 +15,22 @@ use std::time::SystemTime;
 pub mod files;
 #[path = "classic.rs"]
 pub mod classic;
+#[path = "shelf.rs"]
+pub mod shelf;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Entry {
     pub name: String,
     pub path: String,
     pub dir: bool,
     pub size: u64,
     pub time: Option<SystemTime>,
+    /// When it came here
+    pub added: Option<SystemTime>,
+    /// An app rather than a file: its key, and where it is
+    pub app: Option<(String, String)>,
+    /// How far inside a folder that was opened in place
+    pub depth: u8,
 }
 type Loaded = Arc<Mutex<Option<Result<Vec<Entry>, String>>>>;
 struct Column {
@@ -33,6 +42,7 @@ struct Column {
 enum Sort {
     Name,
     Date,
+    Added,
     Size,
     Kind,
 }
@@ -57,6 +67,8 @@ pub struct Finder {
     ate: bool,
     look: Option<LookAt>,
     info: Option<Entry>,
+    /// The search that is being made into a folder
+    smart: Option<labels::Smart>,
     cols: Vec<Column>,
     load: Option<Loaded>,
     stamp: Option<SystemTime>,
@@ -70,6 +82,16 @@ pub struct Finder {
     names: String,
     /// Open ribbon tab, Windows 10 only
     tab: usize,
+    /// The glass looks: folders opened in place, how things are grouped, where each group begins, and which date is shown
+    glass: bool,
+    unfold: BTreeSet<String>,
+    group: u8,
+    heads: Vec<(usize, String)>,
+    changed: bool,
+    /// The list is what is seen, so folders can be open in it
+    tree: bool,
+    /// The list of apps that is shown
+    shown: usize,
 }
 struct LookAt {
     path: String,
@@ -80,6 +102,7 @@ pub fn kind(e: &Entry) -> String {
     if e.dir {
         return "Folder".into();
     }
+    if e.app.is_some() { return "Application".into() }
     let x = e.name.rsplit_once('.').map(|x| x.1.to_lowercase()).unwrap_or_default();
     match x.as_str() {
         "" => "Document".into(),
@@ -90,8 +113,28 @@ pub fn kind(e: &Entry) -> String {
         "pdf" => "PDF Document".into(),
         "zip" | "7z" | "rar" => format!("{} archive", x.to_uppercase()),
         "mp3" | "wav" | "flac" | "m4a" => format!("{} audio", x.to_uppercase()),
-        "mp4" | "mkv" | "mov" | "avi" => format!("{} movie", x.to_uppercase()),
+        "mp4" | "m4v" => "MPEG-4 movie".into(),
+        "mov" => "QuickTime movie".into(),
+        "mkv" | "avi" | "webm" => format!("{} movie", x.to_uppercase()),
+        "sse" => "SimpleOS App".into(),
+        "iso" | "dmg" | "img" => "Disk Image".into(),
+        "doc" | "docx" => "Word Document".into(),
+        "xls" | "xlsx" => "Spreadsheet".into(),
+        "ppt" | "pptx" => "Presentation".into(),
+        "simpledesign" => "Simple Design Project".into(),
+        "simplecut" => "Simple Cut Project".into(),
+        "blend" => "Blender File".into(),
+        "rbxl" | "rbxlx" => "Roblox Experience".into(),
         _ => format!("{} file", x.to_uppercase()),
+    }
+}
+/// The tags of a file, one behind the other. They end at `x`, or begin there.
+fn dots(ui: &mut Ui, x: f32, cy: f32, l: &[u8], back: Col, ends: bool) {
+    let n = l.len().min(3);
+    for (i, t) in l.iter().rev().take(3).enumerate() {
+        let x = if ends { x - (n - 1 - i) as f32 * 4.5 } else { x + i as f32 * 4.5 };
+        ui.c.circle(x, cy, 5.4, back);
+        ui.c.circle(x, cy, 4.4, rgb(labels::TAGS[*t as usize % 7].1))
     }
 }
 /// Finder ordering: digits compare by value, case is ignored.
@@ -129,10 +172,23 @@ pub fn natural(a: &str, b: &str) -> std::cmp::Ordering {
 }
 fn read(path: &str, hidden: bool) -> Result<Vec<Entry>, String> {
     if path == "trash:" {
-        return Ok(plat::trash_items().into_iter().map(|(name, path)| Entry { dir: Path::new(&path).is_dir(), name, path, size: 0, time: None }).collect());
+        return Ok(plat::trash_items().into_iter().map(|(name, path)| Entry { dir: Path::new(&path).is_dir(), name, path, ..Default::default() }).collect());
     }
+    let known = |p: &Path| { let m = p.metadata().ok(); m.map(|m| Entry { name: p.file_name().unwrap_or_default().to_string_lossy().into(), path: p.to_string_lossy().into(), dir: m.is_dir(), size: if m.is_dir() { 0 } else { m.len() }, time: m.modified().ok(), added: shelf::made(p), ..Default::default() }) };
+    if let Some(n) = path.strip_prefix("tag:") {
+        let mut v: Vec<Entry> = labels::tagged(n.parse().unwrap_or(0)).iter().filter_map(|p| known(Path::new(p))).collect();
+        v.sort_by(|a, b| natural(&a.name, &b.name));
+        return Ok(v)
+    }
+    if let Some(n) = path.strip_prefix("smart:") {
+        let Some(s) = labels::smart().into_iter().find(|s| s.id.to_string() == n) else { return Err("This smart folder isn't there any more.".into()) };
+        return Ok(s.find().into_iter().map(|(p, name, dir, size, time)| Entry { name, added: shelf::made(&p), path: p.to_string_lossy().into(), dir, size: if dir { 0 } else { size }, time, ..Default::default() }).collect())
+    }
+    if path == "recents:" { return Ok(shelf::recents()) }
+    if path == "shared:" { return Ok(plat::shared().iter().filter_map(|p| known(Path::new(p))).filter(|e| e.dir || !e.name.eq_ignore_ascii_case("desktop.ini")).collect()) }
+    if path == "apps:" { return Ok(vec![]) }
     if path == "computer:" {
-        return Ok(plat::drives().into_iter().map(|d| Entry { name: format!("{} ({})", d.name, d.root.trim_end_matches('\\')), path: d.root, dir: true, size: d.total, time: None }).collect());
+        return Ok(plat::drives().into_iter().map(|d| Entry { name: format!("{} ({})", d.name, d.root.trim_end_matches('\\')), path: d.root, dir: true, size: d.total, ..Default::default() }).collect());
     }
     let rd = std::fs::read_dir(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::PermissionDenied => "You don't have permission to see the contents of this folder.".to_string(),
@@ -147,7 +203,7 @@ fn read(path: &str, hidden: bool) -> Result<Vec<Entry>, String> {
         }
         let md = e.metadata().ok();
         let dir = md.as_ref().map_or(false, |m| m.is_dir()) || e.path().is_dir();
-        v.push(Entry { name, path: e.path().to_string_lossy().into(), dir, size: md.as_ref().map_or(0, |m| m.len()), time: md.and_then(|m| m.modified().ok()) });
+        v.push(Entry { name, path: e.path().to_string_lossy().into(), dir, size: md.as_ref().map_or(0, |m| m.len()), added: md.as_ref().and_then(|m| m.created().ok()), time: md.and_then(|m| m.modified().ok()), ..Default::default() });
     }
     v.sort_by(|a, b| natural(&a.name, &b.name));
     Ok(v)
@@ -169,6 +225,11 @@ fn title_of(p: &str) -> String {
     match p {
         "computer:" => "Computer".into(),
         "trash:" => "Trash".into(),
+        "recents:" => "Recents".into(),
+        "shared:" => "Shared".into(),
+        "apps:" => "Applications".into(),
+        p if p.starts_with("tag:") => p[4..].parse::<usize>().ok().and_then(|n| labels::TAGS.get(n)).map_or("Tag", |t| t.0).into(),
+        p if p.starts_with("smart:") => labels::smart().into_iter().find(|s| s.id.to_string() == p[6..]).map_or("Smart Folder".into(), |s| s.name),
         _ => Path::new(p).file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_else(|| {
             plat::drives().into_iter().find(|d| d.root.trim_end_matches('\\') == p.trim_end_matches('\\')).map_or(p.to_string(), |d| d.name)
         }),
@@ -191,8 +252,15 @@ pub fn been() -> Vec<(String, String)> {
 impl Finder {
     pub fn new(path: &str) -> Finder {
         let start = if path.is_empty() { plat::known("Home").unwrap_or("computer:".into()) } else { path.to_string() };
-        let mut f = Finder {
-            path: start.clone(),
+        let mut f = Finder { path: start.clone(), ..Finder::blank() };
+        f.sorted();
+        f.names = title_of(&start);
+        f.begin_load(false);
+        f
+    }
+    fn blank() -> Finder {
+        Finder {
+            path: String::new(),
             back: vec![],
             fwd: vec![],
             all: vec![],
@@ -209,6 +277,7 @@ impl Finder {
             ate: false,
             look: None,
             info: None,
+            smart: None,
             cols: vec![],
             load: None,
             stamp: None,
@@ -221,15 +290,20 @@ impl Finder {
             grid: 1,
             names: String::new(),
             tab: 1,
-        };
-        f.names = title_of(&start);
-        f.begin_load(false);
-        f
+            glass: false,
+            unfold: BTreeSet::new(),
+            group: 0,
+            heads: vec![],
+            changed: false,
+            tree: false,
+            shown: 0,
+        }
     }
     pub fn title(&self) -> &str {
         &self.names
     }
     fn begin_load(&mut self, hidden: bool) {
+        self.shown = 0;
         let slot: Loaded = Default::default();
         let (s, p) = (slot.clone(), self.path.clone());
         std::thread::spawn(move || {
@@ -250,6 +324,8 @@ impl Finder {
         }
         self.path = p.into();
         self.names = title_of(p);
+        self.unfold.clear();
+        self.sorted();
         if self.real() {
             let mut b = BEEN.lock().unwrap();
             b.retain(|x| x.1 != p);
@@ -264,20 +340,25 @@ impl Finder {
         self.cols.clear();
         self.begin_load(self.flags.0);
     }
+    /// Every folder comes back in the order it was left in. In Downloads the latest is on top.
+    fn sorted(&mut self) { (self.sort, self.asc) = shelf::ORDER.lock().unwrap().get(&self.path).copied().unwrap_or(if shelf::downloads(&self.path) || self.path == "recents:" { (Sort::Added, true) } else { (Sort::Name, true) }) }
+    fn order(&self, v: &mut [Entry]) {
+        match self.sort {
+            Sort::Name => {}
+            Sort::Date => v.sort_by(|a, b| b.time.cmp(&a.time)),
+            Sort::Added => v.sort_by(|a, b| b.added.cmp(&a.added)),
+            Sort::Size => v.sort_by(|a, b| b.size.cmp(&a.size)),
+            Sort::Kind => v.sort_by_key(kind),
+        }
+        if !self.asc { v.reverse() }
+    }
     fn arrange(&mut self) {
         let keep: Vec<String> = self.sel.iter().filter_map(|i| self.list.get(*i)).map(|e| e.path.clone()).collect();
         let q = self.search.to_lowercase();
         let mut v: Vec<Entry> = self.all.iter().filter(|e| q.is_empty() || e.name.to_lowercase().contains(&q)).cloned().collect();
-        match self.sort {
-            Sort::Name => {}
-            Sort::Date => v.sort_by(|a, b| b.time.cmp(&a.time)),
-            Sort::Size => v.sort_by(|a, b| b.size.cmp(&a.size)),
-            Sort::Kind => v.sort_by_key(|a| kind(a)),
-        }
-        if !self.asc {
-            v.reverse()
-        }
+        self.order(&mut v);
         self.list = v;
+        self.dress(q.is_empty() && self.tree);
         if self.rename.as_ref().map_or(false, |(p, _)| !Path::new(p).exists()) {
             self.rename = None // the item went away underneath the edit
         }
@@ -300,6 +381,7 @@ impl Finder {
             return true;
         }
         let bin = self.path == "trash:";
+        if self.found() || self.path == "apps:" { return false }
         if bin || std::fs::metadata(&self.path).and_then(|m| m.modified()).ok() != self.stamp {
             self.reload();
             return true;
@@ -319,6 +401,9 @@ impl Finder {
         if self.path == "trash:" {
             return;
         }
+        if let Some((k, p)) = &e.app {
+            return cx.send(match k.as_str() { "settings" => Cmd::Settings("".into()), "sysmon" => Cmd::SysMon, "apps" => Cmd::Show(Popup::Launchpad), _ => Cmd::Launch(k.clone(), p.clone()) })
+        }
         if e.dir {
             self.go(&e.path.clone(), true)
         } else {
@@ -330,8 +415,10 @@ impl Finder {
         }
     }
     fn real(&self) -> bool {
-        self.path != "trash:" && self.path != "computer:"
+        !matches!(self.path.as_str(), "trash:" | "computer:" | "apps:") && !self.found()
     }
+    /// What is shown comes from all over, by a tag or a search.
+    fn found(&self) -> bool { matches!(self.path.as_str(), "recents:" | "shared:") || self.path.starts_with("tag:") || self.path.starts_with("smart:") }
     pub fn act(&mut self, a: &str, cx: &mut Cx) {
         let p = self.picked();
         let paths: Vec<String> = p.iter().map(|e| e.path.clone()).collect();
@@ -360,7 +447,7 @@ impl Finder {
                 }
             }
             "info" => self.info = p.into_iter().next(),
-            "rename" if self.real() => {
+            "rename" if self.real() || self.found() => {
                 if let Some(e) = p.first() {
                     self.rename = Some((e.path.clone(), e.name.clone()))
                 }
@@ -380,7 +467,12 @@ impl Finder {
                     std::thread::spawn(move || copy_tree(&s, &t));
                 }
             }
-            "trash" if self.real() && !paths.is_empty() => {
+            s if s.starts_with("tag:") => { if s == "tag:" { labels::clear(&paths) } else { labels::flip(&paths, s[4..].parse().unwrap_or(0)) } if self.found() { self.reload() } }
+            "smart" => self.smart = Some(labels::Smart { root: if self.real() { self.path.clone() } else { plat::known("Home").unwrap_or_default() }, words: self.search.clone(), name: if self.search.is_empty() { "Smart Folder".into() } else { self.search.clone() }, ..Default::default() }),
+            s if s.starts_with("smart:") => if let Some(x) = labels::smart().into_iter().find(|x| x.id.to_string() == s[6..]) { self.smart = Some(x) },
+            s if s.starts_with("unsmart:") => { labels::drop_smart(s[8..].parse().unwrap_or(0)); if self.path == s[2..] { self.known("Home") } }
+            s if s.starts_with("sm:") => if let (Some(x), Some((k, v))) = (&mut self.smart, s[3..].split_once(':')) { match k { "kind" => x.kind = v.parse().unwrap_or(0), "days" => x.days = v.parse().unwrap_or(0), "mega" => x.mega = v.parse().unwrap_or(0), _ => x.root = v.into() } },
+            "trash" if (self.real() || self.found()) && !paths.is_empty() => {
                 self.sel.clear();
                 self.look = None;
                 plat::trash(paths)
@@ -389,7 +481,7 @@ impl Finder {
             "copypath" => plat::set_clip_text(&paths.join("\r\n")),
             "paste" if self.real() => {
                 if let Some((s, mv)) = plat::paste_files() {
-                    plat::transfer(s, self.path.clone(), mv)
+                    if mv { carry(s, &self.path) } else { plat::transfer(s, self.path.clone(), false) }
                 }
             }
             "refresh" => self.reload(),
@@ -422,16 +514,26 @@ impl Finder {
                 }
             }
             s if s.starts_with("go:") => self.go(&s[3..], true),
+            s if s.starts_with("group:") => { self.group = s[6..].parse().unwrap_or(0); self.arrange() }
+            s if s.starts_with("col:") => { self.changed = &s[4..] == "changed"; if matches!(self.sort, Sort::Date | Sort::Added) { self.sort = if self.changed { Sort::Date } else { Sort::Added } } self.arrange() }
+            s if s.starts_with("view:") => {
+                let n = s[5..].parse().unwrap_or(0);
+                if self.glass { cx.cfg.finder_views.insert(self.path.clone(), n); while cx.cfg.finder_views.len() > 200 { cx.cfg.finder_views.pop_first(); } } else { cx.cfg.finder_view = n }
+                cx.send(Cmd::ConfigChanged);
+                self.cols.clear()
+            }
             s if s.starts_with("convert:") && self.real() => crate::convert::start(paths, &s[8..]),
             s if s.starts_with("sort:") => {
                 let n = match &s[5..] {
                     "date" => Sort::Date,
+                    "added" => Sort::Added,
                     "size" => Sort::Size,
                     "kind" => Sort::Kind,
                     _ => Sort::Name,
                 };
                 self.asc = if n == self.sort { !self.asc } else { true };
                 self.sort = n;
+                shelf::ORDER.lock().unwrap().insert(self.path.clone(), (self.sort, self.asc));
                 self.arrange()
             }
             _ => {}
@@ -478,6 +580,7 @@ impl Finder {
             }
             match std::fs::rename(from, &t) {
                 Ok(_) => {
+                    labels::moved(&path, &t.to_string_lossy());
                     self.cols.clear();
                     self.after = Some(t.to_string_lossy().into());
                     self.reload()
@@ -492,6 +595,7 @@ impl Finder {
         self.menu_for(true, cx)
     }
     fn menu_for(&self, on_item: bool, cx: &Cx) -> Vec<Item> {
+        if self.path == "apps:" { return if on_item { self.app_menu(cx) } else { Finder { sel: BTreeSet::new(), cols: vec![], ..Finder::blank() }.app_menu(cx) } }
         let a = |l: &str, c: &str, i: &str| {
             let it = Item::new(l, Cmd::FinderAct(c.into()));
             if cx.th.every_icon() { it.i(i) } else { it }
@@ -512,7 +616,8 @@ impl Finder {
             let one = self.picked().len() == 1;
             let packed = self.picked().iter().any(|e| !e.dir && crate::pack::stem(&e.name).is_some());
             if on_item {
-                return vec![
+                let own = if one { self.picked().first().filter(|e| !e.dir).and_then(|e| open_in(&e.path)) } else { None };
+                return slot(own, vec![
                     a("Open", "open", ""),
                     a(if win { "Open with…" } else { "Open With…" }, "openwith", "").dis(!one),
                     a("Preview", "look", "").dis(!one),
@@ -520,6 +625,7 @@ impl Finder {
                     a("Extract", "extract", ""),
                     a(if win { "Compress to ZIP" } else { "Compress" }, "compress", ""),
                     into(if win { "Convert file" } else { "Convert File" }),
+                    self.tag_menu(false),
                     Item::sep(),
                     a("Cut", "cut", "").k("⌘X"),
                     a("Copy", "copy", "").k("⌘C"),
@@ -530,7 +636,7 @@ impl Finder {
                     a(if win { "Copy as path" } else { "Copy Location" }, "copypath", ""),
                     a(if win { "Check for threats" } else { "Check for Threats" }, "scan", ""),
                     a("Properties", "info", "").dis(!one),
-                ].into_iter().filter(|i| (packed || i.label != "Extract") && (!turn.is_empty() || !i.label.starts_with("Convert"))).collect();
+                ]).into_iter().filter(|i| (packed || i.label != "Extract") && (!turn.is_empty() || !i.label.starts_with("Convert"))).collect();
             }
             let s = |l: &str, k: &str, c: Sort| Item::new(l, Cmd::FinderAct(format!("sort:{k}"))).on(self.sort == c);
             let z = |l: &str, f: fn(&mut crate::config::Config), on: bool| Item::set(l, f).on(on);
@@ -553,7 +659,9 @@ impl Finder {
         if on_item {
             let one = self.picked().len() == 1;
             let packed = self.picked().iter().any(|e| !e.dir && crate::pack::stem(&e.name).is_some());
-            vec![
+            let own = if one { self.picked().first().filter(|e| !e.dir).and_then(|e| open_in(&e.path)) } else { None };
+            let own = own.map(|i| if cx.th.every_icon() { i.i("app-window") } else { i });
+            slot(own, vec![
                 a("Open", "open", "external-link"),
                 a("Open With…", "openwith", "app-window").dis(!one),
                 Item::sep(),
@@ -567,11 +675,13 @@ impl Finder {
                 into("Convert File"),
                 a("Quick Look", "look", "eye"),
                 Item::sep(),
+                self.tag_menu(cx.th.every_icon()),
+                Item::sep(),
                 a("Cut", "cut", "scissors"),
                 a("Copy", "copy", "copy"),
                 a("Copy as Pathname", "copypath", "clipboard"),
                 a("Check for Threats", "scan", "shield"),
-            ].into_iter().filter(|i| !(crate::plat::mac() && i.label == "Check for Threats") && (packed || i.label != "Extract") && (!turn.is_empty() || !i.label.starts_with("Convert"))).collect()
+            ]).into_iter().filter(|i| !(crate::plat::mac() && i.label == "Check for Threats") && (packed || i.label != "Extract") && (!turn.is_empty() || !i.label.starts_with("Convert"))).collect()
         } else {
             let s = |l: &str, k: &str, c: Sort| Item::new(l, Cmd::FinderAct(format!("sort:{k}"))).on(self.sort == c);
             vec![
@@ -581,14 +691,23 @@ impl Finder {
                 Item::sep(),
                 Item::sub("Sort By", vec![s("Name", "name", Sort::Name), s("Kind", "kind", Sort::Kind), s("Date Modified", "date", Sort::Date), s("Size", "size", Sort::Size)]),
                 Item::sub("View", vec![
-                    Item::set("as Icons", |c| c.finder_view = 0).on(cx.cfg.finder_view == 0),
-                    Item::set("as List", |c| c.finder_view = 1).on(cx.cfg.finder_view == 1),
-                    Item::set("as Columns", |c| c.finder_view = 2).on(cx.cfg.finder_view == 2),
+                    Item::new("as Icons", Cmd::FinderAct("view:0".into())).on(self.view(&cx.cfg) == 0),
+                    Item::new("as List", Cmd::FinderAct("view:1".into())).on(self.view(&cx.cfg) == 1),
+                    Item::new("as Columns", Cmd::FinderAct("view:2".into())).on(self.view(&cx.cfg) == 2),
+                    Item::new("as Gallery", Cmd::FinderAct("view:3".into())).on(self.view(&cx.cfg) == 3),
                 ]),
+                a("New Smart Folder…", "smart", "sparkles"),
                 Item::sep(),
                 a("Open in Terminal", "term", "terminal"),
             ]
         }
+    }
+    fn tag_menu(&self, pic: bool) -> Item {
+        let l: Vec<Vec<u8>> = self.picked().iter().map(|e| labels::of(&e.path)).collect();
+        let mut v: Vec<Item> = labels::TAGS.iter().enumerate().map(|(n, t)| Item::new(t.0, Cmd::FinderAct(format!("tag:{n}"))).i(&format!("#{:06x}", t.1)).on(!l.is_empty() && l.iter().all(|x| x.contains(&(n as u8))))).collect();
+        if l.iter().any(|x| !x.is_empty()) { v.push(Item::sep()); v.push(Item::new("Remove All", Cmd::FinderAct("tag:".into()))) }
+        let it = Item::sub("Tags", v);
+        if pic { it.i("tag") } else { it }
     }
     fn ctx(&self, ui: &mut Ui, on: bool) {
         let (x, y) = ui.to_screen(ui.i.mouse.0, ui.i.mouse.1);
@@ -698,10 +817,21 @@ impl Finder {
         }
         let th = ui.cx.th.clone();
         let foc = ui.i.focused;
+        self.glass = th.liquid;
+        let tree = th.liquid && self.view(&ui.cx.cfg) == 1;
+        if self.tree != tree { self.tree = tree; if self.load.is_none() { self.arrange() } }
+        shelf::SEEN.store(self.view(&ui.cx.cfg), std::sync::atomic::Ordering::Relaxed);
+        if self.path == "apps:" && self.shown != Arc::as_ptr(&ui.cx.sys.apps) as usize {
+            self.load = None;
+            self.shown = Arc::as_ptr(&ui.cx.sys.apps) as usize;
+            self.all = shelf::apps(ui.cx);
+            self.err = None;
+            self.arrange()
+        }
         let q = window::begin(ui, w, h, foc, th.win);
         let old = th.flat();
         let bar_h = if old { classic::BAR } else { 52. };
-        let side = if self.sidebar_on { if old { classic::SIDE } else if th.sidebar == Sidebar::Classic { 184. } else { 212. } } else { 0. };
+        let side = if self.sidebar_on { if old { classic::SIDE } else if th.liquid { shelf::SIDE + if th.sidebar == Sidebar::Floating { 14. } else { 0. } } else if th.sidebar == Sidebar::Classic { 184. } else { 212. } } else { 0. };
         let cx0 = q.x + side;
         let body = r(cx0, q.y + bar_h, q.right() - cx0, q.h - bar_h - if ui.cx.cfg.finder_pathbar { 26. } else { 0. });
         // toolbar background (classic themes tint it; the glass ones let content run under)
@@ -711,9 +841,9 @@ impl Finder {
         }
         self.content(ui, body);
         if self.sidebar_on {
-            self.side(ui, if old { r(q.x, q.y + bar_h, q.w, q.h - bar_h) } else { q }, side)
+            if th.liquid { self.side_glass(ui, q, side) } else { self.side(ui, if old { r(q.x, q.y + bar_h, q.w, q.h - bar_h) } else { q }, side) }
         }
-        let mut out = if old { self.old_bar(ui, tb, side) } else { self.toolbar(ui, q, tb, side) };
+        let mut out = if old { self.old_bar(ui, tb, side) } else if th.liquid { self.bar_glass(ui, q, tb) } else { self.toolbar(ui, q, tb, side) };
         if !th.liquid && !old {
             ui.c.rect(r(tb.x, tb.bottom() - 0.5, tb.w, 0.7), th.sep);
         }
@@ -729,6 +859,7 @@ impl Finder {
         if self.to.is_some() {
             self.goto_sheet(ui, q)
         }
+        if self.smart.is_some() { self.smart_sheet(ui, q) }
         self.drag_ghost(ui);
         window::end(ui, q);
         self.keyboard(ui);
@@ -744,21 +875,24 @@ impl Finder {
     fn content(&mut self, ui: &mut Ui, body: R) {
         let th = ui.cx.th.clone();
         if self.info.is_none() && self.look.is_none() {
-            match ui.cx.cfg.finder_view {
+            match self.view(&ui.cx.cfg) {
+                1 if self.glass => self.list_glass(ui, body),
                 1 => self.list_view(ui, body),
                 2 if matches!(th.fam, Fam::Mac | Fam::Plasma) => self.column_view(ui, body),
+                3 => self.gallery_view(ui, body),
+                _ if self.glass => self.icons_glass(ui, body),
                 _ => self.icon_view(ui, body),
             }
         } else {
             let keep = ui.m.active;
-            self.icon_view(ui, body);
+            if self.glass { if self.view(&ui.cx.cfg) == 1 { self.list_glass(ui, body) } else { self.icons_glass(ui, body) } } else { self.icon_view(ui, body) }
             ui.m.active = keep;
         }
         if let Some(e) = &self.err {
             let q = R::center(body.cx(), body.cy(), (body.w - 40.).min(420.), 90.);
             ui.c.sym("info", q.cx(), q.y, 30., th.text3);
             ui.c.para(r(q.x, q.y + 26., q.w, 18.), e, F(13., REG), th.text2, 18., 3, Al::C);
-        } else if self.list.is_empty() && self.load.is_none() && ui.cx.cfg.finder_view != 2 {
+        } else if self.list.is_empty() && self.load.is_none() && self.view(&ui.cx.cfg) != 2 {
             let t = if !self.search.is_empty() { "No Results" } else if self.path == "trash:" { if matches!(th.fam, Fam::Win10 | Fam::Win7) { "This folder is empty." } else { "Trash is Empty" } } else if matches!(th.fam, Fam::Win10 | Fam::Win7) { "This folder is empty." } else { "Folder is Empty" };
             ui.c.text(body, t, F(15., MED), th.text3, Al::C);
         }
@@ -771,7 +905,7 @@ impl Finder {
             let m = ui.i.mouse;
             for (k, i) in self.sel.iter().take(4).enumerate().collect::<Vec<_>>().into_iter().rev() {
                 if let Some(e) = self.list.get(*i).cloned() {
-                    ui.cx.icons.file(ui.c, &e.path, &e.name, e.dir, r(m.0 + 6. + k as f32 * 6., m.1 + 4. + k as f32 * 6., 44., 44.), th.accent)
+                    shelf::pic(ui, &e, r(m.0 + 6. + k as f32 * 6., m.1 + 4. + k as f32 * 6., 44., 44.), th.accent)
                 }
             }
             if n > 1 {
@@ -870,12 +1004,12 @@ impl Finder {
         if std::mem::take(&mut self.ate) {
             return;
         }
-        if ui.m.focus != 0 || self.rename.is_some() || self.to.is_some() {
+        if ui.m.focus != 0 || self.rename.is_some() || self.to.is_some() || self.smart.is_some() {
             return;
         }
         let n = self.list.len();
         for k in ui.i.keys.clone() {
-            let per = if ui.cx.cfg.finder_view == 0 { self.grid } else { 1 };
+            let per = if self.view(&ui.cx.cfg) == 0 { self.grid } else { 1 };
             let cur = self.sel.iter().next_back().copied();
             let mut to = None;
             match k {
@@ -883,6 +1017,8 @@ impl Finder {
                 Key::Up if ui.i.alt => self.act("up", ui.cx),
                 Key::Down => to = Some(cur.map_or(0, |c| (c + per).min(n.saturating_sub(1)))),
                 Key::Up => to = Some(cur.map_or(0, |c| if c >= per { c - per } else { c })),
+                Key::Right if self.view(&ui.cx.cfg) == 3 => to = Some(cur.map_or(0, |c| (c + 1).min(n.saturating_sub(1)))),
+                Key::Left if self.view(&ui.cx.cfg) == 3 => to = Some(cur.map_or(0, |c| c.saturating_sub(1))),
                 Key::Right if per > 1 => to = Some(cur.map_or(0, |c| (c + 1).min(n.saturating_sub(1)))),
                 Key::Left if per > 1 => to = Some(cur.map_or(0, |c| c.saturating_sub(1))),
                 Key::Enter => {
@@ -924,9 +1060,10 @@ impl Finder {
                         self.searching = true;
                         ui.m.focus = hid("fsearch", 0)
                     }
-                    '1' => ui.cx.cfg.finder_view = 0,
-                    '2' => ui.cx.cfg.finder_view = 1,
-                    '3' => ui.cx.cfg.finder_view = 2,
+                    '1' => self.act("view:0", ui.cx),
+                    '2' => self.act("view:1", ui.cx),
+                    '3' => self.act("view:2", ui.cx),
+                    '4' => self.act("view:3", ui.cx),
                     _ => {}
                 },
                 _ => {}
@@ -937,9 +1074,9 @@ impl Finder {
                 if let Some(l) = &mut self.look {
                     *l = Self::look_at(&self.list[t])
                 }
-                let list = ui.cx.cfg.finder_view == 1;
-                let (rh, row, id) = if list { (24., t, hid("flist", 0)) } else { (self.cell_h(ui.cx), t / self.grid.max(1), hid("ficon", 0)) };
-                ui.scroll_to(id, row as f32 * rh, (row + 1) as f32 * rh + 24., 300.);
+                let list = self.view(&ui.cx.cfg) == 1;
+                let (rh, row, id) = if list { (if self.glass { 20. } else { 24. }, t, hid("flist", 0)) } else { (self.cell_h(ui.cx), t / self.grid.max(1), hid("ficon", 0)) };
+                if self.view(&ui.cx.cfg) != 3 { ui.scroll_to(id, row as f32 * rh, (row + 1) as f32 * rh + 24., 300.) }
             }
         }
         self.type_buf.1 -= ui.dt;
@@ -1010,6 +1147,15 @@ impl Finder {
                 self.arrange()
             }
             rx -= sw + 10.;
+            if !self.search.is_empty() && self.real() && tb.w - rr > 620. {
+                let w = 58.;
+                let f = r(rx - w, cy - bh / 2., w, bh);
+                capsule(ui, f);
+                let o = ui.click(hid("fsave", 0), f);
+                ui.c.text(f, "Save…", F(12.6, MED), th.text.a(if o.hover { 0.6 } else { 1. }), Al::C);
+                if o.clicked { self.act("smart", ui.cx) }
+                rx -= w + 10.
+            }
         } else {
             let f = r(rx - 34., cy - bh / 2., 34., bh);
             capsule(ui, f);
@@ -1034,22 +1180,21 @@ impl Finder {
             }
             rx -= 84.;
         }
-        let v = ui.cx.cfg.finder_view as usize;
-        let f = r(rx - 108., cy - bh / 2., 108., bh);
-        let narrow = tb.w - rr < 470.;
+        let v = self.view(&ui.cx.cfg) as usize;
+        let f = r(rx - 142., cy - bh / 2., 142., bh);
+        let narrow = tb.w - rr < 504.;
         if th.liquid && !narrow {
             capsule(ui, f);
             let p = ui.anim(hid("vseg", 0), v as f32, 20.);
             ui.c.rr(r(f.x + 3. + p * 34., f.y + 3., 34., bh - 6.), (bh - 6.) / 2., th.sel_dim);
         }
-        for (i, s) in ["layout-grid", "list", "columns-3"].iter().enumerate().filter(|_| !narrow) {
+        for (i, s) in ["layout-grid", "list", "columns-3", "gallery-thumbnails"].iter().enumerate().filter(|_| !narrow) {
             if ui.tool(hid("view", i), r(f.x + 3. + i as f32 * 34., f.y + 3., 34., bh - 6.), s, v == i && !th.liquid, false).clicked {
-                ui.cx.cfg.finder_view = i as u8;
-                self.cols.clear();
+                self.act(&format!("view:{i}"), ui.cx)
             }
         }
         if !narrow {
-            rx -= 118.
+            rx -= 152.
         }
         ui.c.text(r(x, tb.y, (rx - x).max(20.), tb.h), &self.names, F(15., BOLD), th.text.a(if ui.i.focused { 1. } else { 0.6 }), Al::L);
         out
@@ -1065,12 +1210,18 @@ impl Finder {
                 rows.push((if n == "Home" { ui.cx.sys.host.user.clone() } else { n.into() }, i, k))
             }
         }
+        let d = &ui.cx.cfg.drive;
+        if d.on { rows.push(("Simple Drive".into(), "cloud", d.root.clone())) }
         rows.push(("#Locations".into(), "", String::new()));
         rows.push(("Computer".into(), "monitor", "computer:".into()));
         for d in ui.cx.sys.drives.clone() {
             rows.push((format!("{} ({})", d.name, d.root.trim_end_matches('\\')), "hard-drive", d.root))
         }
         rows.push((th.app_name("trash").into(), "trash-2", "trash:".into()));
+        let smart = labels::smart();
+        if !smart.is_empty() { rows.push(("#Smart Folders".into(), "", String::new())); for s in &smart { rows.push((s.name.clone(), "sparkles", format!("smart:{}", s.id))) } }
+        rows.push(("#Tags".into(), "", String::new()));
+        for (n, t) in labels::TAGS.iter().enumerate() { rows.push((t.0.into(), "tag", format!("tag:{n}"))) }
         let total = rows.iter().map(|x| if x.0.starts_with('#') { 28. } else { 28. }).sum::<f32>() + 10.;
         let id = hid("fside", 0);
         let off = ui.scroll_begin(id, v, total);
@@ -1084,11 +1235,11 @@ impl Finder {
                     Self::old_head(ui, b, h);
                     continue;
                 }
-                let drop = self.drag && b.has(ui.i.mouse) && ui.i.inside && t != "computer:";
+                let drop = self.drag && b.has(ui.i.mouse) && ui.i.inside && t != "computer:" && !t.starts_with("smart:");
                 let hit = Self::old_row(ui, b, hid("fs", i), n, s, *t == self.path, drop);
                 if drop && ui.i.released {
                     let p: Vec<String> = self.picked().into_iter().map(|e| e.path).collect();
-                    if t == "trash:" { plat::trash(p) } else { plat::transfer(p, t.clone(), true) }
+                    if t == "trash:" { plat::trash(p) } else if let Some(n) = t.strip_prefix("tag:") { labels::flip(&p, n.parse().unwrap_or(0)) } else { carry(p, t) }
                 } else if hit && !self.drag {
                     self.go(t, true)
                 }
@@ -1102,16 +1253,17 @@ impl Finder {
             }
             let on = *t == self.path;
             let resp = ui.click(hid("fs", i), b);
-            let drop = self.drag && b.has(ui.i.mouse) && ui.i.inside && t != "computer:";
+            let drop = self.drag && b.has(ui.i.mouse) && ui.i.inside && t != "computer:" && !t.starts_with("smart:");
             if on || drop {
                 ui.c.rr(b, if th.liquid { 8. } else { th.item_r }, if drop { th.accent } else { th.sel_dim })
             }
             let ic = if drop { Col::WHITE } else if th.side_icons_accent { th.accent } else { th.text.a(0.8) };
-            ui.c.sym_w(s, b.x + 16., b.cy(), 16.5, ic, 2.);
+            if let Some(c) = t.strip_prefix("tag:").and_then(|n| n.parse::<usize>().ok()).map(|n| labels::TAGS[n].1) { ui.c.circle(b.x + 16., b.cy(), 5.6, rgb(c)) } else { ui.c.sym_w(s, b.x + 16., b.cy(), 16.5, ic, 2.) }
+            if resp.right && t.starts_with("smart:") { let (x, y) = ui.to_screen(ui.i.mouse.0, ui.i.mouse.1); ui.cx.send(Cmd::Show(Popup::Menu("finder".into(), vec![Item::new("Edit Smart Folder…", Cmd::FinderAct(t.clone())), Item::new("Delete Smart Folder", Cmd::FinderAct(format!("un{t}")))], (x, y, false)))) }
             ui.c.text(r(b.x + 32., b.y, b.w - 38., b.h), n, F(size, if on && th.liquid { MED } else { REG }), if drop { Col::WHITE } else { th.text }, Al::L);
             if drop && ui.i.released {
                 let p: Vec<String> = self.picked().into_iter().map(|e| e.path).collect();
-                if t == "trash:" { plat::trash(p) } else { plat::transfer(p, t.clone(), true) }
+                if t == "trash:" { plat::trash(p) } else if let Some(n) = t.strip_prefix("tag:") { labels::flip(&p, n.parse().unwrap_or(0)) } else { carry(p, t) }
             } else if resp.clicked && !self.drag {
                 self.go(t, true)
             }
@@ -1158,7 +1310,7 @@ impl Finder {
         ui.c.text(r(q.right() - sw - 4., q.y, sw - 6., q.h), &st, F(11., REG), th.text2, Al::Rt);
     }
     fn cell_h(&self, cx: &Cx) -> f32 {
-        cx.cfg.finder_icon_size + 48.
+        cx.cfg.finder_icon_size + if self.glass { 52. } else { 48. }
     }
     fn begin_drag(&mut self, ui: &Ui, i: usize, held_down: bool) {
         if held_down && self.sel.contains(&i) && !self.drag && self.real() {
@@ -1197,7 +1349,7 @@ impl Finder {
         let drop = self.drag && e.dir && !self.sel.contains(&i) && b.has(ui.i.mouse);
         if drop && ui.i.released {
             let p = self.picked().into_iter().map(|e| e.path).collect();
-            plat::transfer(p, e.path.clone(), true)
+            carry(p, &e.path)
         }
         drop
     }
@@ -1275,7 +1427,7 @@ impl Finder {
             } else if on || drop {
                 ui.c.rr(ic.inset(-4.), 6., if drop { th.accent.a(0.35) } else { th.sel_dim })
             }
-            ui.cx.icons.file(ui.c, &e.path, &e.name, e.dir, ic, th.accent);
+            shelf::pic(ui, &e, ic, th.accent);
             if self.rename.as_ref().map_or(false, |x| x.0 == e.path) {
                 self.rename_box(ui, r(c.x, ic.bottom() + 8., c.w, 18.), Al::C);
                 continue;
@@ -1286,8 +1438,10 @@ impl Finder {
                 l.truncate(2);
                 l[1] = fit(&format!("{}…", l[1]), f, cw - 12., true);
             }
+            let tags = labels::of(&e.path);
             for (k, t) in l.iter().enumerate() {
                 let tw = measure(t, f);
+                if k == 0 { dots(ui, c.cx() - tw / 2. - 11., ic.bottom() + 16., &tags, th.win, true) }
                 let b = R::center(c.cx(), ic.bottom() + 16. + k as f32 * 16., tw + 10., 16.5);
                 if on && mac {
                     ui.c.rr(b, 4., if ui.i.focused { th.accent } else { th.sel_dim })
@@ -1355,13 +1509,15 @@ impl Finder {
             }
             let hi = mac && (on || drop) && ui.i.focused;
             let (ink, dim) = if hi { (Col::WHITE, Col::WHITE.a(0.8)) } else { (th.text, th.text2) };
-            ui.cx.icons.file(ui.c, &e.path, &e.name, e.dir, r(b.x + 6., b.cy() - 9., 18., 18.), th.accent);
+            shelf::pic(ui, &e, r(b.x + 6., b.cy() - 9., 18., 18.), th.accent);
             let f = F(13., REG);
             if self.rename.as_ref().map_or(false, |x| x.0 == e.path) {
                 self.rename_box(ui, r(v.x + 40., b.y, name_w, rh), Al::L)
             } else {
                 let t = fit(&self.label(&e, ui.cx), f, name_w, true);
-                ui.c.text(r(v.x + 40., b.y, name_w + 2., rh), &t, f, ink, Al::L);
+                let tags = labels::of(&e.path);
+                let w = ui.c.text(r(v.x + 40., b.y, name_w + 2., rh), &t, f, ink, Al::L);
+                if v.x + 40. + w + 24. < x { dots(ui, v.x + 40. + w + 13., b.cy(), &tags, if hi { th.accent } else { th.win }, false) }
             }
             let f = F(12.5, REG);
             ui.c.text(r(x, b.y, dw - 8., rh), &when(e.time), f, dim, Al::L);
@@ -1402,7 +1558,7 @@ impl Finder {
                     ui.c.rr(b, 5., if lastc { th.accent } else { th.sel_dim })
                 }
                 let ink = if on && lastc { Col::WHITE } else { th.text };
-                ui.cx.icons.file(ui.c, &e.path, &e.name, e.dir, r(b.x + 5., b.cy() - 9., 18., 18.), th.accent);
+                shelf::pic(ui, &e, r(b.x + 5., b.cy() - 9., 18., 18.), th.accent);
                 if self.rename.as_ref().map_or(false, |x| x.0 == e.path) {
                     self.rename_box(ui, r(b.x + 28., b.y, b.w - 46., 24.), Al::L);
                     continue;
@@ -1433,7 +1589,7 @@ impl Finder {
             let x = v.x + self.cols.len() as f32 * cw - sx;
             let w = (v.right() - x).max(cw);
             let c = x + w / 2.;
-            ui.cx.icons.file(ui.c, &e.path, &e.name, false, R::center(c, v.y + 110., 150., 150.), th.accent);
+            shelf::pic(ui, &e, R::center(c, v.y + 110., 150., 150.), th.accent);
             ui.c.para(r(x + 14., v.y + 206., w - 28., 18.), &e.name, F(13.5, SEMI), th.text, 18., 2, Al::C);
             ui.c.text(r(x + 14., v.y + 244., w - 28., 16.), &format!("{} - {}", kind(&e), plat::size_str(e.size)), F(11.5, REG), th.text2, Al::C);
             ui.c.text(r(x + 14., v.y + 262., w - 28., 16.), &when(e.time), F(11.5, REG), th.text2, Al::C);
@@ -1450,6 +1606,126 @@ impl Finder {
             ui.m.animating = true
         }
     }
+    /// One large, the others in a row under it.
+    fn gallery_view(&mut self, ui: &mut Ui, v: R) {
+        let th = ui.cx.th.clone();
+        if self.list.is_empty() { return self.background(ui, v) }
+        self.grid = 1;
+        let at = self.sel.iter().next().copied().unwrap_or(0).min(self.list.len() - 1);
+        let strip = r(v.x, v.bottom() - 92., v.w, 92.);
+        let e = self.list[at].clone();
+        let big = r(v.x, v.y, v.w, v.h - strip.h);
+        let side = if v.w > 640. { 208. } else { 0. };
+        let p = r(big.x + 20., big.y + 14., big.w - 40. - side, big.h - 28. - if side > 0. { 0. } else { 44. });
+        let ext = e.name.rsplit_once('.').map(|x| x.1.to_lowercase()).unwrap_or_default();
+        let img = (!e.dir && crate::icons::is_image(&ext)).then(|| ui.cx.icons.raw(&format!("thumb:{}", e.path))).flatten();
+        let id = hid("gbig", 0);
+        let o = ui.click(id, p);
+        match img {
+            Some(i) => { ui.c.contain(&i, p, 8.); }
+            None => { let s = (p.h * 0.7).min(p.w * 0.7).min(230.); shelf::pic(ui, &e, R::center(p.cx(), p.cy(), s, s), th.accent) }
+        }
+        if o.dbl { self.open(&e, ui.cx) }
+        if o.right { self.sel = [at].into(); self.ctx(ui, true) }
+        // what is known about it
+        let q = if side > 0. { r(big.right() - side, big.y, side, big.h) } else { r(big.x, big.bottom() - 42., big.w, 42.) };
+        let name = self.label(&e, ui.cx);
+        if side > 0. {
+            ui.c.rect(r(q.x, q.y, 0.6, q.h), th.sep);
+            let mut y = q.y + 20.;
+            y += ui.c.para(r(q.x + 16., y, q.w - 30., 18.), &name, F(14., SEMI), th.text, 18., 3, Al::L) + 3.;
+            ui.c.text(r(q.x + 16., y, q.w - 30., 17.), &format!("{}{}", kind(&e), if e.dir { String::new() } else { format!(" - {}", plat::size_str(e.size)) }), F(12., REG), th.text2, Al::L);
+            y += 34.;
+            for (a, b) in [("Changed", when(e.time)), ("Where", Path::new(&e.path).parent().map(|p| title_of(&p.to_string_lossy())).unwrap_or_default())] {
+                ui.c.text(r(q.x + 16., y, q.w - 30., 15.), a, F(11., SEMI), th.text3, Al::L);
+                ui.c.para(r(q.x + 16., y + 15., q.w - 30., 16.), &b, F(12., REG), th.text, 16., 2, Al::L);
+                y += 42.
+            }
+            ui.c.text(r(q.x + 16., y, 80., 15.), "Tags", F(11., SEMI), th.text3, Al::L);
+            let has = labels::of(&e.path);
+            for (n, t) in labels::TAGS.iter().enumerate() {
+                let c = R::center(q.x + 23. + n as f32 * 23., y + 30., 20., 20.);
+                if ui.click(hid("gtag", n), c).clicked { labels::flip(&[e.path.clone()], n as u8) }
+                let on = has.contains(&(n as u8));
+                ui.c.circle(c.cx(), c.cy(), 7., rgb(t.1).a(if on { 1. } else { 0.45 }));
+                if on { ui.c.ring(c.cx(), c.cy(), 9.4, 1.6, rgb(t.1)) }
+            }
+        } else {
+            ui.c.text(r(q.x, q.y, q.w, 18.), &name, F(13.5, SEMI), th.text, Al::C);
+            ui.c.text(r(q.x, q.y + 18., q.w, 16.), &format!("{} - {}", kind(&e), plat::size_str(e.size)), F(11.5, REG), th.text2, Al::C);
+        }
+        // the row, with the one that is seen in the middle
+        ui.c.rect(r(strip.x, strip.y, strip.w, 0.6), th.sep);
+        const W: f32 = 76.;
+        let all = self.list.len() as f32 * W;
+        let to = if all < strip.w { (all - strip.w) / 2. } else { (at as f32 * W + W / 2. - strip.w / 2.).clamp(-8., all - strip.w + 8.) };
+        let off = ui.anim(hid("gx", 0), to, 14.);
+        ui.clip_push(strip);
+        let first = (off / W).floor().max(0.) as usize;
+        for i in first..(first + (strip.w / W) as usize + 2).min(self.list.len()) {
+            let b = r(strip.x + i as f32 * W - off + 4., strip.y + 10., W - 8., W - 8.);
+            let e = self.list[i].clone();
+            let o = ui.click(hid(&e.path, 14), b);
+            if i == at { ui.c.rr(b, 9., th.sel_dim); ui.c.stroke(b, 9., 2., th.accent) } else if o.hover { ui.c.rr(b, 9., th.text.a(0.05)) }
+            shelf::pic(ui, &e, b.inset(7.), th.accent);
+            if o.down { self.sel = [i].into(); self.anchor = i }
+            if o.dbl { self.open(&e, ui.cx) }
+            if o.right { self.sel = [i].into(); self.ctx(ui, true) }
+        }
+        ui.clip_pop();
+        if strip.has(ui.i.mouse) && ui.i.wheel != 0. && ui.i.inside { let n = if ui.i.wheel < 0. { (at + 1).min(self.list.len() - 1) } else { at.saturating_sub(1) }; self.sel = [n].into(); self.anchor = n }
+    }
+    /// What a folder that fills itself looks for.
+    fn smart_sheet(&mut self, ui: &mut Ui, w: R) {
+        let th = ui.cx.th.clone();
+        let Some(mut s) = self.smart.take() else { return };
+        ui.c.rect(w, Col::BLACK.a(0.16));
+        let q = R::center(w.cx(), w.cy(), 420., 336.);
+        let k = if th.fam == Fam::Mac { 14. } else { th.win_r };
+        ui.c.shadow(q, k, 30., 8., Col::BLACK.a(0.4));
+        ui.c.rr(q, k, th.toolbar.a(1.));
+        ui.c.stroke(q, k, 0.6, th.sep);
+        ui.c.text(r(q.x + 22., q.y + 16., 300., 22.), if s.id == 0 { "New Smart Folder" } else { "Smart Folder" }, F(15., BOLD), th.text, Al::L);
+        ui.c.text(r(q.x + 22., q.y + 38., q.w - 40., 18.), "Always shows what fits, wherever it is.", F(12., REG), th.text2, Al::L);
+        let row = |ui: &mut Ui, n: usize, t: &str| { let y = q.y + 70. + n as f32 * 36.; ui.c.text(r(q.x + 22., y, 104., 28.), t, F(13., REG), th.text2, Al::Rt); r(q.x + 138., y, q.w - 160., 28.) };
+        let b = row(ui, 0, "Name");
+        ui.field(hid("sm-name", 0), b, &mut s.name, "Name", F(13., REG), false);
+        let b = row(ui, 1, "Name contains");
+        ui.field(hid("sm-words", 0), b, &mut s.words, "Any name", F(13., REG), false);
+        let act = |k: &str, v: String| Cmd::FinderAct(format!("sm:{k}:{v}"));
+        let wide = |t: &str, x: f32| x + measure(t, F(13., REG)) + 38.;
+        let b = row(ui, 2, "Kind");
+        let t = labels::KINDS[s.kind as usize % 8];
+        ui.picker(hid("sm-kind", 0), wide(t, b.x), b.cy(), t, || labels::KINDS.iter().enumerate().map(|(n, t)| Item::new(t, act("kind", n.to_string())).on(n as u8 == s.kind)).collect());
+        let b = row(ui, 3, "Changed");
+        const D: [(u32, &str); 6] = [(0, "Whenever"), (1, "Since yesterday"), (7, "In the last 7 days"), (30, "In the last 30 days"), (90, "In the last 3 months"), (365, "In the last year")];
+        let t = D.iter().find(|d| d.0 == s.days).unwrap_or(&D[0]).1;
+        ui.picker(hid("sm-days", 0), wide(t, b.x), b.cy(), t, || D.iter().map(|d| Item::new(d.1, act("days", d.0.to_string())).on(d.0 == s.days)).collect());
+        let b = row(ui, 4, "Size");
+        const M: [(u32, &str); 5] = [(0, "Any size"), (10, "Over 10 MB"), (100, "Over 100 MB"), (1000, "Over 1 GB"), (5000, "Over 5 GB")];
+        let t = M.iter().find(|d| d.0 == s.mega).unwrap_or(&M[0]).1;
+        ui.picker(hid("sm-mega", 0), wide(t, b.x), b.cy(), t, || M.iter().map(|d| Item::new(d.1, act("mega", d.0.to_string())).on(d.0 == s.mega)).collect());
+        let b = row(ui, 5, "Look in");
+        let mut l: Vec<(String, String)> = ["Home", "Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music"].iter().filter_map(|n| plat::known(n).map(|p| (n.to_string(), p))).collect();
+        if !l.iter().any(|x| x.1 == s.root) { l.push((title_of(&s.root), s.root.clone())) }
+        for d in &ui.cx.sys.drives { if d.root != s.root { l.push((format!("{} ({})", d.name, d.root.trim_end_matches('\\')), d.root.clone())) } }
+        let t = l.iter().find(|x| x.1 == s.root).map(|x| x.0.clone()).unwrap_or_default();
+        ui.picker(hid("sm-root", 0), wide(&t, b.x), b.cy(), &t, || l.iter().map(|x| Item::new(&x.0, act("root", x.1.clone())).on(x.1 == s.root)).collect());
+        let ok = !s.name.trim().is_empty();
+        let no = ui.button(hid("sm-no", 0), r(q.right() - 188., q.bottom() - 42., 78., 26.), "Cancel", false) || ui.key(Key::Esc);
+        let yes = (ui.button(hid("sm-yes", 0), r(q.right() - 98., q.bottom() - 42., 78., 26.), "Save", ok) || ui.key(Key::Enter)) && ok;
+        if no { self.ate = true; ui.m.focus = 0; return }
+        if yes {
+            if s.id == 0 { s.id = crate::clock::millis() as u64 }
+            let to = format!("smart:{}", s.id);
+            labels::keep(s);
+            ui.m.focus = 0;
+            self.ate = true;
+            if self.path == to { self.names = title_of(&to); self.reload() } else { self.go(&to, true) }
+            return
+        }
+        self.smart = Some(s)
+    }
     fn info_sheet(&mut self, ui: &mut Ui, w: R) {
         let th = ui.cx.th.clone();
         let Some(e) = self.info.clone() else { return };
@@ -1459,7 +1735,7 @@ impl Finder {
         ui.c.shadow(q, k, 30., 8., Col::BLACK.a(0.4));
         ui.c.rr(q, k, th.toolbar);
         ui.c.stroke(q, k, 0.6, th.sep);
-        ui.cx.icons.file(ui.c, &e.path, &e.name, e.dir, r(q.x + 18., q.y + 18., 48., 48.), th.accent);
+        shelf::pic(ui, &e, r(q.x + 18., q.y + 18., 48., 48.), th.accent);
         ui.c.para(r(q.x + 78., q.y + 20., q.w - 96., 17.), &e.name, F(13.5, SEMI), th.text, 17., 2, Al::L);
         ui.c.rect(r(q.x + 18., q.y + 78., q.w - 36., 0.6), th.sep);
         let par = Path::new(&e.path).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
@@ -1524,6 +1800,11 @@ impl Finder {
         }
     }
 }
+/// Moves files into a folder, and their tags with them.
+fn carry(l: Vec<String>, to: &str) {
+    for p in &l { if let Some(n) = Path::new(p).file_name() { let d = Path::new(to).join(n); if !d.exists() { labels::moved(p, &d.to_string_lossy()) } } }
+    plat::transfer(l, to.into(), true)
+}
 fn copy_tree(s: &Path, d: &Path) {
     if s.is_dir() {
         let _ = std::fs::create_dir(d);
@@ -1570,3 +1851,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 }
+
+/// The app of ours that is made for a file stands right under Open.
+fn slot(own: Option<Item>, mut v: Vec<Item>) -> Vec<Item> {
+    if let Some(o) = own { v.insert(1, o) }
+    v
+}
+#[cfg(not(target_arch = "wasm32"))]
+use crate::views::suite::open_in;
+#[cfg(target_arch = "wasm32")]
+fn open_in(_: &str) -> Option<Item> { None }

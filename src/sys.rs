@@ -32,6 +32,10 @@ pub struct Net {
     pub bars: u8,
     pub secure: bool,
     pub connected: bool,
+    /// Joined before
+    pub known: bool,
+    /// Such as "WPA2 Personal"
+    pub kind: String,
 }
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -40,6 +44,12 @@ pub struct Wifi {
     pub ssid: String,
     pub bars: u8,
     pub nets: Vec<Net>,
+    /// Every network this PC knows, near or not, and how it is guarded
+    pub known: Vec<(String, String)>,
+    /// The adapter's own number
+    pub mac: String,
+    /// This PC as a hotspot for others: whether it is on, its name, and how many use it
+    pub hotspot: Option<(bool, String, u32)>,
 }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -79,6 +89,8 @@ pub struct Drive {
     pub name: String,
     pub total: u64,
     pub free: u64,
+    /// Can be taken out
+    pub out: bool,
 }
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -89,10 +101,43 @@ pub struct Host {
     pub ram: String,
     pub os: String,
     pub screen: String,
+    /// What the maker calls this computer, and who that is
+    pub model: String,
+    pub maker: String,
+}
+/// A display, and what it can do.
+#[derive(Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Screen {
+    pub id: String,
+    pub name: String,
+    /// Part of a laptop
+    pub own: bool,
+    pub main: bool,
+    pub w: u32,
+    pub h: u32,
+    pub rate: u32,
+    /// From the fastest to the slowest
+    pub rates: Vec<u32>,
+    /// In percent: now, what Windows recommends, and every step there is
+    pub scale: u32,
+    pub best: u32,
+    pub scales: Vec<u32>,
+    /// Every size the display takes, in its own points, the largest first
+    pub sizes: Vec<(u32, u32)>,
+    /// None if it can't do it
+    pub hdr: Option<bool>,
+    pub nits: u32,
+    /// More colors than sRGB has
+    pub wide: bool,
+    /// Follows the light in the room; None without a sensor
+    pub adapts: Option<bool>,
 }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Sys {
+    pub screens: Vec<Screen>,
+    pub drive: crate::drive::Stand,
     pub volume: f32,
     pub muted: bool,
     pub audio: bool,
@@ -107,6 +152,14 @@ pub struct Sys {
     #[serde(skip)]
     pub notes: Vec<Note>,
     pub notes_ok: bool,
+    /// What listens or looks right now: true for the camera, and the app's name
+    pub using: Vec<(bool, String)>,
+    /// The apps that send notifications: Windows' name for each, ours, and 0 banners, 1 only collected, 2 none
+    pub note_apps: Vec<(String, String, u8)>,
+    /// Every app by key and name, for lists to choose from
+    pub known: Vec<(String, String)>,
+    /// The last days in front of the screen
+    pub spent: crate::ways::Spent,
     #[serde(skip)]
     pub windows: Vec<Win>,
     #[serde(skip)]
@@ -120,6 +173,9 @@ pub struct Sys {
     pub cpu: f32,
     pub mem: f32,
     pub drives: Vec<Drive>,
+    /// What fills the first disk, by kind, and whether that is all of it
+    pub kinds: Vec<(String, u64)>,
+    pub weighed: bool,
     pub host: Host,
     pub trash: u32,
     #[serde(skip)]
@@ -141,6 +197,10 @@ pub struct Sys {
     pub perf: Perf,
     pub wayfarer: Wayfarer,
     pub starts: Vec<StartApp>,
+    /// The desktops, by name and with their windows, and the one that is seen
+    #[serde(skip)]
+    pub desks: Vec<(String, Vec<Win>)>,
+    pub desk: usize,
     /// Windows kept in front
     #[serde(skip)]
     pub on_top: Vec<isize>,
@@ -215,7 +275,7 @@ impl Perf {
 pub struct Wayfarer {
     /// Where it is installed, if it is
     pub path: Option<String>,
-    /// The Firefox edition came along with this copy of Simple Shell
+    /// The Firefox edition came along with this copy of SimpleOS
     pub bundled: bool,
     pub edition: String,
     pub busy: Option<f32>,
@@ -256,7 +316,7 @@ pub struct Stranger {
     pub from: String,
     pub size: u64,
 }
-/// Where Simple Shell Defender stands.
+/// Where SimpleOS Defender stands.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Shield {
@@ -279,7 +339,7 @@ pub struct Shield {
     /// Apps that may change the system without a question
     pub trusted: Vec<String>,
 }
-/// What can be asked of Simple Shell Defender.
+/// What can be asked of SimpleOS Defender.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Guard {
     Refresh,
@@ -316,7 +376,7 @@ pub enum UpState {
     Working,
     Failed(String),
 }
-/// Where updates stand, for Simple Shell itself and for Windows.
+/// Where updates stand, for SimpleOS itself and for Windows.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Update {
@@ -375,6 +435,8 @@ pub enum Popup {
     Stranger(Box<Stranger>),
     /// What was copied lately
     Clips,
+    /// The networks around here, under the sign in the bar that ends there
+    Networks(f32),
     /// A folder in the Dock, above this point
     Folder(String, (f32, f32)),
 }
@@ -508,7 +570,7 @@ pub enum Cmd {
     FinderAct(String),
     DragWindow,
     Guard(Guard),
-    /// One of Simple Shell's own apps, and what to open in it
+    /// One of SimpleOS's own apps, and what to open in it
     App(String, String),
     /// The command line new terminal tabs start
     TermShell(String),
@@ -658,7 +720,65 @@ pub struct StartApp {
     /// For every account, so it takes an administrator to change
     pub pc: bool,
 }
-/// The apps that come with Simple Shell, besides the file manager, Settings and System Monitor.
-/// What comes with Simple Shell and is always as new as Simple Shell itself.
-pub const CORE: &[&str] = &["finder", "settings", "isender", "maps", "terminal", "sysmon", "space", "maker", "docs", "calc", "themestore"];
-pub const APPS: &[(&str, &str)] = &[("terminal", "Terminal"), ("maps", "Maps"), ("space", "Disk Map"), ("isender", "iSender"), ("calc", "Calculator"), ("themestore", "Theme Store")];
+/// The apps that come with SimpleOS, besides the file manager, Settings and System Monitor.
+/// What comes with SimpleOS and is always as new as SimpleOS itself.
+pub const CORE: &[&str] = &["finder", "settings", "isender", "maps", "terminal", "sysmon", "space", "maker", "docs", "calc", "clock", "mail", "press", "paint", "themestore", "notes", "reminders", "calendar", "contacts", "weather", "text", "shortcuts", "music", "photos", "reader", "passwords", "voice", "camera", "games", "tips", "design", "cut", "store", "video"];
+/// Ours that are only there once somebody got them from the App Store.
+pub const EXTRAS: &[&str] = &["design", "cut"];
+pub const APPS: &[(&str, &str)] = &[("terminal", "Terminal"), ("maps", "Maps"), ("space", "Disk Map"), ("clock", "Clock"), ("mail", "Mail"), ("press", "News"), ("paint", "Simple Paint"), ("isender", "iSender"), ("calc", "Calculator"), ("shortcuts", "Shortcuts"), ("notes", "Notes"), ("reminders", "Reminders"), ("calendar", "Calendar"), ("contacts", "Contacts"), ("weather", "Weather"), ("text", "Text Editor"), ("music", "Music"), ("photos", "Photos"), ("reader", "Reader"), ("passwords", "Passwords"), ("voice", "Recorder"), ("camera", "Camera"), ("games", "Games"), ("tips", "Tips"), ("design", "Simple Design"), ("cut", "Simple Cut Professional"), ("store", "App Store"), ("video", "Simple Player"), ("themestore", "Theme Store")];
+/// The serial number in what a computer's firmware says about it (SMBIOS): the fourth text of the block about the system.
+pub fn serial(mut b: &[u8]) -> Option<String> {
+    while b.len() > 4 {
+        let (kind, len) = (b[0], b[1] as usize);
+        if len < 4 || len > b.len() { return None }
+        let texts = &b[len..];
+        // its texts follow, each ended by a zero, and all of them by another
+        let end = texts.windows(2).position(|w| w == [0, 0])? + 2;
+        if kind == 1 && len > 7 {
+            let n = b[7] as usize;
+            let s = String::from_utf8_lossy(texts[..end].split(|c| *c == 0).nth(n.checked_sub(1)?)?).trim().to_string();
+            let low = s.to_lowercase();
+            return (s.len() > 3 && !["system serial", "to be filled", "default string", "o.e.m.", "none", "not specified", "123456789"].iter().any(|b| low.contains(b)) && s.chars().any(|c| c != '0')).then_some(s)
+        }
+        b = &texts[end..]
+    }
+    None
+}
+#[cfg(test)]
+mod serials {
+    #[test]
+    fn found_in_firmware() {
+        let mut b = vec![0u8, 5, 0, 0, 1];
+        b.extend(b"Maker\0\0");
+        let one = |s: &[u8]| { let mut v = b.clone(); v.extend([1, 8, 1, 0, 1, 2, 3, 4]); v.extend(b"Dell\0Tower\01.0\0"); v.extend(s); v.extend(b"\0\0"); v.extend([127, 4, 0, 0, 0, 0]); v };
+        assert_eq!(super::serial(&one(b"7XK42Q3")).as_deref(), Some("7XK42Q3"));
+        assert_eq!(super::serial(&one(b"To be filled by O.E.M.")), None);
+        assert_eq!(super::serial(&b), None);
+        assert_eq!(super::serial(&[1, 200, 0, 0, 0]), None);
+    }
+}
+
+/// A name for an app that is only known by the one Windows has for it.
+pub fn said_app(id: &str) -> String {
+    let t = id.split('!').next().unwrap_or(id).split('_').next().unwrap_or(id);
+    let t = t.rsplit(['\\', '/']).next().unwrap_or(t).trim_end_matches(".exe");
+    let t = if t.contains(' ') { t } else { t.rsplit('.').next().unwrap_or(t) };
+    // words that were written together
+    let mut o = String::new();
+    let mut low = false;
+    for c in t.chars() {
+        if c.is_uppercase() && low { o.push(' ') }
+        low = c.is_lowercase();
+        o.push(if c == '-' { ' ' } else { c })
+    }
+    o.trim().to_string()
+}
+#[cfg(test)]
+mod said_tests {
+    #[test]
+    fn names_from_windows() {
+        assert_eq!(super::said_app("Microsoft.WindowsStore_8wekyb3d8bbwe!App"), "Windows Store");
+        assert_eq!(super::said_app("com.squirrel.Discord.Discord"), "Discord");
+        assert_eq!(super::said_app("{1AC14E77}\\cmd.exe"), "cmd");
+    }
+}

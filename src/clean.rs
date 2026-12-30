@@ -21,7 +21,7 @@ const fn k(id: &'static str, name: &'static str, note: &'static str, icon: &'sta
 pub const ALL: &[Kind] = &[
     k("temp", "Temporary files", "Left by apps and installers, and not touched for a day", "clock-3", true, false),
     k("updates", "Leftovers of Windows updates", "Downloads and logs of updates that are finished, older than ten days", "refresh-cw", true, true),
-    k("own", "Leftovers of Simple Shell", "Old copies from updates, and pictures it can draw again", "shell", true, false),
+    k("own", "Leftovers of SimpleOS", "Old copies from updates, and pictures it can draw again", "shell", true, false),
     k("browsers", "Browser caches", "Copies of web pages. You stay signed in, and history stays", "globe", true, false),
     k("apps", "App caches", "Discord, Slack, Teams, Spotify's web cache, Steam's web cache and code editors", "layers", true, false),
     k("crash", "Error reports", "What was written down when apps crashed", "triangle-alert", true, false),
@@ -33,7 +33,7 @@ pub const ALL: &[Kind] = &[
 #[cfg(target_os = "macos")]
 pub const ALL: &[Kind] = &[
     k("temp", "App caches", "Copies apps make again, and not touched for three days", "clock-3", true, false),
-    k("own", "Leftovers of Simple Shell", "Pictures it can draw again", "shell", true, false),
+    k("own", "Leftovers of SimpleOS", "Pictures it can draw again", "shell", true, false),
     k("crash", "Logs and error reports", "Older than a week", "triangle-alert", true, false),
     k("shaders", "Xcode's build files", "Made again the next time you build", "code", false, false),
     k("bin", "Trash", "Everything in it, for good", "trash-2", false, false),

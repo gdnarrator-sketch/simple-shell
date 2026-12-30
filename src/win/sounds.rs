@@ -1,4 +1,4 @@
-//! Windows' own warning sounds in Simple Shell's voice, while Simple Shell runs. What was set before is written down
+//! Windows' own warning sounds in SimpleOS's voice, while SimpleOS runs. What was set before is written down
 //! first and comes back when it ends.
 use crate::config::dir;
 use std::collections::BTreeMap;

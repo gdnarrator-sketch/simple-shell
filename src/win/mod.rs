@@ -1,9 +1,14 @@
 //! The Windows front end: owns every surface, routes input, and carries out commands.
 mod install;
 mod apart;
+mod beneath;
 mod arrange;
 mod clips;
-mod reel;
+mod display;
+mod drive;
+pub mod reel;
+pub mod pdf;
+pub mod mic;
 mod shots;
 pub mod voices;
 mod silent;
@@ -12,6 +17,7 @@ pub mod apps;
 pub mod desk;
 pub mod fx;
 pub mod gpu;
+pub mod cutter;
 pub mod film;
 pub mod live;
 pub mod perf;
@@ -19,6 +25,10 @@ pub mod shellio;
 pub mod skin;
 pub mod sounds;
 mod startup;
+mod shift;
+mod desks;
+mod zoom;
+mod routine;
 pub mod surface;
 pub mod shield;
 pub mod sysinfo;
@@ -55,6 +65,12 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Updates from background threads.
 pub enum Upd {
+    /// What fills the disk, by kind, and whether everything is counted
+    Kinds(Vec<(String, u64)>, bool),
+    /// What the Dock's glass covers besides the wallpaper
+    Beneath(Option<Arc<Backdrop>>),
+    /// One of our windows is there, and its picture is wanted
+    Sheet(isize),
     /// A picture read for a target, and several icons at once
     Pic(String, std::result::Result<String, String>),
     Pics(Vec<(String, String)>),
@@ -64,6 +80,8 @@ pub enum Upd {
     /// A typeface has arrived
     Fonts,
     Host(Host),
+    Using(Vec<(bool, String)>),
+    NoteApps(Vec<(String, u8)>),
     Audio(Option<(f32, bool)>),
     Outputs(Vec<(String, String, bool)>),
     Battery(Option<(u8, bool)>),
@@ -88,6 +106,10 @@ pub enum Upd {
     Shot(std::result::Result<String, String>, Arc<Pixmap>),
     /// A recording has ended
     Reel(std::result::Result<String, String>),
+    Screens(Vec<Screen>),
+    Drive(crate::drive::Stand),
+    /// So many of so many files are gone at once
+    DriveAsks(usize, usize),
     Wall(String, Pixmap),
     Picked(String),
     Theme(String),
@@ -110,12 +132,14 @@ pub enum Upd {
     Wayfarer(Box<dyn FnOnce(&mut Wayfarer) + Send>),
     /// Installed: true when it worked
     WayfarerDone(bool),
-    /// Changes what Simple Shell Defender shows
+    /// Changes what SimpleOS Defender shows
     Shield(Box<dyn FnOnce(&mut Shield) + Send>),
     /// A notice that may ask something; they come one after another
     Toast(notify::Toast),
     Pop(Popup),
     Do(Cmd),
+    /// The next step of a shortcut
+    Step(u32),
     /// Time to see whether solving things has helped
     Mended,
 }
@@ -256,6 +280,9 @@ enum V {
     Maker(Box<settings::maker::Maker>),
     Island(island::Island),
     Clips(views::clips::Clips),
+    Airs(views::airs::Airs),
+    Peek(views::peek::Peek),
+    Join(Box<views::join::Joiner>),
     Folder(folder::Folder),
     Stage(stage::Stage),
     Zones(views::zones::Zones),
@@ -264,22 +291,33 @@ enum V {
     Rec(shot::Rec),
     Markup(Box<markup::Markup>),
     Movie(Box<movie::Movie>),
+    Press(Box<press::Press>),
+    Paint(Box<paint::Paint>),
+    Clock(Box<clock::Clock>),
+    Post(Box<post::Post>),
+    Suite(Box<suite::Suite>),
+    Float(clock::Float),
+}
+/// All of what a surface shows, in points.
+fn around(ui: &Ui) -> R {
+    let s = ui.c.s;
+    r(ui.c.left_top().0, ui.c.left_top().1, ui.c.px.width() as f32 / s, ui.c.px.height() as f32 / s)
 }
 impl V {
     /// Transient surfaces that close on an outside click.
     fn popup(&self) -> bool {
-        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_) | V::Stranger(_) | V::Clips(_) | V::Folder(_) | V::Shot(_))
+        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_) | V::Stranger(_) | V::Clips(_) | V::Airs(_) | V::Folder(_) | V::Shot(_))
     }
     fn window(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_) | V::Markup(_) | V::Movie(_))
+        matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_) | V::Markup(_) | V::Movie(_) | V::Press(_) | V::Paint(_) | V::Clock(_) | V::Post(_) | V::Suite(_) | V::Join(_))
     }
     /// Can be resized and zoomed
     fn sizes(&self) -> bool {
-        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_) | V::Markup(_) | V::Movie(_))
+        matches!(self, V::Finder(_) | V::Sysmon(_) | V::Settings(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_) | V::Markup(_) | V::Movie(_) | V::Press(_) | V::Paint(_) | V::Clock(_) | V::Post(_) | V::Suite(_))
     }
     /// Takes the keyboard when it opens
     fn asks(&self) -> bool {
-        matches!(self, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_) | V::Clips(_) | V::Folder(_) | V::Shot(_))
+        matches!(self, V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_) | V::Clips(_) | V::Airs(_) | V::Folder(_) | V::Shot(_))
     }
     fn bounds(&self, cx: &Cx) -> Option<R> {
         Some(match self {
@@ -302,10 +340,13 @@ impl V {
             V::Hud(h) => h.bounds(cx),
             V::Skin(s) => s.q.inset(-skin::PAD),
             V::Clips(c) => c.bounds(cx),
+            V::Airs(a) => a.bounds(cx),
+            V::Peek(a) => a.bounds(cx),
             V::Folder(f) => f.bounds(cx),
             V::Stage(_) => stage::Stage::bounds(cx),
             V::Thumb(t) => t.bounds(cx),
             V::Rec(_) => shot::Rec::bounds(cx),
+            V::Float(_) => clock::Float::bounds(cx),
             _ => return None,
         })
     }
@@ -383,9 +424,21 @@ struct Shell {
     indexed: Instant,
     full: bool,
     peek: bool,
+    under: Option<Arc<Backdrop>>,
+    /// It was said that no known Wi-Fi is near
+    lone: bool,
     save_at: Option<Instant>,
     clock: String,
     tick: Instant,
+    /// What rings: since when, and when it was last heard
+    rings: Vec<(crate::clocks::Ring, Instant, Option<Instant>)>,
+    /// A size or refresh rate that still has to be kept: the display, both as they were, since when
+    trial: Option<(String, (u32, u32), u32, Instant)>,
+    toned: Option<Instant>,
+    hub: drive::Hub,
+    /// How many displays there were
+    many: i32,
+    asked_tv: Option<Instant>,
     quit: bool,
     px: (i32, i32),
     plug: mpsc::Sender<PMsg>,
@@ -404,6 +457,10 @@ struct Shell {
     checked: Option<Instant>,
     born: Instant,
     help: crate::helper::Helpers,
+    way: routine::Routine,
+    desks: crate::spaces::Spaces,
+    /// The scene that is on as a screen saver
+    saving: Option<live::What>,
     /// Being uninstalled, and whether the settings go too
     leaving: Option<bool>,
     places: arrange::Places,
@@ -519,7 +576,7 @@ impl Shell {
             self.dirty(|v| matches!(v, V::Dock(_) | V::Panel(_)))
         }
         let Some(n) = n else { return };
-        let quiet = self.cx.cfg.quiet() || self.setup;
+        let quiet = crate::ways::hushed(&self.cx.cfg, "iSender") || self.setup;
         if self.cx.cfg.sound_chat && !quiet {
             crate::sound::play("receive")
         }
@@ -550,6 +607,10 @@ impl Shell {
                     if !watched() {
                         self.exec(Cmd::Aod, 0)
                     }
+                    continue;
+                }
+                crate::helper::Hint::Saver => {
+                    if !watched() { let n = self.cx.cfg.saver.clone(); self.saver(&n) }
                     continue;
                 }
                 crate::helper::Hint::Break(n) => notify::Toast::new("Little Helpers", "Time to look up", &format!("{n} minutes at the screen. Look at something far away for a moment.")).icon("eye"),
@@ -647,7 +708,7 @@ impl Shell {
         self.paint_covers();
         let st = setup::Setup::new(&mut self.cx, &sysinfo::geo());
         let (w, h) = self.px;
-        if let Some(id) = self.add(V::Setup(st), w!("SimpleShell.panel"), "Set Up Simple Shell", (0, 0, w, h), ex, false) {
+        if let Some(id) = self.add(V::Setup(st), w!("SimpleShell.panel"), "Set Up SimpleOS", (0, 0, w, h), ex, false) {
             let n = self.panes.len() - 1;
             self.frame(n);
             self.focus(id)
@@ -685,7 +746,7 @@ impl Shell {
             s.present()
         }
         let (w, h) = self.px;
-        if let Some(id) = self.add(V::Boot(b), w!("SimpleShell.panel"), "Simple Shell", (0, 0, w, h), ex, false) {
+        if let Some(id) = self.add(V::Boot(b), w!("SimpleShell.panel"), "SimpleOS", (0, 0, w, h), ex, false) {
             self.frame(self.panes.len() - 1);
             self.focus(id)
         }
@@ -698,11 +759,21 @@ impl Shell {
             SetThreadExecutionState(ES_CONTINUOUS | if self.cx.cfg.awake { ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else if dark { ES_DISPLAY_REQUIRED } else { EXECUTION_STATE(0) });
         }
     }
+    /// Starts a screen saver: a scene on the graphics card with the time above it.
+    fn saver(&mut self, name: &str) {
+        if self.panes.iter().any(|p| matches!(p.v, V::Boot(_)) && !p.dying) || self.setup { return }
+        if !self.cx.cfg.calm() { shift::begin() }
+        self.saving = live::what(name).filter(|_| !live::failed());
+        self.show_live();
+        self.begin_boot(boot::Boot::saver(name, self.saving.is_some()));
+        self.hold()
+    }
     fn end_boot(&mut self) {
         if self.setup {
             return self.end_setup();
         }
         self.covers.clear();
+        if self.saving.take().is_some() { if !self.cx.cfg.calm() { shift::begin() } self.show_live() }
         for p in &mut self.panes {
             if matches!(p.v, V::Boot(_)) {
                 p.dying = true
@@ -746,7 +817,9 @@ impl Shell {
     }
     fn add(&mut self, v: V, class: PCWSTR, title: &str, q: (i32, i32, i32, i32), ex: WINDOW_EX_STYLE, opaque: bool) -> Option<isize> {
         let mut s = Surface::new(class, title, q.0, q.1, q.2, q.3, self.cx.scale, ex, opaque).ok()?;
-        let fade = if matches!(v, V::Menu(_) | V::Bar(_) | V::Dock(_) | V::ModBar(_) | V::Island(_) | V::Genie(_) | V::Mission(_) | V::Switch(_) | V::Panel(_) | V::Desktop(_) | V::Skin(_) | V::Toast(_) | V::Hud(_) | V::Start(_) | V::Boot(_) | V::Stage(_) | V::Shot(_) | V::Rec(_)) || self.cx.cfg.calm() { 1. } else { 0. };
+        let glass = self.cx.th.liquid && !self.cx.cfg.lite && !self.cx.cfg.calm();
+        // going from one menu of the bar to the next is quicker than opening the first
+        let fade = if glass && matches!(v, V::Control(_) | V::Airs(_) | V::Peek(_)) { 0. } else if let (true, V::Menu(m)) = (glass, &v) { if m.owner.starts_with("m:") { 0.45 } else { 0.12 } } else if matches!(v, V::Menu(_) | V::Bar(_) | V::Dock(_) | V::ModBar(_) | V::Island(_) | V::Genie(_) | V::Mission(_) | V::Switch(_) | V::Panel(_) | V::Desktop(_) | V::Skin(_) | V::Toast(_) | V::Hud(_) | V::Start(_) | V::Boot(_) | V::Stage(_) | V::Shot(_) | V::Rec(_) | V::Float(_) | V::Airs(_) | V::Peek(_)) || self.cx.th.liquid && matches!(v, V::Spot(_)) || self.cx.cfg.calm() { 1. } else { 0. };
         if matches!(v, V::Genie(_)) {
             s.c = Canvas::new(q.2.max(1) as u32, q.3.max(1) as u32, self.cx.scale)
         }
@@ -762,7 +835,7 @@ impl Shell {
         let opaque = matches!(v, V::Mission(_) | V::Shot(_));
         let ex = if matches!(v, V::Stage(_)) { WINDOW_EX_STYLE(0) } else { WS_EX_TOPMOST } | WS_EX_TOOLWINDOW | if focus { WINDOW_EX_STYLE(0) } else { WS_EX_NOACTIVATE } | if matches!(v, V::Skin(_) | V::Hud(_) | V::Zones(_)) { WS_EX_TRANSPARENT } else { WINDOW_EX_STYLE(0) };
         let q = ((b.x * s) as i32, (b.y * s) as i32, (b.w * s).ceil() as i32, (b.h * s).ceil() as i32);
-        let id = self.add(v, w!("SimpleShell.panel"), "Simple Shell", q, ex, opaque)?;
+        let id = self.add(v, w!("SimpleShell.panel"), "SimpleOS", q, ex, opaque)?;
         if focus {
             self.frame(self.panes.len() - 1);
             self.focus(id);
@@ -834,6 +907,10 @@ impl Shell {
             self.focus(self.cx.sys.active)
         }
     }
+    /// What the Windows key opens: Spotlight in the glass looks, and the apps in the others.
+    fn winkey(&self) -> Popup {
+        if self.cx.th.liquid && self.cx.th.fam == Fam::Mac { Popup::Spotlight } else { Popup::Launchpad }
+    }
     fn popup(&mut self, p: Popup) {
         // only the Mac and KDE have a separate search panel; the others search from the launcher
         let p = match p {
@@ -842,8 +919,8 @@ impl Shell {
             p => p,
         };
         let same = |v: &V| {
-            matches!((v, &p), (V::Control(_), Popup::Control) | (V::Notify(_), Popup::Notifications) | (V::Spot(_), Popup::Spotlight) | (V::Launch(_) | V::Start(_), Popup::Launchpad) | (V::Mission(_), Popup::MissionControl) | (V::Clips(_), Popup::Clips)) || matches!((v, &p), (V::Folder(f), Popup::Folder(k, _)) if f.key == *k)
-        };
+            matches!((v, &p), (V::Control(_), Popup::Control) | (V::Notify(_), Popup::Notifications) | (V::Launch(_) | V::Start(_), Popup::Launchpad) | (V::Mission(_), Popup::MissionControl) | (V::Clips(_), Popup::Clips) | (V::Airs(_), Popup::Networks(_))) || matches!((v, &p), (V::Folder(f), Popup::Folder(k, _)) if f.key == *k)
+        } || matches!((v, &p), (V::Spot(s), Popup::Spotlight | Popup::Launchpad) if s.is_apps() == matches!(p, Popup::Launchpad));
         if self.panes.iter().any(|x| !x.dying && same(&x.v)) {
             for x in &mut self.panes {
                 if let V::Mission(m) = &mut x.v {
@@ -859,6 +936,8 @@ impl Shell {
             Popup::Menu(o, ..) if o.starts_with("m:") => Some(r(0., 0., sw, sh * 0.75)),
             Popup::Menu(_, _, at) => Some(r(at.0 / self.cx.scale - 720., at.1 / self.cx.scale - 640., 1440., 1280.)),
             Popup::Control if self.cx.th.fam == Fam::Mac => Some(r(sw - 520., 0., 520., 760.)),
+            Popup::Networks(at) => Some(r(at - 420., 0., 900., 800.).isect(r(0., 0., sw, sh))),
+            Popup::Spotlight if self.cx.th.liquid && self.cx.th.fam == Fam::Mac => Some(r(sw / 2. - 360., 0., 720., sh)),
             Popup::Clips => Some(r(sw / 2. - 330., 0., 660., sh)),
             Popup::Notifications if self.cx.th.fam != Fam::Gnome => Some(r(sw - 520., 0., 520., sh)),
             _ => None,
@@ -872,12 +951,14 @@ impl Shell {
         match &p {
             Popup::Menu(o, ..) if o.contains(':') => self.set_open(Some(o.clone())),
             Popup::Control => self.set_open(Some("p:cc".into())),
+            Popup::Networks(_) => self.set_open(Some("s:wifi".into())),
             Popup::Notifications => self.set_open(Some("p:nc".into())),
             Popup::Launchpad => self.set_open(Some("p:lp".into())),
             _ => {}
         }
         let v = match p {
             Popup::Clips => V::Clips(Default::default()),
+            Popup::Networks(at) => V::Airs(views::airs::Airs::new(at)),
             Popup::Folder(k, at) => {
                 let at = if at == (0., 0.) {
                     let (c, s) = (cursor(), self.cx.scale);
@@ -899,6 +980,7 @@ impl Shell {
                 V::Spot(spotlight::Spotlight::new(self.index.clone()))
             }
             Popup::Launchpad if self.cx.th.fam.panel() => V::Start(Default::default()),
+            Popup::Launchpad if self.cx.th.liquid && self.cx.th.fam == Fam::Mac => V::Spot(spotlight::Spotlight::apps(self.index.clone())),
             Popup::Launchpad => V::Launch(Default::default()),
             Popup::MissionControl => {
                 // needs its window handle before thumbnails can be registered
@@ -954,9 +1036,15 @@ impl Shell {
         let s = self.cx.scale;
         let a = desk::work_area();
         let n = self.panes.iter().filter(|p| p.v.window()).count() as i32;
+        // on a small screen it opens as large as there is room, and never beyond the edge
+        let (rw, rh) = ((a.right - a.left) as f32 / s - 16., (a.bottom - a.top) as f32 / s - 12.);
+        let (w, h) = if v.sizes() { (w.min(rw.max(560.)), h.min(rh.max(320.))) } else { (w, h) };
         let (dw, dh) = (((w + 2. * M) * s) as i32, ((h + 2. * M) * s) as i32);
         let x = a.left + (a.right - a.left - dw) / 2 + (n % 6) * (26. * s) as i32;
         let y = (a.top - (M * s) as i32 + 8).max(a.top + (a.bottom - a.top - dh) / 2 + (n % 6) * (26. * s) as i32);
+        let edge = (M * s) as i32;
+        let x = x.min(a.right - dw + edge).max(a.left - edge);
+        let y = y.min(a.bottom - dh + edge).max(a.top - edge);
         if let Some(id) = self.add(v, class, title, (x, y, dw, dh), WS_EX_APPWINDOW, false) {
             self.frame(self.panes.len() - 1);
             self.focus(id)
@@ -1008,6 +1096,7 @@ impl Shell {
     fn close(&mut self, id: isize) {
         if let Some(n) = self.find(id) {
             if self.panes[n].v.window() {
+                if let V::Suite(v) = &mut self.panes[n].v { v.tool.bye() }
                 self.panes[n].dying = true;
             }
         } else {
@@ -1076,6 +1165,7 @@ impl Shell {
         if id == 0 {
             return;
         }
+        if let Some(n) = self.desk_of(id) { self.desk_go(n) }
         if unsafe { IsIconic(hw(id)).as_bool() } {
             match self.minis.remove(&id).filter(|_| !self.cx.cfg.calm()) {
                 Some((img, q)) => return self.genie(id, img, q, true), // restored when the effect lands
@@ -1150,6 +1240,14 @@ impl Shell {
     // ---------------------------------------------------------------- commands
 
     fn exec(&mut self, c: Cmd, from: isize) {
+        // the buttons for songs belong to our own player while it is the one shown
+        if let Cmd::PlayPause | Cmd::Next | Cmd::Prev | Cmd::Seek(_) = &c {
+            let ours = suite::music::NOW.lock().unwrap().as_ref().is_some_and(|n| self.cx.sys.media.as_ref().is_some_and(|m| m.title == n.title && m.app == n.app));
+            if ours {
+                let w = match c { Cmd::PlayPause => "toggle".into(), Cmd::Next => "next".into(), Cmd::Prev => "back".into(), Cmd::Seek(t) => format!("seek:{t}"), _ => String::new() };
+                return self.exec(suite::todo("music", &w), from)
+            }
+        }
         match c {
             Cmd::Show(p) => self.popup(p),
             Cmd::Dismiss => self.dismiss(),
@@ -1406,8 +1504,257 @@ impl Shell {
                         let rows = widgets::rows(self.cx.screen.1 - self.cx.th.bar_h - self.cx.th.panel_h - 80.);
                         widgets::toggle(&mut self.cx.cfg.widgets, &a, rows)
                     }
+                    "serial" => match sysinfo::serial() {
+                        Some(s) => { let _ = self.tx.send(Upd::Tell("The serial number was copied".into(), s.clone())); self.exec(Cmd::CopyText(s), 0) }
+                        None => { let _ = self.tx.send(Upd::Tell("No serial number".into(), "The maker of this PC didn't store one in it. Look for a sticker on its underside or back.".into())); }
+                    },
+                    // Windows' own blue menu, where another system or a stick can be started
+                    "boot-choose" => { let _ = std::process::Command::new("shutdown").args(["/r", "/o", "/t", "0"]).spawn(); }
+                    "wall-file" => { let _ = self.tx.send(Upd::Picked(a)); }
+                    // a PC that isn't used any more
+                    "pc-drop" => self.cx.cfg.pcs.retain(|p| p.id != a),
+                    // somebody said yes to the question an app asked
+                    "sse-name" => if let Some((id, n)) = a.split_once('\n') { if !self.cx.cfg.signed.iter().any(|s| s.0 == id) { self.cx.cfg.signed.push((id.into(), n.into())) } },
                     "isender" => self.chat(&a),
                     "themestore" => self.store(&a),
+                    "press" => {
+                        let (w, h) = press::Press::SIZE;
+                        self.window(V::Press(Box::new(press::Press::new())), w!("SimpleShell.press"), "News", w, h)
+                    }
+                    "paint" => {
+                        let (w, h) = paint::Paint::SIZE;
+                        let v = paint::Paint::new(&a);
+                        let t = v.title().to_string();
+                        self.window(V::Paint(Box::new(v)), w!("SimpleShell.paint"), &t, w, h)
+                    }
+                    // a picture from the file window of Windows, for the painting in front
+                    "paint-pick" => {
+                        let tx = self.tx.clone();
+                        std::thread::spawn(move || {
+                            if let Some(p) = pick("Pictures and paintings", &format!("*.{};{}", paint::ENDING, endings())) { tx.send(Upd::Do(Cmd::App("paint-open".into(), p))) }
+                        });
+                    }
+                    "paint-open" | "paint-do" => {
+                        let at = |p: &Pane| matches!(p.v, V::Paint(_));
+                        let id = self.panes.iter().rev().find(|p| at(p) && p.s.hwnd.0 as isize == self.cx.sys.active).or(self.panes.iter().rev().find(|p| at(p))).map(|p| p.s.hwnd.0 as isize);
+                        if let Some(n) = id.and_then(|i| self.find(i)) {
+                            if let V::Paint(v) = &mut self.panes[n].v {
+                                if k == "paint-do" { v.export(&a) } else { v.open(std::path::Path::new(&a)) }
+                            }
+                            self.panes[n].s.dirty = true
+                        }
+                    }
+                    "clock" => {
+                        let (w, h) = clock::Clock::SIZE;
+                        self.window(V::Clock(Box::new(clock::Clock::new(&a))), w!("SimpleShell.clock"), "Clock", w, h)
+                    }
+                    "mail" => {
+                        let (w, h) = post::Post::SIZE;
+                        self.window(V::Post(Box::new(post::Post::new(&self.cx, &a))), w!("SimpleShell.mail"), "Mail", w, h);
+                        // straight to a new letter
+                        if a.starts_with("to:") { self.exec(Cmd::App("mail-act".into(), a), 0) }
+                    }
+                    // files for a letter, from the window of Windows
+                    "mail-pick" => {
+                        let tx = self.tx.clone();
+                        std::thread::spawn(move || if let Some(p) = pick("All files", "*.*") { tx.send(Upd::Do(Cmd::App("mail-clip".into(), p))) });
+                    }
+                    "mail-act" => {
+                        for p in &mut self.panes {
+                            if let V::Post(v) = &mut p.v { v.act(&mut self.cx, &a); p.s.dirty = true; break }
+                        }
+                    }
+                    "mail-clip" => {
+                        for p in &mut self.panes {
+                            if let V::Post(v) = &mut p.v { v.clip(std::path::Path::new(&a)); p.s.dirty = true; break }
+                        }
+                    }
+                    "clock-ring" => {
+                        for p in &mut self.panes {
+                            if let V::Clock(c) = &mut p.v { c.ring(&a); p.s.dirty = true }
+                        }
+                    }
+                    // the small stopwatch in front of everything
+                    "clock-float" => {
+                        self.cx.cfg.clocks.float ^= true;
+                        self.float();
+                        self.exec(Cmd::ConfigChanged, 0)
+                    }
+                    "clock-lap" | "clock-go" => {
+                        let now = crate::clock::millis();
+                        let w = &mut self.cx.cfg.clocks.watch;
+                        if k == "clock-go" { w.press(now) } else if w.since.is_some() { w.laps.push(w.now(now)) }
+                        self.exec(Cmd::ConfigChanged, 0)
+                    }
+                    "login" => {
+                        let p: Vec<&str> = a.splitn(4, '\n').collect();
+                        if let [on, key, name, path] = p[..] {
+                            let on = on == "true";
+                            if startup::own(name, path, on) {
+                                self.cx.cfg.login.retain(|k| k != key);
+                                if on { self.cx.cfg.login.push(key.into()) }
+                                self.exec(Cmd::ConfigChanged, 0)
+                            }
+                        }
+                    }
+                    // the everyday apps
+                    k if suite::app(k).is_some() => {
+                        let app = suite::app(k).unwrap();
+                        // these keep one list, so there is one window
+                        if app.key != "text" { if let Some(n) = self.panes.iter().position(|p| !p.dying && matches!(&p.v, V::Suite(v) if v.app.key == k)) {
+                            let id = self.panes[n].s.hwnd.0 as isize;
+                            if !a.is_empty() { self.exec(Cmd::App("suite".into(), format!("{k}\n{a}")), 0) }
+                            return self.activate(id)
+                        } }
+                        let file = a.starts_with("file:") || a.starts_with("show:");
+                        if let Some(mut v) = suite::Suite::new(&mut self.cx, k, if file { "" } else { &a }) {
+                            if file { v.tool.act(&mut self.cx, &a) }
+                            let t = v.title();
+                            let c = HSTRING::from(format!("SimpleShell.{k}"));
+                            self.window(V::Suite(Box::new(v)), PCWSTR(c.as_ptr()), &t, app.size.0, app.size.1)
+                        }
+                    }
+                    // pictures of an app's windows, above its icon
+                    "peek" => {
+                        let Some(at) = self.panes.iter().find_map(|p| if let V::Dock(d) = &p.v { d.spots.get(&a).copied() } else { None }) else { return };
+                        if self.popup_open() || self.panes.iter().any(|p| matches!(&p.v, V::Peek(v) if v.key == a && !v.done)) { return }
+                        self.panes.retain(|p| !matches!(p.v, V::Peek(_)));
+                        let l: Vec<(isize, String, bool)> = self.cx.sys.windows.iter().filter(|w| w.key == a).take(8).map(|w| (w.id, w.title.clone(), w.min)).collect();
+                        let mut v = vec![];
+                        for (id, t, min) in l {
+                            let own = self.find(id).filter(|n| self.panes[*n].v.window());
+                            let pic = if let Some(m) = self.minis.get(&id).filter(|_| min) { Some(m.0.clone()) }
+                                else if min { None }
+                                else if let Some(n) = own { Some(Arc::new(self.panes[n].s.picture())) }
+                                else { surface::capture(hw(id)).map(|p| Arc::new(p.0)) };
+                            // small is enough, and quicker to draw
+                            v.push((id, t, pic.map(|p| if p.width() > 700 { Arc::new(shrink((*p).clone(), 640)) } else { p })))
+                        }
+                        let v = views::peek::Peek::new(&self.cx, &a, (at.0, at.1 - at.2 / 2.), v);
+                        let q = v.bounds(&self.cx);
+                        self.capture_screen(Some(q));
+                        self.panel(V::Peek(v));
+                    }
+                    // the window that joins a network
+                    "join" => {
+                        self.panes.retain(|p| !matches!(p.v, V::Join(_)));
+                        self.window(V::Join(Box::new(views::join::Joiner::new(&a))), w!("SimpleShell.join"), "Wi-Fi", views::join::Joiner::W, 360.)
+                    }
+                    "join-kind" => for p in &mut self.panes { if let V::Join(v) = &mut p.v { v.choose(a.parse().unwrap_or(3)); p.s.dirty = true } },
+                    "eject" => {
+                        let tx = self.tx.clone();
+                        std::thread::spawn(move || match shellio::eject(&a) {
+                            Ok(()) => tx.send(Upd::Drives(shellio::drives())),
+                            Err(e) => tx.send(Upd::Tell("The drive wasn't ejected".into(), e)),
+                        });
+                    }
+                    "sse-out" => {
+                        let id = a.trim_start_matches("sse:").to_string();
+                        self.cx.cfg.dock_pins.retain(|p| p.key != format!("sse:{id}"));
+                        if let Err(e) = crate::sse::remove(&id, false) { self.popup(Popup::Alert("The app is still here".into(), e.to_string(), "OK".into(), Box::new(Cmd::Dismiss))) }
+                        self.exec(Cmd::ConfigChanged, 0);
+                        self.exec(Cmd::App("apps-again".into(), String::new()), 0)
+                    }
+                    // a new letter with a file in it
+                    "mail-with" => { self.exec(Cmd::App("mail".into(), "to:".into()), 0); self.exec(Cmd::App("mail-clip".into(), a), 0) }
+                    "desk-go" => { self.dismiss(); if let Ok(n) = a.parse() { self.desk_go(n) } }
+                    "desk-new" => self.desk_add(),
+                    "desk-drop" => if let Ok(n) = a.parse() { self.desk_drop(n) },
+                    "desk-send" => if let Some((Ok(id), Ok(n))) = a.split_once(' ').map(|x| (x.0.parse(), x.1.parse())) { self.desk_send(id, n) },
+                    "desk-name" => if let Some((Ok(n), t)) = a.split_once(' ').map(|x| (x.0.parse::<usize>(), x.1)) { if let Some(d) = self.desks.list.get_mut(n) { d.name = t.chars().take(24).collect() } self.desks_keep() },
+                    "desk-app" => if let Some((n, k)) = a.split_once(' ') {
+                        match n.parse::<u8>() { Ok(n) => { self.cx.cfg.desk_apps.insert(k.into(), n); } Err(_) => { self.cx.cfg.desk_apps.remove(k); } }
+                        self.exec(Cmd::ConfigChanged, 0)
+                    }
+                    "filter" => { self.cx.cfg.filter = a.parse().unwrap_or(0); self.exec(Cmd::ConfigChanged, 0) }
+                    "saver" => { let n = if a.is_empty() { self.cx.cfg.saver.clone() } else { a }; self.saver(&n) }
+                    "recipe" => self.recipe(&a),
+                    "time-more" => self.time_more(&a),
+                    "time-off" => self.time_off(),
+                    "time-limit" => if let Some((m, k)) = a.split_once(':') {
+                        match m.parse::<u16>().unwrap_or(0) { 0 => { self.cx.cfg.limits.remove(k); } m => { self.cx.cfg.limits.insert(k.into(), m); } }
+                        self.exec(Cmd::ConfigChanged, 0)
+                    }
+                    "focus-with" => if let Some((n, k)) = a.split_once(':') {
+                        if let Some(m) = n.parse::<usize>().ok().and_then(|n| self.cx.cfg.focuses.get_mut(n)) { if !m.with.iter().any(|w| w == k) { m.with.push(k.into()) } }
+                        self.exec(Cmd::ConfigChanged, 0)
+                    }
+                    "focus-on" => { crate::ways::turn(&mut self.cx.cfg, Some(a.as_str()).filter(|a| !a.is_empty()), false); self.exec(Cmd::ConfigChanged, 0) }
+                    "note-way" => if let Some((w, id)) = a.split_once(':') {
+                        let w = w.parse::<u8>().unwrap_or(0).min(2);
+                        for x in self.cx.sys.note_apps.iter_mut().filter(|x| x.0 == id) { x.2 = w }
+                        let id = id.to_string();
+                        std::thread::spawn(move || sysinfo::note_way(&id, w));
+                        self.dirty(|v| matches!(v, V::Settings(_)))
+                    }
+                    // an answer to "there is one of that name already"
+                    "move-on" => if let Ok((v, d, mv, how)) = serde_json::from_str::<(Vec<String>, String, bool, u8)>(&a) { shellio::transfer_as(v, d, mv, how) },
+                    // Spotlight's microphone
+                    "hear" => {
+                        let tx = self.tx.clone();
+                        std::thread::spawn(move || {
+                            let t = sysinfo::hear();
+                            if let Err(e) = &t { tx.send(Upd::Tell("Couldn't listen".into(), e.clone())) }
+                            tx.send(Upd::Do(Cmd::App("heard".into(), t.unwrap_or_default())))
+                        });
+                    }
+                    "heard" => for p in &mut self.panes { if let V::Spot(s) = &mut p.v { s.heard(&a); p.s.m.caret = a.chars().count(); p.s.dirty = true } },
+                    "suite" => if let Some((k, w)) = a.split_once('\n') {
+                        let at = |p: &Pane| !p.dying && matches!(&p.v, V::Suite(v) if v.app.key == k);
+                        let id = self.panes.iter().rev().find(|p| at(p) && p.s.hwnd.0 as isize == self.cx.sys.active).or(self.panes.iter().rev().find(|p| at(p))).map(|p| p.s.hwnd.0 as isize);
+                        if let Some(n) = id.and_then(|i| self.find(i)) {
+                            if let V::Suite(v) = &mut self.panes[n].v { v.tool.act(&mut self.cx, w) }
+                            self.panes[n].s.dirty = true
+                        }
+                    },
+                    // a file for one of them, from the window of Windows: app, what they are called, and their endings
+                    "suite-pick" => {
+                        let tx = self.tx.clone();
+                        std::thread::spawn(move || {
+                            let l: Vec<&str> = a.split('\n').collect();
+                            if let [k, n, e] = l[..] { if let Some(p) = pick(n, e) { tx.send(Upd::Do(suite::todo(k, &format!("file:{p}")))) } }
+                        });
+                    }
+                    // several at once
+                    "suite-picks" => {
+                        let tx = self.tx.clone();
+                        std::thread::spawn(move || {
+                            let l: Vec<&str> = a.split('\n').collect();
+                            if let [k, n, e] = l[..] { let l = picks(n, e); if !l.is_empty() { tx.send(Upd::Do(suite::todo(k, &format!("files:{}", l.join("|"))))) } }
+                        });
+                    }
+                    "suite-folder" => {
+                        let tx = self.tx.clone();
+                        std::thread::spawn(move || if let Some(p) = pick_folder() { tx.send(Upd::Do(suite::todo(&a, &format!("folder:{p}")))) });
+                    }
+                    // and where one is to be saved: app, a name, and the ending
+                    "suite-save" => {
+                        let tx = self.tx.clone();
+                        std::thread::spawn(move || {
+                            let l: Vec<&str> = a.split('\n').collect();
+                            if let [k, n, e] = l[..] { if let Some(p) = pick_save(n, e) { tx.send(Upd::Do(suite::todo(k, &format!("save:{p}")))) } }
+                        });
+                    }
+                    "wifi" => sysinfo::wifi_do(&a, self.tx.clone()),
+                    "display" => self.display(&a),
+                    "drive" => self.drive(&a),
+                    "clock-stop" => {
+                        self.rings.clear();
+                        if !a.is_empty() { self.exec(Cmd::App("clock".into(), a), 0) }
+                    }
+                    "clock-again" => {
+                        let now = crate::clock::millis();
+                        if let Some((r, ..)) = self.rings.pop() {
+                            let c = &mut self.cx.cfg.clocks;
+                            if r.timer { c.count((r.id / 1000) as u32, if r.name == "Timer" { "" } else { &r.name }, &r.sound, now) } else { c.snooze(r.id, now) }
+                            self.exec(Cmd::ConfigChanged, 0)
+                        }
+                    }
+                    "press-land" => {
+                        self.cx.cfg.press.land = a;
+                        self.cx.cfg.save();
+                        self.dirty(|v| matches!(v, V::Press(_)))
+                    }
                     "movie" => {
                         let (w, h) = movie::Movie::SIZE;
                         let v = movie::Movie::new(&a);
@@ -1421,6 +1768,39 @@ impl Shell {
                             if let V::Movie(v) = &mut self.panes[n].v { v.say(&a) }
                         }
                     }
+                    "kinds" => {
+                        let tx = self.tx.clone();
+                        let root = std::env::var("SystemDrive").unwrap_or("C:".into()).to_lowercase();
+                        let used = self.cx.sys.drives.iter().find(|d| d.root.to_lowercase().starts_with(&root)).or(self.cx.sys.drives.first()).map_or(0, |d| d.total.saturating_sub(d.free));
+                        let drive = Some(std::path::PathBuf::from(&self.cx.cfg.drive.root)).filter(|_| self.cx.cfg.drive.on && !self.cx.cfg.drive.root.is_empty());
+                        std::thread::spawn(move || crate::kinds::measure(drive, shellio::trash_size(), used, move |l, end| drop(tx.send(Upd::Kinds(l, end)))));
+                    }
+                    "kind" => {
+                        let p = crate::kinds::biggest(&a);
+                        match a.as_str() {
+                            "Trash" => self.exec(Cmd::Finder("trash:".into()), 0),
+                            "Mail" | "Music" | "Photos" | "iSender" => self.exec(Cmd::App(a.to_lowercase(), String::new()), 0),
+                            "Simple Drive" => self.exec(Cmd::Settings(a), 0),
+                            "Applications" => self.exec(Cmd::Uri("ms-settings:appsfeatures".into()), 0),
+                            _ => self.exec(Cmd::App("space".into(), p.map(|p| p.to_string_lossy().into()).unwrap_or_default()), 0),
+                        }
+                    }
+                    "trash-days" => {
+                        self.cx.cfg.trash_days = a.parse().unwrap_or(0);
+                        self.exec(Cmd::ConfigChanged, 0);
+                        if self.cx.cfg.trash_days > 0 { let d = self.cx.cfg.trash_days; std::thread::spawn(move || sweep_trash(d)); }
+                    }
+                    // an app of ours is wanted, or not any more
+                    "got" => {
+                        let (on, k) = (a.starts_with('+'), a.trim_start_matches(['+', '-']).to_string());
+                        if !crate::sys::EXTRAS.contains(&k.as_str()) { return }
+                        self.cx.cfg.got.retain(|g| *g != k);
+                        if on { self.cx.cfg.got.push(k.clone()) } else { self.cx.cfg.dock_pins.retain(|p| p.key != k) }
+                        *apps::GOT.lock().unwrap() = self.cx.cfg.got.clone();
+                        self.exec(Cmd::ConfigChanged, 0);
+                        self.exec(Cmd::App("apps-again".into(), String::new()), 0)
+                    }
+                    "apps-again" => { let tx = self.tx.clone(); std::thread::spawn(move || tx.send(Upd::Apps(Arc::new(apps::installed())))); }
                     "space" => {
                         let (w, h) = space::Space::SIZE;
                         self.window(V::Space(space::Space::new(&a)), w!("SimpleShell.space"), "Disk Map", w, h)
@@ -1449,6 +1829,7 @@ impl Shell {
                     _ => {}
                 }
             }
+            Cmd::Open(p) if paint::ours(&p) => self.exec(Cmd::App("paint".into(), p), 0),
             Cmd::Open(p) if p.to_lowercase().ends_with(".sse") => self.exec(Cmd::App("sse-add".into(), p), 0),
             Cmd::Launch(k, _) if k.starts_with("sse:") => self.exec(Cmd::App(k, String::new()), 0),
             Cmd::Account => drop(self.isender()),
@@ -1489,7 +1870,7 @@ impl Shell {
             Cmd::Restore => {
                 let tx = self.tx.clone();
                 std::thread::spawn(move || {
-                    if let Some(p) = pick("Simple Shell backup", "*.zip") {
+                    if let Some(p) = pick("SimpleOS backup", "*.zip") {
                         let r = std::fs::read(p).map_err(|_| "The file couldn't be read.".to_string()).and_then(|b| crate::backup::load(&b, &dir()));
                         tx.send(Upd::Restored(r.map(Box::new)))
                     }
@@ -1518,7 +1899,7 @@ impl Shell {
                 let tx = self.tx.clone();
                 std::thread::spawn(move || match startup::undo() {
                     Ok(()) => tx.send(Upd::Do(Cmd::QuitNow)),
-                    Err(e) => tx.send(Upd::Tell("Simple Shell is still here".into(), e)),
+                    Err(e) => tx.send(Upd::Tell("SimpleOS is still here".into(), e)),
                 });
             }
             Cmd::OnTop(id, on) => {
@@ -1567,7 +1948,7 @@ impl Shell {
                 std::thread::spawn(move || {
                     shellio::com();
                     let (t, b) = match update::early(on) {
-                        Ok(_) if on => ("Early start is on".into(), "Simple Shell will start as soon as you sign in.".into()),
+                        Ok(_) if on => ("Early start is on".into(), "SimpleOS will start as soon as you sign in.".into()),
                         Ok(_) => ("Early start is off".into(), "The sign-in task was removed.".into()),
                         Err(e) => ("Nothing was changed".into(), e),
                     };
@@ -1697,7 +2078,7 @@ impl Shell {
                 }
                 Err(e) => self.popup(Popup::Alert("The plugin wasn't created".into(), e, "OK".into(), Box::new(Cmd::Dismiss))),
             },
-            Cmd::ConfigChanged => self.dirty(|v| matches!(v, V::Settings(_))),
+            Cmd::ConfigChanged => self.dirty(|v| matches!(v, V::Settings(_) | V::Clock(_) | V::Float(_))),
             c => {
                 let _ = self.work.send(c);
             }
@@ -1724,13 +2105,24 @@ impl Shell {
         let to = if p.dying { 0. } else { 1. };
         if p.fade != to {
             let slow = if matches!(p.v, V::Setup(_) | V::Boot(_)) { 5. } else { 1. };
-            let k = dt / slow / if p.dying { 0.11 } else { 0.13 };
+            let k = dt / slow / if p.dying { 0.15 } else { 0.14 };
             p.fade = if to > p.fade { (p.fade + k).min(1.) } else { (p.fade - k).max(0.) };
         }
-        p.s.alpha = p.fade;
+        // glass doesn't fade, it swells: the light bends more and more until it is all there
+        let melts = self.cx.th.liquid && !self.cx.cfg.lite && matches!(p.v, V::Control(_) | V::Menu(_) | V::Airs(_) | V::Peek(_) | V::Folder(_) | V::Clips(_) | V::Notify(_) | V::Spot(_));
+        let melt = if !melts || p.fade >= 1. { 1. } else if p.dying { p.fade.powf(1.5) } else { 1. - (1. - p.fade).powi(2) };
+        p.s.alpha = if melts { 1. } else { p.fade };
+        if let V::Control(c) = &mut p.v { (c.k, c.leave) = (melt, p.dying) }
         if p.dying && !matches!(p.v, V::Genie(_)) {
-            p.s.push();
-            return;
+            if !melts || p.fade <= 0. {
+                if melts { p.s.alpha = 0. }
+                p.s.push();
+                return;
+            }
+            // it can't be used any more
+            (p.s.i.inside, p.s.i.pressed, p.s.i.released, p.s.i.right, p.s.i.down) = (false, false, false, false, false);
+            p.s.i.keys.clear();
+            p.s.i.text.clear()
         }
         let (dw, dh) = p.s.size();
         let (w, h) = (dw as f32 / s, dh as f32 / s);
@@ -1752,7 +2144,10 @@ impl Shell {
             }
             return;
         }
-        let bd = if p.v.popup() || matches!(p.v, V::Skin(_)) { self.cap.clone().unwrap_or_else(|| self.cx.wall.clone()) } else { self.cx.wall.clone() };
+        let bd = if p.v.popup() || matches!(p.v, V::Skin(_) | V::Peek(_)) { self.cap.clone().unwrap_or_else(|| self.cx.wall.clone()) } else if matches!(p.v, V::Dock(_)) { self.under.clone().unwrap_or_else(|| self.cx.wall.clone()) } else { self.cx.wall.clone() };
+        let usual = self.cx.th.accent;
+        let app = match &p.v { V::Press(_) => "press", V::Paint(_) => "paint", V::Store(_) => "themestore", V::Suite(v) => v.app.key, _ => "" };
+        if self.cx.cfg.multi && self.cx.cfg.accent == 0 { self.cx.th.own_color(app) }
         let mut ui = Ui::new(&mut p.s.c, &p.s.i, &mut p.s.m, &mut self.cx, dt, bd);
         let mut act = 0;
         match &mut p.v {
@@ -1760,21 +2155,30 @@ impl Shell {
             V::Dock(v) => v.draw(&mut ui),
             V::ModBar(v) => v.draw(&mut ui),
             V::Island(v) => v.draw(&mut ui),
-            V::Clips(v) => v.draw(&mut ui),
-            V::Folder(v) => v.draw(&mut ui),
+            V::Clips(v) => { let a = around(&ui); ui.melt(melt, false, a, &mut |ui| v.draw(ui)) }
+            V::Airs(v) => { let a = around(&ui); ui.melt(melt, false, a, &mut |ui| v.draw(ui)) }
+            V::Peek(v) => { let a = around(&ui); ui.melt(melt, false, a, &mut |ui| v.draw(ui)) }
+            V::Folder(v) => { let a = around(&ui); ui.melt(melt, false, a, &mut |ui| v.draw(ui)) }
             V::Stage(v) => v.draw(&mut ui),
             V::Zones(v) => v.draw(&mut ui),
             V::Shot(v) => v.draw(&mut ui),
             V::Thumb(v) => v.draw(&mut ui),
             V::Rec(v) => v.draw(&mut ui),
+            V::Float(v) => v.draw(&mut ui),
             V::Markup(v) => act = v.draw(&mut ui, w, h),
             V::Movie(v) => act = v.draw(&mut ui, w, h),
+            V::Press(v) => act = v.draw(&mut ui, w, h),
+            V::Paint(v) => act = v.draw(&mut ui, w, h),
+            V::Clock(v) => act = v.draw(&mut ui, w, h),
+            V::Join(v) => act = v.draw(&mut ui, w, h),
+            V::Post(v) => act = v.draw(&mut ui, w, h),
+            V::Suite(v) => act = v.draw(&mut ui, w, h),
             V::Docs(v) => act = v.draw(&mut ui, w, h),
             V::Maker(v) => act = v.draw(&mut ui, w, h),
-            V::Menu(v) => v.draw(&mut ui),
+            V::Menu(v) => { let a = around(&ui); ui.melt(melt, false, a, &mut |ui| v.draw(ui)) }
             V::Control(v) => v.draw(&mut ui),
-            V::Notify(v) => v.draw(&mut ui),
-            V::Spot(v) => v.draw(&mut ui),
+            V::Notify(v) => { let a = around(&ui); ui.melt(melt, false, a, &mut |ui| v.draw(ui)) }
+            V::Spot(v) => { let a = around(&ui); ui.melt(melt, false, a, &mut |ui| v.draw(ui)) }
             V::Launch(v) => v.draw(&mut ui),
             V::Switch(v) => v.draw(&mut ui),
             V::Alert(v) => v.draw(&mut ui),
@@ -1803,6 +2207,7 @@ impl Shell {
             V::Genie(_) => {}
         }
         ui.finish();
+        self.cx.th.accent = usual;
         // input can change state after it was drawn, so follow it with one more frame
         let i = &p.s.i;
         let again = i.pressed || i.released || i.right || i.middle || i.wheel != 0. || !i.keys.is_empty() || !i.text.is_empty();
@@ -1813,7 +2218,7 @@ impl Shell {
         }
         p.s.present();
         let id = p.s.hwnd.0 as isize;
-        if matches!(&p.v, V::Skin(s) if s.gone) || matches!(&p.v, V::Toast(t) if t.done) || matches!(&p.v, V::Hud(t) if t.done) || matches!(&p.v, V::Thumb(t) if t.done) {
+        if matches!(&p.v, V::Skin(s) if s.gone) || matches!(&p.v, V::Toast(t) if t.done) || matches!(&p.v, V::Hud(t) if t.done) || matches!(&p.v, V::Thumb(t) if t.done) || matches!(&p.v, V::Peek(t) if t.done) {
             p.dying = true;
             p.fade = 0.
         }
@@ -1829,6 +2234,10 @@ impl Shell {
                 p.dying = true;
                 p.fade = 0.
             }
+        }
+        if let V::Suite(f) = &p.v {
+            let t = f.title();
+            if apps::title(p.s.hwnd) != t { unsafe { let _ = SetWindowTextW(p.s.hwnd, &HSTRING::from(t)); } }
         }
         if let V::Finder(f) = &p.v {
             if apps::title(p.s.hwnd) != f.title() {
@@ -1942,6 +2351,17 @@ impl Shell {
         let Some(a) = desk::wanted() else { return };
         let wins: Vec<isize> = self.cx.sys.windows.iter().filter(|w| !w.min).map(|w| w.id).filter(|id| self.find(*id).is_none()).collect();
         self.nudged.retain(|k, _| wins.contains(k));
+        if let Some(id) = Some(watch::MOVED.swap(0, Relaxed)).filter(|i| *i != 0) { self.nudged.remove(&id); }
+        // our own ones too, however they got there
+        let m = (M * self.cx.scale) as i32;
+        for p in self.panes.iter_mut().filter(|p| p.v.window() && !p.dying && p.s.visible) {
+            let (w, h) = p.s.size();
+            let (cx, cy) = (p.s.x + w as i32 / 2, p.s.y + h as i32 / 2);
+            if a.top > 0 && p.s.y + m < a.top && cx >= 0 && cx < self.px.0 && cy >= 0 && cy < self.px.1 {
+                p.s.y = a.top - m;
+                p.s.push()
+            }
+        }
         for id in wins {
             let h = hw(id);
             unsafe {
@@ -2053,7 +2473,7 @@ impl Shell {
                         if self.cx.sys.wayfarer.path.is_some() {
                             m.push(Item::new("Wayfarer", Cmd::WayfarerOpen).i("compass"))
                         }
-                        m.extend([Item::sep(), Item::new("Run Diagnostics…", Cmd::Diagnose), Item::new("Quit Simple Shell", Cmd::Show(menubar::quit_question()))]);
+                        m.extend([Item::sep(), Item::new("Run Diagnostics…", Cmd::Diagnose), Item::new("Quit SimpleOS", Cmd::Show(menubar::quit_question()))]);
                         self.popup(Popup::Menu("tray".into(), m, (c.0 as f32, c.1 as f32, true)))
                     }
                     _ => {}
@@ -2066,6 +2486,24 @@ impl Shell {
             return;
         }
         if matches!(e.msg, WM_DISPLAYCHANGE) {
+            let n = unsafe { GetSystemMetrics(SM_CMONITORS) };
+            if n != std::mem::replace(&mut self.many, n) {
+                let tx = self.tx.clone();
+                std::thread::spawn(move || tx.send(Upd::Screens(display::read())));
+                self.toned = None;
+                if n > 1 && self.born.elapsed() > Duration::from_secs(20) && !self.setup && self.trial.is_none() {
+                    match self.cx.cfg.on_tv.as_str() {
+                        "" => if !self.asked_tv.is_some_and(|t| t.elapsed() < Duration::from_secs(30)) {
+                            self.asked_tv = Some(Instant::now());
+                            let mut t = notify::Toast::new("Displays", "Another display is connected", "What should it show?").icon("monitor");
+                            (t.ask, t.no) = (Some(Cmd::App("display".into(), "show:extend".into())), Some(Cmd::App("display".into(), "show:clone".into())));
+                            t.words = ("More Desktop".into(), "The Same".into());
+                            self.queue.push_back(t)
+                        },
+                        how => display::show(how),
+                    }
+                }
+            }
             return self.geometry();
         }
         let mods = |i: &mut Input| unsafe {
@@ -2105,7 +2543,7 @@ impl Shell {
                 (WM_MOUSEMOVE, Grip::Move(h, o)) => {
                     let (h, o) = (*h, *o);
                     if let Some(k) = self.find(h) {
-                        let top = desk::work_area().top - (M * s) as i32;
+                        let top = desk::wanted().unwrap_or_else(desk::work_area).top - (M * s) as i32;
                         let p = &mut self.panes[k].s;
                         p.x = c.0 - o.0;
                         p.y = (c.1 - o.1).max(top);
@@ -2122,7 +2560,7 @@ impl Shell {
                     let mut q = r0;
                     if ed & 1 != 0 { q.left = (q.left + dx).min(q.right - min) }
                     if ed & 2 != 0 { q.right = (q.right + dx).max(q.left + min) }
-                    if ed & 4 != 0 { q.top = (q.top + dy).min(q.bottom - minh) }
+                    if ed & 4 != 0 { q.top = (q.top + dy).max(desk::wanted().unwrap_or_else(desk::work_area).top - (M * s) as i32).min(q.bottom - minh) }
                     if ed & 8 != 0 { q.bottom = (q.bottom + dy).max(q.top + minh) }
                     if let Some(k) = self.find(h) {
                         self.panes[k].s.place(q.left, q.top, q.right - q.left, q.bottom - q.top);
@@ -2300,6 +2738,16 @@ impl Shell {
         // don't let a poll fight a slider that is being dragged
         let busy = self.panes.iter().any(|p| p.s.i.down && matches!(p.v, V::Control(_) | V::Settings(_)));
         match u {
+            Upd::Using(u) => set!(using, u, V::Bar(_)),
+            Upd::NoteApps(l) => {
+                let l = l.into_iter().map(|(id, way)| {
+                    let name = self.cx.sys.apps.iter().find(|a| a.key.eq_ignore_ascii_case(&id)).map(|a| a.name.clone()).unwrap_or_else(|| crate::sys::said_app(&id));
+                    (id, name, way)
+                }).collect::<Vec<_>>();
+                let mut l: Vec<_> = l.into_iter().filter(|a| !a.1.is_empty()).collect();
+                l.sort_by_key(|a| a.1.to_lowercase());
+                set!(note_apps, l, V::Settings(_))
+            }
             Upd::Host(h) => {
                 self.cx.sys.host = h;
                 self.dirty(|_| true)
@@ -2329,12 +2777,28 @@ impl Shell {
             }
             Upd::Trash(t) => set!(trash, t, V::Dock(_) | V::Desktop(_)),
             Upd::Drives(d) => set!(drives, d, V::Finder(_) | V::Settings(_)),
-            Upd::Wifi(w) => set!(wifi, w, V::Bar(_) | V::Panel(_) | V::Control(_) | V::Settings(_)),
+            Upd::Wifi(w) => {
+                // networks, but none this PC knows: say so once, until it was connected again
+                if let Some(w) = &w {
+                    if !w.ssid.is_empty() { self.lone = false } else if w.on && self.cx.cfg.wifi_ask && !self.lone && !self.setup && self.cx.sys.wifi.as_ref().is_some_and(|o| o.on && o.ssid.is_empty()) && !w.nets.is_empty() && !w.nets.iter().any(|n| n.known) {
+                        self.lone = true;
+                        let mut t = notify::Toast::new("Wi-Fi", "Networks are available", "None of them is one you know. Choose one to join.").icon("wifi");
+                        t.ask = Some(Cmd::Settings("Wi-Fi".into()));
+                        t.words = ("Choose…".into(), "Not Now".into());
+                        self.queue.push_back(t)
+                    }
+                }
+                set!(wifi, w, V::Bar(_) | V::Panel(_) | V::Control(_) | V::Settings(_))
+            }
             Upd::Online(o) => set!(online, o, V::Bar(_) | V::Panel(_) | V::Control(_) | V::Settings(_)),
             Upd::Bright(b) if !busy => set!(brightness, b, V::Control(_) | V::Settings(_)),
             Upd::Bright(_) => {}
             Upd::Bluetooth(b) => set!(bluetooth, b, V::Control(_) | V::Settings(_)),
             Upd::Media(m) => {
+                *OTHER.lock().unwrap() = m.clone();
+                // our own player comes first, unless it waits while another one plays
+                let own = suite::music::NOW.lock().unwrap().clone();
+                let m = match (own, m) { (Some(a), Some(b)) if !a.playing && b.playing => Some(b), (Some(a), _) => Some(a), (_, b) => b };
                 let k = |m: &Option<Media>| m.as_ref().map(|m| (m.title.clone(), m.artist.clone(), m.playing, m.art.is_some()));
                 if k(&m) != k(&self.cx.sys.media) {
                     self.cx.sys.media = m;
@@ -2380,7 +2844,7 @@ impl Shell {
                     let id = 0xF000_0000 + self.local.len() as u32;
                     self.local.insert(0, Note { id, app: app.clone(), title: title.clone(), body: body.clone(), time: chrono::Local::now().format("%-I:%M %p").to_string() });
                     self.local.truncate(20);
-                    if !self.cx.cfg.quiet() && !(self.full && self.cx.cfg.game_quiet) && !self.setup {
+                    if !crate::ways::hushed(&self.cx.cfg, &app) && !(self.full && self.cx.cfg.game_quiet) && !self.setup {
                         self.panes.retain(|p| !matches!(p.v, V::Toast(_)));
                         self.panel(V::Toast(notify::Toast::new(&app, &title, &body)));
                     }
@@ -2418,7 +2882,7 @@ impl Shell {
                 }
                 if let (UpState::Working, UpState::Failed(e)) = (&was.state, &u.state) {
                     self.end_boot();
-                    self.popup(Popup::Alert("Simple Shell wasn't updated".into(), e.clone(), "OK".into(), Box::new(Cmd::Dismiss)))
+                    self.popup(Popup::Alert("SimpleOS wasn't updated".into(), e.clone(), "OK".into(), Box::new(Cmd::Dismiss)))
                 }
             }
             Upd::Restart => {
@@ -2475,14 +2939,19 @@ impl Shell {
             }
             Upd::Notes(n) => {
                 set!(notes_ok, n.is_some(), V::Notify(_) | V::Settings(_));
-                // in silent mode they still collect, without a word
-                if !self.cx.cfg.focus {
-                    let mut v = self.local.clone();
-                    v.extend(n.unwrap_or_default());
-                    set!(notes, v, V::Notify(_))
+                // they always collect; whom a Focus lets through is heard, since Windows itself keeps quiet meanwhile
+                let mut v = self.local.clone();
+                v.extend(n.unwrap_or_default());
+                if self.cx.cfg.focus && !self.setup && !self.full {
+                    let new: Vec<Note> = v.iter().filter(|n| n.id < 0xF000_0000 && !self.cx.sys.notes.iter().any(|o| o.id == n.id) && !crate::ways::hushed(&self.cx.cfg, &n.app)).cloned().collect();
+                    for n in new.into_iter().take(3) { self.queue.push_back(notify::Toast::new(&n.app, &n.title, &n.body).icon("bell")) }
                 }
+                set!(notes, v, V::Notify(_))
             }
             Upd::Apps(a) => {
+                let mut l: Vec<(String, String)> = a.iter().map(|a| (a.key.clone(), a.name.clone())).collect();
+                l.sort_by_key(|x| x.1.to_lowercase());
+                self.cx.sys.known = l;
                 self.cx.sys.apps = a;
                 if !self.cx.cfg.pins_seeded {
                     self.seed()
@@ -2531,6 +3000,8 @@ impl Shell {
                 }
                 self.below_bar(&decos);
                 self.set_decos(decos);
+                self.desks_saw();
+                self.opened();
                 self.windows_changed();
                 self.dirty(|v| matches!(v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_) | V::Stage(_)))
             }
@@ -2538,6 +3009,19 @@ impl Shell {
             Upd::Voices(_) => {}
             Upd::Shot(p, img) => self.shot_saved(p, img),
             Upd::Reel(r) => self.reel_done(r),
+            Upd::Beneath(b) => {
+                self.under = b;
+                self.dirty(|v| matches!(v, V::Dock(_)))
+            }
+            Upd::Sheet(id) => if let Some(p) = self.panes.iter().find(|p| p.s.hwnd.0 as isize == id) { p.s.sheet() } else if let Some(d) = self.decos.values().find(|d| d.s.hwnd.0 as isize == id) { d.s.sheet() },
+            Upd::Drive(v) => set!(drive, v, V::Settings(_)),
+            Upd::DriveAsks(a, b) => {
+                let mut t = notify::Toast::new("Simple Drive", &format!("{a} of your {b} files are gone"), "Nothing was deleted anywhere yet. Did you mean to delete them?").icon("cloud-off");
+                (t.ask, t.no) = (Some(Cmd::App("drive".into(), "back".into())), Some(Cmd::Settings("Simple Drive".into())));
+                t.words = ("Bring Them Back".into(), "Look First".into());
+                self.queue.push_back(t)
+            }
+            Upd::Screens(v) => set!(screens, v, V::Settings(_)),
             Upd::Grabbed(id) => {
                 self.drag_begin(id);
                 let l = self.decos.get(&id).map(|d| d.s.hwnd.0 as isize).into_iter().collect();
@@ -2577,6 +3061,11 @@ impl Shell {
                 }
             }
             Upd::Theme(p) => self.open_theme(&p),
+            Upd::Step(n) => self.go_on(n),
+            Upd::Kinds(l, end) => {
+                (self.cx.sys.kinds, self.cx.sys.weighed) = (l, end);
+                self.dirty(|v| matches!(v, V::Settings(_)))
+            }
             Upd::Starts(l) => {
                 self.cx.sys.starts = l;
                 self.dirty(|v| matches!(v, V::Settings(_)))
@@ -2610,10 +3099,14 @@ impl Shell {
     fn hot(&mut self, h: Hot) {
         match h {
             Hot::Quit => self.exec(Cmd::QuitFront, 0),
-            Hot::Launcher => self.popup(Popup::Launchpad),
+            Hot::Launcher => {
+                let p = self.winkey();
+                self.popup(p)
+            }
             Hot::Start => {
-                if !self.panes.iter().any(|p| matches!(p.v, V::Launch(_)) && !p.dying) {
-                    self.popup(Popup::Launchpad)
+                if !self.panes.iter().any(|p| matches!(p.v, V::Launch(_) | V::Spot(_)) && !p.dying) {
+                    let p = self.winkey();
+                    self.popup(p)
                 }
             }
             Hot::Spotlight => self.popup(Popup::Spotlight),
@@ -2633,7 +3126,7 @@ impl Shell {
                     }
                     Combo::Power => {
                         let th = &self.cx.th;
-                        let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new(th.app_name("settings"), Cmd::Settings("".into())), Item::new(th.app_name("finder"), Cmd::Finder("".into())), Item::new("Performance", Cmd::Settings("Performance".into())), Item::sep(), Item::sub("Power", menubar::power_items()), Item::sep(), Item::new("Run Diagnostics…", Cmd::Diagnose), Item::new("Quit Simple Shell", Cmd::Show(menubar::quit_question()))];
+                        let m = vec![Item::new("System Monitor", Cmd::SysMon), Item::new(th.app_name("settings"), Cmd::Settings("".into())), Item::new(th.app_name("finder"), Cmd::Finder("".into())), Item::new("Performance", Cmd::Settings("Performance".into())), Item::sep(), Item::sub("Power", menubar::power_items()), Item::sep(), Item::new("Run Diagnostics…", Cmd::Diagnose), Item::new("Quit SimpleOS", Cmd::Show(menubar::quit_question()))];
                         let up = th.panel_h > 0. && !self.cx.panel_top();
                         let y = if up { self.cx.panel_y() - 2. } else if th.panel_h > 0. { self.cx.panel_y() + th.panel_h } else { th.bar_h };
                         self.popup(Popup::Menu("panel".into(), m, (8. * self.cx.scale, y * self.cx.scale, up)))
@@ -2642,8 +3135,13 @@ impl Shell {
                     Combo::Snap(k) => self.arrow(act, k),
                     Combo::Clips => self.popup(Popup::Clips),
                     Combo::Shot => self.shot(""),
+                    Combo::Zoom(by) => zoom::step(by as i32),
+                    Combo::Desk(by) => self.desk_step(by as i32),
+                    Combo::DeskNew => { self.desk_add(); let n = self.desks.list.len() - 1; self.desk_go(n) }
+                    Combo::DeskShut => { let n = self.desks.at; self.desk_drop(n) }
                 }
             }
+            Hot::Recipe(k) => if let Some(r) = self.cx.cfg.recipes.iter().find(|r| r.key == Some(k)).map(|r| r.id) { self.recipe(&r.to_string()) },
             Hot::Volume(d) => {
                 let s = &mut self.cx.sys;
                 if d == 0 {
@@ -2705,7 +3203,7 @@ impl Shell {
     }
     /// First run: fill the Dock with familiar apps that are actually installed.
     fn seed(&mut self) {
-        let want = ["microsoft edge", "google chrome", "firefox", "brave", "isender", "outlook (new)", "outlook", "mail", "calendar", "photos", "spotify", "discord", "steam", "visual studio code", "terminal", "notepad", "microsoft store"];
+        let want = ["microsoft edge", "google chrome", "firefox", "brave", "isender", "outlook (new)", "outlook", "mail", "calendar", "photos", "spotify", "discord", "steam", "visual studio code", "terminal", "notepad"];
         for w in want {
             if let Some(a) = self.cx.sys.apps.iter().find(|a| a.name.to_lowercase() == w) {
                 if self.cx.cfg.dock_pins.len() < 13 && !self.cx.cfg.dock_pins.iter().any(|p| p.key == a.key) {
@@ -2850,6 +3348,17 @@ impl Shell {
         if self.cx.cfg == self.cfg {
             return;
         }
+        // a Focus changes the look and the silence while it is on
+        if (self.cx.cfg.focus, &self.cx.cfg.focus_name) != (self.cfg.focus, &self.cfg.focus_name) {
+            let c = &mut self.cx.cfg;
+            if c.focuses.is_empty() { c.focuses = crate::ways::first() }
+            if c.focus && crate::ways::now(c).is_none() { c.focus_name = c.focuses[0].name.clone() }
+            if !c.focus { (c.focus_name, c.focus_own) = Default::default() }
+            crate::ways::settle(c)
+        }
+        // the old look stays in sight and dissolves while everything changes under it
+        let next = Theme::new(&self.cx.cfg);
+        if (next.dark != self.cx.th.dark || self.cx.cfg.look != self.cfg.look) && !self.full && !self.setup && !self.cx.cfg.calm() && self.cfg.setup_done { shift::begin() }
         let old = std::mem::replace(&mut self.cfg, self.cx.cfg.clone());
         let c = self.cfg.clone();
         self.cx.icons.wear(&c);
@@ -2890,7 +3399,7 @@ impl Shell {
         if c.live.is_some() && old.live != c.live {
             self.cx.cfg.own_desktop = true
         }
-        if self.cx.th.look != old.look && (self.cx.th.cin || self.cx.th.mate || matches!(old.look, Look::Cinnamon | Look::Mate | Look::Plasma) || self.cx.th.stock || old.look == Look::Default) && self.cx.th.fam == fam {
+        if self.cx.th.look != old.look && (self.cx.th.cin || self.cx.th.mate || matches!(old.look, Look::Budgie | Look::Cinnamon | Look::Mate | Look::Plasma) || self.cx.th.stock || old.look == Look::Default) && self.cx.th.fam == fam {
             // same bones, different shape
             self.dress();
             self.layout()
@@ -2954,10 +3463,12 @@ impl Shell {
         watch::KEYS_ON.store(c.mac_shortcuts && on, Relaxed);
         watch::SKIN.store(c.skin_menus && on, Relaxed);
         watch::SYSMON.store(c.sysmon_hotkey && on, Relaxed);
+        watch::DESKS.store(c.desks && !c.stage && on, Relaxed);
         self.show_live()
     }
     /// The moving wallpaper runs only where someone can see it.
     fn show_live(&self) {
+        if let Some(s) = &self.saving { return live::want(live::Want { scene: Some(s.clone()), fps: 60, still: false, top: true }) }
         let c = &self.cx.cfg;
         let scene = c.live.as_deref().and_then(live::what).filter(|_| !c.lite && !self.cx.th.stock && !self.setup && c.own_desktop && c.mod_wallpaper.is_none());
         let on_battery = self.cx.sys.battery.map_or(false, |b| !b.1);
@@ -2966,7 +3477,7 @@ impl Shell {
             self.cx.sys.windows.iter().any(|w| !w.min && w.rect.0 <= a.left + 8 && w.rect.1 <= a.top + 40 && w.rect.2 >= a.right - 8 && w.rect.3 >= a.bottom - 8)
         };
         let still = covered || c.live_fps == 0 || (on_battery && !c.live_battery) || self.panes.iter().any(|p| matches!(p.v, V::Boot(_)));
-        live::want(live::Want { scene: scene.filter(|_| !self.full), fps: c.live_fps, still })
+        live::want(live::Want { scene: scene.filter(|_| !self.full), fps: c.live_fps, still, top: false })
     }
     fn reload_mods(&self) {
         if let Some(r) = &self.cx.runner {
@@ -3009,7 +3520,7 @@ impl Shell {
             desk::keep(None);
             std::thread::spawn(|| {
                 desk::restore();
-                // Simple Shell is still here, so a crash must still be noticed
+                // SimpleOS is still here, so a crash must still be noticed
                 desk::save_before()
             });
             self.wall_key.clear()
@@ -3019,13 +3530,13 @@ impl Shell {
         }
         self.own_icon(self.cx.th.stock)
     }
-    /// Our own icon in the Windows taskbar: the only door to Simple Shell in the Default look.
+    /// Our own icon in the Windows taskbar: the only door to SimpleOS in the Default look.
     fn own_icon(&self, on: bool) {
         use windows::Win32::UI::Shell::*;
         unsafe {
             let mut n = NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: self.catcher, uID: 1, uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP, uCallbackMessage: WM_APP + 40, ..Default::default() };
             n.hIcon = LoadIconW(GetModuleHandleW(None).ok().map(|m| m.into()), PCWSTR(1 as *const u16)).or_else(|_| LoadIconW(None, IDI_APPLICATION)).unwrap_or_default();
-            for (o, c) in n.szTip.iter_mut().zip("Simple Shell".encode_utf16()) {
+            for (o, c) in n.szTip.iter_mut().zip("SimpleOS".encode_utf16()) {
                 *o = c
             }
             let _ = Shell_NotifyIconW(if on { NIM_ADD } else { NIM_DELETE }, &n);
@@ -3083,7 +3594,7 @@ impl Shell {
         match &self.cx.sys.update.state {
             UpState::Available => bad("update", &format!("{} is out", crate::update::pretty(&self.cx.sys.update.version)), true),
             UpState::Failed(e) => bad("update", e, true),
-            _ => ok("update", &format!("Simple Shell {}", crate::update::pretty(crate::update::VERSION))),
+            _ => ok("update", &format!("SimpleOS {}", crate::update::pretty(crate::update::VERSION))),
         }
         std::thread::spawn(move || {
             if !stock {
@@ -3142,21 +3653,236 @@ impl Shell {
         });
         self.dirty(|v| matches!(v, V::Diag(_)))
     }
+    /// Alarms and timers whose moment has come, and the sound of those that still wait for an answer.
+    fn ring(&mut self) {
+        if self.cx.cfg.clocks.waits() {
+            let v = self.cx.cfg.clocks.due(crate::clock::millis(), crate::clock::zone);
+            if !v.is_empty() {
+                for r in v {
+                    let now = chrono::Local::now().format(if self.cx.cfg.clock_24h { "%H:%M" } else { "%-I:%M %p" }).to_string();
+                    let mut t = notify::Toast::new("Clock", &r.name, &if r.timer { format!("The time is up. It is {now}.") } else { now }).icon("alarm-clock");
+                    t.ask = Some(Cmd::App("clock-stop".into(), String::new()));
+                    t.no = Some(if r.again { Cmd::App("clock-again".into(), String::new()) } else { Cmd::App("clock-stop".into(), "Alarms".into()) });
+                    t.words = ("Stop".into(), if r.timer { "Repeat" } else if r.again { "Snooze" } else { "Open" }.into());
+                    self.queue.push_back(t);
+                    self.rings.push((r, Instant::now(), None))
+                }
+                self.exec(Cmd::ConfigChanged, 0)
+            }
+        }
+        // appointments and reminders
+        for (t, b, k) in suite::plans::due() {
+            let (n, i) = if k == "calendar" { ("Calendar", "calendar") } else { ("Reminders", "list") };
+            let mut t = notify::Toast::new(n, &t, &b).icon(i);
+            t.ask = Some(Cmd::App(k.into(), String::new()));
+            t.words = ("Open".into(), "Close".into());
+            self.queue.push_back(t);
+            crate::sound::play("ding")
+        }
+        // five minutes are enough for a room nobody is in
+        self.rings.retain(|r| r.1.elapsed() < Duration::from_secs(300));
+        if let Some((r, _, last)) = self.rings.last_mut() {
+            if last.is_none_or(|t: Instant| t.elapsed() > Duration::from_millis(2600)) {
+                *last = Some(Instant::now());
+                crate::sound::play(crate::sound::RINGS.iter().find(|s| s.0 == r.sound).unwrap_or(&crate::sound::RINGS[0]).0)
+            }
+        }
+    }
+    /// Simple Drive: switching it on and off, and what it asks.
+    fn drive(&mut self, what: &str) {
+        use crate::drive::*;
+        let (k, v) = what.split_once(':').unwrap_or((what, ""));
+        match k {
+            "root" | "at" => {
+                let (tx, k) = (self.tx.clone(), k.to_string());
+                std::thread::spawn(move || if let Some(p) = pick_folder() { tx.send(Upd::Do(Cmd::App("drive".into(), format!("is-{k}:{p}")))) });
+            }
+            // a folder of its own inside of what was chosen, so that nothing that is there already gets mixed in
+            "is-root" => {
+                let p = std::path::Path::new(v);
+                self.cx.cfg.drive.root = if p.file_name().is_some_and(|n| n == "Simple Drive") { p.into() } else { p.join("Simple Drive") }.to_string_lossy().into()
+            }
+            "is-at" => self.cx.cfg.drive.at = v.into(),
+            "on" => {
+                // {"set": .., "word": .., "code": ..} from the form in Settings
+                let Ok(j) = serde_json::from_str::<serde_json::Value>(v) else { return };
+                let Ok(mut s) = serde_json::from_value::<Setup>(j["set"].clone()) else { return };
+                let word = j["word"].as_str().unwrap_or("");
+                let bad = |me: &mut Self, t: &str| me.popup(Popup::Alert("Simple Drive isn't on yet".into(), t.into(), "OK".into(), Box::new(Cmd::Dismiss)));
+                if let Some(t) = s.lacks(word) { return bad(self, t) }
+                let code = j["code"].as_str().unwrap_or("").trim();
+                let key = if code.is_empty() { new_key() } else {
+                    match uncode(code) { Some(k) => k, None => return bad(self, "This code isn't complete, or a letter is wrong. You find it on your other PC in Settings > Simple Drive.") }
+                };
+                if let Err(e) = std::fs::create_dir_all(&s.root) { return bad(self, &format!("The folder can't be made: {e}")) }
+                if !crate::vault::put(drive::KEY, &key) || !crate::vault::put(drive::WORD, word.as_bytes()) { return bad(self, "Windows couldn't keep the password.") }
+                let _ = std::fs::remove_file(crate::config::dir().join("drive.json"));
+                (s.on, s.paused) = (true, false);
+                self.cx.cfg.drive = s;
+                self.hub.send(drive::Do::Set(self.cx.cfg.drive.clone()));
+                if code.is_empty() { self.drive("code") }
+            }
+            "off" => {
+                // every file stays where it is
+                self.cx.cfg.drive.on = false;
+                self.hub.send(drive::Do::Set(self.cx.cfg.drive.clone()));
+                crate::vault::drop(drive::WORD)
+            }
+            "pause" => {
+                self.cx.cfg.drive.paused ^= true;
+                self.hub.send(drive::Do::Set(self.cx.cfg.drive.clone()))
+            }
+            "now" => self.hub.send(drive::Do::Now),
+            "back" => self.hub.send(drive::Do::Back),
+            "sure" => self.hub.send(drive::Do::Sure),
+            "open" => { let r = self.cx.cfg.drive.root.clone(); if !r.is_empty() { self.exec(Cmd::Finder(r), 0) } }
+            "bin" => { let r = std::path::Path::new(&self.cx.cfg.drive.root).join(".simple-drive").join("Bin"); if r.is_dir() { self.exec(Cmd::Finder(r.to_string_lossy().into()), 0) } }
+            "code" => if let Some(k) = crate::vault::get(drive::KEY).and_then(|k| <[u8; 32]>::try_from(k).ok()) {
+                let c = code(&k);
+                self.popup(Popup::Alert("Your code for Simple Drive".into(), format!("{c}\n\nKeep it somewhere safe. Another PC needs it to join, and without it nobody can open your files on the storage, not even you."), "Copy".into(), Box::new(Cmd::CopyText(c))))
+            },
+            _ => {}
+        }
+        self.exec(Cmd::ConfigChanged, 0)
+    }
+    /// Reads the displays, or changes one: "rate:DISPLAY:165" and the like, from Settings.
+    fn display(&mut self, what: &str) {
+        let mut p = what.splitn(3, ':');
+        let (k, id, v) = (p.next().unwrap_or(""), p.next().unwrap_or("").to_string(), p.next().unwrap_or("").to_string());
+        let now = self.cx.sys.screens.iter().find(|s| s.id == id).cloned();
+        let tx = self.tx.clone();
+        match (k, now) {
+            ("read", _) => {}
+            ("rate" | "size", Some(s)) => {
+                let (size, rate, words) = if k == "rate" {
+                    let Some(to) = v.parse().ok().filter(|r| *r != s.rate && s.rates.contains(r)) else { return };
+                    (None, Some(to), format!("Keep {to} Hertz?"))
+                } else {
+                    let Some(to) = v.split_once('x').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).filter(|z| *z != (s.w, s.h) && s.sizes.contains(z)) else { return };
+                    (Some(to), None, format!("Keep {} × {}?", to.0, to.1))
+                };
+                self.trial = Some((id.clone(), (s.w, s.h), s.rate, Instant::now()));
+                let mut t = notify::Toast::new("Displays", &words, "Without an answer it goes back in 15 seconds.").icon("monitor");
+                (t.ask, t.no) = (Some(Cmd::App("display".into(), "keep".into())), Some(Cmd::App("display".into(), "back".into())));
+                t.words = ("Keep".into(), "Go Back".into());
+                self.queue.push_back(t);
+                std::thread::spawn(move || {
+                    if display::set_mode(&id, size, rate).is_none() { tx.send(Upd::Tell("The display wasn't changed".into(), "It didn't accept that.".into())) }
+                    tx.send(Upd::Screens(display::read()))
+                });
+                return;
+            }
+            ("keep", _) => self.trial = None,
+            ("back", _) => {
+                if let Some((id, size, rate, _)) = self.trial.take() {
+                    self.panes.retain(|p| !matches!(&p.v, V::Toast(t) if t.icon == "monitor"));
+                    std::thread::spawn(move || {
+                        display::set_mode(&id, Some(size), Some(rate));
+                        tx.send(Upd::Screens(display::read()))
+                    });
+                    return;
+                }
+            }
+            ("scale", Some(_)) => {
+                let Ok(to) = v.parse() else { return };
+                std::thread::spawn(move || {
+                    display::set_scale(&id, to);
+                    tx.send(Upd::Screens(display::read()))
+                });
+                return;
+            }
+            ("hdr", Some(_)) => {
+                std::thread::spawn(move || {
+                    display::set_hdr(&id, v == "on");
+                    std::thread::sleep(Duration::from_millis(900));
+                    tx.send(Upd::Screens(display::read()))
+                });
+                return;
+            }
+            ("adapts", _) => {
+                std::thread::spawn(move || {
+                    display::set_adapts(id == "on");
+                    tx.send(Upd::Screens(display::read()))
+                });
+                return;
+            }
+            ("show", _) => return display::show(&id),
+            ("tone", _) => {
+                self.toned = None;
+                return self.tone();
+            }
+            _ => return,
+        }
+        std::thread::spawn(move || tx.send(Upd::Screens(display::read())));
+    }
+    /// Keeps white as warm as the time of day asks for.
+    fn tone(&mut self) {
+        if self.toned.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) { return }
+        let first = self.toned.is_none();
+        self.toned = Some(Instant::now());
+        if !self.cx.cfg.tone {
+            if first { std::thread::spawn(|| display::warm(0.)); }
+            return;
+        }
+        let h = { use chrono::Timelike; let n = chrono::Local::now(); n.hour() as f32 + n.minute() as f32 / 60. };
+        // from four in the afternoon until nine it gets warmer, and from six to nine in the morning back
+        let k = if h >= 12. { ((h - 16.) / 5.).clamp(0., 1.) } else { 1. - ((h - 6.) / 3.).clamp(0., 1.) };
+        std::thread::spawn(move || display::warm(k.max(0.12)));
+    }
+    /// Opens or closes the small stopwatch, as the person wants it, and keeps it in front of a game that came forward.
+    fn float(&mut self) {
+        let want = self.cx.cfg.clocks.float && !self.setup;
+        let here = self.panes.iter().any(|p| matches!(p.v, V::Float(_)));
+        if want && !here {
+            // these work inside of a game too, and only while the stopwatch is there
+            let key = |id: i32, k: char| unsafe { RegisterHotKey(None, id, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, k as u32) }.is_err();
+            self.panel(V::Float(clock::Float::new((key(71, 'S'), key(72, 'L')))));
+        } else if !want && here {
+            self.panes.retain(|p| !matches!(p.v, V::Float(_)));
+            unsafe {
+                let _ = UnregisterHotKey(None, 71);
+                let _ = UnregisterHotKey(None, 72);
+            }
+        } else if here && self.full {
+            for p in self.panes.iter().filter(|p| matches!(p.v, V::Float(_))) { p.s.top() }
+        }
+    }
     fn upkeep(&mut self) {
         self.tick = Instant::now();
         sink();
         self.crown(self.cx.sys.active);
         self.helpers();
+        self.routine();
+        if !self.setup {
+            let (n, m) = (window::pc_name(&self.cx), self.cx.sys.host.model.clone());
+            // not before the computer has said what it is
+            if !self.cx.sys.host.ram.is_empty() && crate::sync::here(&mut self.cx.cfg, &n, &m, self.cx.sys.battery.is_some()) { self.exec(Cmd::ConfigChanged, 0) }
+        }
         if !self.setup && crate::sync::tick(&mut self.cx.cfg) {
             self.dirty(|_| true)
         }
         for s in self.panes.iter_mut().map(|p| &mut p.s).chain(self.decos.values_mut().map(|d| &mut d.s)) {
             s.dirty |= s.again()
         }
+        {
+            // the update somebody put off until the night
+            use chrono::Timelike;
+            let u = &self.cx.sys.update;
+            if u.state == UpState::Available && !self.cx.cfg.tonight.is_empty() && (2..5).contains(&chrono::Local::now().hour()) && !self.full && !self.setup {
+                let same = self.cx.cfg.tonight == u.version;
+                self.cx.cfg.tonight.clear();
+                self.exec(Cmd::ConfigChanged, 0);
+                if same { self.exec(Cmd::UpdateInstall, 0) }
+            }
+        }
+        self.ring();
+        self.float();
+        self.tone();
+        if self.trial.as_ref().is_some_and(|t| t.3.elapsed() > Duration::from_secs(15)) { self.display("back") }
         if !self.queue.is_empty() && !self.full && !self.setup && !self.panes.iter().any(|p| matches!(p.v, V::Toast(_) | V::Boot(_))) {
             let t = self.queue.pop_front().unwrap();
             // only Defender may speak up in silent mode
-            if !self.cx.cfg.silent || t.icon.starts_with("shield") {
+            if !self.cx.cfg.silent || t.icon.starts_with("shield") || t.icon == "alarm-clock" {
                 self.panel(V::Toast(t));
             }
         }
@@ -3182,7 +3908,7 @@ impl Shell {
         if calm && self.cx.cfg.news {
             self.popup(Popup::News)
         }
-        // people who had Simple Shell before Wayfarer get asked once
+        // people who had SimpleOS before Wayfarer get asked once
         if !self.panes.iter().any(|p| matches!(p.v, V::News(_))) && !self.setup && self.cx.cfg.setup_done && !self.cx.cfg.wayfarer_asked && self.born.elapsed() > Duration::from_secs(4) && !self.full && !self.popup_open() && !self.panes.iter().any(|p| matches!(p.v, V::Boot(_) | V::Setup(_))) {
             if self.cx.sys.wayfarer.path.is_some() || self.cx.th.stock {
                 self.cx.cfg.wayfarer_asked = true
@@ -3223,7 +3949,11 @@ impl Shell {
         watch::SHOTS.store(c.shot_keys && !self.cx.th.stock, Relaxed);
         clips::set(c.clips);
         wobble::SOFT.store((c.wobble * 100.) as u32, Relaxed);
-        silent::set(c.silent);
+        silent::set(c.quiet());
+        zoom::colors(c.filter);
+        watch::ZOOM.store(c.zoom && !self.setup, Relaxed);
+        if !c.zoom { zoom::step(0) }
+        watch::words(&c.words, c.recipes.iter().filter_map(|r| r.key).collect());
         shield::STARTUP.store(c.guard_on && c.guard_startup, Relaxed);
         shield::UNSIGNED.store(c.guard_unsigned, Relaxed);
         shield::ONLINE.store(c.guard_on && c.guard_online, Relaxed)
@@ -3263,6 +3993,22 @@ impl Shell {
             }
         }
     }
+    /// Says where the Dock's glass is, so that it can bend the windows under it too.
+    fn look_beneath(&mut self) {
+        let s = self.cx.scale;
+        let w = self.panes.iter().find_map(|p| if let V::Dock(d) = &p.v { d.shelf.filter(|_| p.s.visible && !p.dying && !self.full && !self.cx.th.stock).map(|q| (q, p)) } else { None }).map(|(q, p)| {
+            // a little more than the glass, which bends in what is beside it; in steps, as magnification changes it all the time
+            let (x, y) = (p.s.x as f32, p.s.y as f32);
+            let step = 64.;
+            let (px, py) = self.px;
+            let lo = |v: f32| ((v / step).floor() * step).max(0.) as i32;
+            let hi = |v: f32, m: i32| (((v / step).ceil() * step) as i32).min(m);
+            let e = 44. * s;
+            let area = [lo(x + q.x * s - e), lo(y + q.y * s - e), hi(x + q.right() * s + e, px as i32), hi(y + q.bottom() * s + e, py as i32)];
+            beneath::Want { area, dock: p.s.hwnd.0 as isize, wall: self.cx.wall.clone(), blur: self.cx.th.blur * s, thrifty: self.cx.cfg.lite || self.cx.sys.battery.is_some_and(|b| !b.1) }
+        }).filter(|w| w.area[0] < w.area[2] && w.area[1] < w.area[3] && self.cx.wall.full.is_some());
+        beneath::want(w, &self.tx)
+    }
     /// Whether a pane needs another frame now.
     fn due(&self, p: &Pane) -> bool {
         let hidden = self.full && matches!(p.v, V::Bar(_) | V::Dock(_) | V::Panel(_) | V::ModBar(_) | V::Island(_) | V::Stage(_));
@@ -3282,6 +4028,10 @@ impl Shell {
                 while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                     if msg.message == WM_QUIT {
                         self.quit = true
+                    }
+                    if msg.message == WM_HOTKEY && msg.hwnd.is_invalid() {
+                        match msg.wParam.0 { 71 => self.exec(Cmd::App("clock-go".into(), String::new()), 0), 72 => self.exec(Cmd::App("clock-lap".into(), String::new()), 0), _ => {} }
+                        continue;
                     }
                     let _ = TranslateMessage(&msg);
                     DispatchMessageW(&msg);
@@ -3308,11 +4058,19 @@ impl Shell {
                 stalls.mark(k);
             }
             self.poll_mods();
+            let mut song = self.cx.sys.media.as_ref().is_some_and(|m| m.app == "Music" && m.read.is_some());
             for p in &mut self.panes {
                 match &mut p.v {
                     V::Sse(v) => p.s.dirty |= v.fresh(),
                     V::Terminal(t) => p.s.dirty |= t.fresh(),
                     V::Maps(m) => p.s.dirty |= m.fresh(),
+                    V::Press(m) => p.s.dirty |= m.fresh(),
+                    V::Paint(m) => p.s.dirty |= m.fresh(),
+                    V::Post(m) => p.s.dirty |= m.fresh(),
+                    V::Suite(m) => {
+                        p.s.dirty |= m.tool.fresh();
+                        if m.app.key == "music" { song = true }
+                    }
                     _ => {}
                 }
             }
@@ -3321,6 +4079,14 @@ impl Shell {
             }
             stalls.mark("icons");
             self.unghost();
+            if song {
+                let k = |m: &Option<Media>| m.as_ref().map(|m| (m.title.clone(), m.playing, m.art.is_some(), m.len as i32));
+                let own = suite::music::NOW.lock().unwrap().clone();
+                let other = OTHER.lock().unwrap().clone();
+                if k(&own.or(other.clone())) != k(&self.cx.sys.media) { self.update(Upd::Media(other)) }
+            }
+            if live::LIFTED.swap(false, Relaxed) { for p in self.panes.iter().filter(|p| matches!(p.v, V::Boot(_)) && !p.dying) { p.s.top() } }
+            if shift::waits() && !self.panes.iter().any(|p| p.s.dirty && p.s.visible) { shift::ready() }
             if self.tick.elapsed() > Duration::from_secs(1) {
                 self.upkeep()
             }
@@ -3332,7 +4098,7 @@ impl Shell {
             }
             watch::MISSION.store(self.panes.iter().any(|p| matches!(&p.v, V::Mission(m) if !m.closing)), Relaxed);
             sysinfo::WANT_PROCS.store(self.panes.iter().any(|p| matches!(p.v, V::Sysmon(_))), Relaxed);
-            voices::want(self.panes.iter().any(|p| matches!(p.v, V::Control(_) | V::Settings(_)) && !p.dying));
+            voices::want(self.panes.iter().any(|p| (matches!(p.v, V::Control(_) | V::Settings(_)) || matches!(p.v, V::Dock(_)) && p.s.i.inside) && !p.dying));
             let sec = self.tick.elapsed() < Duration::from_millis(260);
             if sec {
                 self.dirty(|v| matches!(v, V::Notify(_)))
@@ -3373,6 +4139,7 @@ impl Shell {
             if !self.popup_open() && !self.panes.iter().any(|p| p.v.popup() || matches!(p.v, V::Skin(_))) {
                 self.cap = None
             }
+            self.look_beneath();
             let d: Vec<isize> = self.decos.iter().filter(|d| d.1.s.dirty).map(|d| *d.0).collect();
             stalls.mark("drawing");
             for i in d {
@@ -3467,6 +4234,47 @@ fn pick(name: &str, spec: &str) -> Option<String> {
         s
     }
 }
+/// Any number of files.
+fn picks(name: &str, spec: &str) -> Vec<String> {
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::*;
+    shellio::com();
+    let go = || -> windows::core::Result<Vec<String>> {
+        unsafe {
+            let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?;
+            let (n, p) = (HSTRING::from(name), HSTRING::from(spec));
+            d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(n.as_ptr()), pszSpec: PCWSTR(p.as_ptr()) }])?;
+            d.SetOptions(d.GetOptions()? | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM)?;
+            d.Show(None)?;
+            let l = d.GetResults()?;
+            let mut v = vec![];
+            for i in 0..l.GetCount()? { let p = l.GetItemAt(i)?.GetDisplayName(SIGDN_FILESYSPATH)?; if let Ok(s) = p.to_string() { v.push(s) } CoTaskMemFree(Some(p.0 as *const _)) }
+            Ok(v)
+        }
+    };
+    go().unwrap_or_default()
+}
+/// The song another app plays, as Windows says.
+static OTHER: Mutex<Option<Media>> = Mutex::new(None);
+fn pick_save(name: &str, ending: &str) -> Option<String> {
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::*;
+    shellio::com();
+    unsafe {
+        let d: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_ALL).ok()?;
+        let (n, p, all, every) = (HSTRING::from(ending.to_uppercase()), HSTRING::from(format!("*.{ending}")), HSTRING::from("All files"), HSTRING::from("*.*"));
+        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(n.as_ptr()), pszSpec: PCWSTR(p.as_ptr()) }, COMDLG_FILTERSPEC { pszName: PCWSTR(all.as_ptr()), pszSpec: PCWSTR(every.as_ptr()) }]).ok()?;
+        d.SetDefaultExtension(&HSTRING::from(ending)).ok()?;
+        d.SetFileName(&HSTRING::from(name)).ok()?;
+        d.Show(None).ok()?;
+        let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const _));
+        s
+    }
+}
 fn monitors() -> Vec<RECT> {
     unsafe extern "system" fn cb(_: HMONITOR, _: HDC, q: *mut RECT, l: LPARAM) -> BOOL {
         unsafe { (*(l.0 as *mut Vec<RECT>)).push(*q) };
@@ -3519,7 +4327,8 @@ fn plugin_thread(tx: Tx, rx: mpsc::Receiver<PMsg>) {
 fn classes() {
     unsafe {
         let inst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
-        for n in [w!("SimpleShell.panel"), w!("SimpleShell.finder"), w!("SimpleShell.settings"), w!("SimpleShell.about"), w!("SimpleShell.news"), w!("SimpleShell.diag"), w!("SimpleShell.catch"), w!("SimpleShell.sysmon"), w!("SimpleShell.desktop"), w!("SimpleShell.docs"), w!("SimpleShell.terminal"), w!("SimpleShell.maps"), w!("SimpleShell.maker"), w!("SimpleShell.space"), w!("SimpleShell.markup"), w!("SimpleShell.movie"), w!("SimpleShell.isender"), w!("SimpleShell.themestore"), w!("SimpleShell.calc"), w!("SimpleShell.sse")] {
+        let mine: Vec<HSTRING> = suite::ALL.iter().map(|a| HSTRING::from(format!("SimpleShell.{}", a.key))).collect();
+        for n in mine.iter().map(|n| PCWSTR(n.as_ptr())).chain([w!("SimpleShell.panel"), w!("SimpleShell.finder"), w!("SimpleShell.settings"), w!("SimpleShell.about"), w!("SimpleShell.news"), w!("SimpleShell.diag"), w!("SimpleShell.catch"), w!("SimpleShell.sysmon"), w!("SimpleShell.desktop"), w!("SimpleShell.docs"), w!("SimpleShell.terminal"), w!("SimpleShell.maps"), w!("SimpleShell.maker"), w!("SimpleShell.space"), w!("SimpleShell.markup"), w!("SimpleShell.movie"), w!("SimpleShell.press"), w!("SimpleShell.paint"), w!("SimpleShell.clock"), w!("SimpleShell.mail"), w!("SimpleShell.isender"), w!("SimpleShell.themestore"), w!("SimpleShell.calc"), w!("SimpleShell.sse")]) {
             RegisterClassExW(&WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 style: CS_DBLCLKS,
@@ -3577,6 +4386,8 @@ fn shell() {
     crate::mods::seed(&crate::mods::dir());
     let mk = tx.clone();
     let runner = Arc::new(crate::mods::Runner::spawn(crate::mods::dir(), move || mk.wake()));
+    // windows that were hidden on another desktop when we were stopped
+    desks::bring_back();
     if !std::env::args().any(|a| a == "--safe") {
         runner.enable(&cfg.mods, cfg.dark());
     }
@@ -3600,9 +4411,17 @@ fn shell() {
         indexed: Instant::now(),
         full: false,
         peek: false,
+        under: None,
+        lone: false,
         save_at: None,
         clock: String::new(),
         tick: Instant::now(),
+        rings: vec![],
+        trial: None,
+        toned: None,
+        hub: drive::Hub::new(tx.clone()),
+        asked_tv: None,
+        many: unsafe { GetSystemMetrics(SM_CMONITORS) },
         quit: false,
         px: (w, h),
         plug: ptx,
@@ -3618,6 +4437,9 @@ fn shell() {
         checked: None,
         born: Instant::now(),
         help: Default::default(),
+        way: Default::default(),
+        desks: Default::default(),
+        saving: None,
         leaving: None,
         places: Default::default(),
         reel: None,
@@ -3670,9 +4492,11 @@ fn shell() {
         std::thread::spawn(|| {
             shellio::com();
             startup::register();
-            install::once()
+            install::once();
+            install::renamed()
         });
         sh.noises();
+        sh.hub.send(drive::Do::Set(sh.cx.cfg.drive.clone()));
         crate::sealed::begin();
         if crate::sender::known() {
             sh.isender();
@@ -3682,6 +4506,13 @@ fn shell() {
         tx.send(Upd::Tell(t, b))
     }
     spotlight::build_index(sh.index.clone());
+    std::thread::spawn(|| loop {
+        std::thread::sleep(Duration::from_secs(150));
+        let d = crate::config::Config::load().trash_days;
+        if d > 0 { sweep_trash(d) }
+        std::thread::sleep(Duration::from_secs(6 * 3600))
+    });
+    *apps::GOT.lock().unwrap() = sh.cx.cfg.got.clone();
     let list: Arc<Mutex<Arc<Vec<App>>>> = Default::default();
     let (l2, t2) = (list.clone(), tx.clone());
     std::thread::spawn(move || loop {
@@ -3704,12 +4535,14 @@ fn shell() {
     if let Ok(a) = std::env::var("SS_OPEN") {
         crate::sealed::peek();
         for a in a.split(',') {
-            sh.exec(if let Some(p) = a.strip_prefix("movie:") { Cmd::App("movie".into(), p.into()) } else if let Some(p) = a.strip_prefix("settings:") { Cmd::Settings(p.into()) } else if a == "settings" { Cmd::Settings("Desktop & Dock".into()) } else if a == "diagnostics" { Cmd::Diagnose } else if a.contains('\\') { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
+            sh.exec(if let Some(p) = a.strip_prefix("movie:") { Cmd::App("movie".into(), p.into()) } else if let Some(p) = a.strip_prefix("settings:") { Cmd::Settings(p.into()) } else if a == "settings" { Cmd::Settings("Desktop & Dock".into()) } else if a == "diagnostics" { Cmd::Diagnose } else if let Some(p) = a.strip_prefix("finder:") { Cmd::Finder(p.into()) } else if a.contains('\\') { Cmd::Open(a.into()) } else { Cmd::Launch(a.into(), String::new()) }, 0)
         }
     }
     voices::spawn(sh.tx.clone());
+    let _ = shellio::ASK.set(sh.tx.clone());
     sh.run(rx);
     sh.stage_end();
+    sh.desks_end();
     if let Some(r) = sh.reel.take() {
         r.stop();
         r.wait()
@@ -3729,6 +4562,11 @@ fn shell() {
     if let Some(wipe) = leaving {
         startup::leave(wipe)
     }
+}
+/// Erases what has been in the Trash for longer than the person wants.
+fn sweep_trash(days: u32) {
+    let l: Vec<std::path::PathBuf> = shellio::trash_items().into_iter().map(|t| t.1.into()).collect();
+    crate::kinds::sweep(&l, days, crate::clock::millis() / 1000);
 }
 /// The shell asks to be started again, as it does after an update.
 const AGAIN: i32 = 75;

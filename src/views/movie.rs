@@ -46,11 +46,19 @@ pub struct Movie {
     film: Film,
     player: Player,
 }
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for Movie {
+    fn drop(&mut self) { if self.reel.is_some() && self.film.len > 0. { super::suite::player::remember(&self.path, self.film.pos, self.film.len) } }
+}
 impl Movie {
     pub const SIZE: (f32, f32) = (900., 552.);
     pub fn new(path: &str) -> Movie {
         let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        Movie::with(path, name, crate::plat::reel(path))
+        let mut m = Movie::with(path, name, crate::plat::reel(path));
+        // it goes on where it was left
+        #[cfg(not(target_arch = "wasm32"))]
+        if let (Some(t), Some(r)) = (super::suite::player::left_at(path), &mut m.reel) { r.ask(Ask::Seek(t)) }
+        m
     }
     pub fn with(path: &str, name: String, reel: Option<Box<dyn Reel>>) -> Movie {
         Movie { path: path.into(), way: Way::Window, want: None, was: None, shape: None, shaped: false, reel, film: Film { name, playing: true, volume: 0.8, speed: 1., ..Default::default() }, player: Player::default() }

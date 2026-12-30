@@ -187,7 +187,7 @@ fn run(h: HWND, extra: Vec<HWND>, scale: f32, margin: i32, round: f32) -> Option
         // room to swing in
         let room = pad + (150. * scale) as i32;
         let (ow, oh) = (w + 2 * room, ht + 2 * room);
-        let o = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, w!("STATIC"), &hs("Simple Shell"), WS_POPUP, q0.left - room, q0.top - room, ow, oh, None, None, None, None).ok()?;
+        let o = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, w!("STATIC"), &hs("SimpleOS"), WS_POPUP, q0.left - room, q0.top - room, ow, oh, None, None, None, None).ok()?;
         let dc = CreateCompatibleDC(None);
         let bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: 40, biWidth: ow, biHeight: -oh, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
         let mut bits = std::ptr::null_mut();

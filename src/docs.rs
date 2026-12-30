@@ -12,6 +12,8 @@ pub const INDEX: &[(&str, &str, &str, &str)] = &[
     ("plugin-api.md", "Plugin reference", "code", "Plugins"),
     ("safety.md", "What mods can't do", "shield", "Good to know"),
     ("share.md", "Test and share", "share", "Good to know"),
+    ("displays.md", "Displays", "monitor", "Good to know"),
+    ("wifi.md", "Wi-Fi", "wifi", "Good to know"),
     ("trouble.md", "Fix problems", "circle-help", "Good to know"),
 ];
 #[derive(Clone, Debug, PartialEq)]

@@ -48,6 +48,8 @@ const FILES: &[(&str, &str)] = &[
     ("Win11", include_str!("../assets/looks/windows-11.json")),
     ("Win10", include_str!("../assets/looks/windows-10.json")),
     ("Win7", include_str!("../assets/looks/windows-7.json")),
+    ("Budgie", include_str!("../assets/looks/budgie.json")),
+    ("SimpleOS", include_str!("../assets/looks/simpleos.json")),
     ("Default", include_str!("../assets/looks/default.json")),
 ];
 const BASE: &str = include_str!("../assets/looks/base.json");
@@ -75,8 +77,11 @@ impl Look {
     pub const Win11: Look = Look(18);
     pub const Win10: Look = Look(19);
     pub const Win7: Look = Look(20);
-    /// Windows' own desktop, untouched, with Simple Shell working behind it
-    pub const Default: Look = Look(21);
+    pub const Budgie: Look = Look(21);
+    /// Ours
+    pub const SimpleOS: Look = Look(22);
+    /// Windows' own desktop, untouched, with SimpleOS working behind it
+    pub const Default: Look = Look(23);
     // only Windows has a Windows desktop to leave alone, so it stays last
     const COUNT: usize = FILES.len() - if cfg!(windows) { 0 } else { 1 };
     pub const ALL: &'static [Look] = &{
@@ -161,6 +166,10 @@ impl Look {
     }
     pub fn id(self) -> &'static str {
         FILES[self.0 as usize].0
+    }
+    /// Part of SimpleOS. All the others come from the Theme Store.
+    pub fn built_in(self) -> bool {
+        matches!(self, Look::GoldenGate | Look::SimpleOS)
     }
     pub fn from_id(s: &str) -> Option<Look> {
         Look::ALL.iter().copied().find(|l| l.id().eq_ignore_ascii_case(s))
@@ -279,7 +288,9 @@ pub fn fill(th: &mut Theme, look: Look, dark: bool, clear: f32, theirs: Option<&
     let mut control = false;
     for (k, v) in all {
         control |= k == "glass_control" && theirs.is_none_or(|t| t.contains_key(k) || !t.contains_key("glass_module"));
-        let known = put(th, k, v, dark, t);
+        // changed in one respect only, it is otherwise like the other pieces
+        let part = (k == "glass_control" && v.get("color").is_none()).then(|| Some(Value::Object(over(all.get("glass_module")?.as_object()?.clone(), v.as_object()?.clone())))).flatten();
+        let known = put(th, k, part.as_ref().unwrap_or(v), dark, t);
         debug_assert!(known, "{look:?} has a setting nobody knows: {k}")
     }
     if !control {
@@ -312,6 +323,6 @@ mod tests {
     #[test]
     fn liquid_glass_only_from_tahoe_on() {
         let liquid: Vec<_> = Look::ALL.iter().filter(|l| Theme::new(&crate::config::Config { look: **l, ..Default::default() }).liquid).map(|l| l.name()).collect();
-        assert_eq!(liquid, ["Golden Gate", "Tahoe"]);
+        assert_eq!(liquid, ["Golden Gate", "Tahoe", "SimpleOS"]);
     }
 }

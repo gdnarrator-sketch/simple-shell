@@ -16,7 +16,7 @@ fn alert(t: &str, b: &str, ok: &str, c: Cmd) -> Cmd {
 /// Sleep, Restart, Shut Down, Lock and Log Out, with confirmation where it matters.
 /// The question before leaving.
 pub fn quit_question() -> Popup {
-    Popup::Alert("Are you sure you want to quit?".into(), "Simple Shell includes a lot of optimizations beneficial for your hardware.".into(), "Quit".into(), Box::new(Cmd::QuitNow))
+    Popup::Alert("Are you sure you want to quit?".into(), "SimpleOS includes a lot of optimizations beneficial for your hardware.".into(), "Quit".into(), Box::new(Cmd::QuitNow))
 }
 /// Asked by Ctrl+Q when nothing is left to quit.
 pub fn leave_question() -> Popup {
@@ -55,7 +55,7 @@ pub fn logo_menu(cx: &Cx) -> Vec<Item> {
         kept(Item::new(&crate::plat::os("About This PC"), Cmd::Show(Popup::About)), "laptop"),
         Item::sep(),
         kept(Item::new(&format!("{}…", cx.th.app_name("settings")), Cmd::Settings("".into())), "settings"),
-        kept(Item::new(if cx.th.liquid || cx.th.look == crate::config::Look::Sequoia { "App Store" } else { "App Store…" }, Cmd::Uri("ms-windows-store:".into())), "shopping-bag"),
+        kept(Item::new(if cx.th.liquid || cx.th.look == crate::config::Look::Sequoia { "App Store" } else { "App Store…" }, Cmd::App("store".into(), String::new())), "shopping-bag"),
         Item::sep(),
         ic(Item::sub("Recent Items", recent(cx)), "clock-3"),
         Item::sep(),
@@ -76,7 +76,7 @@ pub fn logo_menu(cx: &Cx) -> Vec<Item> {
         let a = v.remove(4);
         v.insert(2, a)
     }
-    v.extend([lo, Item::sep(), ic(Item::new("Quit Simple Shell", Cmd::Show(quit_question())).k("⌃⌥⇧F12"), "circle-ellipsis")]);
+    v.extend([lo, Item::sep(), ic(Item::new("Quit SimpleOS", Cmd::Show(quit_question())).k("⌃⌥⇧F12"), "circle-ellipsis")]);
     v
 }
 /// Apps that are open, and documents opened lately.
@@ -179,10 +179,13 @@ pub fn app_menus(cx: &Cx) -> Vec<(String, Vec<Item>)> {
             ic(Item::new("Paste", fa("paste")).k("⌘V"), "clipboard"),
             ic(Item::new("Select All", fa("all")).k("⌘A"), "square"),
         ]));
+        let seen = if cx.th.liquid { super::finder::shelf::SEEN.load(std::sync::atomic::Ordering::Relaxed) } else { c.finder_view };
         out.push(("View".into(), vec![
-            Item::set("as Icons", |c| c.finder_view = 0).k("⌘1").on(c.finder_view == 0),
-            Item::set("as List", |c| c.finder_view = 1).k("⌘2").on(c.finder_view == 1),
-            Item::set("as Columns", |c| c.finder_view = 2).k("⌘3").on(c.finder_view == 2),
+            Item::new("as Icons", fa("view:0")).k("⌘1").on(seen == 0),
+            Item::new("as List", fa("view:1")).k("⌘2").on(seen == 1),
+            Item::new("as Columns", fa("view:2")).k("⌘3").on(seen == 2),
+            Item::new("as Gallery", fa("view:3")).k("⌘4").on(seen == 3),
+            Item::new("New Smart Folder…", fa("smart")),
             Item::sep(),
             Item::set(if c.finder_pathbar { "Hide Path Bar" } else { "Show Path Bar" }, |c| c.finder_pathbar = !c.finder_pathbar),
             Item::set(if c.finder_hidden { "Hide Hidden Files" } else { "Show Hidden Files" }, |c| c.finder_hidden = !c.finder_hidden),
@@ -283,21 +286,14 @@ impl MenuBar {
         let bd = ui.bd.clone();
         let q = r(0., 0., w, h);
         let mut l = bd.luma(0., 0., w * ui.c.s, h * ui.c.s);
-        if !th.liquid || ui.cx.cfg.menubar_background || (th.liquid && ui.cx.cfg.glass > 0.75 && th.look == crate::config::Look::GoldenGate) {
+        if !th.liquid || ui.cx.cfg.menubar_background {
             let g = if th.liquid { Glass { tint: th.glass_menu.tint, ..th.glass_bar } } else { th.glass_bar };
             ui.c.glass(q, 0., &bd, g);
             let a = g.tint.3 as f32 / 255.;
             l = l * (1. - a) + g.tint.luma() * a;
         } else {
-            // Clear bar: only the wallpaper, gently out of focus behind sharp text, and sharp again at the lower edge.
-            let soft = Glass { tint: Col::CLEAR, lens: 0., rim: 0., sat: 1., frost: 1., side: 0. };
-            ui.c.rect(q, Col(0, 0, 0, 1));
-            ui.c.glass(r(0., 0., w, h - 6.), 0., &bd, soft);
-            for i in 0..6 {
-                ui.c.push(r(0., h - 6. + i as f32, w, 1.), 1. - (i as f32 + 0.5) / 6.);
-                ui.c.glass(r(0., h - 6., w, 6.), 0., &bd, soft);
-                ui.c.pop()
-            }
+            // nothing at all: whatever is behind it shows as it is. Only the pointer has to find it
+            ui.c.rect(q, Col(0, 0, 0, 1))
         }
         let ink = if l < 0.62 { Col::WHITE } else { Col::BLACK.a(0.88) };
         self.slots.clear();
@@ -410,10 +406,33 @@ impl MenuBar {
                 show = Some(Cmd::Show(Popup::Notifications))
             }
         }
+        // somebody is listening or looking
+        let using = ui.cx.sys.using.clone();
+        if !using.is_empty() {
+            x -= 18.;
+            let (go, q) = slot(ui, &mut self.slots, "s:using", x, 18.);
+            let cam = using.iter().any(|u| u.0);
+            ui.c.circle(q.cx(), h / 2., 4., if cam { rgb(0x30d158) } else { rgb(0xff9f0a) });
+            if go {
+                let mut m = vec![];
+                for (t, k) in [("Camera", true), ("Microphone", false)] {
+                    let l: Vec<_> = using.iter().filter(|u| u.0 == k).collect();
+                    if l.is_empty() { continue }
+                    if !m.is_empty() { m.push(Item::sep()) }
+                    m.push(Item::head(t));
+                    for u in l { m.push(Item::new(&u.1, Cmd::Dismiss).i(if k { "video" } else { "mic" })) }
+                }
+                m.push(Item::sep());
+                m.push(Item::new("Camera Access…", Cmd::Uri("ms-settings:privacy-webcam".into())));
+                m.push(Item::new("Microphone Access…", Cmd::Uri("ms-settings:privacy-microphone".into())));
+                show = Some(Cmd::Show(Popup::Menu("s:using".into(), m, (q.x * ui.c.s, h * ui.c.s, false))))
+            }
+        }
         x -= 32.;
         let (go, q) = slot(ui, &mut self.slots, "p:cc", x, 32.);
+        if th.liquid { ui.c.sym_w("t-controls", q.cx(), h / 2., 15.4, ink, 2.) }
         // two stacked switches
-        for (dy, right) in [(-3.4, false), (3.6, true)] {
+        for (dy, right) in if th.liquid { vec![] } else { vec![(-3.4, false), (3.6, true)] } {
             let b = R::center(q.cx(), h / 2. + dy, 15., 5.8);
             ui.c.stroke(b, 2.9, 1.2, ink);
             ui.c.circle(if right { b.right() - 2.9 } else { b.x + 2.9 }, b.cy(), 2.5, ink);
@@ -424,7 +443,7 @@ impl MenuBar {
         if c.show_search && !th.flat() {
             x -= 30.;
             let (go, q) = slot(ui, &mut self.slots, "p:spot", x, 30.);
-            ui.c.sym_w("search", q.cx(), h / 2., 15.5, ink, 2.6);
+            if th.liquid { ui.c.sym_w("t-spot", q.cx(), h / 2., 15.2, ink, 2.6) } else { ui.c.sym_w("search", q.cx(), h / 2., 15.5, ink, 2.6) }
             if go {
                 show = Some(Cmd::Show(Popup::Spotlight))
             }
@@ -434,15 +453,17 @@ impl MenuBar {
             let (go, q) = slot(ui, &mut self.slots, "s:focus", x, 28.);
             ui.c.sym("*moon", q.cx(), h / 2., 14., ink);
             if go {
-                show = Some(Cmd::Show(Popup::Menu("s:focus".into(), vec![if ui.cx.cfg.silent { Item::set("Turn Off Silent Mode", |c| c.silent = false) } else { Item::set("Turn Off Focus", |c| c.focus = false) }], (q.x * ui.c.s, h * ui.c.s, false))))
+                show = Some(Cmd::Show(Popup::Menu("s:focus".into(), focus_menu(&ui.cx.cfg), (q.x * ui.c.s, h * ui.c.s, false))))
             }
         }
         if c.show_wifi {
             if let Some(wf) = ui.cx.sys.wifi.clone() {
                 x -= 31.;
                 let (go, q) = slot(ui, &mut self.slots, "s:wifi", x, 31.);
-                wifi(ui.c, q.cx(), h / 2. + 5.2, 1., if wf.on { wf.bars } else { 0 }, ink);
-                if go {
+                wifi(ui.c, q.cx(), h / 2. + 5.6, 1., if wf.on { wf.bars } else { 0 }, ink);
+                if go && th.liquid && crate::views::airs::SHOWS {
+                    show = Some(Cmd::Show(Popup::Networks(q.right())))
+                } else if go {
                     let mut m = vec![Item { label: "Wi-Fi".into(), cmd: Some(Box::new(Cmd::Wifi(!wf.on))), check: wf.on, ..Default::default() }, Item::sep()];
                     for n in wf.nets.iter().take(10) {
                         m.push(Item::new(&n.ssid, Cmd::Uri("ms-availablenetworks:".into())).on(n.connected).i(if n.secure { "lock" } else { "wifi" }));
@@ -470,7 +491,7 @@ impl MenuBar {
             if c.battery_percent {
                 ui.c.text_at(q.x + 7., h / 2. + 4.4, &t, F(12., MED), ink);
             }
-            battery(ui.c, q.x + 8. + tw, h / 2., p, chg, ink);
+            if th.liquid { cell(ui.c, q.x + 8. + tw, h / 2., p, chg, ink) } else { battery(ui.c, q.x + 8. + tw, h / 2., p, chg, ink) }
             if go {
                 let from = format!("Power Source: {}", if chg { "Power Adapter" } else { "Battery" });
                 let pct = Item::set("Show Percentage", |c| c.battery_percent = !c.battery_percent).on(c.battery_percent);
@@ -504,7 +525,7 @@ impl MenuBar {
                 show = Some(Cmd::Show(Popup::Menu("s:vol".into(), m, (q.x * ui.c.s, h * ui.c.s, false))))
             }
         }
-        x = super::tray::icons(ui, r(0., 0., w, h), x, 16., ink, false);
+        if th.liquid { let end = 560f32.min(w * 0.45); x = super::tray::row(ui, r(0., 0., w, h), x, end, ink) } else { x = super::tray::icons(ui, r(0., 0., w, h), x, 16., ink, false) }
         for o in ui.cx.sys.plug.clone().into_iter().filter(|o| o.bar).take(6) {
             let f = F(12.5, MED);
             let wd = 27. + if o.text.is_empty() { 0. } else { measure(&o.text, f) + 7. };
@@ -522,6 +543,7 @@ impl MenuBar {
                 Popup::Menu(o, ..) => o.clone(),
                 Popup::Control => "p:cc".into(),
                 Popup::Notifications => "p:nc".into(),
+                Popup::Networks(_) => "s:wifi".into(),
                 _ => "p:spot".into(),
             });
             ui.cx.send(Cmd::Show(p));
@@ -636,11 +658,29 @@ impl MenuBar {
     }
 }
 pub fn wifi(c: &mut Canvas, x: f32, y: f32, k: f32, bars: u8, ink: Col) {
-    use std::f32::consts::PI;
-    let (a, b) = (-PI * 0.75, -PI * 0.25);
-    c.circle(x, y - 0.6 * k, 1.5 * k, ink.a(if bars > 0 { 1. } else { 0.35 }));
-    for i in 0..3 {
-        c.arc(x, y, (4.3 + i as f32 * 3.4) * k, a, b, 1.9 * k, ink.a(if bars as i32 > i { 1. } else { 0.30 }));
+    // a drop with two bows over it, all around one point
+    let up = -std::f32::consts::FRAC_PI_2;
+    let on = |n: u8| ink.a(if bars >= n { 1. } else { 0.30 });
+    let l: Vec<(f32, f32)> = std::iter::once((x, y - 0.55 * k)).chain((0..=6).map(|i| { let a = up + (i as f32 / 6. - 0.5) * 1.42; (x + 2.75 * k * a.cos(), y + 2.75 * k * a.sin()) })).chain(std::iter::once((x, y - 0.55 * k))).collect();
+    let col = ink.a(if bars > 0 { 1. } else { 0.35 });
+    if col.3 == 255 { c.poly(&l, col); c.line(&l, 0.95 * k, col) } else { c.poly(&l, col) }
+    c.arc(x, y, 6.25 * k, up - 0.70, up + 0.70, 2.15 * k, on(2));
+    c.arc(x, y, 10.6 * k, up - 0.74, up + 0.74, 2.35 * k, on(3))
+}
+/// The battery of the glass looks: full of color as far as it is charged, with the bolt cut out of it.
+pub fn cell(c: &mut Canvas, x: f32, cy: f32, p: u8, chg: bool, ink: Col) {
+    let q = r(x, cy - 6., 22.6, 12.);
+    c.rr(q, 3.9, ink.a(0.38));
+    c.rr4(r(q.right() + 1.3, cy - 2., 1.7, 4.), [0., 1.6, 1.6, 0.], ink.a(0.45));
+    let w = (q.w * p as f32 / 100.).clamp(3.5, q.w);
+    let col = if p <= 20 && !chg { rgb(0xff453a) } else { ink };
+    c.push(r(q.x, q.y, w, q.h), 1.);
+    c.rr(q, 3.9, col);
+    c.pop();
+    if chg {
+        let dark = if ink.luma() > 0.5 { Col::BLACK } else { Col::WHITE };
+        c.sym_w("*zap", q.cx(), cy, 15., dark.a(0.55), 3.4);
+        c.sym_w("*zap", q.cx(), cy, 12.5, ink, 1.)
     }
 }
 pub fn battery(c: &mut Canvas, x: f32, cy: f32, p: u8, chg: bool, ink: Col) {
@@ -663,4 +703,16 @@ pub fn sets(cx: &Cx) -> Item {
     l.push(Item::new("Save Open Windows as a Set", Cmd::SetSave(String::new())).dis(cx.sys.windows.iter().all(|w| w.min)));
     l.push(Item::new("Edit Sets…", Cmd::Settings("Windows & Hot Corners".into())));
     Item::sub("Window Sets", l)
+}
+
+/// The kinds of Focus to choose from, and the way out of the one that is on.
+pub fn focus_menu(c: &crate::config::Config) -> Vec<Item> {
+    let on = |k: &str| Cmd::App("focus-on".into(), k.into());
+    let l = if c.focuses.is_empty() { crate::ways::first() } else { c.focuses.clone() };
+    let mut v: Vec<Item> = if crate::plat::mac() { vec![] } else { l.iter().map(|m| { let me = c.focus && c.focus_name == m.name; Item::new(&m.name, on(if me { "" } else { &m.name })).on(me) }).collect() };
+    if !v.is_empty() { v.push(Item::sep()) }
+    if c.focus { v.push(Item::set("Turn Off Focus", |c| c.focus = false)) }
+    v.push(if c.silent { Item::set("Turn Off Silent Mode", |c| c.silent = false) } else { Item::set("Turn On Silent Mode", |c| c.silent = true) });
+    v.push(Item::new("Focus Settings…", Cmd::Settings("Focus".into())));
+    v
 }

@@ -1,4 +1,4 @@
-//! Run Diagnostics: looks at everything Simple Shell needs to work, one thing after the other, and can mend some of it.
+//! Run Diagnostics: looks at everything SimpleOS needs to work, one thing after the other, and can mend some of it.
 use crate::config::dir;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -114,7 +114,7 @@ pub fn common() {
     }
     // ---- where updates and the community come from
     let on = crate::plat::ask("https://raw.githubusercontent.com/gdnarrator-sketch/simple-shell/main/community.json", 1 << 16).is_some();
-    test("net", on, "GitHub answers", "GitHub can't be reached, so there are no updates. Is the internet on, or does a firewall block Simple Shell?", false);
+    test("net", on, "GitHub answers", "GitHub can't be reached, so there are no updates. Is the internet on, or does a firewall block SimpleOS?", false);
     // ---- the messenger, if there is an account
     if !crate::sender::known() {
         return off("isender", "No account on this computer");
@@ -141,7 +141,7 @@ pub fn common() {
 /// The findings as text, to send to somebody who can help. Without names, folders or anything else about the person.
 pub fn report(os: &str, look: &str, screen: &str) -> String {
     let r = now();
-    let mut t = format!("Simple Shell {} · {os} · {look} · {screen}\n", crate::update::VERSION);
+    let mut t = format!("SimpleOS {} · {os} · {look} · {screen}\n", crate::update::VERSION);
     for c in &r.list {
         t += &format!("{}  {}{}\n", match c.mark { Mark::Ok => "OK     ", Mark::Bad => "PROBLEM", Mark::Off => "off    ", Mark::Wait => "?      " }, c.name, if c.what.is_empty() { String::new() } else { format!(": {}", c.what) })
     }

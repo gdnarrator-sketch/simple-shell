@@ -262,7 +262,7 @@ pub fn start(w: &Way) -> Went {
         }
     }
 }
-/// Called for everything opened from Simple Shell.
+/// Called for everything opened from SimpleOS.
 pub fn open(p: &str, trusted: impl Fn(&Path) -> bool) -> Went {
     if !ON.load(Relaxed) {
         return Went::Leave;

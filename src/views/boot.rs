@@ -34,6 +34,9 @@ pub struct Boot {
     /// Leaving for good
     pub gone: bool,
     custom: super::modview::ModLock,
+    /// A screen saver: which, and whether its scene lies under this window
+    pub saver: Option<(String, bool)>,
+    shots: Option<(Vec<String>, usize, f32)>,
 }
 /// Spinner shared by the Windows 10 screens: dots chasing round a circle.
 fn dots(ui: &mut Ui, x: f32, y: f32, k: f32, t: f32, ink: Col) {
@@ -89,7 +92,7 @@ pub(super) fn avatar(ui: &mut Ui, x: f32, y: f32, k: f32, square: bool) {
 
 impl Boot {
     pub fn startup() -> Boot {
-        Boot { phase: Phase::Boot, t: 0., demo: false, seen: 0., rest: None, gone: false, custom: Default::default() }
+        Boot { phase: Phase::Boot, t: 0., demo: false, seen: 0., rest: None, gone: false, custom: Default::default(), saver: None, shots: None }
     }
     pub fn preview() -> Boot {
         Boot { demo: true, ..Self::startup() }
@@ -104,6 +107,7 @@ impl Boot {
     pub fn aod() -> Boot {
         Boot { phase: Phase::Aod, ..Self::startup() }
     }
+    pub fn saver(name: &str, under: bool) -> Boot { Boot { saver: Some((name.into(), under)), ..Self::aod() } }
     /// For still pictures.
     pub fn at(phase: Phase) -> Boot {
         Boot { phase, ..Self::startup() }
@@ -172,10 +176,9 @@ impl Boot {
                 }
             }
             Phase::Aod => {
-                self.aod_page(ui, f);
-                ui.m.blink = true;
                 ui.m.pace = 1.;
-                ui.m.animating = self.t < 1.4;
+                if self.saver.is_some() { self.saver_page(ui, f) } else { self.aod_page(ui, f); ui.m.animating = self.t < 1.4 }
+                ui.m.blink = true;
                 // a mouse that is bumped wakes it; one that trembles doesn't
                 let m = ui.i.mouse;
                 let at = *self.rest.get_or_insert(m);
@@ -228,7 +231,7 @@ impl Boot {
                     ui.c.circle(x + d * a.cos(), y - 50. + d * a.sin(), 10. * (1. - g) + 1., rgb([0xf06a3a, 0x7fc83a, 0x3a9ff0, 0xf5c83a][i]).a((1. - g) * 2.))
                 }
                 ui.c.sym_w("shell", x, y - 50., 100., rgb(0xd8f0ff).a(((g - 0.5) * 2.).max(0.)), 1.9);
-                ui.c.text(R::center(x, y + 96., 500., 30.), "Starting Simple Shell", F(20., REG), w.a(0.92), Al::C);
+                ui.c.text(R::center(x, y + 96., 500., 30.), "Starting SimpleOS", F(20., REG), w.a(0.92), Al::C);
                 ui.c.text(R::center(x, f.bottom() - 46., 600., 20.), "Not affiliated with Microsoft", F(12., REG), w.a(0.35), Al::C);
             }
             Fam::Plasma if th.cin => {
@@ -416,11 +419,11 @@ impl Boot {
 
     // ---------------------------------------------------------------- leaving
 
-    /// "Quitting Simple Shell", as each system would say goodbye.
+    /// "Quitting SimpleOS", as each system would say goodbye.
     fn quit_page(&mut self, ui: &mut Ui, f: R, th: &Theme) {
         let (x, y) = (f.cx(), f.cy());
         let w = Col::WHITE;
-        let t = if self.gone { "Removing Simple Shell" } else { "Quitting Simple Shell" };
+        let t = if self.gone { "Removing SimpleOS" } else { "Quitting SimpleOS" };
         let sub = crate::plat::os("Putting your Windows desktop back");
         let p = ease(self.t / 2.2);
         match th.fam {
@@ -485,6 +488,42 @@ impl Boot {
 
     // ---------------------------------------------------------------- the dark screen
 
+    /// The time, over a scene that the graphics card draws under this window, or over one's own pictures.
+    fn saver_page(&mut self, ui: &mut Ui, f: R) {
+        let (name, under) = self.saver.clone().unwrap();
+        if name == "Pictures" {
+            let s = self.shots.get_or_insert_with(|| {
+                let l = crate::plat::known("Pictures").map(|root| crate::labels::Smart { root, kind: 2, ..Default::default() }.find()).unwrap_or_default();
+                let mut l: Vec<String> = l.into_iter().filter(|p| p.3 > 60_000).map(|p| p.0.to_string_lossy().into()).collect();
+                // in another order every time
+                let mut n = crate::clock::millis() as u64 | 1;
+                for i in (1..l.len()).rev() { n = n.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); l.swap(i, (n >> 33) as usize % (i + 1)) }
+                (l, 0, 0.)
+            });
+            ui.c.rect(f, Col::BLACK);
+            s.2 += ui.dt;
+            if s.2 > 9. && !s.0.is_empty() { (s.1, s.2) = ((s.1 + 1) % s.0.len(), 0.) }
+            let at = |n: usize| s.0.get(n).cloned();
+            let last = if s.1 == 0 { s.0.len().saturating_sub(1) } else { s.1 - 1 };
+            let k = ease((s.2 / 1.4).min(1.));
+            for (p, a) in [(at(last), 1.), (at(s.1), k)] {
+                if a < 1. || k >= 1. || p == at(last) { if let Some(i) = p.and_then(|p| ui.cx.icons.raw(&format!("thumb:{p}"))) { ui.c.push(f, a); ui.c.cover(&i, f, 0.); ui.c.pop() } }
+            }
+            ui.m.animating = s.2 < 1.5;
+        } else if !under { ui.c.rect(f, Col::BLACK) } else {
+            // nearly nothing, so that the pointer still finds this window
+            ui.c.rect(f, Col::BLACK.a(0.012));
+            ui.m.animating = self.t < 1.4
+        }
+        if !ui.cx.cfg.saver_clock { return }
+        let now = Local::now();
+        let a = ease(((self.t - 0.2) / 1.1).clamp(0., 1.));
+        let t = now.format(if ui.cx.cfg.clock_24h { "%H:%M" } else { "%-I:%M" }).to_string();
+        for (o, c) in [(1.5, Col::BLACK.a(0.28 * a)), (0., Col::WHITE.a(0.94 * a))] {
+            ui.c.text(R::center(f.cx(), f.h * 0.155 + o, 800., 30.), &now.format("%A, %B %-d").to_string(), F(21., SEMI), c, Al::C);
+            ui.c.text(R::center(f.cx(), f.h * 0.155 + 72. + o, 1000., 130.), &t, F(108., SEMI), c, Al::C);
+        }
+    }
     fn aod_page(&mut self, ui: &mut Ui, f: R) {
         ui.c.rect(f, Col::BLACK);
         let now = Local::now();

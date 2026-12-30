@@ -24,6 +24,8 @@ pub struct Surface {
     pub opaque: bool,
     pub dirty: bool,
     pub visible: bool,
+    /// On another desktop: it stays out of sight whatever is drawn
+    pub away: bool,
     /// Position, size and opacity Windows has now
     shown: Option<(i32, i32, i32, i32, f32)>,
     /// When the window came up, until its picture has been handed over once more
@@ -51,6 +53,7 @@ impl Surface {
                 opaque,
                 dirty: true,
                 visible: false,
+                away: false,
                 shown: None,
                 fresh: None,
             };
@@ -106,6 +109,7 @@ impl Surface {
     }
     /// Paints what changed since the last frame and shows it.
     pub fn present(&mut self) {
+        if self.away { return }
         let t0 = std::time::Instant::now();
         if self.opaque {
             self.show(None);
@@ -182,6 +186,10 @@ impl Surface {
     pub fn push(&mut self) {
         self.show(None)
     }
+    /// Gives the part under the Dock once more.
+    pub fn sheet(&self) {
+        if let (Some(s), false) = (self.shown.filter(|_| self.visible), self.opaque) { unsafe { super::beneath::sheet(self.hwnd.0 as isize, s.0, s.1, self.dw, self.dh, self.bits, s.4) } }
+    }
     /// Its first picture is due to be handed over once more, even if nothing on it has changed.
     pub fn again(&self) -> bool {
         self.visible && self.fresh.is_some_and(|t| t.elapsed().as_millis() > 300)
@@ -235,6 +243,7 @@ impl Surface {
                 }
             }
             self.shown = Some(state);
+            if !self.opaque { super::beneath::sheet(self.hwnd.0 as isize, at.0, at.1, self.dw, self.dh, self.bits, state.4) }
             if !self.visible {
                 self.visible = true;
                 let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
@@ -262,6 +271,7 @@ impl Surface {
     pub fn hide(&mut self) {
         if self.visible {
             self.visible = false;
+            super::beneath::gone(self.hwnd.0 as isize);
             unsafe {
                 let _ = ShowWindow(self.hwnd, SW_HIDE);
             }
@@ -275,6 +285,7 @@ impl Surface {
 }
 impl Drop for Surface {
     fn drop(&mut self) {
+        super::beneath::gone(self.hwnd.0 as isize);
         self.free();
         unsafe {
             let _ = DestroyWindow(self.hwnd);

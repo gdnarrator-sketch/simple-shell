@@ -86,7 +86,7 @@ pub fn set(on: bool) {
     }
     std::thread::spawn(move || switch(on));
 }
-/// Also used when Simple Shell quits, or after it was stopped in the middle.
+/// Also used when SimpleOS quits, or after it was stopped in the middle.
 pub fn switch(on: bool) {
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());

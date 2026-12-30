@@ -119,12 +119,17 @@ pub struct Control {
     drag: Option<String>,
     /// The volume of each app is shown
     pub apps: bool,
+    /// How far its glass has come up, and whether it is on its way out
+    pub k: f32,
+    pub leave: bool,
 }
 /// How wide it is: the glass ones float free, the others sit in a sheet.
 fn wide(th: &crate::theme::Theme) -> f32 {
     if th.liquid { 293. } else { 298. }
 }
 impl Control {
+    /// One that has been open for a while
+    pub fn open() -> Control { Control { k: 1., ..Default::default() } }
     fn rows(cx: &Cx) -> usize {
         knobs(cx).len().div_ceil(4)
     }
@@ -174,7 +179,14 @@ impl Control {
             return super::flyout::tray(ui);
         }
         if th.liquid {
-            self.liquid(ui, q)
+            let b = self.bounds(ui.cx);
+            // what is behind goes soft at once, and the controls come up out of it; on the way out it is sharp first
+            if th.over_pic && !self.leave && ui.c.melt.is_none() {
+                let bd = ui.bd.clone();
+                ui.c.veil(r(b.x, b.y, b.w, (388. + Self::tail(ui.cx, self.edit) + self.more(ui.cx) + 30.).min(b.h)), &bd, 56.)
+            }
+            let k = self.k;
+            ui.melt(k, th.over_pic && !self.leave, b, &mut |ui| self.liquid(ui, q))
         } else {
             self.classic(ui, q)
         }
@@ -379,10 +391,6 @@ impl Control {
         let g = 12.;
         let u = (q.w - 3. * g) / 4.;
         let two = u * 2. + g;
-        if th.over_pic {
-            let (b, bd) = (self.bounds(ui.cx), ui.bd.clone());
-            ui.c.veil(r(b.x, b.y, b.w, (388. + Self::tail(ui.cx, self.edit) + self.more(ui.cx) + 30.).min(b.h)), &bd, 56.)
-        }
         let cell = |c: usize, rw: usize, w: f32, h: f32| r(q.x + c as f32 * (u + g), q.y + rw as f32 * (u + g), w, h);
         let blue = th.accent;
         for (i, (sym, n, s, on, c)) in Self::conn(ui).into_iter().enumerate() {
@@ -403,7 +411,7 @@ impl Control {
         if self.dot(ui, hid("focus", 0), b.x + u / 2., b.cy(), 36., "*moon", f, rgb(0x5e5ce6)) {
             ui.cx.cfg.hush()
         }
-        ui.c.text(r(b.x + 57., b.cy() - 9., b.w - 66., 17.), if ui.cx.cfg.silent { "Silent" } else { "Focus" }, F(13., SEMI), th.text, Al::L);
+        ui.c.text(r(b.x + 57., b.cy() - 9., b.w - 66., 17.), &fit(&focus_name(&ui.cx.cfg), F(13., SEMI), 84., false), F(13., SEMI), th.text, Al::L);
         let round = |ui: &mut Ui, me: &Self, c: usize, rw: f32, sym: &str, on: bool| -> bool {
             let b = r(q.x + c as f32 * (u + g), rw, u, u);
             me.module(ui, b, u / 2.);
@@ -578,7 +586,7 @@ impl Control {
         if self.dot(ui, hid("focus", 0), f.x + 23., f.cy(), 26., "*moon", on, rgb(0x5e5ce6)) {
             ui.cx.cfg.hush()
         }
-        ui.c.text(r(f.x + 44., f.cy() - 9., 90., 17.), if ui.cx.cfg.silent { "Silent" } else { "Focus" }, F(13., REG), th.text, Al::L);
+        ui.c.text(r(f.x + 44., f.cy() - 9., 90., 17.), &fit(&focus_name(&ui.cx.cfg), F(13., SEMI), 84., false), F(13., REG), th.text, Al::L);
         let sw = (half - 10.) / 2.;
         for (k, (s, l, on)) in [("contrast", "Dark\nMode", th.dark), ("airplay", "Screen\nMirroring", false)].into_iter().enumerate() {
             let b = r(f.x + k as f32 * (sw + 10.), i.y + 72., sw, 62.);
@@ -629,3 +637,6 @@ fn app(ui: &mut Ui, p: &crate::config::Pin, q: R) {
     let (st, dark) = (ui.cx.cfg.icon_style, ui.cx.th.dark);
     ui.cx.icons.app(ui.c, &p.key, &p.name, &p.path, q, 1., st, dark)
 }
+
+/// What the button says: the kind that is on.
+fn focus_name(c: &crate::config::Config) -> String { if c.focus && !c.focus_name.is_empty() { c.focus_name.clone() } else if c.silent { "Silent".into() } else { "Focus".into() } }

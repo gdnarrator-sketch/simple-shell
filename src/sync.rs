@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 /// What stays on its own PC: files, sizes, what Windows is told, and everything about safety.
 const HERE: &[&str] = &[
     "desktop_places", "dock_folders", "sets", "clips", "stage", "widgets", "wallpaper", "look_walls", "wall_each", "icons", "photos", "dock_pins", "pins_seeded", "pins_core", "titlebar_exclude", "launch_at_login", "setup_done", "pc_name", "term_shell", "lite", "lite_auto", "live", "live_fps", "live_battery", "game_mode", "game_priority", "game_power", "game_quiet", "own_tray", "close_explorer", "ctrl_q", "wayfarer_asked",
-    "boot_lock", "lock_image", "update_repo", "update_auto", "update_test", "seen_version", "came_from", "news", "guard_on", "guard_startup", "guard_apps", "guard_unsigned", "guard_online", "mac_hide_dock", "mac_app_menus", "mac_keep_clear", "plugins", "mods", "custom", "before", "over", "mod_tweak", "mod_wallpaper", "sync", "awake", "focus", "silent", "font", "emoji_font", "region",
+    "boot_lock", "lock_image", "update_repo", "update_auto", "update_test", "seen_version", "came_from", "news", "guard_on", "guard_startup", "guard_apps", "guard_unsigned", "guard_online", "mac_hide_dock", "mac_app_menus", "mac_keep_clear", "plugins", "mods", "custom", "before", "over", "mod_tweak", "mod_wallpaper", "sync", "awake", "focus", "silent", "clocks", "tone", "res_list", "on_tv", "drive", "mail", "font", "emoji_font", "region", "pc_id", "signed",
 ];
 /// What is shared, as text.
 pub fn share(c: &Config) -> String {
@@ -109,6 +109,23 @@ fn keep(s: &mut State, t: &str) {
     s.sent = t.into();
     let _ = std::fs::write(crate::config::dir().join("synced.json"), t);
 }
+/// Puts this PC on the list the others see. True when that changed something.
+pub fn here(c: &mut Config, name: &str, model: &str, laptop: bool) -> bool {
+    if !c.sync || !crate::sender::get().is_some_and(|e| e.view.lock().unwrap().phase == Phase::Ready) { return false }
+    sign(c, name, model, laptop, crate::clock::millis() / 86_400_000)
+}
+fn sign(c: &mut Config, name: &str, model: &str, laptop: bool, day: i64) -> bool {
+    if c.pc_id.is_empty() { c.pc_id = format!("{:08x}", crate::clock::millis() as u32 ^ crate::ui::hid(name, model.len()) as u32) }
+    let me = crate::config::Pc { id: c.pc_id.clone(), name: name.chars().take(60).collect(), model: model.chars().take(60).collect(), laptop, day };
+    match c.pcs.iter_mut().find(|p| p.id == me.id) {
+        Some(p) if *p == me => return false,
+        Some(p) => *p = me,
+        None => c.pcs.push(me),
+    }
+    // more than anybody has
+    if c.pcs.len() > 24 { c.pcs.sort_by_key(|p| -p.day); c.pcs.truncate(24) }
+    true
+}
 /// Their answer: the settings of the other PC, or the ones here.
 pub fn choose(c: &mut Config, theirs: bool) {
     let mut g = S.lock().unwrap();
@@ -135,6 +152,18 @@ pub fn forget() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pcs_find_each_other() {
+        let (mut a, mut b) = (Config::default(), Config::default());
+        assert!(sign(&mut a, "Desk", "Tower", false, 9) && !sign(&mut a, "Desk", "Tower", false, 9));
+        assert!(sign(&mut b, "Lap", "Slim 14", true, 9));
+        b.pc_id = "other".into();
+        b.pcs[0].id = "other".into();
+        // each takes on the other's list and puts itself back on it
+        assert!(take(&mut b, &share(&a)) && b.pcs.len() == 1 && b.pc_id == "other");
+        assert!(sign(&mut b, "Lap", "Slim 14", true, 9) && b.pcs.len() == 2);
+        assert!(take(&mut a, &share(&b)) && !sign(&mut a, "Desk", "Tower", false, 9) && a.pcs.len() == 2);
+    }
     #[test]
     fn only_what_should_travel_does() {
         let a = Config { accent: 3, dock_size: 61., guard_on: true, user_name: "Ada".into(), update_repo: "me/x".into(), ..Default::default() };

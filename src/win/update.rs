@@ -1,4 +1,4 @@
-//! Updates: Simple Shell from its GitHub releases, and Windows through Microsoft's own
+//! Updates: SimpleOS from its GitHub releases, and Windows through Microsoft's own
 //! update service. Also the few things that need Windows' lock screen or an administrator.
 use super::shellio::{com, hs};
 use super::{Tx, Upd};
@@ -96,6 +96,42 @@ fn fetch(url: &str, max: usize, tag: &str, more: &str, on: &mut dyn FnMut(usize)
         }
     }
 }
+/// Any question to any server: how, where, headers, and what goes along. The number of the answer, and its content.
+pub fn talk(how: &str, url: &str, head: &[(String, String)], b: &[u8]) -> Res<(u16, Vec<u8>)> {
+    let rest = url.strip_prefix("https://").ok_or("Only secure addresses are used.")?;
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let (host, port) = host.rsplit_once(':').and_then(|(h, p)| Some((h, p.parse().ok()?))).unwrap_or((host, 443u16));
+    let off = "The storage can't be reached. Is this PC online?";
+    unsafe {
+        static NET: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        let s = *NET.get_or_init(|| {
+            let s = WinHttpOpen(&hs(crate::plat::AGENT), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0);
+            let _ = WinHttpSetTimeouts(s, 10_000, 10_000, 60_000, 60_000);
+            s as usize
+        }) as *mut std::ffi::c_void;
+        if s.is_null() { return Err(off.into()) }
+        let c = Net(WinHttpConnect(s, &hs(host), port, 0));
+        let q = Net(WinHttpOpenRequest(c.0, &hs(how), &hs(&format!("/{path}")), None, None, std::ptr::null(), WINHTTP_FLAG_SECURE | WINHTTP_FLAG_ESCAPE_DISABLE));
+        if q.0.is_null() { return Err(off.into()) }
+        // where it is sent on to, a password must not follow
+        let never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+        let _ = WinHttpSetOption(Some(q.0), WINHTTP_OPTION_REDIRECT_POLICY, Some(&never.to_ne_bytes()));
+        let hd: Vec<u16> = head.iter().filter(|h| !h.0.contains(['\r', '\n']) && !h.1.contains(['\r', '\n'])).map(|h| format!("{}: {}", h.0, h.1)).collect::<Vec<_>>().join("\r\n").encode_utf16().collect();
+        WinHttpSendRequest(q.0, (!hd.is_empty()).then_some(&hd[..]), (!b.is_empty()).then_some(b.as_ptr() as *const _), b.len() as u32, b.len() as u32, 0).map_err(|_| off)?;
+        WinHttpReceiveResponse(q.0, std::ptr::null_mut()).map_err(|_| off)?;
+        let (mut st, mut n) = (0u32, 4u32);
+        let _ = WinHttpQueryHeaders(q.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut st as *mut _ as *mut _), &mut n, std::ptr::null_mut());
+        let mut out = vec![];
+        let mut p = vec![0u8; 256 << 10];
+        loop {
+            let mut got = 0;
+            WinHttpReadData(q.0, p.as_mut_ptr() as *mut _, p.len() as u32, &mut got).map_err(|_| off)?;
+            if got == 0 { return Ok((st as u16, out)) }
+            out.extend_from_slice(&p[..got as usize]);
+            if out.len() > 64 << 20 { return Err("The answer is larger than expected.".into()) }
+        }
+    }
+}
 /// One file of a repository's newest release, experimental ones included for those who asked.
 pub fn asset(name: &str, file: &str, test: bool) -> Res<Release> {
     let r = repo(name).ok_or("That repository name isn't valid.")?;
@@ -155,7 +191,7 @@ pub fn install(tx: Tx, name: String, test: bool) {
         let r = (|| -> Res<()> {
             let r = latest(&name, test)?;
             if !offer(&r.version, VERSION, test) {
-                return Err("Simple Shell is already up to date.".into());
+                return Err("SimpleOS is already up to date.".into());
             }
             let total = r.size.max(1) as f32;
             let zip = get(&r.url, 100 << 20, &mut |n| say(0.75 * (n as f32 / total).min(1.), format!("Downloading version {}", r.version)))?;
@@ -172,7 +208,7 @@ pub fn install(tx: Tx, name: String, test: bool) {
                 return Err(format!("Couldn't replace the program: {e}"));
             }
             let _ = std::fs::write(note("trying.txt"), &r.version);
-            say(1., "Restarting Simple Shell".into());
+            say(1., "Restarting SimpleOS".into());
             std::thread::sleep(std::time::Duration::from_millis(1400));
             Ok(())
         })();
@@ -207,7 +243,7 @@ pub fn go_back(exe: &std::path::Path) -> bool {
 pub fn went_back() -> Option<(String, String)> {
     std::fs::remove_file(note("went-back.txt")).ok()?;
     let v = bad().map_or("The new version".into(), |v| format!("Version {}", crate::update::pretty(&v)));
-    Some((format!("Simple Shell is back on {}", crate::update::pretty(VERSION)), format!("{v} didn't start properly on this PC, so the one from before took its place again. Your settings are as they were. You'll be asked about the next version.")))
+    Some((format!("SimpleOS is back on {}", crate::update::pretty(VERSION)), format!("{v} didn't start properly on this PC, so the one from before took its place again. Your settings are as they were. You'll be asked about the next version.")))
 }
 /// The new version has run for a while without trouble.
 pub fn settled() {

@@ -2,7 +2,7 @@
 name = "sse"
 version = "0.1.0"
 edition = "2021"
-description = "Make apps for Simple Shell (.sse)"
+description = "Make apps for SimpleOS (.sse)"
 license = "MIT"
 
 [lib]

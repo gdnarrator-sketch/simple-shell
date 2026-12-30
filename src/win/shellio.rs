@@ -93,7 +93,7 @@ pub fn drives() -> Vec<Drive> {
                 }
                 .into()
             }
-            v.push(Drive { root, name, total, free })
+            v.push(Drive { root, name, total, free, out: matches!(ty, 2 | 5) })
         }
     }
     v
@@ -142,7 +142,29 @@ pub fn transfer(src: Vec<String>, dst: String, mv: bool) {
             !(mv && s.parent() == Some(&d)) && !d.starts_with(s)
         })
         .collect();
-    op(if mv { FO_MOVE } else { FO_COPY }, src, Some(dst), (FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR).0)
+    use crate::sys::{Cmd, Popup};
+    // our own question, before Windows asks its
+    let hits: Vec<(String, bool)> = src.iter().filter_map(|s| {
+        let p = std::path::Path::new(s);
+        let t = d.join(p.file_name()?);
+        (t.exists() && p.parent() != Some(&d)).then(|| (p.file_name().unwrap().to_string_lossy().to_string(), t.is_dir() && p.is_dir()))
+    }).collect();
+    if let (Some((n, _)), Some(tx)) = (hits.first(), ASK.get()) {
+        let dirs = hits.iter().all(|h| h.1);
+        let place = d.file_name().map_or(dst.clone(), |n| n.to_string_lossy().to_string());
+        let title = if hits.len() == 1 { format!("“{n}” already exists in “{place}”") } else { format!("{} items already exist in “{place}”", hits.len()) };
+        let body = if dirs { "Merging puts what is in both folders together, and files of the same name are replaced by the ones you're moving." } else if hits.len() == 1 { "Do you want to replace it with the one you're moving, or keep both?" } else { "Do you want to replace them with the ones you're moving, or keep both?" };
+        let go = |how: u8| Box::new(Cmd::App("move-on".into(), serde_json::to_string(&(&src, &dst, mv, how)).unwrap_or_default()));
+        return tx.send(super::Upd::Do(Cmd::Show(Popup::Choice(title, body.into(), if dirs { "Merge" } else { "Replace" }.into(), go(1), "Keep Both".into(), go(2)))));
+    }
+    transfer_as(src, dst, mv, 0)
+}
+/// Where questions about files go
+pub static ASK: std::sync::OnceLock<super::Tx> = std::sync::OnceLock::new();
+/// The same without asking: 0 lets Windows ask, 1 replaces, 2 keeps both.
+pub fn transfer_as(src: Vec<String>, dst: String, mv: bool, how: u8) {
+    let more = match how { 1 => FOF_NOCONFIRMATION.0, 2 => FOF_RENAMEONCOLLISION.0, _ => 0 };
+    op(if mv { FO_MOVE } else { FO_COPY }, src, Some(dst), (FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR).0 | more)
 }
 const CF_TEXT: u32 = 13;
 const CF_HDROP: u32 = 15;
@@ -171,6 +193,36 @@ fn bytes(v: &[u16]) -> Vec<u8> {
 pub fn set_clip_text(s: &str) {
     let v: Vec<u16> = s.encode_utf16().chain([0]).collect();
     put_clip(vec![(CF_TEXT, bytes(&v))])
+}
+/// The same, marked so that no clipboard history keeps it and no cloud gets it.
+pub fn set_clip_secret(s: &str) {
+    use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
+    let v: Vec<u16> = s.encode_utf16().chain([0]).collect();
+    let mut l = vec![(CF_TEXT, bytes(&v))];
+    for n in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] { let f = unsafe { RegisterClipboardFormatW(n) }; if f != 0 { l.push((f, vec![0; 4])) } }
+    put_clip(l)
+}
+/// Windows Hello, or the PIN.
+pub fn prove(why: &str) -> std::result::Result<(), String> {
+    use windows::Security::Credentials::UI::*;
+    use windows::Win32::System::WinRT::IUserConsentVerifierInterop;
+    com();
+    let r = (|| -> windows::core::Result<Option<UserConsentVerificationResult>> {
+        let a = UserConsentVerifier::CheckAvailabilityAsync()?.join()?;
+        // a PC without any of them has nothing to ask with; signing in to Windows was the proof
+        if a == UserConsentVerifierAvailability::DeviceNotPresent || a == UserConsentVerifierAvailability::NotConfiguredForUser || a == UserConsentVerifierAvailability::DisabledByPolicy { return Ok(None) }
+        let f: IUserConsentVerifierInterop = windows::core::factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
+        let w = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+        let op: windows_future::IAsyncOperation<UserConsentVerificationResult> = unsafe { f.RequestVerificationForWindowAsync(w, &windows::core::HSTRING::from(why))? };
+        Ok(Some(op.join()?))
+    })();
+    match r {
+        Ok(None) | Ok(Some(UserConsentVerificationResult::Verified)) => Ok(()),
+        Ok(Some(UserConsentVerificationResult::Canceled)) => Err("It was cancelled.".into()),
+        Ok(Some(UserConsentVerificationResult::RetriesExhausted)) => Err("Too many tries. Wait a moment, then try again.".into()),
+        Ok(_) => Err("Windows couldn't check that it's you. Try again.".into()),
+        Err(e) => Err(format!("Windows couldn't ask: {}", e.message())),
+    }
 }
 pub fn clip_text() -> Option<String> {
     unsafe {
@@ -276,10 +328,69 @@ pub fn trash_items() -> Vec<(String, String)> {
     }
     v
 }
+/// How much everything in the Recycle Bin takes.
+pub fn trash_size() -> u64 {
+    let mut i = SHQUERYRBINFO { cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
+    unsafe { let _ = SHQueryRecycleBinW(PCWSTR::null(), &mut i); }
+    i.i64Size.max(0) as u64
+}
 pub fn trash_count() -> u32 {
     let mut i = SHQUERYRBINFO { cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
     unsafe {
         let _ = SHQueryRecycleBinW(PCWSTR::null(), &mut i);
     }
     i.i64NumItems as u32
+}
+
+/// Folders of this PC that others on the network may open. Windows' own hidden shares aren't among them.
+pub fn shares() -> Vec<String> {
+    use windows::Win32::System::Registry::*;
+    let mut v = vec![];
+    unsafe {
+        let mut k = HKEY::default();
+        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, w!("SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Shares"), None, KEY_READ, &mut k).is_err() { return v }
+        for i in 0..200 {
+            let (mut n, mut l) = ([0u16; 256], 256u32);
+            let (mut b, mut size) = (vec![0u8; 8192], 8192u32);
+            if RegEnumValueW(k, i, Some(PWSTR(n.as_mut_ptr())), &mut l, None, None, Some(b.as_mut_ptr()), Some(&mut size)).is_err() { break }
+            let t: Vec<u16> = b[..size as usize].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let t = String::from_utf16_lossy(&t);
+            if String::from_utf16_lossy(&n[..l as usize]).ends_with('$') { continue }
+            if let Some(p) = t.split('\0').find_map(|x| x.strip_prefix("Path=")).filter(|p| std::path::Path::new(p).is_dir()) { v.push(p.to_string()) }
+        }
+        let _ = RegCloseKey(k);
+    }
+    v
+}
+/// Lets go of a drive that can be taken out. Says why not, when something still uses it.
+pub fn eject(root: &str) -> std::result::Result<(), String> {
+    use windows::Win32::Storage::FileSystem::*;
+    use windows::Win32::System::IO::DeviceIoControl;
+    use windows::Win32::System::Ioctl::*;
+    let c = root.chars().next().filter(|c| c.is_ascii_alphabetic()).ok_or("That isn't a drive.")?;
+    // only what is made to be taken out
+    if !matches!(unsafe { GetDriveTypeW(&hs(&format!("{c}:\\"))) }, 2 | 5) { return Err("This drive is part of the PC.".into()) }
+    unsafe {
+        let h = CreateFileW(&hs(&format!("\\\\.\\{c}:")), (GENERIC_READ | GENERIC_WRITE).0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None).map_err(|e| e.message())?;
+        let ask = |code| DeviceIoControl(h, code, None, 0, None, 0, None, None).is_ok();
+        let mut ok = false;
+        for _ in 0..12 { if ask(FSCTL_LOCK_VOLUME) { ok = true; break } std::thread::sleep(std::time::Duration::from_millis(250)) }
+        let r = if !ok { Err("Something is still using it. Close the files that are open from there, and try again.".to_string()) } else {
+            ask(FSCTL_DISMOUNT_VOLUME);
+            if ask(IOCTL_STORAGE_EJECT_MEDIA) { Ok(()) } else { Err("Windows couldn't let go of it. It may be safe to use Windows' own “Safely Remove Hardware”.".into()) }
+        };
+        let _ = CloseHandle(h);
+        r
+    }
+}
+
+#[cfg(test)]
+mod parts {
+    #[test]
+    fn shares_and_drives() {
+        println!("shared: {:?}", super::shares());
+        let d = super::drives();
+        assert!(d.iter().any(|d| d.root.starts_with('C') && !d.out), "{d:?}");
+        assert!(super::eject("C:\\").is_err(), "the system's own drive stays")
+    }
 }

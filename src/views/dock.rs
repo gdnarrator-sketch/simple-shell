@@ -29,8 +29,16 @@ pub struct Dock {
     /// Last drawn icon centres in screen points, used as minimise targets
     pub spots: HashMap<String, (f32, f32, f32)>,
     linger: f32,
+    /// The button rests on an icon: which one, since when. Below 0 its menu is out and the click is spent
+    hold: (usize, f32),
+    /// The glass itself, in points from the window's corner
+    pub shelf: Option<R>,
     /// While dragging: resting on another icon, and for how long
     over: Option<(usize, f32)>,
+    /// The wheel over an icon makes its app louder: which one, and how long that is still said
+    loud: (usize, f32),
+    /// The icon the pointer rests on, and since when
+    rest: (String, f32),
 }
 /// How long an icon rests on another before the two make a folder.
 const REST: f32 = 0.22;
@@ -39,7 +47,7 @@ pub fn items(cx: &Cx) -> Vec<DItem> {
     // a folder is as open as the apps in it
     let wins = |k: &str| {
         let f = cx.cfg.dock_folders.get(k);
-        s.windows.iter().filter(|w| w.key == k || f.is_some_and(|f| f.iter().any(|p| p.key == w.key))).map(|w| w.id).collect::<Vec<_>>()
+        s.windows.iter().chain(s.desks.iter().enumerate().filter(|d| d.0 != s.desk).flat_map(|d| &d.1.1)).filter(|w| w.key == k || f.is_some_and(|f| f.iter().any(|p| p.key == w.key))).map(|w| w.id).collect::<Vec<_>>()
     };
     let mk = |k: &str, n: &str, p: &str, kind: Kind| DItem { key: k.into(), name: n.into(), path: p.into(), kind, wins: wins(k) };
     let mut v = vec![mk("finder", cx.th.app_name("finder"), "", Kind::Pin), mk("apps", cx.th.app_name("apps"), "", Kind::Pin)];
@@ -49,7 +57,7 @@ pub fn items(cx: &Cx) -> Vec<DItem> {
     v.push(mk("settings", cx.th.app_name("settings"), "", Kind::Pin));
     let mut extra = vec![];
     if cx.cfg.dock_recents {
-        for w in &s.windows {
+        for w in s.windows.iter().chain(s.desks.iter().enumerate().filter(|d| d.0 != s.desk).flat_map(|d| &d.1.1)) {
             if !v.iter().chain(extra.iter()).any(|i: &DItem| i.key == w.key) && !cx.cfg.pinned(&w.key) && w.key != "about" && w.key != "setup" {
                 extra.push(mk(&w.key, &w.app, &w.exe, Kind::Run))
             }
@@ -219,6 +227,7 @@ impl Dock {
         let o1 = o0 + tall;
         let (p, q) = (at(left - side, o1), at(left + len + side, o0));
         let shelf = r(p.0.min(q.0), p.1.min(q.1), (q.0 - p.0).abs(), (q.1 - p.1).abs());
+        self.shelf = (self.hide < 0.9).then_some(shelf);
         if auto {
             // invisible strip that wakes the hidden dock
             let s = match pos {
@@ -249,13 +258,27 @@ impl Dock {
             ui.c.stroke(s.inset(-0.6), rad + 0.6, 0.6, Col::BLACK.a(0.14));
             ui.c.pop()
         } else {
-            ui.panel(shelf, rad, th.glass_dock)
+            ui.panel(shelf, rad, th.glass_dock);
+            if th.look == crate::looks::Look::SimpleOS {
+                // a purple edge that fades away from the Dock
+                for (d, w, a) in [(0., 1.6, 0.95), (1.8, 2., 0.40), (3.8, 2.4, 0.18), (6.2, 3., 0.07)] {
+                    ui.c.stroke(shelf.inset(-d), rad + d, w, rgb(0x8a5cff).a(a))
+                }
+            }
         }
         // ---- icons
         let mut a = left;
         let mut label: Option<(String, f32, f32)> = None;
+        let mut on = String::new();
         let act = ui.cx.sys.active;
         let mut drop_ix = None;
+        if !ui.i.down && !ui.i.released { self.hold = (0, 0.) }
+        let open = super::menu::OF.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if !open.is_empty() {
+            // look again soon whether the menu is still there
+            ui.m.blink = true;
+            ui.m.pace = 0.08
+        }
         self.spots.clear();
         for (n, it) in its.iter().enumerate() {
             let w = size[n];
@@ -301,7 +324,8 @@ impl Dock {
                 DockPos::Bottom => r(q.x - gap / 2., q.y, q.w + gap, q.h + pad + edge),
                 _ => q.inset(-gap / 2.),
             };
-            let resp = ui.click(hid(&it.key, 5), hit);
+            let mut resp = ui.click(hid(&it.key, 5), hit);
+            let talks = th.fam == Fam::Mac && open == it.key;
             if stand && lift < 0.5 && it.kind != Kind::Min {
                 // what stands on glass is mirrored in it
                 let foot = q.bottom() - d * 0.09;
@@ -326,14 +350,30 @@ impl Dock {
                 }
                 ui.cx.icons.app(ui.c, &k, &w0.app, &w0.exe, R::center(q.cx(), q.cy() + d * 0.05, d * 0.52, d * 0.52), 1., st, dk);
             } else {
+                if st == crate::config::IconStyle::Clear && th.liquid && !cfg.lite && !matches!(it.kind, Kind::Trash | Kind::Sep) && op > 0.5 {
+                    // behind clear icons the picture is softer than in the rest of the Dock
+                    let t = r(q.x + q.w * 0.09, q.y + q.h * 0.08, q.w * 0.82, q.h * 0.82);
+                    let bd = ui.bd.clone();
+                    ui.c.glass(t, q.w * 0.184, &bd, Glass { tint: th.glass_dock.tint, lens: 0., rim: 0., side: 0., frost: 1., sat: th.glass_dock.sat })
+                }
                 ui.cx.icons.app(ui.c, key, &it.name, &it.path, q, op, st, dk);
                 if it.key == "isender" {
                     badge(ui, q)
                 }
             }
-            if resp.held && self.drag.is_none() {
+            // holding the button is as good as the right one
+            if resp.held && self.drag.is_none() && it.kind != Kind::Sep {
+                if self.hold.0 != n + 1 { self.hold = (n + 1, 0.) }
+                if self.hold.1 >= 0. {
+                    self.hold.1 += ui.dt;
+                    ui.m.animating = true;
+                    if self.hold.1 > 0.45 { self.hold.1 = -1.; resp.right = true }
+                }
+            }
+            if self.hold == (n + 1, -1.) && resp.clicked { resp.clicked = false }
+            if (resp.held || talks) && self.drag.is_none() {
                 let i = q.inset(d * 0.09);
-                ui.c.rr(i, i.w * 0.225, Col::BLACK.a(if it.kind == Kind::Trash { 0. } else { 0.28 }));
+                ui.c.rr(i, i.w * 0.225, Col::BLACK.a(if it.kind == Kind::Trash { 0. } else if th.liquid { 0.48 } else { 0.28 }));
             }
             if cfg.dock_indicators && !it.wins.is_empty() && it.kind != Kind::Min {
                 if stand {
@@ -343,6 +383,7 @@ impl Dock {
                 }
                 let (dx, dy) = if stand { (-50., -50.) } else { at(c, o0 + (pad + sz * 0.09) * if th.liquid { 0.35 } else { 0.24 }) };
                 let ink = if th.fam == Fam::Gnome { Col::WHITE } else { th.text };
+                let ink = if st == crate::config::IconStyle::Clear && th.liquid { Col(236, 240, 242, 255) } else { ink };
                 ui.c.circle(dx, dy, 2., if th.fam == Fam::Mac { Col(ink.0, ink.1, ink.2, 225) } else if it.wins.contains(&act) { ink } else { ink.a(0.62) });
             }
             // dragging pins to reorder, or off the dock to remove
@@ -368,9 +409,35 @@ impl Dock {
                     self.over = None
                 }
             }
-            if resp.hover && self.drag.is_none() {
+            if resp.hover && self.drag.is_none() && open.is_empty() && self.hold.1 >= 0. {
                 let (lx, ly) = at(c, o0 + pad + d + 13.);
-                label = Some((if it.name.is_empty() { it.key.clone() } else { it.name.clone() }, lx, ly))
+                on = it.key.clone();
+                if self.rest.0 != it.key { self.rest = (it.key.clone(), 0.) }
+                if cfg.dock_peek && !it.wins.is_empty() && it.kind != Kind::Min && self.rest.1 >= 0. && pos == DockPos::Bottom {
+                    self.rest.1 += ui.dt;
+                    ui.m.animating = true;
+                    if self.rest.1 > 0.5 { self.rest.1 = -1.; ui.cx.send(Cmd::App("peek".into(), it.key.clone())) }
+                }
+                let mut name = if it.name.is_empty() { it.key.clone() } else { it.name.clone() };
+                // the wheel makes this app louder or quieter, and only this one
+                let end = |s: &str| s.rsplit(['\\', '/']).next().unwrap_or(s).to_lowercase();
+                let exe = ui.cx.sys.windows.iter().find(|w| it.wins.contains(&w.id)).map(|w| end(&w.exe)).filter(|e| !e.is_empty());
+                let voice = exe.and_then(|e| ui.cx.sys.voices.iter().position(|v| end(&v.exe) == e));
+                if ui.i.wheel != 0. && cfg.dock_wheel && !it.wins.is_empty() {
+                    self.loud = (n, 1.6);
+                    if let Some(i) = voice {
+                        let v = &mut ui.cx.sys.voices[i];
+                        v.volume = (v.volume + ui.i.wheel * 0.05).clamp(0., 1.);
+                        let c = Cmd::AppVolume(v.key.clone(), v.volume);
+                        ui.cx.send(c)
+                    }
+                }
+                if self.loud.0 == n && self.loud.1 > 0. {
+                    self.loud.1 -= ui.dt;
+                    ui.m.animating = true;
+                    name = match voice { Some(i) => format!("{name} · {:.0} %", ui.cx.sys.voices[i].volume * 100.), None => format!("{name} · no sound") }
+                }
+                label = Some((name, lx, ly))
             }
             if resp.clicked && self.drag.is_none() {
                 self.press(ui, it)
@@ -383,9 +450,13 @@ impl Dock {
                 let up = pos == DockPos::Bottom;
                 let menu = context(ui.cx, it);
                 let s = ui.c.s;
-                ui.cx.send(Cmd::Show(Popup::Menu("dock".into(), menu, (lx * s, ly * s, up))));
+                let who = if th.fam != Fam::Mac { "dock" } else { match pos { DockPos::Bottom => "dock-b", DockPos::Left => "dock-l", DockPos::Right => "dock-r" } };
+                *super::menu::OF.lock().unwrap_or_else(|e| e.into_inner()) = it.key.clone();
+                ui.cx.send(Cmd::Show(Popup::Menu(who.into(), menu, (lx * s, ly * s, up))));
             }
         }
+        if on.is_empty() { self.rest.0.clear() }
+        *super::peek::OVER.lock().unwrap_or_else(|e| e.into_inner()) = on;
         // ---- drag in progress
         if let Some((n, _)) = self.drag {
             let away = mo > sz * 2.0;
@@ -412,6 +483,8 @@ impl Dock {
                 self.over = None
             }
         }
+        // the pictures of its windows say the name already
+        if super::peek::SHOWN.load(std::sync::atomic::Ordering::Relaxed) > 0 { label = None }
         if let Some((s, x, y)) = label {
             let mac = th.fam == Fam::Mac;
             let f = F(if th.liquid { 14. } else { 13. }, REG);
@@ -467,7 +540,9 @@ impl Dock {
                 // sys.windows is in z-order, so the first match is the app's front window
                 let w = &ui.cx.sys.windows;
                 let t = w.iter().find(|w| w.key == it.key && !w.min).or_else(|| w.iter().find(|w| w.key == it.key));
-                Cmd::Activate(t.map_or(it.wins[0], |w| w.id))
+                let id = t.map_or(it.wins[0], |w| w.id);
+                // already in front, with more windows behind it: they fan out to choose from
+                if id == ui.cx.sys.active && it.wins.len() > 1 { Cmd::App("peek".into(), it.key.clone()) } else { Cmd::Activate(id) }
             }
             (_, "finder") => Cmd::Finder("".into()),
             (_, "settings") => Cmd::Settings("".into()),
@@ -609,11 +684,18 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
         v.push(Item::sep())
     } else {
         let pinned = cx.cfg.pinned(&it.key);
-        let mut o = vec![if pinned {
+        let mac = cx.th.fam == crate::config::Fam::Mac;
+        let mut o = vec![if pinned && mac {
+            Item::new("Keep in Dock", Cmd::Unpin(it.key.clone())).on(true)
+        } else if pinned {
             Item::new(if cx.th.fam.panel() { "Unpin from taskbar" } else { "Remove from Dock" }, Cmd::Unpin(it.key.clone()))
         } else {
             Item::new(if cx.th.fam.panel() { "Pin to taskbar" } else { "Keep in Dock" }, Cmd::Pin(Pin { key: it.key.clone(), name: it.name.clone(), path: it.path.clone() }))
         }];
+        if !it.path.is_empty() && !crate::plat::mac() {
+            let on = cx.cfg.login.contains(&it.key);
+            o.push(Item::new("Open at Login", Cmd::App("login".into(), format!("{}\n{}\n{}\n{}", !on, it.key, it.name, it.path))).on(on))
+        }
         if let Some(d) = std::path::Path::new(&it.path).parent().filter(|d| d.is_dir()) {
             o.push(Item::new(&format!("Show in {}", cx.th.app_name("finder")), Cmd::Finder(d.to_string_lossy().into())));
         }
@@ -625,9 +707,24 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
             }
         }
         o.push(Item::sep());
+        if cx.sys.desks.len() > 1 && !matches!(it.key.as_str(), "finder" | "apps") {
+            let now = cx.cfg.desk_apps.get(&it.key).copied();
+            let to = |n: &str| Cmd::App("desk-app".into(), format!("{n} {}", it.key));
+            let mut l = vec![Item::new("Any Desktop", to("-")).on(now.is_none()), Item::new("All Desktops", to("255")).on(now == Some(255)), Item::sep()];
+            l.extend(cx.sys.desks.iter().enumerate().map(|(n, d)| Item::new(&d.0, to(&n.to_string())).on(now == Some(n as u8))));
+            o.push(Item::sub("Assign To", l))
+        }
         o.append(&mut look);
+        if !it.wins.is_empty() && mac {
+            o.push(Item::sep());
+            o.push(Item::new("New Window", Cmd::Launch(it.key.clone(), it.path.clone())));
+            if it.wins.len() == 1 && !crate::plat::mac() {
+                let up = cx.sys.on_top.contains(&it.wins[0]);
+                o.push(Item::new("Keep on Top", Cmd::OnTop(it.wins[0], !up)).on(up))
+            }
+        }
         v.push(Item::sub("Options", o));
-        if !it.wins.is_empty() {
+        if !it.wins.is_empty() && !mac {
             v.push(Item::new("New Window", Cmd::Launch(it.key.clone(), it.path.clone())));
         }
         v.push(Item::sep());
@@ -637,7 +734,7 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
     } else {
         v.push(Item::new("Show All Windows", Cmd::Show(Popup::MissionControl)));
         v.push(Item::new("Hide", Cmd::HideApp(it.key.clone())));
-        if !crate::plat::mac() {
+        if !crate::plat::mac() && (cx.th.fam != crate::config::Fam::Mac || matches!(it.key.as_str(), "finder" | "apps" | "settings")) {
             let up = it.wins.iter().all(|w| cx.sys.on_top.contains(w));
             if it.wins.len() == 1 {
                 v.push(Item::new("Keep on Top", Cmd::OnTop(it.wins[0], !up)).on(up))

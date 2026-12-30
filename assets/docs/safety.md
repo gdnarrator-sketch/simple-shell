@@ -1,6 +1,6 @@
 # What mods can't do
 
-Mods come from strangers, so Simple Shell treats every one as if it might be hostile.
+Mods come from strangers, so SimpleOS treats every one as if it might be hostile.
 
 ## Mods
 
@@ -12,10 +12,10 @@ A mod's script can only describe a picture. It has no commands for anything else
 | See what you type | Keys are never sent to a mod |
 | Use the internet | No such command exists |
 | Read or write files | Only pictures inside its own folder can be drawn, and only by name |
-| Start programs or change settings | Buttons can only open Simple Shell's own panels |
+| Start programs or change settings | Buttons can only open SimpleOS's own panels |
 | Freeze or crash the shell | It runs on its own thread, and a slow frame is thrown away |
 | Lock you out | Any key leaves the lock screen, and right-click always offers to turn the mod off |
-| Fake a password box | Nothing typed can reach it, and Simple Shell never asks for a password |
+| Fake a password box | Nothing typed can reach it, and SimpleOS never asks for a password |
 
 A script does see the time, light or dark mode, the pointer while it is over the mod, how many apps are shown and whether each is open, CPU, memory, battery, volume and whether you are online. It has nowhere to send any of it.
 

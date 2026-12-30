@@ -40,7 +40,7 @@ pub fn wreath(ui: &mut Ui, cx: f32, cy: f32, rad: f32, turn: &mut f32) {
         }
     }
     let (st, dk) = (ui.cx.cfg.icon_style, ui.cx.th.dark);
-    ui.cx.icons.app(ui.c, "about", "Simple Shell", "", R::center(cx, cy, rad * 0.9, rad * 0.9), 1., st, dk)
+    ui.cx.icons.app(ui.c, "about", "SimpleOS", "", R::center(cx, cy, rad * 0.9, rad * 0.9), 1., st, dk)
 }
 fn link(ui: &mut Ui, id: u64, cx: f32, cy: f32, t: &str) -> bool {
     let w = measure(t, F(13., MED));
@@ -95,7 +95,7 @@ impl Account {
         if self.new {
             match (good_name(&self.name), if self.lock { good_password(&self.pass) } else { Ok(()) }, self.born.read()) {
                 (Err(e), ..) | (_, Err(e), _) | (_, _, Err(e)) => self.said = no(e),
-                (Ok(_), _, Ok(b)) if guard::age(b.0, b.1) < guard::LEAST => self.said = no("Accounts are for people of 13 and older. Everything else in Simple Shell is yours without one."),
+                (Ok(_), _, Ok(b)) if guard::age(b.0, b.1) < guard::LEAST => self.said = no("Accounts are for people of 13 and older. Everything else in SimpleOS is yours without one."),
                 (Ok(n), _, Ok(b)) => Self::send(Do::Join(n, if self.lock { std::mem::take(&mut self.pass) } else { String::new() }, b)),
             }
         } else {
@@ -141,7 +141,7 @@ impl Account {
         }
         let mut go = false;
         if !setup {
-            ui.c.text(r(q.x, y, q.w, 26.), if v.phase == Phase::Locked { "Welcome back." } else if self.new { "Your Simple account" } else { "One account for everything Simple Shell." }, F(18., BOLD), th.text, Al::C);
+            ui.c.text(r(q.x, y, q.w, 26.), if v.phase == Phase::Locked { "Welcome back." } else if self.new { "Your Simple account" } else { "One account for everything SimpleOS." }, F(18., BOLD), th.text, Al::C);
             y += 28.;
             let t = if v.phase == Phase::Locked { "Type your password to open your account on this PC." } else if self.new { "No email and no phone number. Your name gets a number that belongs only to you." } else { "Sign in to use iSender, and to have the same look and settings on all your PCs." };
             y += ui.c.para(r(q.cx() - w / 2. - 10., y, w + 20., 18.), t, F(12.8, REG), th.text2, 18., 3, Al::C) + 14.
@@ -198,7 +198,7 @@ impl Account {
         }
         let mut skip = false;
         if setup {
-            // like the other choices of setup: nothing here is needed to use Simple Shell
+            // like the other choices of setup: nothing here is needed to use SimpleOS
             let t = "Set Up Later";
             let tw = measure(t, F(13.5, MED));
             let by = (q.bottom() - 30.).max(y + 10.);

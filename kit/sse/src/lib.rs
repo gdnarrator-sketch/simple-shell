@@ -1,4 +1,4 @@
-//! Make apps for Simple Shell.
+//! Make apps for SimpleOS.
 //!
 //! ```ignore
 //! use sse::*;
@@ -65,6 +65,8 @@ mod raw {
         pub fn notify(a: *const u8, an: usize, b: *const u8, bn: usize) -> u32;
         pub fn copy(p: *const u8, n: usize) -> u32;
         pub fn open(p: *const u8, n: usize) -> u32;
+        pub fn sign_in() -> u32;
+        pub fn who(p: *mut u8, room: usize) -> usize;
         pub fn panic(p: *const u8, n: usize);
     }
 }
@@ -362,6 +364,18 @@ impl Ui {
     pub fn notify(&mut self, title: &str, body: &str) -> bool {
         let ((a, an), (b, bn)) = (s!(title), s!(body));
         unsafe { raw::notify(a, an, b, bn) != 0 }
+    }
+    /// Asks somebody to sign in with Simple. Only right after a click, and only with `"account"` among the app's asks.
+    pub fn sign_in(&mut self) -> bool {
+        unsafe { raw::sign_in() != 0 }
+    }
+    /// Who is signed in: the name with its number, and an id that is always the same for this person in this app and
+    /// different in every other. None until they said yes, and again after they took it back.
+    pub fn who(&mut self) -> Option<(String, String)> {
+        let mut b = [0u8; 400];
+        let n = unsafe { raw::who(b.as_mut_ptr(), b.len()) }.min(b.len());
+        let s = std::str::from_utf8(&b[..n]).ok()?;
+        s.split_once('\n').map(|(a, b)| (a.into(), b.into()))
     }
     /// Only right after a click
     pub fn copy(&mut self, t: &str) -> bool {

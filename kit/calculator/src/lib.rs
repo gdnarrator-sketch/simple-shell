@@ -1,4 +1,4 @@
-//! The calculator of Simple Shell, and an example of a small .sse app.
+//! The calculator of SimpleOS, and an example of a small .sse app.
 use sse::*;
 
 struct Calc {

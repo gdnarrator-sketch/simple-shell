@@ -1,4 +1,4 @@
-//! Simple Shell Executables: apps that run inside a sealed box and are drawn by the shell.
+//! SimpleOS Executables: apps that run inside a sealed box and are drawn by the shell.
 //!
 //! An `.sse` file holds a description, a WebAssembly program and its files. Before the first start the program is
 //! turned into machine code for this very computer, by a separate process. From then on it opens at once and runs
@@ -31,7 +31,7 @@ const CALLS: u32 = 60_000;
 const STORE: usize = 16 << 20;
 
 /// What an app may ask for, and how that is put to people.
-pub const ASKS: [(&str, &str); 3] = [("notify", "show notifications"), ("copy", "copy text to the clipboard when you click"), ("open", "open web pages when you click")];
+pub const ASKS: [(&str, &str); 4] = [("account", "ask for your Simple name, which you can refuse"), ("notify", "show notifications"), ("copy", "copy text to the clipboard when you click"), ("open", "open web pages when you click")];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -87,7 +87,7 @@ impl Info {
             return Err("Its name or description is missing or too long.".into());
         }
         if let Some(a) = self.asks.iter().find(|a| !ASKS.iter().any(|x| x.0 == a.as_str())) {
-            return Err(format!("It asks for “{}”, which this version doesn't know. A newer Simple Shell may be needed.", fit(a, F(13., REG), 200., false)));
+            return Err(format!("It asks for “{}”, which this version doesn't know. A newer SimpleOS may be needed.", fit(a, F(13., REG), 200., false)));
         }
         let ok = |v: f32, lo: f32, hi: f32, or: f32| if v.is_finite() && v > 0. { v.clamp(lo, hi) } else { or };
         self.size = (ok(self.size.0, 200., 1600., 480.), ok(self.size.1, 160., 1000., 360.));
@@ -97,7 +97,7 @@ impl Info {
 }
 impl Package {
     pub fn read(d: &[u8]) -> Result<Package, String> {
-        let bad = || "This isn't an app for Simple Shell, or it is damaged.".to_string();
+        let bad = || "This isn't an app for SimpleOS, or it is damaged.".to_string();
         if d.len() < 104 || &d[..4] != MAGIC {
             return Err(bad());
         }
@@ -339,6 +339,8 @@ pub enum Wish {
     Copy(String),
     Open(String),
     Title(String),
+    /// Would like to know the account's name
+    SignIn,
 }
 struct Host {
     limits: StoreLimits,
@@ -355,6 +357,8 @@ struct Host {
     /// Something was clicked during this picture, so copying and opening are allowed
     clicked: bool,
     wishes: Vec<Wish>,
+    /// Name with number, and an id only this app gets, once somebody agreed
+    who: String,
     home: PathBuf,
     /// Seconds until the next picture, if it asked for one
     again: Option<f32>,
@@ -679,6 +683,11 @@ fn linker() -> Result<Linker<Host>> {
         let web = s.starts_with("https://") && s.len() < 2000 && !s.contains(['"', ' ', '\n', '\\', '<', '>', '^', '`']);
         Ok(if web { wish(&mut c, "open", true, Wish::Open(s)) } else { 0 })
     })?;
+    l.func_wrap(M, "sign_in", |mut c: Call| -> Result<u32> { Ok(wish(&mut c, "account", true, Wish::SignIn)) })?;
+    l.func_wrap(M, "who", |mut c: Call, p: u32, room: u32| -> Result<u32> {
+        let s = c.data().who.clone();
+        give(&mut c, s.as_bytes(), p, room)
+    })?;
     l.func_wrap(M, "panic", |mut c: Call, p: u32, k: u32| -> Result<()> {
         let s = text(&mut c, p, k)?;
         bail!("{}", s.chars().take(300).collect::<String>())
@@ -706,7 +715,7 @@ impl App {
     }
     pub fn open(p: &Package, m: &Module) -> Result<App, String> {
         let limits = StoreLimitsBuilder::new().memory_size(MEMORY).table_elements(100_000).instances(1).memories(1).tables(8).trap_on_grow_failure(false).build();
-        let h = Host { limits, ui: std::ptr::null_mut(), at: (0., 0.), salt: hid(&p.info.id, 7), may: p.info.asks.clone(), parts: p.parts.clone(), pics: BTreeMap::new(), calls: 0, open: vec![], clicked: false, wishes: vec![], home: crate::config::dir().join("appdata").join(&p.info.id), again: None };
+        let h = Host { limits, ui: std::ptr::null_mut(), at: (0., 0.), salt: hid(&p.info.id, 7), may: p.info.asks.clone(), parts: p.parts.clone(), pics: BTreeMap::new(), calls: 0, open: vec![], clicked: false, wishes: vec![], who: String::new(), home: crate::config::dir().join("appdata").join(&p.info.id), again: None };
         let mut s = Store::new(engine(), h);
         s.limiter(|h| &mut h.limits);
         let odd = |e: Error| format!("This app can't run here: {}", e.root_cause());
@@ -727,6 +736,8 @@ impl App {
             (h.calls, h.clicked, h.again) = (0, false, None);
             h.open.clear();
         }
+        let who = u.cx.cfg.signed.iter().any(|s| s.0 == self.info.id).then(|| crate::sender::get().and_then(|e| { let v = e.view.lock().unwrap(); (v.phase == crate::sender::engine::Phase::Ready).then(|| known(&v.me.handle(), &v.me.key, &self.info.id)) })).flatten();
+        self.store.data_mut().who = who.unwrap_or_default();
         u.clip_push(q);
         let d = self.draw.clone();
         let e = within(if self.first { START } else { PATIENCE }, || {
@@ -763,6 +774,10 @@ impl App {
     }
 }
 
+/// What an app is told about somebody: the name, and a number that is different for every app.
+fn known(name: &str, key: &str, app: &str) -> String {
+    format!("{name}\n{}", &hex(&Sha256::digest(format!("simple sign in {key} {app}")))[..32])
+}
 // ---------------------------------------------------------------- which apps there are
 
 /// By the names the shell knows them by.
@@ -836,7 +851,7 @@ pub fn question(file: &str) -> Result<(String, String, String), String> {
 pub fn install(d: &[u8]) -> Result<Info, String> {
     let p = Package::read(d)?;
     if p.info.id.starts_with("simple.") || p.info.id.starts_with("pearl.") {
-        return Err("This app uses a name that belongs to Simple Shell.".into());
+        return Err("This app uses a name that belongs to SimpleOS.".into());
     }
     if let Ok(old) = find(&p.info.id) {
         if old.by.is_some() && old.by != p.by {

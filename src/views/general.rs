@@ -5,6 +5,15 @@ use crate::plat::size_str;
 /// Pages that open from another one and aren't in the sidebar: name, and where they belong.
 pub const SUBS: &[(&str, &str)] = &[
     ("About", "General"),
+    ("Lock Screen", "General"),
+    ("Security", "General"),
+    ("Performance", "General"),
+    ("Plugins", "General"),
+    ("Wayfarer", "General"),
+    ("SimpleCare & Warranty", "General"),
+    ("Simple Drop & Continuity", "General"),
+    ("AutoFill & Passwords", "General"),
+    ("Startup Disk", "General"),
     ("Software Update", "General"),
     ("Storage", "General"),
     ("Date & Time", "General"),
@@ -14,7 +23,14 @@ pub const SUBS: &[(&str, &str)] = &[
     ("Little Helpers", "General"),
     ("Backup", "General"),
     ("Transfer or Reset", "General"),
+    ("Personal Information", "Simple Account"),
+    ("Sign-In & Security", "Simple Account"),
+    ("Payment & Shipping", "Simple Account"),
+    ("Family", "Simple Account"),
+    ("Media & Purchases", "Simple Account"),
+    ("Sign in with Simple", "Simple Account"),
     ("Always On Display", "Lock Screen"),
+    ("Screen Saver", "Wallpaper"),
     ("Windows & Hot Corners", "Desktop & Dock"),
     ("Screenshots & Clipboard", "General"),
 ];
@@ -24,36 +40,10 @@ pub fn parent(n: &str) -> Option<&'static str> {
 impl Settings {
     /// The Simple account: signing in, and what it is good for.
     pub(super) fn account(&mut self, ui: &mut Ui, f: &mut Form, c: &mut Config) {
+        if self.mine(ui, f, c) { return }
         let q = r(f.x, f.y, f.w, 560.);
         let (h, _) = self.acc.draw(ui, q, false);
         f.y += h;
-        if self.acc.signed() {
-            let g = f.group(ui, &[46., 46.]);
-            if act(ui, g[0], "iSender", "Messages, groups and the community, with this account", "Open") {
-                ui.cx.send(Cmd::App("isender".into(), String::new()))
-            }
-            if act(ui, g[1], "Name, password and backup codes", "Also who can find you, and whom you have blocked", "Change…") {
-                ui.cx.send(Cmd::App("isender".into(), "settings".into()))
-            }
-            f.head(ui, "On All Your PCs");
-            let ask = c.sync && crate::sync::asks() && crate::sender::get().is_some_and(|e| e.view.lock().unwrap().cloud.is_some());
-            let g = f.group(ui, if ask { &[46., 76.] } else { &[46.] });
-            c.sync = sw(ui, g[0], "Same look and settings everywhere", "Locked with your key. Your own pictures stay on each PC", c.sync);
-            if ask {
-                lab(ui, r(g[1].x, g[1].y, g[1].w, 40.), "Another PC of yours has settings already", "");
-                let w = 170.;
-                if ui.button(hid("syt", 0), r(g[1].x, g[1].y + 38., w, 28.), "Use Those Here", true) {
-                    ui.cx.send(Cmd::SyncPick(true))
-                }
-                if ui.button(hid("syt", 1), r(g[1].x + w + 10., g[1].y + 38., w, 28.), "Keep These", false) {
-                    ui.cx.send(Cmd::SyncPick(false))
-                }
-            }
-            let g = f.group(ui, &[46.])[0];
-            if act(ui, g, "Sign out", "Your messages are deleted from this PC", "Sign Out…") {
-                ui.cx.send(Cmd::Show(Popup::Alert("Sign out of your Simple account?".into(), "Your messages are deleted from this PC. Only your password or a backup code gets you back in, so make sure you have one.".into(), "Sign Out".into(), Box::new(Cmd::AccountOut))))
-            }
-        }
         let g = f.group(ui, &[40.])[0];
         win_link(ui, g, &crate::plat::os("Windows account"), "", "ms-settings:yourinfo")
     }
@@ -125,8 +115,9 @@ impl Settings {
         }
     }
     pub(super) fn general(&mut self, ui: &mut Ui, f: &mut Form) {
-        self.hero(ui, f, "Manage your overall setup and preferences for Simple Shell, such as software updates, storage, what opens at login, and more.");
-        for l in [&["About", "Software Update", "Storage"][..], &["Sharing"], &["Date & Time", "Language & Region", "Login Items", "Little Helpers", "Screenshots & Clipboard"], &["Backup", "Transfer or Reset"]] {
+        if ui.cx.th.liquid && !ui.cx.th.prefs_grid { return self.overall(ui, f) }
+        self.hero(ui, f, "Manage your overall setup and preferences for SimpleOS, such as software updates, storage, what opens at login, and more.");
+        for l in [&["About", "Software Update", "Storage"][..], &["SimpleCare & Warranty", "Simple Drop & Continuity", "Sharing"], &["AutoFill & Passwords", "Date & Time", "Language & Region", "Login Items", "Startup Disk"], &["Lock Screen", "Security", "Performance", "Plugins", "Wayfarer"], &["Little Helpers", "Screenshots & Clipboard", "Backup", "Transfer or Reset"]] {
             let g = f.group(ui, &vec![38.; l.len()]);
             for (q, n) in g.iter().zip(l) {
                 self.way(ui, *q, n)
@@ -147,7 +138,7 @@ impl Settings {
                 ui.c.text(r(g.x, g.y + 90., g.w, 24.), &window::pc_name(ui.cx), F(18., BOLD), th.text, Al::C);
                 ui.c.text(r(g.x, g.y + 113., g.w, 16.), &h.os, F(11.5, REG), th.text2, Al::C);
                 let g = f.group(ui, &[34.; 6]);
-                for (q, (a, b)) in g.iter().zip([("Name", &window::pc_name(ui.cx)), ("Processor", &h.cpu), ("Memory", &h.ram), ("Display", &h.screen), (if crate::plat::mac() { "macOS" } else { "Windows" }, &h.os), ("Shell", &format!("Simple Shell {}", crate::update::pretty(crate::update::VERSION)))]) {
+                for (q, (a, b)) in g.iter().zip([("Name", &window::pc_name(ui.cx)), ("Processor", &h.cpu), ("Memory", &h.ram), ("Display", &h.screen), (if crate::plat::mac() { "macOS" } else { "Windows" }, &h.os), ("Shell", &format!("SimpleOS {}", crate::update::pretty(crate::update::VERSION)))]) {
                     lab(ui, *q, a, "");
                     val(ui, *q, b)
                 }
@@ -158,29 +149,20 @@ impl Settings {
                     ui.cx.send(Cmd::SysMon)
                 }
             }
-            "Storage" => {
-                self.drives(ui, f);
-                let g = f.group(ui, &[46., 46.]);
-                if act(ui, g[0], "Clean up", "Temporary files, caches, and what updates left behind", "Open") {
-                    ui.cx.send(Cmd::App("space".into(), "clean".into()))
-                }
-                if act(ui, g[1], "Disk Map", "See what fills a disk, and the largest files on it", "Open") {
-                    ui.cx.send(Cmd::App("space".into(), String::new()))
-                }
-            }
+            "Storage" => self.storage(ui, f, c),
             "Date & Time" => {
                 f.head(ui, "Clock");
                 let g = f.group(ui, &[38., 38., 38., 46.]);
                 c.clock_24h = sw(ui, g[0], "24-hour time", "", c.clock_24h);
                 c.clock_date = sw(ui, g[1], "Show date", "", c.clock_date);
                 c.clock_seconds = sw(ui, g[2], "Display the time with seconds", "", c.clock_seconds);
-                lab(ui, g[3], "Weeks start on", "In every calendar of Simple Shell");
+                lab(ui, g[3], "Weeks start on", "In every calendar of SimpleOS");
                 if let Some(i) = ui.segmented(hid("wks", 0), r(g[3].right() - 260., g[3].cy() - 12., 260., 24.), &["Sunday", "Monday", "Saturday"], match c.week_start { 1 => 1, 6 => 2, _ => 0 }, false) {
                     c.week_start = [0, 1, 6][i]
                 }
             }
             "Language & Region" => {
-                self.hero(ui, f, "Simple Shell speaks English for now. Languages, keyboards and formats of your apps are set in Windows.");
+                self.hero(ui, f, "SimpleOS speaks English for now. Languages, keyboards and formats of your apps are set in Windows.");
             }
             "Sharing" => {
                 self.hero(ui, f, "Send files to devices nearby, and decide what others on your network can reach.");
@@ -191,10 +173,14 @@ impl Settings {
             }
             "Login Items" => {
                 let g = f.group(ui, &[46.])[0];
-                c.launch_at_login = sw(ui, g, "Open Simple Shell at login", "Starts for your account only", c.launch_at_login);
+                c.launch_at_login = sw(ui, g, "Open SimpleOS at login", "Starts for your account only", c.launch_at_login);
                 if !self.asked {
                     self.asked = true;
                     ui.cx.send(Cmd::Starts)
+                }
+                if th.liquid {
+                    let g = f.group(ui, &[46.])[0];
+                    if act(ui, g, "Extensions", "Plugins that add something to SimpleOS", "Show") { self.show("Plugins") }
                 }
                 f.head(ui, "Open at login");
                 let l = ui.cx.sys.starts.clone();
@@ -254,10 +240,11 @@ impl Settings {
                     ui.cx.send(Cmd::SetupAgain)
                 }
                 if act(ui, g[2], "Reset all settings", "Themes, icons and mods stay on the PC, but are turned off", "Reset…") {
-                    ui.cx.send(Cmd::Show(Popup::Alert("Reset all settings?".into(), "Every setting of Simple Shell goes back to how it was on the first day. Your name, your look and the apps in your Dock stay.".into(), "Reset".into(), Box::new(Cmd::ResetAll))))
+                    ui.cx.send(Cmd::Show(Popup::Alert("Reset all settings?".into(), "Every setting of SimpleOS goes back to how it was on the first day. Your name, your look and the apps in your Dock stay.".into(), "Reset".into(), Box::new(Cmd::ResetAll))))
                 }
                 self.uninstall(ui, f)
             }
+            "Screen Saver" => self.savers(ui, f, c),
             "Always On Display" => {
                 self.hero(ui, f, "A dark screen with the time, instead of a black one. It moves a little every minute, so nothing burns in, and any key or movement ends it.");
                 let g = f.group(ui, &[46., 46., 46., 46., 40.]);
@@ -292,11 +279,11 @@ impl Settings {
     /// The way out, with what changes said once and briefly.
     fn uninstall(&mut self, ui: &mut Ui, f: &mut Form) {
         let mac = crate::plat::mac();
-        f.head(ui, "Remove Simple Shell");
+        f.head(ui, "Remove SimpleOS");
         let s = &ui.cx.sys;
         let mut l = vec![];
         if !mac {
-            l.push(("shield", "Simple Shell's own checks stop. Windows Defender keeps protecting the PC.".to_string()));
+            l.push(("shield", "SimpleOS's own checks stop. Windows Defender keeps protecting the PC.".to_string()));
             let n = s.shield.boxed.len();
             if n > 0 {
                 l.push(("triangle-alert", format!("{n} harmful file{} in quarantine {} deleted, not put back.", if n == 1 { "" } else { "s" }, if n == 1 { "is" } else { "are" })))
@@ -316,8 +303,8 @@ impl Settings {
         }
         let n = l.len();
         self.wipe = sw(ui, g[n], "Delete my settings and themes too", "Otherwise they are there if you come back", self.wipe);
-        if act(ui, g[n + 1], "Uninstall Simple Shell", "", "Uninstall…") {
-            ui.cx.send(Cmd::Show(Popup::Alert("Uninstall Simple Shell?".into(), if self.wipe { "Your settings, themes, icons and messages on this PC are deleted for good." } else { "Your settings stay on this PC in case you come back." }.into(), "Uninstall".into(), Box::new(Cmd::Uninstall(self.wipe)))))
+        if act(ui, g[n + 1], "Uninstall SimpleOS", "", "Uninstall…") {
+            ui.cx.send(Cmd::Show(Popup::Alert("Uninstall SimpleOS?".into(), if self.wipe { "Your settings, themes, icons and messages on this PC are deleted for good." } else { "Your settings stay on this PC in case you come back." }.into(), "Uninstall".into(), Box::new(Cmd::Uninstall(self.wipe)))))
         }
     }
 }

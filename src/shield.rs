@@ -1,4 +1,4 @@
-//! Simple Shell Defender's judgement: what a file is, and what about it is out of the ordinary.
+//! SimpleOS Defender's judgement: what a file is, and what about it is out of the ordinary.
 //!
 //! It works beside the antivirus Windows already has and never replaces it. A verdict is made of reasons a person can
 //! read. Being unsigned, new or rarely downloaded is never one of them; that is where false alarms come from.
