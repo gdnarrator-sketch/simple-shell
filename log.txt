@@ -1,0 +1,43 @@
+Windows 10.0.26100.0
+before
+  session 2, console 2
+  LogonUX =  DllPath REG_EXPAND_SZ %SystemRoot%\system32\Windows.UI.Logon.dll
+    owner NT SERVICE\TrustedInstaller, rights 1779474441
+  LockScreenHost =  DllPath REG_EXPAND_SZ %SystemRoot%\system32\logoncontroller.dll
+    owner NT SERVICE\TrustedInstaller, rights 1779474441
+> state
+  AuthUX is off. 
+> on -yes -wait 40
+  On.
+turned on
+  LogonUX =  DllPath REG_EXPAND_SZ %SystemRoot%\System32\AuthUX.dll
+    owner NT SERVICE\TrustedInstaller, rights 1779474441
+  LockScreenHost =  DllPath REG_EXPAND_SZ %SystemRoot%\System32\AuthUX.dll
+    owner NT SERVICE\TrustedInstaller, rights 1779474441
+> state
+  AuthUX is on. 
+  task SimpleOS sign-in guard as SYSTEM
+  task SimpleOS sign-in seen as SYSTEM
+  task SimpleOS sign-in try as SYSTEM
+
+AutoAdminLogon ForceAutoLogon AutoLogonCount
+-------------- -------------- --------------
+1              1              
+
+
+15 s after locking
+  LogonUI 7180 in session 2 with AuthUX.dll
+75 s after locking
+  LogonUI 3508 in session 1 with Windows.UI.Logon.dll
+  LogonUI 7180 in session 2 with AuthUX.dll, Windows.UI.Logon.dll
+ USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
+>runneradmin                               2  Disc            .  12/30/2026 3:08 PM
+  console 1
+session 2 gone: True, now 1
+explorer still there: True
+  LogonUX =  DllPath REG_EXPAND_SZ %SystemRoot%\system32\Windows.UI.Logon.dll
+    owner NT SERVICE\TrustedInstaller, rights 1779474441
+  LockScreenHost =  DllPath REG_EXPAND_SZ %SystemRoot%\system32\logoncontroller.dll
+    owner NT SERVICE\TrustedInstaller, rights 1779474441
+> state
+  AuthUX is off. Last time it went back to Windows' own: Nobody got in within 40 seconds (2026-12-30T15:10:56)
