@@ -18,7 +18,7 @@ jobs:
           cat over/b3-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 894763b5b09dc65fdc77c30659dcb191e0ce1294"
+          git add -A; echo "tree $(git write-tree), wanted e71834e19e118cd800754edac24cce26cc015a8b"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 3 [skip ci]"; git push -f origin HEAD:beta-3
   tests:
@@ -70,7 +70,6 @@ jobs:
             [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr h);
             [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, int c);
             [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
             [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int n);
             [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p);
             [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
@@ -148,4 +147,4 @@ jobs:
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
 # beta 2, round 5
-# round 4
+# round 5
