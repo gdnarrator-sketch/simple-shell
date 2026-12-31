@@ -18,7 +18,7 @@ jobs:
           cat over/b4-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted fa1f15d55e9fab3140c1e872942df53f50c2c93a"
+          git add -A; echo "tree $(git write-tree), wanted b65392adc1c22f19983b3665bb67151d78f140e6"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 4 [skip ci]"; git push -f origin HEAD:beta-4
   tests:
@@ -116,7 +116,7 @@ jobs:
               "bar there after $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
             }
             $exe = "$PWD/target/release/simple-shell.exe"; $wd = "$PWD"
-            function Win($c) { [U.M]::FindWindow($c, $null) }
+            function Win($c) { [U.M]::FindWindow($c, [NullString]::Value) }
             function Box($h) { $r = New-Object U.M+R; [U.M]::GetWindowRect($h, [ref]$r) | Out-Null; $r }
             function Work { $q = Get-Process -Id $script:p.Id; $s = (Get-CimInstance Win32_PerfRawData_PerfProc_Thread -Filter "IDProcess=$($script:p.Id)" | Measure-Object ContextSwitchesPersec -Sum).Sum; @($q.TotalProcessorTime.TotalMilliseconds, $s) }
             function Rest($w, $n) { $x = Work; Start-Sleep $n; $y = Work; "$w  processor $([math]::Round(($y[0] - $x[0]) / $n, 2)) ms a second, wakes $([int](($y[1] - $x[1]) / $n)) a second" }
@@ -124,7 +124,18 @@ jobs:
             Add-Type -AssemblyName System.Drawing
             foreach ($n in "a.png", "b.png") { $i = New-Object Drawing.Bitmap 300, 200; $q = [Drawing.Graphics]::FromImage($i); $q.Clear([Drawing.Color]::SteelBlue); $i.Save("C:\ask\$n"); $i.Dispose() }
             "hello" | Set-Content C:\ask\c.txt
+            $script:part = "n"; Start2 @{} "--shell"; Start-Sleep 25; Shot "00-no-borders-allowed"; Rest "beta 4 at rest, no live pictures" 20; Quit
+            Get-Content "$d/desk.json" -ErrorAction SilentlyContinue | Out-Null
+            foreach ($k in "HKCU", "HKLM") { foreach ($n in "graphicsCaptureWithoutBorder", "graphicsCaptureWithoutBorder\NonPackaged") { $r = "$($k):\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$n"; "$r was $((Get-ItemProperty $r -ErrorAction SilentlyContinue).Value)"; New-Item $r -Force | Out-Null; Set-ItemProperty $r Value Allow } }
+            curl.exe -sSL -o two.zip https://github.com/gdnarrator-sketch/simple-shell/releases/download/v0.8.0-beta.3/simple-shell-windows.zip; Expand-Archive two.zip two -Force
+            $script:p = Start-Process "$PWD/two/Simple Shell/simple-shell.exe" "--shell" -PassThru; Start-Sleep 30; Weight "beta 3"; Rest "beta 3 at rest" 20; Quit
             $script:part = "a"; Start2 @{} "--shell"; Start-Sleep 25; Shot "01-desktop"; Weight "beta 4"; Rest "beta 4 at rest" 20
+            function Hits($h, $w) {
+              $r = Box $h; $c = New-Object Text.StringBuilder 200; [U.M]::GetClassName($h, $c, 200) | Out-Null
+              foreach ($dy in 6, 13, 22) { $row = foreach ($i in 0..50) { $x = $r.r - 3 - $i * 6; $y = $r.t + $dy; [U.M]::SendMessage($h, 0x84, [IntPtr]::Zero, [IntPtr](($y -shl 16) -bor ($x -band 0xffff))).ToInt32() }; "$w $c $($r.l),$($r.t),$($r.r),$($r.b) style $([Convert]::ToString([U.M]::GetWindowLong($h, -16), 16)) y$dy : $($row -join ' ')" }
+            }
+            foreach ($q in Get-Process | Where-Object { $_.MainWindowHandle -ne 0 }) { Hits $q.MainWindowHandle $q.ProcessName }
+            $x = [U.M]::FindWindow("CabinetWClass", [NullString]::Value); if ($x -ne [IntPtr]::Zero) { Hits $x "explorer" }
             # ---- an app asks for files: two of them, then none, then a folder
             @'
             Add-Type -AssemblyName System.Windows.Forms
@@ -139,17 +150,17 @@ jobs:
             function Sheet($n) { foreach ($k in 1..100) { $h = Win "SimpleShell.ask"; if ($h -ne [IntPtr]::Zero -and [U.M]::IsWindowVisible($h)) { break }; Start-Sleep -Milliseconds 100 }; Start-Sleep 2; $script:q = Box $h; "$n sheet $h $($q.l),$($q.t) $($q.r - $q.l)x$($q.b - $q.t)  Windows' dialog: $(Win '#32770')"; Shot $n }
             Sheet "02-sheet"; $x = $q.l + 64; $y = $q.t + 64
             Click ($x + 250) ($y + 110); Start-Sleep 1; Shot "03-one"; Key 0x11 $false; Click ($x + 250) ($y + 132); Key 0x11 $true; Start-Sleep 1; Shot "04-two"
-            Click ($x + 820) ($y + 416); Start-Sleep 3; Get-Content C:\ask-out.txt
-            Sheet "05-again"; $x = $q.l + 64; $y = $q.t + 64; Click ($x + 733) ($y + 416); Start-Sleep 3; Get-Content C:\ask-out.txt
-            Sheet "06-third"; $x = $q.l + 64; $y = $q.t + 64; At ($x + 250) ($y + 132); Down; Up; Down; Up; Start-Sleep 3; Get-Content C:\ask-out.txt
+            Click ($x + 820) ($y + 416); Start-Sleep 3; Get-Content C:\ask-out.txt -ErrorAction SilentlyContinue
+            Sheet "05-again"; $x = $q.l + 64; $y = $q.t + 64; Click ($x + 733) ($y + 416); Start-Sleep 3; Get-Content C:\ask-out.txt -ErrorAction SilentlyContinue
+            Sheet "06-third"; $x = $q.l + 64; $y = $q.t + 64; At ($x + 250) ($y + 132); Down; Up; Down; Up; Start-Sleep 3; Get-Content C:\ask-out.txt -ErrorAction SilentlyContinue
             Start-Sleep 2; Shot "07-save"; Stop-Process $a -Force
             # ---- a browser: its lights, and its button to upload
             "<body style='font:20px sans-serif'><h1>Upload</h1><input type=file multiple style='position:absolute;left:40px;top:120px;width:300px;height:40px'>" | Set-Content C:\ask\up.html
-            Start-Process msedge "--no-first-run --no-default-browser-check --user-data-dir=C:\edge --window-size=1000,620 --window-position=120,60 file:///C:/ask/up.html"; Start-Sleep 14; Shot "10-edge"
+            Start-Process msedge "--no-first-run --no-default-browser-check --user-data-dir=C:\edge --window-size=1000,620 --window-position=120,60 file:///C:/ask/up.html"; Start-Sleep 14; Shot "10-edge"; Hits ([IntPtr](Main msedge)) "edge"
             $e = [IntPtr](Main msedge); "edge $(Rect $e)"; $r = Box $e
             Click ($r.l + 100) ($r.t + 235); Sheet "11-edge-asks"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 2; Shot "12-edge-after"
             Get-ChildItem C:\ProgramData\Microsoft\Windows\"Start Menu"\Programs -Recurse -Filter *.lnk | Select-Object -ExpandProperty BaseName | Where-Object { $_ -match "Chrome|Firefox|Code" }
-            Start-Process "C:\Program Files\Google\Chrome\Application\chrome.exe" "--no-first-run --no-default-browser-check --user-data-dir=C:\chr --window-size=900,560 --window-position=60,120 about:blank" -ErrorAction SilentlyContinue; Start-Sleep 10; Shot "13-chrome"
+            Start-Process "C:\Program Files\Google\Chrome\Application\chrome.exe" "--no-first-run --no-default-browser-check --user-data-dir=C:\chr --window-size=900,560 --window-position=60,120 about:blank" -ErrorAction SilentlyContinue; Start-Sleep 10; Shot "13-chrome"; Hits ([IntPtr](Main chrome)) "chrome"
             $e = [IntPtr](Main chrome); "chrome $(Rect $e)"; $r = Box $e; foreach ($k in 20, 44, 68) { At ($r.r - $k) ($r.t + 22); Start-Sleep 1 }; Shot "14-chrome-hover"
             # ---- what moves under the Dock moves in its glass, and what that costs
             $m = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object Windows.Forms.Form; $f.Text = "Moves"; $f.StartPosition = 0; $f.Bounds = New-Object Drawing.Rectangle 100, 500, 800, 280; $f.BackColor = "Crimson"; $l = New-Object Windows.Forms.Label; $l.BackColor = "Gold"; $l.Bounds = New-Object Drawing.Rectangle 0, 0, 120, 280; $f.Controls.Add($l); $t = New-Object Windows.Forms.Timer; $t.Interval = 15; $t.Add_Tick({ $l.Left = ($l.Left + 4) % 800 }); $t.Start(); $f.ShowDialog()'
@@ -172,4 +183,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# beta 4, round 1
+# beta 4, round 2
