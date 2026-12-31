@@ -1,5 +1,5 @@
 # Builds, tests and publishes the release that Settings > Software Update looks for.
-# Raise the version in Cargo.toml, then press Run workflow, or push a tag such as v0.4.0.
+# Raise the version in Cargo.toml, then press Run workflow. Publishing a draft makes its tag, so tags start nothing here.
 # Tick "experimental" for a test build, with a version such as 0.55.0-beta.2. Only people who turned on experimental builds are offered it.
 name: Release
 on:
@@ -13,8 +13,6 @@ on:
         description: Only prepare it, nobody sees it until you press Publish on GitHub
         type: boolean
         default: false
-  push:
-    tags: ["v*"]
 permissions:
   contents: write
 env:
