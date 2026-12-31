@@ -181,7 +181,7 @@ impl Ribbon {
             ui.c.text(r(c.x + 54., c.y + 12., cw - 62., 16.), &fit(&s.app, F(11.5, MED), cw - 62., true), F(11.5, MED), th.text2, Al::L);
             ui.c.text(r(c.x + 54., c.y + 28., cw - 62., 16.), &hm(ui, s.from), F(11., REG), th.text2, Al::L);
             let name = if s.file.is_empty() { short(&s.title, &s.app) } else { s.file.rsplit(['\\', '/']).next().unwrap_or(&s.file).to_string() };
-            for (j, l) in wrap(&name, F(12.8, SEMI), cw - 24., 3).iter().enumerate() { ui.c.text(r(c.x + 12., c.y + 54. + j as f32 * 17., cw - 24., 17.), l, F(12.8, SEMI), th.text, Al::L); }
+            for (j, l) in wrap(&crate::tongue::own(&name), F(12.8, SEMI), cw - 24., 3).iter().enumerate() { ui.c.text(r(c.x + 12., c.y + 54. + j as f32 * 17., cw - 24., 17.), l, F(12.8, SEMI), th.text, Al::L); }
             if o.clicked || on && ui.key(Key::Enter) { ui.cx.send(Cmd::Dismiss); ui.cx.send(back(s)) }
         }
         // all of it at once

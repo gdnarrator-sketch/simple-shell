@@ -139,7 +139,7 @@ impl Tool for Recorder {
             let on = self.pick.as_ref() == Some(&t.path) && !rec;
             let o = ui.click(hid("rc", i), b);
             if on { ui.c.rr(b, 9., th.text.a(0.11)) } else if o.hover { ui.c.rr(b, 9., th.text.a(0.04)) }
-            ui.c.text(r(b.x + 12., b.y + 7., b.w - 24., 18.), &fit(&t.name, F(13.2, SEMI), b.w - 24., false), F(13.2, SEMI), th.text, Al::L);
+            ui.c.text(r(b.x + 12., b.y + 7., b.w - 24., 18.), &fit(&crate::tongue::own(&t.name), F(13.2, SEMI), b.w - 24., false), F(13.2, SEMI), th.text, Al::L);
             let w = plans::said(t.at + crate::clock::zone(t.at) as i64, false, false);
             ui.c.text(r(b.x + 12., b.y + 26., b.w - 24., 16.), &w, F(11.8, REG), th.text2, Al::L);
             ui.c.text(r(b.x + 12., b.y + 26., b.w - 24., 16.), &time((t.size.saturating_sub(44)) as f32 / 96_000.)[..5], F(11.8, REG), th.text2, Al::Rt);
@@ -162,7 +162,7 @@ impl Tool for Recorder {
             ui.m.blink = true;
             ui.m.pace = 0.05;
             let n = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-            ui.c.text(r(e.x, e.y + 84., e.w, 28.), &n, F(19., BOLD), th.text, Al::C);
+            ui.c.text(r(e.x, e.y + 84., e.w, 28.), &crate::tongue::own(&n), F(19., BOLD), th.text, Al::C);
             ui.c.text(r(e.x, e.y + 112., e.w, 20.), if *paused { "Paused" } else { "Listening…" }, F(13., REG), if *paused { th.text2 } else { red }, Al::C);
             let w = r(e.x + 30., e.cy() - 70., e.w - 60., 140.);
             let many = (w.w / 5.) as usize;

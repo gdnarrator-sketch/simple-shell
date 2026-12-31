@@ -12,8 +12,9 @@ pub fn begin(ui: &mut Ui, w: f32, h: f32, focused: bool, bg: Col) -> R {
     let q = r(M, M, w - 2. * M, h - 2. * M);
     let th = ui.cx.th.clone();
     let k = if focused { 1. } else { 0.6 };
-    ui.c.shadow(q, th.win_r, th.shadow_blur * (0.55 + 0.45 * k), 16. * k, th.shadow.a(k));
-    ui.c.shadow(q, th.win_r, 2.5, 0., Col::BLACK.a(0.30));
+    ui.c.shadow(q, th.win_r, th.shadow_blur * (0.55 + 0.45 * k), if th.fam == Fam::Mac { 18. } else { 16. } * k, th.shadow.a(k));
+    // the thin line around a window lies outside of it
+    if th.fam == Fam::Mac { ui.c.stroke(q.inset(-0.5), th.win_r + 0.5, 0.5, Col::BLACK.a(if th.dark { 0.45 } else { 0.23 })) } else { ui.c.shadow(q, th.win_r, 2.5, 0., Col::BLACK.a(0.30)) }
     ui.c.push(q, 1.);
     ui.c.rect(q, bg);
     q
@@ -22,7 +23,7 @@ pub fn end(ui: &mut Ui, q: R) {
     let th = ui.cx.th.clone();
     ui.c.clip_window(q, th.win_r);
     ui.c.pop();
-    ui.c.stroke(q, th.win_r, 0.5, if th.dark { Col::BLACK.a(0.7) } else { Col::BLACK.a(0.14) });
+    if th.fam != Fam::Mac { ui.c.stroke(q, th.win_r, 0.5, if th.dark { Col::BLACK.a(0.7) } else { Col::BLACK.a(0.14) }) }
     if th.dark {
         ui.c.stroke(q.inset(0.5), th.win_r - 0.5, 0.6, Col::WHITE.a(0.20));
     }

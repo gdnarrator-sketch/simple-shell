@@ -443,7 +443,10 @@ impl Fonts {
 }
 thread_local! { static FONTS: RefCell<Fonts> = RefCell::new(Fonts::new()); }
 
-pub fn measure(s: &str, f: F) -> f32 {
+/// How wide words are, in the language of the person.
+pub fn measure(s: &str, f: F) -> f32 { raw_measure(&crate::tongue::tr(s), f) }
+/// As it is written.
+pub fn raw_measure(s: &str, f: F) -> f32 {
     #[cfg(target_arch = "wasm32")]
     return crate::guest::measure(s, f);
     #[cfg(not(target_arch = "wasm32"))]
@@ -470,8 +473,9 @@ mod curve {
         }
     }
 }
-pub fn fit(s: &str, f: F, w: f32, middle: bool) -> String {
-    if measure(s, f) <= w + 0.5 {
+pub fn fit(s: &str, f: F, w: f32, middle: bool) -> String { crate::tongue::own(&raw_fit(&crate::tongue::tr(s), f, w, middle)).into_owned() }
+fn raw_fit(s: &str, f: F, w: f32, middle: bool) -> String {
+    if raw_measure(s, f) <= w + 0.5 {
         return s.to_string();
     }
     let ch: Vec<char> = s.chars().collect();
@@ -487,7 +491,7 @@ pub fn fit(s: &str, f: F, w: f32, middle: bool) -> String {
     };
     while lo < hi {
         let m = (lo + hi + 1) / 2;
-        if measure(&make(m), f) <= w {
+        if raw_measure(&make(m), f) <= w {
             lo = m
         } else {
             hi = m - 1
@@ -496,21 +500,26 @@ pub fn fit(s: &str, f: F, w: f32, middle: bool) -> String {
     make(lo)
 }
 pub fn wrap(s: &str, f: F, w: f32, max: usize) -> Vec<String> {
+    let mut l = raw_wrap(&crate::tongue::tr(s), f, w, max);
+    if !crate::tongue::english() { for t in &mut l { *t = crate::tongue::own(t).into_owned() } }
+    l
+}
+pub fn raw_wrap(s: &str, f: F, w: f32, max: usize) -> Vec<String> {
     let mut lines: Vec<String> = vec![];
     for para in s.lines() {
         let mut cur = String::new();
         for word in para.split(' ') {
             let t = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
-            if measure(&t, f) <= w || cur.is_empty() {
+            if raw_measure(&t, f) <= w || cur.is_empty() {
                 cur = t
             } else {
                 lines.push(std::mem::replace(&mut cur, word.to_string()));
             }
             // break words that are too long on their own
-            while measure(&cur, f) > w && cur.chars().count() > 1 && lines.len() < max {
+            while raw_measure(&cur, f) > w && cur.chars().count() > 1 && lines.len() < max {
                 let ch: Vec<char> = cur.chars().collect();
                 let mut n = ch.len();
-                while n > 1 && measure(&ch[..n].iter().collect::<String>(), f) > w {
+                while n > 1 && raw_measure(&ch[..n].iter().collect::<String>(), f) > w {
                     n -= 1
                 }
                 lines.push(ch[..n].iter().collect());
@@ -522,7 +531,7 @@ pub fn wrap(s: &str, f: F, w: f32, max: usize) -> Vec<String> {
     if lines.len() > max {
         let rest = lines[max - 1..].join(" ");
         lines.truncate(max - 1);
-        lines.push(fit(&rest, f, w, false));
+        lines.push(raw_fit(&rest, f, w, false));
     }
     lines
 }
@@ -1476,18 +1485,25 @@ impl Canvas {
     }
 
     pub fn text(&mut self, q: R, s: &str, f: F, col: Col, al: Al) -> f32 {
-        let t = fit(s, f, q.w, false);
-        let w = measure(&t, f);
+        let t = raw_fit(&crate::tongue::tr(s), f, q.w, false);
+        let w = raw_measure(&t, f);
         let x = match al {
             Al::L => q.x,
             Al::C => q.x + (q.w - w) / 2.,
             Al::Rt => q.right() - w,
         };
-        self.text_at(x, q.cy() + f.0 * 0.364, &t, f, col);
+        self.raw_text_at(x, q.cy() + f.0 * 0.364, &t, f, col);
         w
     }
+    /// Words on a button: a little smaller rather than cut off.
+    pub fn snug(&mut self, q: R, s: &str, f: F, col: Col, al: Al) -> f32 {
+        let m = measure(s, f);
+        self.text(q, s, if m > q.w { F((f.0 * q.w / m).max(f.0 * 0.76), f.1) } else { f }, col, al)
+    }
     /// Draws at a baseline without truncation.
-    pub fn text_at(&mut self, x: f32, y: f32, s: &str, f: F, col: Col) {
+    pub fn text_at(&mut self, x: f32, y: f32, s: &str, f: F, col: Col) { self.raw_text_at(x, y, &crate::tongue::tr(s), f, col) }
+    /// As it is written.
+    pub fn raw_text_at(&mut self, x: f32, y: f32, s: &str, f: F, col: Col) {
         if col.3 == 0 || s.is_empty() {
             return;
         }

@@ -320,7 +320,7 @@ impl Space {
         let mut x = bar.x + 46.;
         let from = way.len().saturating_sub(5);
         for (n, i) in way.iter().enumerate().skip(from) {
-            let t = fit(&self.v[*i as usize].name, F(12.5, MED), 190., true);
+            let t = fit(&crate::tongue::folder(&self.v[*i as usize].name), F(12.5, MED), 190., true);
             let w = measure(&t, F(12.5, MED));
             let b = r(x - 5., bar.y + 5., w + 10., 24.);
             let resp = ui.click(hid("spw", *i as usize), b);

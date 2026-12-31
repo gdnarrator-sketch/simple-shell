@@ -183,9 +183,9 @@ impl Press {
                 self.photo(ui, s, p, [14., 0., 0., 14.]);
                 let t = r(p.right() + 24., b.y + 22., b.right() - p.right() - 46., hh - 44.);
                 ui.c.text(r(t.x, t.y, t.w, 16.), &s.from.to_uppercase(), F(11., BOLD), th.accent, Al::L);
-                let n = ui.c.para(r(t.x, t.y + 22., t.w, 27.), &s.title, F(21., BOLD), th.text, 27., 4, Al::L);
+                let n = ui.c.para(r(t.x, t.y + 22., t.w, 27.), &crate::tongue::own(&s.title), F(21., BOLD), th.text, 27., 4, Al::L);
                 let left = (t.h - n - 22. - 34.).max(0.);
-                ui.c.para(r(t.x, t.y + 30. + n, t.w, 19.), &s.about, F(13.5, REG), th.text2, 19., (left / 19.) as usize, Al::L);
+                ui.c.para(r(t.x, t.y + 30. + n, t.w, 19.), &crate::tongue::own(&s.about), F(13.5, REG), th.text2, 19., (left / 19.) as usize, Al::L);
                 ui.c.text(r(t.x, t.bottom() - 16., t.w - 30., 16.), &press::ago(s.at, now), F(12., REG), th.text3, Al::L);
                 if self.mark(ui, r(t.right() - 24., t.bottom() - 21., 26., 26.), kept.iter().any(|k| k.link == s.link), 0) { keep = Some(s.clone()) } else if resp.clicked { ui.cx.send(Cmd::Uri(s.link.clone())) }
             }
@@ -202,7 +202,7 @@ impl Press {
             self.photo(ui, s, r(b.x, b.y, b.w, ph), [12., 12., 0., 0.]);
             let t = r(b.x + 14., b.y + ph + 10., b.w - 28., ch - ph - 20.);
             ui.c.text(r(t.x, t.y, t.w, 14.), &fit(&s.from.to_uppercase(), F(10., BOLD), t.w, false), F(10., BOLD), th.accent, Al::L);
-            ui.c.para(r(t.x, t.y + 17., t.w, 19.), &s.title, F(14.5, SEMI), th.text, 19., 3, Al::L);
+            ui.c.para(r(t.x, t.y + 17., t.w, 19.), &crate::tongue::own(&s.title), F(14.5, SEMI), th.text, 19., 3, Al::L);
             ui.c.text(r(t.x, t.bottom() - 14., t.w - 26., 14.), &press::ago(s.at, now), F(11.5, REG), th.text3, Al::L);
             if self.mark(ui, r(t.right() - 20., t.bottom() - 19., 24., 24.), kept.iter().any(|k| k.link == s.link), i + 1) { keep = Some(s.clone()) } else if resp.clicked { ui.cx.send(Cmd::Uri(s.link.clone())) }
         }

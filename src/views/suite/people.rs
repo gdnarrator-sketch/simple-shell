@@ -159,8 +159,8 @@ impl Tool for People {
         let f = R::center(e.cx(), y + 42., 84., 84.);
         crate::views::sender::face(ui, &c.id.to_string(), &c.name(), f);
         y += 94.;
-        ui.c.text(r(e.x, y, e.w, 28.), &c.name(), F(21., BOLD), th.text, Al::C);
-        if !c.firm.is_empty() && c.firm != c.name() { ui.c.text(r(e.x, y + 27., e.w, 20.), &c.firm, F(13.4, REG), th.text2, Al::C); }
+        ui.c.text(r(e.x, y, e.w, 28.), &crate::tongue::own(&c.name()), F(21., BOLD), th.text, Al::C);
+        if !c.firm.is_empty() && c.firm != c.name() { ui.c.text(r(e.x, y + 27., e.w, 20.), &crate::tongue::own(&c.firm), F(13.4, REG), th.text2, Al::C); }
         y += 58.;
         let acts: Vec<(&str, &str, Option<Cmd>)> = vec![("mail", "Mail", c.mails.first().map(|m| Cmd::App("mail".into(), format!("to:{m}")))), ("phone", "Call", c.phones.first().map(|p| Cmd::Uri(format!("tel:{}", p.chars().filter(|c| c.is_ascii_digit() || *c == '+').collect::<String>())))), ("map-pin", "Map", (!c.home.is_empty()).then(|| Cmd::App("maps".into(), c.home.clone())))];
         for (i, (s, t, a)) in acts.into_iter().enumerate() {

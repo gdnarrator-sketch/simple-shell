@@ -102,6 +102,8 @@ fn asked(h: &mut Host, what: &str, more: &str) -> Option<Vec<u8>> {
         }
     }
     Some(match what {
+        "tongue" => crate::tongue::now().into(),
+        "tr" => crate::tongue::tr(more).into_owned().into_bytes(),
         "paste" => crate::plat::clip_text()?.into_bytes(),
         "copy" => {
             crate::plat::set_clip_text(more);
@@ -142,7 +144,7 @@ fn linker() -> Result<Linker<Host>> {
     const M: &str = "own";
     l.func_wrap(M, "own_measure", |mut c: Call, p: u32, n: u32, size: f32, w: u32| -> Result<f32> {
         let s = text(&mut c, p, n)?;
-        Ok(if size.is_finite() { measure(&s, F(size.clamp(1., 400.), w.min(2000) as u16)) } else { 0. })
+        Ok(if size.is_finite() { raw_measure(&s, F(size.clamp(1., 400.), w.min(2000) as u16)) } else { 0. })
     })?;
     l.func_wrap(M, "own_ask", |mut c: Call, p: u32, n: u32| -> Result<i32> {
         let s = text(&mut c, p, n)?;

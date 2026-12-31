@@ -31,11 +31,11 @@ fn place(s: usize) -> usize {
 const STEPS: [(usize, &str); 7] = [(REGION, "Region"), (LOOK, "Appearance"), (NAME, "About you"), (ACCOUNT, "Account"), (OPTIONS, "Options"), (TUNE, "Performance"), (BROWSER, "Browser")];
 const WORDS: [&str; 6] = ["hello", "hola", "bonjour", "ciao", "hallo", "olá"];
 /// Name, 24-hour clock
-const REGIONS: [(&str, &str, bool); 40] = [
+const REGIONS: [(&str, &str, bool); 42] = [
     ("Argentina", "AR", true), ("Australia", "AU", false), ("Austria", "AT", true), ("Belgium", "BE", true), ("Brazil", "BR", true), ("Canada", "CA", false), ("Chile", "CL", true), ("China mainland", "CN", true),
     ("Colombia", "CO", false), ("Czechia", "CZ", true), ("Denmark", "DK", true), ("Egypt", "EG", false), ("Finland", "FI", true), ("France", "FR", true), ("Germany", "DE", true), ("Greece", "GR", true),
-    ("India", "IN", false), ("Indonesia", "ID", true), ("Ireland", "IE", true), ("Israel", "IL", true), ("Italy", "IT", true), ("Japan", "JP", true), ("Mexico", "MX", false), ("Netherlands", "NL", true),
-    ("New Zealand", "NZ", false), ("Nigeria", "NG", true), ("Norway", "NO", true), ("Philippines", "PH", false), ("Poland", "PL", true), ("Portugal", "PT", true), ("Romania", "RO", true), ("South Africa", "ZA", true),
+    ("India", "IN", false), ("Indonesia", "ID", true), ("Ireland", "IE", true), ("Israel", "IL", true), ("Italy", "IT", true), ("Japan", "JP", true), ("Kazakhstan", "KZ", true), ("Mexico", "MX", false), ("Netherlands", "NL", true),
+    ("New Zealand", "NZ", false), ("Nigeria", "NG", true), ("Norway", "NO", true), ("Philippines", "PH", false), ("Poland", "PL", true), ("Portugal", "PT", true), ("Romania", "RO", true), ("Russia", "RU", true), ("South Africa", "ZA", true),
     ("South Korea", "KR", false), ("Spain", "ES", true), ("Sweden", "SE", true), ("Switzerland", "CH", true), ("Türkiye", "TR", true), ("Ukraine", "UA", true), ("United Kingdom", "GB", true), ("United States", "US", false),
 ];
 /// Every country there is a choice of: name, two letters.

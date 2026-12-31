@@ -165,9 +165,10 @@ impl Spotlight {
         let h = self.hits.get(self.sel)?;
         let what = match h.group { "Calculator" => "Copy", "Web" => "Search", "Clipboard" => "Paste", "Actions" | "Plugins" => "Run", _ => "Open" };
         if self.q.trim().is_empty() || h.group == "Web" { return (h.group == "Web").then(|| (String::new(), what)) }
-        let (a, b): (Vec<char>, Vec<char>) = (self.q.chars().collect(), h.title.chars().collect());
+        let title = if h.file.is_some() { h.title.clone() } else { crate::tongue::tr(&h.title).into_owned() };
+        let (a, b): (Vec<char>, Vec<char>) = (self.q.chars().collect(), title.chars().collect());
         let same = a.len() <= b.len() && a.iter().zip(&b).all(|(x, y)| x.to_lowercase().eq(y.to_lowercase()));
-        Some((if same { b[a.len()..].iter().collect() } else { format!(" — {}", h.title) }, what))
+        Some((if same { b[a.len()..].iter().collect() } else { format!(" — {title}") }, what))
     }
     pub(super) fn run(&mut self, ui: &mut Ui, i: usize) {
         let Some(h) = self.hits.get(i) else { return };
@@ -245,7 +246,7 @@ impl Spotlight {
         let end = bar.right() - 92.;
         // the caret glows, and it is there all the time
         let ch: String = self.q.chars().take(ui.m.caret).collect();
-        let cx = x + measure(&ch, FT).min(end - x);
+        let cx = x + raw_measure(&ch, FT).min(end - x);
         let said = self.rest().filter(|_| !self.q.is_empty() && !self.grid);
         let ended = said.is_some() && ui.m.caret >= self.q.chars().count();
         let accent = std::mem::replace(&mut ui.cx.th.accent, white(if ended { 0. } else { 0.95 }));
@@ -259,7 +260,7 @@ impl Spotlight {
         (ui.cx.th.accent, ui.cx.th.text3) = (accent, old3);
         let fresh = self.q != self.last;
         if let (Some((more, what)), true, false) = (&said, at_end, fresh) {
-            let x = x + measure(&self.q, FT);
+            let x = x + raw_measure(&self.q, FT);
             let t = format!("{more} — {what}");
             let t = fit(&t, FT, end - x - 8., false);
             if x < end - 40. {
@@ -394,8 +395,8 @@ impl Spotlight {
                 }
                 let x = p.x + 79.;
                 let w = right - x - 8.;
-                if sub.is_empty() { ui.c.text(r(x, q.y, w, q.h), &fit(&h.title, f, w, false), f, white(0.97), Al::L); } else {
-                    ui.c.text(r(x, q.cy() - 20., w, 21.), &fit(&h.title, F(16., MED), w, false), F(16., MED), white(0.97), Al::L);
+                if sub.is_empty() { ui.c.text(r(x, q.y, w, q.h), &fit(&named(h), f, w, false), f, white(0.97), Al::L); } else {
+                    ui.c.text(r(x, q.cy() - 20., w, 21.), &fit(&named(h), F(16., MED), w, false), F(16., MED), white(0.97), Al::L);
                     ui.c.text(r(x, q.cy() + 1., w, 17.), &fit(sub, F(13., REG), w, false), F(13., REG), white(0.60), Al::L);
                 }
                 if o.clicked && !used { go = Some(i) }

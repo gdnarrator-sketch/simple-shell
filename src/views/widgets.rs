@@ -185,7 +185,7 @@ pub fn one(ui: &mut Ui, k: &str, q: R) {
             let weeks = (lead + days).div_ceil(7).max(5) as f32;
             let rh = (i.bottom() - i.y - 34.) / weeks;
             for d in 0..7 {
-                let n = ["S", "M", "T", "W", "T", "F", "S"][((d + ws) % 7) as usize];
+                let n = crate::tongue::week()[((d + ws) % 7) as usize];
                 ui.c.text(r(i.x + d as f32 * cw, i.y + 17., cw, 14.), n, F(10., SEMI), soft, Al::C);
             }
             for d in 1..=days {
@@ -204,7 +204,7 @@ pub fn one(ui: &mut Ui, k: &str, q: R) {
             let deg = |t: f32| format!("{:.0}°", if c.fahrenheit { t * 1.8 + 32. } else { t });
             let (w, wide) = (Col::WHITE, k == "forecast");
             let place = if c.city.is_empty() { "No city yet" } else { &c.city };
-            ui.c.text(r(i.x, i.y - 2., i.w, 18.), &fit(place, F(14., SEMI), i.w, false), F(14., SEMI), w, Al::L);
+            ui.c.text(r(i.x, i.y - 2., i.w, 18.), &fit(&crate::tongue::own(place), F(14., SEMI), i.w, false), F(14., SEMI), w, Al::L);
             match crate::weather::now(c.city_at) {
                 Some(n) => {
                     let (s, t) = crate::weather::sky(n.code, n.day);

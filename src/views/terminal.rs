@@ -370,11 +370,11 @@ impl Terminal {
                     }
                     let t = run.trim_end();
                     if !t.is_empty() {
-                        ui.c.text_at(v.x + from as f32 * cw, y + ch * 0.76, t, F(size, MONO), f)
+                        ui.c.raw_text_at(v.x + from as f32 * cw, y + ch * 0.76, t, F(size, MONO), f)
                     }
                     run.clear();
                     if c > '\u{1}' {
-                        ui.c.text_at(v.x + k as f32 * cw, y + ch * 0.76, &c.to_string(), F(size, MONO), f)
+                        ui.c.raw_text_at(v.x + k as f32 * cw, y + ch * 0.76, &c.to_string(), F(size, MONO), f)
                     }
                 }
                 if st.under {

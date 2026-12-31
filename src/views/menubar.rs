@@ -271,7 +271,7 @@ pub fn app_menus(cx: &Cx) -> Vec<(String, Vec<Item>)> {
     if !mine.is_empty() {
         w.push(Item::sep());
         for x in mine.iter().take(12) {
-            w.push(Item::new(&fit(&x.title, F(13., REG), 260., true), Cmd::Activate(x.id)).on(x.id == id));
+            w.push(Item::new(&fit(&crate::tongue::own(&x.title), F(13., REG), 260., true), Cmd::Activate(x.id)).on(x.id == id));
         }
     }
     out.push(("Window".into(), w));

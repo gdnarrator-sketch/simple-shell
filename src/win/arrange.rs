@@ -111,7 +111,7 @@ impl Shell {
             nap = Some(7)
         }
         // ---- hot corners
-        if self.cx.cfg.corners.iter().any(|c| !c.is_empty()) && !self.setup && self.places.drag.is_none() {
+        if self.cx.cfg.corners.iter().any(|c| !c.is_empty()) && !self.setup && !self.full && self.places.drag.is_none() {
             let p = cursor();
             let c = crate::corners::corner(p, self.px);
             let free = !self.full && !held() && self.grip.is_none() && !self.panes.iter().any(|p| matches!(p.v, V::Boot(_) | V::Setup(_) | V::Shot(_)));
@@ -123,7 +123,7 @@ impl Shell {
                     self.exec(c, 0)
                 }
             }
-            nap = nap.or(Some(if c.is_some() { 40 } else { 120 }))
+            nap = nap.or(Some(if c.is_some() { 40 } else if idle() < Duration::from_secs(3) { 120 } else { 400 }))
         }
         nap
     }

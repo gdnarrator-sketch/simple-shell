@@ -408,7 +408,7 @@ pub fn engine(pad: Arc<Mutex<PadBox>>) -> Engine {
         p.0.moving |= !done;
         v as f64
     });
-    e.register_fn("text_width", |s: &str, z: D, b: D| -> f64 { measure(&s.chars().take(200).collect::<String>(), F(num(&z).clamp(4., 400.), weight(&b))) as f64 });
+    e.register_fn("text_width", |s: &str, z: D, b: D| -> f64 { raw_measure(&s.chars().take(200).collect::<String>(), F(num(&z).clamp(4., 400.), weight(&b))) as f64 });
     e.register_fn("now", || -> Map {
         use chrono::{Datelike, Timelike};
         let n = chrono::Local::now();

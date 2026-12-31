@@ -104,7 +104,7 @@ impl Island {
         let song = md.is_some() && (playing || self.quiet < 45.);
         let here = song || timer.is_some() || self.say.is_some() || self.open > 0.01;
         self.shown = ui.anim(hid("is-here", 0), (here || notch) as u8 as f32, 16.);
-        let w0 = if self.say.is_some() { 232. } else if md.is_some() && (playing || self.quiet < 45.) { if self.fresh > 0. { (measure(&self.song, F(12.5, SEMI)) + 104.).clamp(236., 330.) } else if notch { 236. } else { 196. } } else if timer.is_some() { if notch { 204. } else { 128. } } else if notch { 156. } else { h0 };
+        let w0 = if self.say.is_some() { 232. } else if md.is_some() && (playing || self.quiet < 45.) { if self.fresh > 0. { (measure(&crate::tongue::own(&self.song), F(12.5, SEMI)) + 104.).clamp(236., 330.) } else if notch { 236. } else { 196. } } else if timer.is_some() { if notch { 204. } else { 128. } } else if notch { 156. } else { h0 };
         let w0 = ui.anim(hid("is-w", 0), w0, 18.);
         let k = self.open;
         let ease = 1. - (1. - k).powi(3);
@@ -229,7 +229,7 @@ impl Island {
             let n = (self.fresh / 0.4).min(1.) * ((4.2 - self.fresh) / 0.4).clamp(0., 1.);
             if n > 0. {
                 let tw = q.w - 84.;
-                ui.c.text(R::center(q.cx(), q.y + h0 / 2., tw, h0), &fit(&m.title, F(12.5, SEMI), tw, false), F(12.5, SEMI), Col::WHITE.a(0.95 * n), Al::C);
+                ui.c.text(R::center(q.cx(), q.y + h0 / 2., tw, h0), &fit(&crate::tongue::own(&m.title), F(12.5, SEMI), tw, false), F(12.5, SEMI), Col::WHITE.a(0.95 * n), Al::C);
             }
             self.bars(ui, q.right() - 26., q.y + h0 / 2., h0 * 0.44, tint, playing && !calm);
             ui.c.pop()
@@ -242,8 +242,8 @@ impl Island {
             let b = r(q.x + 18., top, 54., 54.);
             cover(ui, &m, b, 11.);
             let tw = q.w - 134.;
-            ui.c.text(r(b.right() + 13., top + 7., tw, 19.), &fit(&m.title, F(14., SEMI), tw, false), F(14., SEMI), ink, Al::L);
-            ui.c.text(r(b.right() + 13., top + 27., tw, 18.), &fit(&m.artist, F(13., REG), tw, false), F(13., REG), ink.a(0.6), Al::L);
+            ui.c.text(r(b.right() + 13., top + 7., tw, 19.), &fit(&crate::tongue::own(&m.title), F(14., SEMI), tw, false), F(14., SEMI), ink, Al::L);
+            ui.c.text(r(b.right() + 13., top + 27., tw, 18.), &fit(&crate::tongue::own(&m.artist), F(13., REG), tw, false), F(13., REG), ink.a(0.6), Al::L);
             self.bars(ui, q.right() - 38., top + 27., 20., tint, playing && !calm);
             // the timeline
             let y = top + 74.;

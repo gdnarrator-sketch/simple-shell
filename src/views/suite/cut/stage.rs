@@ -81,7 +81,7 @@ impl Cut {
         if key(ui, hid("ct-home", 0), b, "house", Col::WHITE.a(0.9), true) { self.act_self("shelf"); }
         x += 40.;
         let f = F(13.5, SEMI);
-        let n = fit(&self.p.name, f, 220., true);
+        let n = fit(&crate::tongue::own(&self.p.name), f, 220., true);
         ui.c.text(r(x, k.cy - 16., 230., 32.), &n, f, Col::WHITE, Al::L);
         let s = format!("{} × {}  ·  {} fps", self.p.size.0, self.p.size.1, (self.p.fps * 100.).round() / 100.);
         let b = r(x + measure(&n, f) + 12., k.cy - 12., measure(&s, F(11.3, REG)) + 28., 24.);

@@ -392,7 +392,7 @@ impl Settings {
                 let resp = ui.click(hid(slug, 724), b);
                 mini_theme(ui, t, slug, th.dark, b);
                 ui.c.stroke(if on { b.inset(-3.2) } else { b }, if on { 11. } else { 8. }, if on { 2.6 } else { 0.6 }, if on { th.accent } else { Col::BLACK.a(0.16) });
-                ui.c.text(r(b.x + 2., b.bottom() + 6., b.w - 60., 17.), &t.name, F(13., SEMI), th.text, Al::L);
+                ui.c.text(r(b.x + 2., b.bottom() + 6., b.w - 60., 17.), &crate::tongue::own(&t.name), F(13., SEMI), th.text, Al::L);
                 let by = if t.author.is_empty() { format!("From {}", t.base().name()) } else { format!("By {}, from {}", t.author, t.base().name()) };
                 ui.c.text(r(b.x + 2., b.bottom() + 23., b.w - 60., 15.), &fit(&by, F(11., REG), b.w - 60., false), F(11., REG), th.text2, Al::L);
                 if ui.button(hid(slug, 725), r(b.right() - 54., b.bottom() + 10., 54., 24.), "Edit", false) {

@@ -255,6 +255,7 @@ impl Page {
     }
     /// Draws it into `q` and takes what is typed. Says whether the text changed.
     pub fn draw(&mut self, ui: &mut Ui, id: u64, q: R, o: &Opt) -> bool {
+        let _as_is = crate::tongue::as_is();
         let th = ui.cx.th.clone();
         let count = if o.numbers { self.ch.iter().filter(|c| **c == '\n').count() + 1 } else { 0 };
         let gut = if o.numbers { measure(&"0".repeat(count.to_string().len().max(2)), F(o.f.0 - 1.5, REG)) + 22. } else { 0. };

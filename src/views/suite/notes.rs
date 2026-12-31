@@ -150,10 +150,10 @@ impl Tool for Notes {
             if i > 0 && !on && list[i - 1].id != self.pick { ui.c.rect(r(b.x + 14., b.y - 0.5, b.w - 24., 0.6), th.sep) }
             let (a, c) = heads(&n.text);
             let w = b.w - 28. - if n.pin { 16. } else { 0. };
-            ui.c.text(r(b.x + 14., b.y + 9., w, 19.), &fit(&a, F(13.2, BOLD), w, false), F(13.2, BOLD), th.text, Al::L);
+            ui.c.text(r(b.x + 14., b.y + 9., w, 19.), &fit(&crate::tongue::own(&a), F(13.2, BOLD), w, false), F(13.2, BOLD), th.text, Al::L);
             if n.pin { ui.c.sym_w("*pin", b.right() - 16., b.y + 18., 12., th.accent, 2.) }
             let d = day(n.at, ui.cx.cfg.clock_24h);
-            ui.c.text(r(b.x + 14., b.y + 30., b.w - 28., 17.), &fit(&format!("{d}   {c}"), F(12., REG), b.w - 28., false), F(12., REG), th.text2, Al::L);
+            ui.c.text(r(b.x + 14., b.y + 30., b.w - 28., 17.), &fit(&format!("{d}   {}", crate::tongue::own(&c)), F(12., REG), b.w - 28., false), F(12., REG), th.text2, Al::L);
             if o.clicked && !on { self.write(); self.open(n.id) }
             if o.right {
                 let i = n.id;

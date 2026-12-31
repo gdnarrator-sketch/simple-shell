@@ -204,7 +204,7 @@ impl Desktop {
                 _ => e.name.clone(),
             };
             let f = F(12., if mac { MED } else { REG });
-            for (k, t) in wrap(&lab, f, cw - 10., 2).iter().enumerate() {
+            for (k, t) in wrap(&crate::tongue::folder(&lab), f, cw - 10., 2).iter().enumerate() {
                 let l = R::center(b.cx(), q.bottom() + 12. + k as f32 * 15.5, measure(t, f) + 9., 16.);
                 if on && mac {
                     ui.c.rr(l, 4., th.accent)

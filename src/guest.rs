@@ -62,6 +62,7 @@ thread_local! {
     static WIDTHS: RefCell<HashMap<(String, u32, u16), f32>> = RefCell::default();
     /// Pictures the shell has, by where they are here, and when they were last used
     static SENT: RefCell<HashMap<u32, (Keep, u32)>> = RefCell::default();
+    static WORDS: RefCell<HashMap<String, Option<String>>> = RefCell::default();
     static DOS: RefCell<Vec<Do>> = const { RefCell::new(vec![]) };
 }
 pub fn log(op: Op) {
@@ -86,6 +87,15 @@ pub fn measure(s: &str, f: F) -> f32 {
         }
         m.insert(k, w);
         w
+    })
+}
+/// These words in the language of the person. The shell has the book.
+pub fn say(s: &str) -> std::borrow::Cow<'_, str> {
+    WORDS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() > 5000 { m.clear() }
+        if !m.contains_key(s) { m.insert(s.into(), ask_text("tr", s).filter(|t| t != s)); }
+        m[s].clone().map_or(std::borrow::Cow::Borrowed(s), std::borrow::Cow::Owned)
     })
 }
 fn random(b: &mut [u8]) -> Result<(), getrandom::Error> {
@@ -166,6 +176,11 @@ impl<T: Front> Run<T> {
             (self.cx.cfg.mod_tweak, self.cx.cfg.mod_wallpaper) = (t.mod_tweak.clone(), t.mod_wallpaper.clone());
             self.cx.th = crate::theme::Theme::new(&self.cx.cfg);
             self.cx.icons.suit(&self.cx.th);
+            let to = ask_text("tongue", "").unwrap_or_default();
+            if to != crate::tongue::now() {
+                crate::tongue::set(&to, "");
+                WORDS.with(|w| w.borrow_mut().clear())
+            }
             // what lies behind may have changed along with it
             self.cx.wall = paper()
         }

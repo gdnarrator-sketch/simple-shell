@@ -220,10 +220,10 @@ impl Tool for Todo {
             if t.done > 0 { ui.c.circle(cx, cy, 5.6, c) }
             ui.c.ring(cx, cy, 8.8, 1.4, if t.done > 0 || d.hover { c } else { th.text3.a(1.3) });
             let mut tx = b.x + 42.;
-            ui.c.text(r(tx, b.y + 7., b.w - 80., 20.), &fit(&t.title, F(14., REG), b.w - 80., false), F(14., REG), if t.done > 0 { th.text2 } else { th.text }, Al::L);
+            ui.c.text(r(tx, b.y + 7., b.w - 80., 20.), &fit(&crate::tongue::own(&t.title), F(14., REG), b.w - 80., false), F(14., REG), if t.done > 0 { th.text2 } else { th.text }, Al::L);
             if t.flag { ui.c.sym_w("*flag", b.right() - 14., cy, 13., rgb(0xf78a1d), 2.) }
             let mut yy = b.y + 26.;
-            if !t.note.is_empty() { ui.c.text(r(tx, yy, b.w - 60., 17.), &fit(&t.note.replace('\n', " "), F(12.2, REG), b.w - 60., false), F(12.2, REG), th.text2, Al::L); yy += 17. }
+            if !t.note.is_empty() { ui.c.text(r(tx, yy, b.w - 60., 17.), &fit(&crate::tongue::own(&t.note.replace('\n', " ")), F(12.2, REG), b.w - 60., false), F(12.2, REG), th.text2, Al::L); yy += 17. }
             if t.at > 0 {
                 let late = t.done == 0 && if t.timed { t.at < t0 } else { when(t.at).date() < today() };
                 let s = said(t.at, t.timed, h24);
@@ -495,10 +495,10 @@ impl Cal {
         let title = if e.0.title.is_empty() { "New Event" } else { &e.0.title };
         if q.h < 34. {
             let tw = if solid || q.w < 90. { 0. } else { measure(&tm, F(10.6, REG)) + 6. };
-            ui.c.text(r(x, q.y, q.w - tw - 12., q.h.min(18.)), &fit(&format!("{}{title}", if task { "○ " } else { "" }), F(11.2, SEMI), q.w - tw - 12., false), F(11.2, SEMI), ink, Al::L);
+            ui.c.text(r(x, q.y, q.w - tw - 12., q.h.min(18.)), &fit(&crate::tongue::own(&format!("{}{title}", if task { "○ " } else { "" })), F(11.2, SEMI), q.w - tw - 12., false), F(11.2, SEMI), ink, Al::L);
             if tw > 0. { ui.c.text(r(q.x, q.y, q.w - 5., q.h.min(18.)), &tm, F(10.6, REG), ink.a(0.8), Al::Rt); }
         } else {
-            ui.c.para(r(x, q.y + 3., q.w - 12., 15.), title, F(11.8, SEMI), ink, 15., ((q.h - 18.) / 15.).max(1.) as usize, Al::L);
+            ui.c.para(r(x, q.y + 3., q.w - 12., 15.), &crate::tongue::own(title), F(11.8, SEMI), ink, 15., ((q.h - 18.) / 15.).max(1.) as usize, Al::L);
             if q.h > 40. { ui.c.text(r(x, q.bottom() - 18., q.w - 12., 15.), &fit(&if e.0.place.is_empty() { tm } else { format!("{tm}  {}", e.0.place) }, F(10.8, REG), q.w - 12., false), F(10.8, REG), ink.a(0.85), Al::L); }
         }
         if o.clicked && !task && self.b.events.iter().any(|x| x.id == e.0.id && x.cal == e.0.cal) { self.show(e.0.clone()) }
@@ -614,7 +614,7 @@ fn small(ui: &mut Ui, id: usize, q: R, m: NaiveDate, on: NaiveDate, head: bool) 
     let top = if head { 24. } else { 0. };
     if head { ui.c.text(r(q.x + 4., q.y, q.w, 22.), &first.format("%B").to_string(), F(14., BOLD), if m.month() == today().month() && m.year() == today().year() { rgb(0xf0453f) } else { th.text }, Al::L); }
     let (w, h) = (q.w / 7., ((q.h - top) / 7.).min(24.));
-    for (i, d) in ["S", "M", "T", "W", "T", "F", "S"].iter().enumerate() { ui.c.text(r(q.x + i as f32 * w, q.y + top, w, h), d, F(10., SEMI), th.text3.a(1.2), Al::C); }
+    for (i, d) in crate::tongue::week().iter().enumerate() { ui.c.text(r(q.x + i as f32 * w, q.y + top, w, h), d, F(10., SEMI), th.text3.a(1.2), Al::C); }
     let mut hit = None;
     for n in 0..42 {
         let d = start + Duration::days(n);
@@ -663,7 +663,7 @@ impl Tool for Cal {
             if o.hover { ui.c.rr(q, 7., th.text.a(0.04)) }
             let c = R::center(q.x + 17., q.cy(), 15., 15.);
             if b.hidden { ui.c.stroke(c, 4., 1.4, rgb(b.hue)) } else { ui.c.rr(c, 4., rgb(b.hue)); ui.c.sym_w("check", c.cx(), c.cy(), 11., Col::WHITE, 3.4) }
-            ui.c.text(r(q.x + 33., q.y, q.w - 50., q.h), &fit(&b.name, F(13., MED), q.w - 54., false), F(13., MED), th.text, Al::L);
+            ui.c.text(r(q.x + 33., q.y, q.w - 50., q.h), &fit(&crate::tongue::own(&b.name), F(13., MED), q.w - 54., false), F(13., MED), th.text, Al::L);
             if !b.url.is_empty() { ui.c.sym_w("rss", q.right() - 14., q.cy(), 11., th.text3, 2.2) }
             if o.clicked { if let Some(x) = self.b.books.iter_mut().find(|x| x.id == b.id) { x.hidden = !x.hidden } self.keep() }
             if o.right { here(ui, vec![Item::new("Edit…", todo("calendar", &format!("book:{}", b.id))), Item::new("Delete Calendar and Its Events", todo("calendar", &format!("drop:{}", b.id)))]) }
@@ -732,13 +732,13 @@ impl Tool for Cal {
         ui.c.text(r(x, p.y + 302., 96., 28.), "Calendar", F(13., REG), th.text2, Al::Rt);
         let mut bx = x + 108.;
         for b in &mine {
-            let bw = measure(&b.name, F(12.6, REG)) + 30.;
+            let bw = measure(&crate::tongue::own(&b.name), F(12.6, REG)) + 30.;
             if bx + bw > p.right() - 20. { break }
             let q = r(bx, p.y + 303., bw, 25.);
             let on = e.cal == b.id;
             if on { ui.c.rr(q, 7., rgb(b.hue).a(0.22)) }
             ui.c.circle(q.x + 12., q.cy(), 5., rgb(b.hue));
-            ui.c.text(r(q.x + 22., q.y, bw, q.h), &b.name, F(12.6, if on { SEMI } else { REG }), th.text, Al::L);
+            ui.c.text(r(q.x + 22., q.y, bw, q.h), &crate::tongue::own(&b.name), F(12.6, if on { SEMI } else { REG }), th.text, Al::L);
             if ui.click(hid("cal-xb", b.id as usize), q).clicked { e.cal = b.id }
             bx += bw + 4.
         }
@@ -779,7 +779,7 @@ impl Cal {
             let o = ui.click(hid("cal-hit", i), q);
             if o.hover { ui.c.rr(q, 8., th.text.a(0.045)) }
             ui.c.rr(r(q.x + 8., q.y + 8., 4., q.h - 16.), 2., c);
-            ui.c.text(r(q.x + 22., q.y + 4., q.w - 40., 19.), &fit(&e.title, F(13.4, SEMI), q.w - 40., false), F(13.4, SEMI), th.text, Al::L);
+            ui.c.text(r(q.x + 22., q.y + 4., q.w - 40., 19.), &fit(&crate::tongue::own(&e.title), F(13.4, SEMI), q.w - 40., false), F(13.4, SEMI), th.text, Al::L);
             ui.c.text(r(q.x + 22., q.y + 22., q.w - 40., 16.), &said(*t, !e.all, ui.cx.cfg.clock_24h), F(12., REG), th.text2, Al::L);
             if o.clicked { (self.day, self.view) = (when(*t).date(), 0); self.find.clear() }
         }

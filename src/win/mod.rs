@@ -31,6 +31,8 @@ mod desks;
 mod zoom;
 mod routine;
 mod keep;
+mod line;
+mod unzip;
 pub mod surface;
 pub mod shield;
 pub mod sysinfo;
@@ -96,6 +98,7 @@ pub enum Upd {
     Trash(u32),
     Drives(Vec<Drive>),
     Wifi(Option<Wifi>),
+    Line(crate::line::Line),
     Online(bool),
     Bright(Option<f32>),
     Media(Option<Media>),
@@ -1824,6 +1827,7 @@ impl Shell {
                     }
                     "wifi" => sysinfo::wifi_do(&a, self.tx.clone()),
                     "display" => self.display(&a),
+                    "line" => line::act(&a, self.tx.clone(), self.cx.sys.line.last.clone()),
                     "drive" => self.drive(&a),
                     "clock-stop" => {
                         self.rings.clear();
@@ -2888,6 +2892,10 @@ impl Shell {
             }
             Upd::Trash(t) => set!(trash, t, V::Dock(_) | V::Desktop(_)),
             Upd::Drives(d) => set!(drives, d, V::Finder(_) | V::Settings(_)),
+            Upd::Line(l) => {
+                self.cx.sys.line = l;
+                self.dirty(|v| matches!(v, V::Settings(_)))
+            }
             Upd::Wifi(w) => {
                 // networks, but none this PC knows: say so once, until it was connected again
                 if let Some(w) = &w {
@@ -3116,7 +3124,7 @@ impl Shell {
                     };
                     self.cx.sys.perf.gaming = game;
                     if game && c.game_mode {
-                        perf::start(unsafe { GetForegroundWindow() }.0 as isize, c.game_priority, c.game_power)
+                        perf::start(unsafe { GetForegroundWindow() }.0 as isize, c.game_priority, c.game_power, c.game_wifi)
                     } else {
                         std::thread::spawn(perf::stop);
                     }
@@ -4115,6 +4123,8 @@ impl Shell {
         watch::WHAT.store(c.what && !self.cx.th.stock, Relaxed);
         wobble::SOFT.store((c.wobble * 100.) as u32, Relaxed);
         silent::set(c.quiet());
+        unzip::set(c.unzip, c.unzip_bin, &self.tx);
+        crate::tongue::set(&c.tongue, system_tongue());
         zoom::colors(c.filter);
         watch::ZOOM.store(c.zoom && !self.setup, Relaxed);
         if !c.zoom { zoom::step(0) }
@@ -4187,6 +4197,11 @@ impl Shell {
         let hidden = hidden || matches!(p.v, V::Toast(_)) && self.aside();
         !hidden && (p.s.dirty || p.s.m.animating || (p.s.m.blink && p.last.elapsed().as_secs_f32() > p.s.m.pace) || p.fade != if p.dying { 0. } else { 1. })
     }
+    /// How long the main loop may sleep when nothing calls it. Anything that happens wakes it anyway.
+    fn nap(&self) -> u32 {
+        let blink = self.panes.iter().any(|p| p.s.m.blink && p.s.visible);
+        if self.full { 1000 } else if blink || self.cx.cfg.clock_seconds || idle() < Duration::from_secs(5) { 250 } else { 1000 }
+    }
     fn run(&mut self, rx: mpsc::Receiver<Upd>) {
         let mut msg = MSG::default();
         let mut stalls = Stalls::default();
@@ -4196,7 +4211,7 @@ impl Shell {
         while !self.quit {
             let busy = self.panes.iter().any(|p| self.due(p));
             let nap = self.places();
-            let wait = if busy { 0 } else if !self.ghosts.is_empty() { 30 } else { nap.unwrap_or(250) };
+            let wait = if busy { 0 } else if !self.ghosts.is_empty() { 30 } else { nap.unwrap_or_else(|| self.nap()) };
             unsafe {
                 if wait > 0 {
                     MsgWaitForMultipleObjectsEx(None, wait, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
@@ -4273,7 +4288,7 @@ impl Shell {
                 self.dirty(|v| matches!(v, V::Bar(_) | V::Panel(_)))
             }
             watch::MISSION.store(self.panes.iter().any(|p| matches!(&p.v, V::Mission(m) if !m.closing)), Relaxed);
-            sysinfo::WANT_PROCS.store(self.panes.iter().any(|p| matches!(p.v, V::Sysmon(_))), Relaxed);
+            sysinfo::want_procs(self.panes.iter().any(|p| matches!(p.v, V::Sysmon(_))));
             voices::want(self.panes.iter().any(|p| (matches!(p.v, V::Control(_) | V::Settings(_)) || matches!(p.v, V::Dock(_)) && p.s.i.inside) && !p.dying));
             let sec = self.tick.elapsed() < Duration::from_millis(260);
             if sec {
@@ -4293,6 +4308,7 @@ impl Shell {
             }
             // while nobody does anything, what opens often is drawn once out of sight. Opening it is quick then
             if !busy && self.warmed < 99 && !self.setup && !self.full && !self.cx.cfg.lite && self.cx.wall.full.is_some() && self.born.elapsed() > Duration::from_secs(5) && self.active_at.elapsed() > Duration::from_millis(1500) {
+                mark("warm");
                 self.warmed = if crate::views::warm(&mut self.cx, self.warmed) { self.warmed + 1 } else { 99 }
             }
             let mut n = 0;
@@ -4305,6 +4321,7 @@ impl Shell {
                     if !(p.v.window() && unsafe { IsIconic(p.s.hwnd).as_bool() }) {
                         self.frame(n);
                         drew = true;
+                        if self.born.elapsed().as_secs() < 60 { mark(&format!("drew {}", apps::class(self.panes[n].s.hwnd))) }
                         if let Some(t) = trace {
                             eprintln!("  frame {t} {:?}", t0.elapsed())
                         }
@@ -4537,8 +4554,22 @@ fn classes() {
             class(n)
         }
 }
+/// How long the start takes, step by step, for our own measuring: SS_TIMES names a file it is written to.
+pub fn mark(what: &str) {
+    static T: std::sync::OnceLock<Option<(Instant, String)>> = std::sync::OnceLock::new();
+    let Some((t, p)) = T.get_or_init(|| std::env::var("SS_TIMES").ok().map(|p| (Instant::now(), p))) else { return };
+    use std::io::Write;
+    let m = unsafe {
+        use windows::Win32::System::ProcessStatus::*;
+        let mut c = PROCESS_MEMORY_COUNTERS::default();
+        let _ = GetProcessMemoryInfo(windows::Win32::System::Threading::GetCurrentProcess(), &mut c, size_of::<PROCESS_MEMORY_COUNTERS>() as u32);
+        (c.WorkingSetSize >> 20, c.PeakWorkingSetSize >> 20, c.PagefileUsage >> 20, c.PeakPagefileUsage >> 20)
+    };
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) { let _ = writeln!(f, "{:6} ms  in use {} (most {}), own {} (most {}) MB  {what}", t.elapsed().as_millis(), m.0, m.1, m.2, m.3); }
+}
 /// The shell process.
 fn shell() {
+    mark("start");
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
@@ -4562,6 +4593,8 @@ fn shell() {
         // entries written by older versions lack the startup screen
         desk::autostart(true)
     }
+    crate::tongue::set(&cfg.tongue, system_tongue());
+    mark("config");
     let (ptx, prx) = mpsc::channel();
     plugin_thread(tx.clone(), prx);
     let _ = ptx.send(PMsg::Enable(cfg.plugins.clone(), false));
@@ -4572,6 +4605,7 @@ fn shell() {
     // A small stand-in keeps start-up instant while the full wallpaper is prepared
     let mini = crate::wallpaper::render(cfg.look, th.dark, (w / 8) as u32, (h / 8) as u32);
     let wall = Backdrop::scaled(&Arc::new(mini), 0., 0., th.blur * s, 8.);
+    mark("small wallpaper");
     let wk = tx.clone();
     let catcher = unsafe {
         let c = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("SimpleShell.catch"), None, WS_POPUP, 0, 0, all.0, all.1, None, None, None, None).unwrap_or_default();
@@ -4589,7 +4623,8 @@ fn shell() {
     if !std::env::args().any(|a| a == "--safe") {
         runner.enable(&cfg.mods, cfg.dark());
     }
-    let sys = Sys { cores: sysinfo::cores(), host: Host { user: std::env::var("USERNAME").unwrap_or_default(), ..Default::default() }, drives: shellio::drives(), notes_ok: true, ..Default::default() };
+    mark("mods");
+    let sys = Sys { cores: sysinfo::cores(), host: Host { user: std::env::var("USERNAME").unwrap_or_default(), ..Default::default() }, drives: shellio::drives(), notes_ok: true, line: line::before(), ..Default::default() };
     let mut sh = Shell {
         cx: Cx { cfg: cfg.clone(), th, sys, cmds: vec![], icons: IconStore::new(move || wk.wake()), wall, walls: Default::default(), screen: (w as f32 / s, h as f32 / s), scale: s, picture: None, runner: Some(runner), mods: Default::default() },
         cfg,
@@ -4649,6 +4684,7 @@ fn shell() {
         places: Default::default(),
         reel: None,
     };
+    mark("shell");
     sh.dress();
     if sh.cx.th.stock {
         desk::keep(None)
@@ -4669,12 +4705,14 @@ fn shell() {
             crate::sound::play("boot")
         }
     }
+    mark("dressed");
     sh.cx.sys.wayfarer = wayfarer::find();
     let w = sh.cx.sys.wayfarer.path.clone();
     sh.cx.cfg.pin_core(w.as_deref());
     sh.cx.sys.perf.log = crate::undo::load();
     perf::stop();
     wobble::mend();
+    mark("before survey");
     perf::survey(tx.clone());
     if sh.cx.th.stock {
         // look like Windows does right now
@@ -4687,9 +4725,18 @@ fn shell() {
     if !sh.cx.th.stock {
         desk::set_dark(sh.cx.th.dark)
     }
+    mark("wallpaper");
     if !sh.setup {
-        sh.layout()
+        sh.layout();
+        mark("made");
+        // the bar and the Dock are on the screen before anything else gets going
+        for desk in [false, true] {
+            for n in 0..sh.panes.len() {
+                if matches!(sh.panes[n].v, V::Desktop(_)) == desk && sh.due(&sh.panes[n]) { sh.frame(n) }
+            }
+        }
     }
+    mark("layout");
     sh.reserve();
     sh.takeover();
     sh.hold();
@@ -4707,6 +4754,7 @@ fn shell() {
             sh.isender();
         }
     }
+    mark("taken over");
     if let Some((t, b)) = update::went_back() {
         tx.send(Upd::Tell(t, b))
     }
@@ -4729,6 +4777,7 @@ fn shell() {
         }
         std::thread::sleep(Duration::from_secs(60));
     });
+    mark("index");
     sysinfo::spawn(tx.clone());
     sh.guard_settings();
     shield::start(tx.clone());
@@ -4749,6 +4798,7 @@ fn shell() {
         let tx = sh.tx.clone();
         crate::handoff::start(&views::window::pc_name(&sh.cx), sh.cx.sys.battery.is_some(), Box::new(move || tx.send(Upd::Do(Cmd::App("drop".into(), "ask".into())))));
     }
+    mark("ready");
     let _ = shellio::ASK.set(sh.tx.clone());
     sh.run(rx);
     sh.stage_end();
@@ -4888,4 +4938,9 @@ pub fn main() {
         }
         _ => guard(),
     }
+}
+
+/// The language Windows speaks, as far as it matters here.
+fn system_tongue() -> &'static str {
+    match unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() } & 0x3ff { 0x0c => "fr", 0x19 => "ru", _ => "en" }
 }

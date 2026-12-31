@@ -132,6 +132,48 @@ pub fn talk(how: &str, url: &str, head: &[(String, String)], b: &[u8]) -> Res<(u
         }
     }
 }
+/// Moves bytes to or from a public speed test until `go` ends it, or says at which step it failed and why.
+pub fn flood(up: bool, much: u32, go: &AtomicBool, moved: &std::sync::atomic::AtomicU64) -> std::result::Result<(), (&'static str, u32)> {
+    unsafe {
+        // one session for all: looking for a proxy takes Windows seconds, and once is enough
+        static NET: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        let s = *NET.get_or_init(|| {
+            let s = WinHttpOpen(&hs(crate::plat::AGENT), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0);
+            let _ = WinHttpSetTimeouts(s, 8_000, 8_000, 8_000, 8_000);
+            s as usize
+        }) as *mut std::ffi::c_void;
+        let no = |at: &'static str| move |e: Error| (at, e.code().0 as u32 & 0xffff);
+        if s.is_null() { return Err(("open", 0)) }
+        let c = Net(WinHttpConnect(s, w!("speed.cloudflare.com"), 443, 0));
+        let path = if up { "/__up".to_string() } else { format!("/__down?bytes={much}") };
+        let q = Net(WinHttpOpenRequest(c.0, if up { w!("POST") } else { w!("GET") }, &hs(&path), None, None, std::ptr::null(), WINHTTP_FLAG_SECURE));
+        if q.0.is_null() { return Err(("request", 0)) }
+        WinHttpSendRequest(q.0, None, None, 0, if up { much } else { 0 }, 0).map_err(no("send"))?;
+        let mut b = vec![0u8; 64 << 10];
+        let mut n = 0u32;
+        if up {
+            // nothing on the way can make it smaller
+            let _ = getrandom::getrandom(&mut b);
+            let mut left = much;
+            while left > 0 && go.load(Relaxed) {
+                WinHttpWriteData(q.0, Some(b.as_ptr() as *const _), left.min(b.len() as u32), &mut n).map_err(no("write"))?;
+                left -= n.clamp(1, left);
+                moved.fetch_add(n as u64, Relaxed);
+            }
+            if left > 0 { return Ok(()) }
+        }
+        WinHttpReceiveResponse(q.0, std::ptr::null_mut()).map_err(no("answer"))?;
+        let (mut st, mut l) = (0u32, 4u32);
+        let _ = WinHttpQueryHeaders(q.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut st as *mut _ as *mut _), &mut l, std::ptr::null_mut());
+        if st != 200 { return Err(("status", st)) }
+        while !up && go.load(Relaxed) {
+            WinHttpReadData(q.0, b.as_mut_ptr() as *mut _, b.len() as u32, &mut n).map_err(no("read"))?;
+            if n == 0 { break }
+            moved.fetch_add(n as u64, Relaxed);
+        }
+        Ok(())
+    }
+}
 /// One file of a repository's newest release, experimental ones included for those who asked.
 pub fn asset(name: &str, file: &str, test: bool) -> Res<Release> {
     let r = repo(name).ok_or("That repository name isn't valid.")?;

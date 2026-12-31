@@ -350,8 +350,8 @@ impl Music {
             if !who { ui.c.shadow(q, rad, 7., 2.5, Col::BLACK.a(0.20)) }
             sleeve(ui, q, rad, art.as_ref(), &a.0);
             let (al, f) = (if who { Al::C } else { Al::L }, F(13., SEMI));
-            ui.c.text(r(q.x, q.bottom() + 7., q.w, 18.), &fit(&a.0, f, q.w, false), f, th.text, al);
-            ui.c.text(r(q.x, q.bottom() + 24., q.w, 16.), &fit(&a.1, F(12., REG), q.w, false), F(12., REG), th.text2, al);
+            ui.c.text(r(q.x, q.bottom() + 7., q.w, 18.), &fit(&crate::tongue::own(&a.0), f, q.w, false), f, th.text, al);
+            ui.c.text(r(q.x, q.bottom() + 24., q.w, 16.), &fit(&crate::tongue::own(&a.1), F(12., REG), q.w, false), F(12., REG), th.text2, al);
             if o.hover && !who {
                 let b = R::center(q.right() - 24., q.bottom() - 24., 34., 34.);
                 ui.c.circle(b.cx(), b.cy(), 16., Col::BLACK.a(0.45));
@@ -382,8 +382,8 @@ impl Music {
             ui.c.shadow(q, 10., 9., 3., Col::BLACK.a(0.24));
             sleeve(ui, q, 10., art.as_ref(), &s.tags.album);
             let x = q.right() + 20.;
-            ui.c.text(r(x, q.y + 12., v.right() - x - 20., 28.), &fit(&s.tags.album, F(21., BOLD), v.right() - x - 20., false), F(21., BOLD), th.text, Al::L);
-            ui.c.text(r(x, q.y + 40., v.right() - x - 20., 20.), &s.tags.artist, F(14., MED), th.accent, Al::L);
+            ui.c.text(r(x, q.y + 12., v.right() - x - 20., 28.), &fit(&crate::tongue::own(&s.tags.album), F(21., BOLD), v.right() - x - 20., false), F(21., BOLD), th.text, Al::L);
+            ui.c.text(r(x, q.y + 40., v.right() - x - 20., 20.), &crate::tongue::own(&s.tags.artist), F(14., MED), th.accent, Al::L);
             ui.c.text(r(x, q.y + 60., 300., 17.), &if s.tags.year > 0 { format!("{}  ·  {} songs", s.tags.year, l.len()) } else { format!("{} songs", l.len()) }, F(12., REG), th.text2, Al::L);
             if ui.button(hid("mu-pa", 0), r(x, q.bottom() - 32., 84., 28.), "Play", true) { let l = l.iter().map(|s| s.path.clone()).collect(); self.b.shuffle = false; self.play(l, 0) }
             if ui.button(hid("mu-pa", 1), r(x + 92., q.bottom() - 32., 84., 28.), "Shuffle", false) { let l: Vec<String> = l.iter().map(|s| s.path.clone()).collect(); self.b.shuffle = true; let n = crate::clock::millis() as usize % l.len().max(1); self.play(l, n) }
@@ -413,9 +413,9 @@ impl Music {
             }
             let w = q.right() - x - 70.;
             let half = if v.w > 560. && !album { w * 0.62 } else { w };
-            ui.c.text(r(x, q.y + 5., half, 19.), &fit(&s.tags.title, F(13.2, MED), half - 8., false), F(13.2, MED), if on { th.accent } else { th.text }, Al::L);
+            ui.c.text(r(x, q.y + 5., half, 19.), &fit(&crate::tongue::own(&s.tags.title), F(13.2, MED), half - 8., false), F(13.2, MED), if on { th.accent } else { th.text }, Al::L);
             ui.c.text(r(x, q.y + 22., half, 16.), &fit(if s.tags.artist.is_empty() { "Unknown artist" } else { &s.tags.artist }, F(11.8, REG), half - 8., false), F(11.8, REG), th.text2, Al::L);
-            if half < w { ui.c.text(r(x + half, q.y, w - half, q.h), &fit(&s.tags.album, F(12.2, REG), w - half - 6., false), F(12.2, REG), th.text2, Al::L); }
+            if half < w { ui.c.text(r(x + half, q.y, w - half, q.h), &fit(&crate::tongue::own(&s.tags.album), F(12.2, REG), w - half - 6., false), F(12.2, REG), th.text2, Al::L); }
             let love = self.b.love.contains(&s.path);
             let hb = R::center(q.right() - 46., q.cy(), 26., 26.);
             if love || o.hover { ui.c.sym_w(if love { "*heart" } else { "heart" }, hb.cx(), hb.cy(), 14., if love { th.accent } else { th.text3.a(1.3) }, 2.) }
@@ -469,7 +469,7 @@ impl Music {
             let w = right - tx;
             let line = if self.bad { "Windows can't play this file".to_string() } else if s.tags.artist.is_empty() { s.tags.title.clone() } else { format!("{}  –  {}", s.tags.title, s.tags.artist) };
             let f = F(12.6, SEMI);
-            ui.c.text(r(tx, cy - 19., w, 18.), &fit(&line, f, w, false), f, ink, Al::L);
+            ui.c.text(r(tx, cy - 19., w, 18.), &fit(&crate::tongue::own(&line), f, w, false), f, ink, Al::L);
             let t = r(tx + 36., cy + 8., w - 76., 4.);
             let o = ui.click(hid("mu-seek", 0), t.inset(-7.));
             if o.down || self.drag.is_some() && ui.i.down { self.drag = Some(((ui.i.mouse.0 - t.x) / t.w).clamp(0., 1.)) } else if let Some(d) = self.drag.take() { if let Some(r) = &mut self.reel { r.ask(Ask::Seek(d * len)) } self.tell() }

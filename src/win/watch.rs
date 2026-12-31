@@ -2,7 +2,7 @@
 use super::{apps, Upd};
 use crate::sys::*;
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicIsize, AtomicU32, AtomicU64, Ordering::*};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicIsize, AtomicU32, AtomicU64, AtomicUsize, Ordering::*};
 use std::sync::{Arc, Mutex, OnceLock};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -204,7 +204,7 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
     if ev == EVENT_SYSTEM_MOVESIZEEND {
         if FENCED.swap(false, Relaxed) { let _ = unsafe { ClipCursor(None) }; }
         MOVED.store(h.0 as isize, Relaxed);
-        REFRESH.store(true, Relaxed);
+        soon();
         return;
     }
     if ev == EVENT_SYSTEM_MOVESIZESTART {
@@ -233,7 +233,14 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
             return;
         }
     }
+    soon();
+}
+/// The timer that runs while there is something to look at, and no longer
+static FAST: AtomicUsize = AtomicUsize::new(0);
+/// Something changed: look a moment later, when what belongs together has happened.
+fn soon() {
     REFRESH.store(true, Relaxed);
+    if FAST.load(Relaxed) == 0 { FAST.store(unsafe { SetTimer(None, 0, 15, None) }, Relaxed) }
 }
 /// The window somebody has just let go of
 pub static MOVED: AtomicIsize = AtomicIsize::new(0);
@@ -271,15 +278,19 @@ pub fn spawn(tx: super::Tx, list: Arc<Mutex<Arc<Vec<App>>>>, margin: i32) {
         for (a, b) in [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),  (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND), (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE), (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE), (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED)] {
             SetWinEventHook(a, b, None, Some(on_event), 0, 0, fl);
         }
-        SetTimer(None, 0, 45, None);
-        let mut idle = 0;
+        // a look every two seconds in case Windows kept something to itself
+        let slow = SetTimer(None, 0, 2000, None);
+        soon();
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
-            if m.message == WM_TIMER {
-                idle += 1;
-                if REFRESH.swap(false, Relaxed) || idle > 44 {
-                    idle = 0;
-                    refresh()
+            if m.message == WM_TIMER && m.hwnd.is_invalid() {
+                let fast = FAST.load(Relaxed);
+                if REFRESH.swap(false, Relaxed) || m.wParam.0 == slow { refresh() }
+                if m.wParam.0 == fast {
+                    if REFRESH.load(Relaxed) { SetTimer(None, fast, 45, None); } else {
+                        let _ = KillTimer(None, fast);
+                        FAST.store(0, Relaxed)
+                    }
                 }
             }
             DispatchMessageW(&m);

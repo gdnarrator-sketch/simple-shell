@@ -600,14 +600,14 @@ impl<'a> Ui<'a> {
             if resp.held {
                 self.c.rr(q, rad, Col::BLACK.a(0.10))
             }
-            self.c.text(q.inset(4.), label, F(13., REG), th.text, Al::C);
+            self.c.snug(q.inset(4.), label, F(13., REG), th.text, Al::C);
             return resp.clicked;
         }
         if th.flat() {
             let h = q.h.min(22.);
             let f = R::center(q.cx(), q.cy(), q.w, h);
             self.old_face(f, rad, primary, resp.held, false);
-            self.c.text(f.inset(4.), label, F(13., REG), if primary && !th.aqua() { Col::WHITE } else { th.text }, Al::C);
+            self.c.snug(f.inset(4.), label, F(13., REG), if primary && !th.aqua() { Col::WHITE } else { th.text }, Al::C);
             return resp.clicked;
         }
         let bg = if primary {
@@ -623,7 +623,7 @@ impl<'a> Ui<'a> {
             if resp.held {
                 self.c.rr(q, rad, th.accent.a(0.35))
             }
-            self.c.text(q.inset(4.), label, F(13., REG), th.text, Al::C);
+            self.c.snug(q.inset(4.), label, F(13., REG), th.text, Al::C);
             return resp.clicked;
         }
         if !primary && th.fam == Fam::Mac && !th.liquid {
@@ -635,7 +635,7 @@ impl<'a> Ui<'a> {
         } else if resp.hover && th.fam != Fam::Plasma {
             self.c.rr(q, rad, th.text.a(0.05))
         }
-        self.c.text(q.inset(4.), label, F(13., if primary { MED } else { REG }), if primary { Col::WHITE } else { th.text }, Al::C);
+        self.c.snug(q.inset(4.), label, F(13., if primary { MED } else { REG }), if primary { Col::WHITE } else { th.text }, Al::C);
         resp.clicked
     }
     /// Toolbar button; round glass on Liquid Glass themes, borderless before that.
@@ -694,7 +694,7 @@ impl<'a> Ui<'a> {
                     self.c.rect(r(b.x, b.y, 0.7, b.h), Col::BLACK.a(0.14))
                 }
                 let ink = if on { Col::WHITE } else { th.text };
-                if icons { self.c.sym_w(t, b.cx(), b.cy(), 14.5, ink.a(0.85), 2.) } else { self.c.text(b, t, F(13., REG), ink, Al::C); }
+                if icons { self.c.sym_w(t, b.cx(), b.cy(), 14.5, ink.a(0.85), 2.) } else { self.c.snug(b, t, F(13., REG), ink, Al::C); }
             }
             return out;
         }
@@ -715,7 +715,7 @@ impl<'a> Ui<'a> {
             if icons {
                 self.c.sym_w(t, b.cx(), b.cy(), 16., th.text.a(0.85), 1.9)
             } else {
-                self.c.text(b, t, F(12.5, if i == sel { MED } else { REG }), th.text, Al::C);
+                self.c.snug(b, t, F(12.5, if i == sel { MED } else { REG }), th.text, Al::C);
             }
         }
         out
@@ -755,7 +755,7 @@ impl<'a> Ui<'a> {
             self.m.sel_all = resp.dbl;
             let mut n = s.chars().count();
             let ch: Vec<char> = s.chars().collect();
-            while n > 0 && q.x + 7. + measure(&ch[..n].iter().collect::<String>(), f) > self.i.mouse.0 + 3. {
+            while n > 0 && q.x + 7. + raw_measure(&ch[..n].iter().collect::<String>(), f) > self.i.mouse.0 + 3. {
                 n -= 1
             }
             self.m.caret = n;
@@ -855,21 +855,21 @@ impl<'a> Ui<'a> {
             self.c.text(t, hint, f, th.text3, Al::L);
         } else {
             let before: String = ch[..self.m.caret.min(ch.len())].iter().collect();
-            let shift = if foc { (measure(&before, f) - t.w + 4.).max(0.) } else { 0. };
+            let shift = if foc { (raw_measure(&before, f) - t.w + 4.).max(0.) } else { 0. };
             self.clip_push(t);
             if foc && self.m.sel_all {
-                self.c.rr(r(t.x, q.cy() - f.0 * 0.68, measure(s, f), f.0 * 1.36), 2., th.mark);
+                self.c.rr(r(t.x, q.cy() - f.0 * 0.68, raw_measure(s, f), f.0 * 1.36), 2., th.mark);
             }
             if foc {
-                self.c.text_at(t.x - shift, q.cy() + f.0 * 0.364, s, f, th.text)
+                self.c.raw_text_at(t.x - shift, q.cy() + f.0 * 0.364, s, f, th.text)
             } else {
-                self.c.text(t, s, f, th.text, Al::L);
+                self.c.text(t, &crate::tongue::own(s), f, th.text, Al::L);
             }
             self.clip_pop();
         }
         if foc && !self.m.sel_all {
             let before: String = ch[..self.m.caret.min(ch.len())].iter().collect();
-            let x = t.x + measure(&before, f).min(t.w - 2.);
+            let x = t.x + raw_measure(&before, f).min(t.w - 2.);
             if crate::clock::millis() / 530 % 2 == 0 {
                 self.c.rect(r(x, q.cy() - f.0 * 0.62, 1.5, f.0 * 1.24), th.accent);
             }

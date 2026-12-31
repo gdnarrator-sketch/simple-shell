@@ -142,8 +142,8 @@ impl Tool for Sky {
                     y += 44.;
                     let o = ui.click(hid("sky-hit", i), b);
                     ui.c.rr(b, 10., w(if o.hover { 0.22 } else { 0.10 }));
-                    ui.c.text(r(b.x + 12., b.y + 4., b.w - 20., 18.), &fit(&p.name, F(13., SEMI), b.w - 20., false), F(13., SEMI), w(1.), Al::L);
-                    ui.c.text(r(b.x + 12., b.y + 21., b.w - 20., 16.), &fit(&p.region, F(11.4, REG), b.w - 20., false), F(11.4, REG), w(0.78), Al::L);
+                    ui.c.text(r(b.x + 12., b.y + 4., b.w - 20., 18.), &fit(&crate::tongue::own(&p.name), F(13., SEMI), b.w - 20., false), F(13., SEMI), w(1.), Al::L);
+                    ui.c.text(r(b.x + 12., b.y + 21., b.w - 20., 16.), &fit(&crate::tongue::own(&p.region), F(11.4, REG), b.w - 20., false), F(11.4, REG), w(0.78), Al::L);
                     if o.clicked {
                         if !self.b.places.iter().any(|x| x.at == p.at) {
                             if ui.cx.cfg.city_at == (0., 0.) { (ui.cx.cfg.city, ui.cx.cfg.city_at) = (p.name.clone(), p.at); ui.cx.send(Cmd::ConfigChanged) }
@@ -165,7 +165,7 @@ impl Tool for Sky {
                 let o = ui.click(hid("sky-p", i), b);
                 ui.c.rr_grad(b, 13., c, d, false);
                 ui.c.stroke(b, 13., if i == self.pick { 2. } else { 0.7 }, w(if i == self.pick { 0.85 } else { 0.22 }));
-                ui.c.text(r(b.x + 13., b.y + 9., b.w - 84., 20.), &fit(&p.name, F(14.6, BOLD), b.w - 84., false), F(14.6, BOLD), w(1.), Al::L);
+                ui.c.text(r(b.x + 13., b.y + 9., b.w - 84., 20.), &fit(&crate::tongue::own(&p.name), F(14.6, BOLD), b.w - 84., false), F(14.6, BOLD), w(1.), Al::L);
                 if let Some(x) = &x {
                     let t = x.clock as i64;
                     ui.c.text(r(b.x + 13., b.y + 28., 120., 15.), &hour(t as u32 / 60, Some(t as u32 % 60), h24), F(11.2, MED), w(0.85), Al::L);
@@ -188,7 +188,7 @@ impl Tool for Sky {
         let tall = 806.;
         let off = ui.scroll_begin(id, v, tall);
         let mut y = v.y + 40. - off;
-        ui.c.text(r(v.x, y, v.w, 34.), &p.name, F(28., REG), w(1.), Al::C);
+        ui.c.text(r(v.x, y, v.w, 34.), &crate::tongue::own(&p.name), F(28., REG), w(1.), Al::C);
         ui.c.text(r(v.x + 8., y + 32., v.w, 78.), &deg(x.t), F(76., REG), w(1.), Al::C);
         ui.c.text(r(v.x, y + 112., v.w, 22.), sky(x.code, x.day).1, F(16.5, MED), w(0.92), Al::C);
         if let Some(d) = x.days.first() { ui.c.text(r(v.x, y + 134., v.w, 22.), &format!("H:{}  L:{}", deg(d.2), deg(d.1)), F(16.5, MED), w(0.95), Al::C); }

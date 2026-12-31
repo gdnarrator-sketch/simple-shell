@@ -413,7 +413,7 @@ impl Control {
         if self.dot(ui, hid("focus", 0), b.x + u / 2., b.cy(), 36., "*moon", f, rgb(0x5e5ce6)) {
             ui.cx.cfg.hush()
         }
-        ui.c.text(r(b.x + 57., b.cy() - 9., b.w - 66., 17.), &fit(&focus_name(&ui.cx.cfg), F(13., SEMI), 84., false), F(13., SEMI), th.text, Al::L);
+        ui.c.snug(r(b.x + 57., b.cy() - 9., b.w - 62., 17.), &focus_name(&ui.cx.cfg), F(13., SEMI), th.text, Al::L);
         let round = |ui: &mut Ui, me: &Self, c: usize, rw: f32, sym: &str, on: bool| -> bool {
             let b = r(q.x + c as f32 * (u + g), rw, u, u);
             me.module(ui, b, u / 2.);

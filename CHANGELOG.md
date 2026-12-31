@@ -1,5 +1,25 @@
 # What's new
 
+## 27 Beta 3
+
+The fast one. This beta looks for what really slows your games and your PC down, and leaves out the switches that only sound good. This is still a beta, and what a switch brings depends on your PC, so try them one at a time.
+
+SimpleOS stuck, or not for you? **Ctrl+Alt+Shift+F12** brings Windows back right away.
+
+- **Where Your Ping Comes From** (Settings > Network): measures your Wi-Fi, your router, your provider and the internet, also while the line is full, and says what helps. If your router lets a queue build up, it gives you the numbers to type into it
+- **The closest server places**, with their ping, for games that let you pick a region
+- **Wi-Fi stays steady while you play**: no search for other networks, which can make ping jump. It ends with the game
+- **Simple Drive waits** until the game is over
+- **Speed You Already Have**: says when a 144 Hz display runs at 60, when your memory runs slower than it was made for, or when a second module would help
+- **Five new switches** for the network, and honest words for an old one: “Send small packets at once” does nothing in most games, so we no longer suggest it
+- **SimpleOS itself rests more**: it looks around when something happens instead of many times a second, and hardly at all while you play or are away. The Dock's glass looks less often at what is beneath it when nothing moves there
+- **The bar and the Dock come first**: at the start they are on the screen before anything else gets going
+- **French and Russian**: SimpleOS follows the language of Windows, or the one you choose in Settings > Language & Region. The tools of Simple Design, the helper in Simple Cut and a few longer explanations are still in English. What people write is never touched
+- **Windows have a new shadow and new corners**: softer and wider below, with one thin line around, and corners that ease into the edge
+- **Explanations in Performance are shown whole**, not cut off
+- **Archives unpack by themselves** when they arrive in Downloads, if you turn that on in Settings > Finder. They can move to the Trash afterwards
+- Fixed: in Simple Design, a shape you had just drawn could slide beneath the others while somebody else worked on the same design
+
 ## 27 Beta 2
 
 The beta that feels faster. It starts softly where it used to jump, and it brings five new ideas of our own. This is still a beta: headphones, sharing with a phone or a second PC, and the bar on several screens have met few real devices so far, so please tell us how they do on yours.

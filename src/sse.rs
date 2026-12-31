@@ -463,7 +463,7 @@ fn linker() -> Result<Linker<Host>> {
         let (s, q, f) = (text(&mut c, p, k)?, area(&c, x, y, w, h), face(size, wt));
         let u = ui(&mut c)?;
         let s = fit(&s.replace('\n', " "), f, q.w.max(1.), false);
-        Ok(u.c.text(q, &s, f, ink(col), match al { 1 => Al::C, 2 => Al::Rt, _ => Al::L }))
+        Ok(crate::tongue::plain(|| u.c.text(q, &s, f, ink(col), match al { 1 => Al::C, 2 => Al::Rt, _ => Al::L })))
     })?;
     l.func_wrap(M, "para", |mut c: Call, p: u32, k: u32, x: f32, y: f32, w: f32, h: f32, size: f32, wt: u32, col: u32| -> Result<f32> {
         let (s, q, f) = (text(&mut c, p, k)?, area(&c, x, y, w, h), face(size, wt));
@@ -473,7 +473,7 @@ fn linker() -> Result<Linker<Host>> {
     l.func_wrap(M, "measure", |mut c: Call, p: u32, k: u32, size: f32, wt: u32| -> Result<f32> {
         let s = text(&mut c, p, k)?;
         ui(&mut c)?;
-        Ok(measure(&s, face(size, wt)))
+        Ok(crate::gfx::raw_measure(&s, face(size, wt)))
     })?;
     l.func_wrap(M, "symbol", |mut c: Call, p: u32, k: u32, x: f32, y: f32, size: f32, wd: f32, col: u32| -> Result<()> {
         let (s, q) = (text(&mut c, p, k)?, area(&c, x, y, 0., 0.));

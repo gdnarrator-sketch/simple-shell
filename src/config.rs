@@ -303,6 +303,12 @@ pub struct Config {
     pub term_shell: String,
     /// Double-clicking an archive unpacks it
     pub archives_own: bool,
+    /// Archives from the internet are unpacked as soon as they are there
+    pub unzip: bool,
+    /// What was unpacked goes to the Trash
+    pub unzip_bin: bool,
+    /// The language SimpleOS speaks: "en", "fr", "ru", or nothing to go with Windows
+    pub tongue: String,
     // ---- setup
     pub setup_done: bool,
     pub user_name: String,
@@ -351,6 +357,8 @@ pub struct Config {
     pub game_priority: bool,
     pub game_power: bool,
     pub game_quiet: bool,
+    /// No looking for other networks meanwhile
+    pub game_wifi: bool,
     // ---- taking over from Windows
     /// Answer the apps that look for the Windows taskbar, tray icons included
     pub own_tray: bool,
@@ -561,6 +569,9 @@ impl Default for Config {
             finder_pathbar: false,
             finder_extensions: true,
             archives_own: true,
+            unzip: false,
+            unzip_bin: false,
+            tongue: String::new(),
             term_size: 13.,
             term_shell: String::new(),
             finder_icon_size: 64.,
@@ -600,6 +611,7 @@ impl Default for Config {
             game_priority: true,
             game_power: true,
             game_quiet: true,
+            game_wifi: true,
             own_tray: true,
             close_explorer: false,
             win_keys: true,

@@ -173,11 +173,19 @@ fn copy(h: HWND, q: RECT, a: [i32; 4], big: &mut Slate, part: &mut Slate, o: &mu
         true
     }
 }
+/// Whether the mouse or the keyboard was used in the last moments.
+fn touched(ms: u32) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+    let mut i = LASTINPUTINFO { cbSize: 8, dwTime: 0 };
+    unsafe { GetLastInputInfo(&mut i).as_bool() && windows::Win32::System::SystemInformation::GetTickCount().wrapping_sub(i.dwTime) < ms }
+}
 fn run(tx: Tx) {
     let (mut big, mut part) = (Slate::default(), Slate::default());
     let (mut last, mut mark, mut had) = (vec![], 0u64, false);
     let mut quiet = Instant::now();
     let mut nap = Duration::ZERO;
+    // looks in a row that showed nothing new
+    let mut same = 0u32;
     loop {
         let w = {
             let mut d = DESK.lock().unwrap();
@@ -227,12 +235,13 @@ fn run(tx: Tx) {
         }
         let p = print(&o);
         if p != mark || !had {
-            (mark, had) = (p, true);
+            (mark, had, same) = (p, true, 0);
             tx.send(Upd::Beneath(Some(Backdrop::new(&Arc::new(o), a[0] as f32, a[1] as f32, w.blur))))
-        }
+        } else { same += 1 }
         let cost = t0.elapsed().as_secs_f32() * 1000.;
         if super::trace_on() { eprintln!("  beneath {} windows {cost:.1} ms", l.len()) }
-        let r = rest(cost, moving, w.thrifty);
+        // when nothing changes there and nobody touches the PC, it looks less and less often
+        let r = rest(cost, moving, w.thrifty) * if moving || same < 4 || touched(2500) { 1 } else if same < 12 { 2 } else { 5 };
         // while something moves its messages would come faster than pictures can be made
         if moving { std::thread::sleep(Duration::from_millis(r)); nap = Duration::from_millis(1) } else { nap = Duration::from_millis(r) }
     }

@@ -8,14 +8,14 @@ use crate::ui::*;
 
 /// What this version brings, one short line each.
 const NEW: [(&str, &str); 9] = [
-    ("rocket", "A New Name: SimpleOS 27"),
-    ("newspaper", "News From Your Country"),
-    ("brush", "Simple Paint, With Animation"),
-    ("alarm-clock", "Clock, With a Stopwatch for Games"),
-    ("monitor", "Displays: Size, Speed and Color"),
-    ("palette", "Every Other Look in the Theme Store"),
-    ("sliders-horizontal", "Settings in a New Order"),
-    ("film", "Videos With Glass Controls"),
+    ("gauge", "Find Out Where Your Ping Comes From"),
+    ("wifi", "Wi-Fi Stays Steady While You Play"),
+    ("rocket", "Speed Your PC Leaves Unused"),
+    ("moon", "Quicker to Start, and It Rests More"),
+    ("languages", "French and Russian"),
+    ("folder-open", "Archives That Unpack by Themselves"),
+    ("headphones", "Headphones and Simple Drop, from Beta 2"),
+    ("list", "Performance Explained in Full"),
     ("wrench", "Bug Fixes"),
 ];
 /// The best of alpha 1, for people who come from an older one.

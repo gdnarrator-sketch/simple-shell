@@ -384,12 +384,12 @@ pub fn stretch(n: &mut Node, w: f32, h: f32, all: bool) {
 fn face(w: &Words, k: f32) -> crate::gfx::F { crate::gfx::F(w.size * k, w.weight) }
 fn broken(w: &Words, room: f32) -> Vec<String> {
     let f = face(w, 1.);
-    w.text.split('\n').flat_map(|l| if l.is_empty() || room > 1e6 { vec![l.to_string()] } else { let v = crate::gfx::wrap(l, f, room.max(1.), 400); if v.is_empty() { vec![String::new()] } else { v } }).collect()
+    w.text.split('\n').flat_map(|l| if l.is_empty() || room > 1e6 { vec![l.to_string()] } else { let v = crate::gfx::raw_wrap(l, f, room.max(1.), 400); if v.is_empty() { vec![String::new()] } else { v } }).collect()
 }
 /// How much room words take.
 pub fn size_of(w: &Words, room: f32) -> (f32, f32) {
     let l = broken(w, room);
-    (l.iter().map(|s| crate::gfx::measure(s, face(w, 1.))).fold(1f32, f32::max).ceil(), (l.len() as f32 * w.size * w.line).ceil())
+    (l.iter().map(|s| crate::gfx::raw_measure(s, face(w, 1.))).fold(1f32, f32::max).ceil(), (l.len() as f32 * w.size * w.line).ceil())
 }
 
 // ---------------------------------------------------------------- drawing
@@ -466,7 +466,7 @@ impl Pen<'_> {
     }
     /// Writes words, turned with the shape they are in, or along a line.
     fn words(&self, p: &mut Pixmap, w: &Words, n: &Node, t: Transform, c: Rgba) {
-        use crate::gfx::{measure, r, Canvas, Col};
+        use crate::gfx::{raw_measure, r, Canvas, Col};
         let k = t.get_scale().0.max(0.001);
         let ink = Col(c[0], c[1], c[2], c[3]);
         if let Some(line) = w.along.and_then(|id| find(self.page, id).cloned()) {
@@ -480,14 +480,14 @@ impl Pen<'_> {
             let _ = base;
             let full: f32 = l.windows(2).map(|a| (a[1].0 - a[0].0).hypot(a[1].1 - a[0].1)).sum();
             let f = face(w, 1.);
-            let mut at = match w.align { 1 => (full - measure(&w.text, f)) / 2., 2 => full - measure(&w.text, f), _ => 0. }.max(0.);
+            let mut at = match w.align { 1 => (full - raw_measure(&w.text, f)) / 2., 2 => full - raw_measure(&w.text, f), _ => 0. }.max(0.);
             for ch in w.text.chars() {
                 let s = ch.to_string();
-                let a = measure(&s, f);
+                let a = raw_measure(&s, f);
                 let Some((x, y, d)) = along(&l, at + a / 2.) else { break };
                 let z = ((a + w.size) * k).ceil().max(2.);
                 let mut c = Canvas::new(z as u32, (w.size * 1.8 * k).ceil().max(2.) as u32, 1.);
-                c.text_at(w.size * k / 2., w.size * 1.3 * k, &s, face(w, k), ink);
+                c.raw_text_at(w.size * k / 2., w.size * 1.3 * k, &s, face(w, k), ink);
                 let q = t.pre_concat(Transform::from_translate(x, y)).pre_concat(Transform::from_rotate(d.to_degrees())).pre_concat(Transform::from_translate(-a / 2. - w.size / 2., -w.size * 1.3)).pre_concat(Transform::from_scale(1. / k, 1. / k));
                 p.draw_pixmap(0, 0, c.px.as_ref(), &PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, ..Default::default() }, q, None);
                 at += a
@@ -499,10 +499,10 @@ impl Pen<'_> {
         let (cw, chh) = (((n.w + 8.) * k).ceil().clamp(2., 6000.), ((n.h.max(l.len() as f32 * w.size * w.line) + w.size) * k).ceil().clamp(2., 6000.));
         let f = face(w, k);
         let put = |c: &mut Canvas, ox: f32, oy: f32| for (i, s) in l.iter().enumerate() {
-            let m = measure(s, f);
+            let m = raw_measure(s, f);
             let x = match w.align { 1 => (n.w * k - m) / 2., 2 => (n.w - pad) * k - m, _ => pad * k };
             let y = (pad + (i as f32 + 0.5) * w.size * w.line + w.size * 0.36) * k;
-            c.text_at(ox + x, oy + y, s, f, ink)
+            c.raw_text_at(ox + x, oy + y, s, f, ink)
         };
         if n.turn == 0. && t.kx == 0. && t.ky == 0. {
             // straight words are drawn where they are, so that their letters stay sharp

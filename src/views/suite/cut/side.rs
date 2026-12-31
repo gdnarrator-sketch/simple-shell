@@ -66,7 +66,7 @@ impl Cut {
             if m.sort != Sort::Photo { let s = short(m.secs); let f = F(10., SEMI); let b = r(p.right() - measure(&s, f) - 14., p.bottom() - 19., measure(&s, f) + 9., 15.); ui.c.rr(b, 5., Col::BLACK.a(0.6)); ui.c.text(b, &s, f, Col::WHITE, Al::C); }
             let used = self.p.ways().into_iter().filter_map(|w| self.p.lane(w)).flat_map(|l| &l.clips).any(|c| c.media() == Some(m.id));
             if used { ui.c.rr(r(p.x + 6., p.bottom() - 6., p.w - 12., 2.4), 1.2, th.accent) }
-            ui.c.text(r(c.x + 1., p.bottom() + 3., w, 18.), &fit(&m.name, F(11.2, MED), w - 2., true), F(11.2, MED), Col::WHITE.a(0.85), Al::L);
+            ui.c.text(r(c.x + 1., p.bottom() + 3., w, 18.), &fit(&crate::tongue::own(&m.name), F(11.2, MED), w - 2., true), F(11.2, MED), Col::WHITE.a(0.85), Al::L);
             let add = R::center(p.x + 15., p.y + 15., 22., 22.);
             if hot { ui.c.circle(add.cx(), add.cy(), 10., th.accent); ui.c.sym_w("plus", add.cx(), add.cy(), 12., Col::WHITE, 2.8) }
             let (id, m2) = (m.id, m.clone());

@@ -83,9 +83,12 @@ fn run(up: Tx, rx: mpsc::Receiver<Do>, end: Arc<AtomicBool>) {
             wait = Duration::from_secs(3600);
             continue;
         };
+        // the line belongs to the game
+        while super::shield::CALM.load(Relaxed) && !end.load(Relaxed) { std::thread::sleep(Duration::from_secs(1)) }
         let now = crate::clock::millis();
         let mut last = std::time::Instant::now() - Duration::from_secs(9);
         let r = d.sync(now, std::mem::take(&mut sure), &end, &mut |i, n, p| {
+            while super::shield::CALM.load(Relaxed) && !end.load(Relaxed) { std::thread::sleep(Duration::from_secs(1)) }
             if last.elapsed() > Duration::from_millis(400) {
                 last = std::time::Instant::now();
                 st.phase = Phase::Busy(i, n, p.into());

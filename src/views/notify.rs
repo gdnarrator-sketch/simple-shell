@@ -196,7 +196,7 @@ impl Notify {
         }
         let cw = (q.w - 24.) / 7.;
         let first_day = ui.cx.cfg.week_start as usize;
-        let days = ["S", "M", "T", "W", "T", "F", "S"];
+        let days = crate::tongue::week();
         for (i, d) in (0..7).map(|i| &days[(i + first_day) % 7]).enumerate() {
             ui.c.text(r(q.x + 12. + i as f32 * cw, q.y + 36., cw, 16.), d, F(10.5, SEMI), th.text2, Al::C);
         }

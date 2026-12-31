@@ -171,7 +171,7 @@ impl Cut {
     fn write_out(&mut self) {
         let f = out::FORMS.iter().find(|f| f.0 == self.want.form).unwrap();
         let Some(d) = home().filter(|d| std::fs::create_dir_all(d).is_ok()) else { return self.say("Your Movies folder can't be written to") };
-        let to = if f.2.is_empty() { (1..).map(|n| d.join(if n == 1 { format!("{} Pictures", self.p.name) } else { format!("{} Pictures {n}", self.p.name) })).find(|p| !p.exists()).unwrap() } else { crate::views::finder::unique(&d, &self.p.name, f.2) };
+        let to = if f.2.is_empty() { (1..).map(|n| d.join(if n == 1 { format!("{} Pictures", self.p.name) } else { format!("{} Pictures {n}", self.p.name) })).find(|p| !p.exists()).unwrap() } else { crate::views::finder::unique(&d, &crate::tongue::own(&self.p.name), f.2) };
         let st: Arc<out::State> = Default::default();
         let (p, w, s, t) = (self.p.clone(), self.want, st.clone(), to.clone());
         std::thread::spawn(move || {

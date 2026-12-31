@@ -92,7 +92,7 @@ impl Tool for Short {
             let on = doing.is_some_and(|d| d.0 == r0.id && r0.id > 0);
             ui.c.sym_w(if self.ideas { "plus" } else if on { "*square" } else { "*play" }, go.cx() + if self.ideas || on { 0. } else { 1. }, go.cy(), 13., Col::WHITE, 2.6);
             let low = if self.ideas { b.y + 52. } else { b.bottom() - 46. };
-            ui.c.text(r(b.x + 15., low, b.w - 30., 20.), &fit(&r0.name, F(15., SEMI), b.w - 30., false), F(15., SEMI), Col::WHITE, Al::L);
+            ui.c.text(r(b.x + 15., low, b.w - 30., 20.), &fit(&crate::tongue::own(&r0.name), F(15., SEMI), b.w - 30., false), F(15., SEMI), Col::WHITE, Al::L);
             if self.ideas {
                 ui.c.para(r(b.x + 15., low + 24., b.w - 30., 16.5), &r0.steps.iter().map(step_said).collect::<Vec<_>>().join(", then "), F(12., REG), Col::WHITE.a(0.88), 16.5, 4, Al::L);
             } else {

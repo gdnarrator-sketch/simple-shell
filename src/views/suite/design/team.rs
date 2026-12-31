@@ -46,6 +46,8 @@ impl Design {
             if !recs.is_empty() {
                 // a design that was empty here until now takes over the shared one entirely
                 if t.known.is_empty() && o.past.is_empty() && o.d.pages.iter().all(|p| p.nodes.is_empty()) { o.d.pages.clear() }
+                // what was drawn here a moment ago gets its layer first, or it would slide beneath everything else
+                if !o.d.pages.is_empty() { dz::records(&mut o.d, &mut t.places); }
                 for (k, v) in &recs { if v.is_null() { t.known.remove(k); } else { t.known.insert(k.clone(), v.clone()); } }
                 let mut l = std::mem::take(&mut t.late);
                 l.retain(|x| !recs.iter().any(|r| r.0 == x.0));
@@ -145,7 +147,7 @@ impl Design {
             let l = [(x, y), (x + 5., y + 15.), (x + 8., y + 9.), (x + 14., y + 6.)];
             ui.c.poly(&l, c);
             ui.c.line(&[l[0], l[1], l[2], l[3], l[0]], 1.3, Col::WHITE);
-            let n = fit(&p.name, F(11., MED), 130., false);
+            let n = fit(&crate::tongue::own(&p.name), F(11., MED), 130., false);
             let b = r(x + 11., y + 15., measure(&n, F(11., MED)) + 14., 19.);
             ui.c.rr(b, 9.5, c);
             ui.c.text(b, &n, F(11., MED), Col::WHITE, Al::C);

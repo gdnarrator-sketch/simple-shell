@@ -508,9 +508,9 @@ impl Post {
             ui.c.text(r(e, b.y + 8., tw + 4., 18.), &t, F(11.6, REG), soft, Al::L);
             for (s, y) in [("paperclip", m.clip), ("*flag", m.star), ("reply", m.answered)] { if y { e -= 17.; ui.c.sym_w(s, e + 7., b.y + 17., 11.5, if s == "*flag" { rgb(0xf2992e) } else { soft }, 2.2) } }
             let w = e - b.x - 36.;
-            ui.c.text(r(b.x + 28., b.y + 6.5, w, 19.), &fit(who, F(13.4, BOLD), w, false), F(13.4, BOLD), ink, Al::L);
+            ui.c.text(r(b.x + 28., b.y + 6.5, w, 19.), &fit(&crate::tongue::own(who), F(13.4, BOLD), w, false), F(13.4, BOLD), ink, Al::L);
             let w = b.w - 40.;
-            ui.c.text(r(b.x + 28., b.y + 25., w, 17.), &fit(if m.title.is_empty() { "No subject" } else { &m.title }, F(12., MED), w, false), F(12., MED), ink, Al::L);
+            ui.c.text(r(b.x + 28., b.y + 25., w, 17.), &fit(&if m.title.is_empty() { "No subject".into() } else { crate::tongue::own(&m.title) }, F(12., MED), w, false), F(12., MED), ink, Al::L);
             ui.c.para(r(b.x + 28., b.y + 42.5, w, 14.2), if m.start.trim().is_empty() { if m.start.is_empty() { "" } else { "This message has no text." } } else { &m.start }, F(11.6, REG), soft, 14.2, 2, Al::L);
             if k.clicked && !on {
                 (self.pick, self.sum) = (Some(m.uid), None);
@@ -597,11 +597,11 @@ impl Post {
         let f = F(14.2, REG);
         let lh = 21.5;
         // long letters are cut into lines once and kept
-        let text: Vec<String> = l.text.split('\n').flat_map(|p| if p.is_empty() { vec![String::new()] } else { wrap(p, f, w, 4000) }).collect();
+        let text: Vec<String> = l.text.split('\n').flat_map(|p| if p.is_empty() { vec![String::new()] } else { wrap(&crate::tongue::own(p), f, w, 4000) }).collect();
         let links: Vec<&(String, String)> = l.links.iter().take(40).collect();
-        let title = if m.title.is_empty() { "No subject" } else { &m.title };
+        let title = &*if m.title.is_empty() { "No subject".into() } else { crate::tongue::own(&m.title) };
         let tl = wrap(title, F(12.8, MED), w - 42., 4).len() as f32;
-        let sum: Vec<String> = self.sum.iter().filter(|s| s.0 == m.uid).flat_map(|s| s.1.iter()).flat_map(|s| wrap(s, F(12.8, REG), w - 32., 6).into_iter().enumerate().map(|(i, t)| if i == 0 { format!("•  {t}") } else { format!("    {t}") })).collect();
+        let sum: Vec<String> = self.sum.iter().filter(|s| s.0 == m.uid).flat_map(|s| s.1.iter()).flat_map(|s| wrap(&crate::tongue::own(s), F(12.8, REG), w - 32., 6).into_iter().enumerate().map(|(i, t)| if i == 0 { crate::tongue::own(&format!("•  {t}")).into_owned() } else { crate::tongue::own(&format!("    {t}")).into_owned() })).collect();
         let short = self.sum.as_ref().is_some_and(|s| s.0 == m.uid);
         let sh = if short { 50. + sum.len().max(1) as f32 * 18. } else { 0. };
         let ch = if l.clips.is_empty() { 0. } else { (l.clips.len() as f32 / 2.).ceil() * 50. + 14. };
@@ -650,7 +650,7 @@ impl Post {
             let k = ui.click(hid("po-clip", i), b);
             ui.c.rr(b, 9., th.text.a(if k.hover { 0.10 } else { 0.055 }));
             ui.c.sym_w(if c.kind.starts_with("image/") { "image" } else { "file-text" }, b.x + 20., b.cy(), 18., th.accent, 1.8);
-            ui.c.text(r(b.x + 38., b.y + 5., b.w - 76., 17.), &fit(&c.name, F(12.5, MED), b.w - 76., true), F(12.5, MED), th.text, Al::L);
+            ui.c.text(r(b.x + 38., b.y + 5., b.w - 76., 17.), &fit(&crate::tongue::own(&c.name), F(12.5, MED), b.w - 76., true), F(12.5, MED), th.text, Al::L);
             ui.c.text(r(b.x + 38., b.y + 21., b.w - 70., 15.), &crate::plat::size_str(c.bytes.len() as u64), F(11., REG), th.text2, Al::L);
             ui.c.sym_w("download", b.right() - 20., b.cy(), 16., th.text2, 2.);
             if k.clicked {
@@ -680,7 +680,7 @@ impl Post {
                 let k = ui.click(hid("po-link", i), b);
                 if k.hover { ui.c.rr(b, 8., th.text.a(0.05)) }
                 let host = u.split('/').nth(2).unwrap_or(u.trim_start_matches("mailto:"));
-                ui.c.text(r(b.x + 8., b.y + 3., b.w - 16., 17.), &fit(t, F(12.8, MED), b.w - 16., false), F(12.8, MED), th.accent, Al::L);
+                ui.c.text(r(b.x + 8., b.y + 3., b.w - 16., 17.), &fit(&crate::tongue::own(t), F(12.8, MED), b.w - 16., false), F(12.8, MED), th.accent, Al::L);
                 ui.c.text(r(b.x + 8., b.y + 19., b.w - 16., 14.), &fit(host, F(11., REG), b.w - 16., true), F(11., REG), th.text2, Al::L);
                 if k.clicked {
                     if let Some(a) = u.strip_prefix("mailto:") {

@@ -165,7 +165,14 @@ impl Settings {
                 }
             }
             "Language & Region" => {
-                self.hero(ui, f, "SimpleOS speaks English for now. Languages, keyboards and formats of your apps are set in Windows.");
+                self.hero(ui, f, "The language SimpleOS speaks. Languages, keyboards and formats of your apps are set in Windows.");
+                let g = f.group(ui, &[46.])[0];
+                lab(ui, g, "Language", "");
+                let k = ["", "en", "fr", "ru"];
+                if let Some(i) = ui.segmented(hid("tongue", 0), r(g.right() - 380., g.cy() - 12., 380., 24.), &["Like Windows", "English", "Français", "Русский"], k.iter().position(|k| *k == c.tongue).unwrap_or(0), false) {
+                    c.tongue = k[i].into()
+                }
+                super::me::note(ui, f, "French and Russian are new. The tools of Simple Design, the helper in Simple Cut and a few longer explanations are still in English, and so is whatever people write themselves.");
             }
             "Sharing" => {
                 self.hero(ui, f, "Send files to devices nearby, and decide what others on your network can reach.");

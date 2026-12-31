@@ -150,7 +150,14 @@ pub fn calc(s: &str) -> Option<f64> {
 fn enc(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
+/// Files keep the names people gave them.
+fn named(h: &Hit) -> std::borrow::Cow<'_, str> { if h.file.is_some() { crate::tongue::folder(&h.title) } else { h.title.as_str().into() } }
+/// How well a name goes with what was typed, in English and in the language of the person.
 fn score(n: &str, q: &str) -> i32 {
+    let s = score_in(n, q);
+    if crate::tongue::english() || s == 0 { s } else { s.min(score_in(&crate::tongue::tr(n), q)) }
+}
+fn score_in(n: &str, q: &str) -> i32 {
     let n = n.to_lowercase();
     if n == q {
         0
@@ -357,7 +364,7 @@ impl Spotlight {
             ui.c.sym_w("search", q.x + 28., q.y + 28., 22., th.text.a(0.66), 2.1);
             ui.field(hid("spot", 0), r(q.x + 44., q.y + 8., q.w - 110., 40.), &mut self.q, "Spotlight Search", F(24., REG), true);
             if let (Some(h), false) = (self.hits.get(self.sel), self.q.is_empty()) {
-                let x = q.x + 51. + measure(&self.q, F(24., REG));
+                let x = q.x + 51. + raw_measure(&self.q, F(24., REG));
                 if h.title.to_lowercase() != self.q.to_lowercase() && x < q.right() - 240. {
                     ui.c.text(r(x + 6., q.y + 9., q.right() - x - 60., 40.), &format!("— {}", h.title), F(14., REG), th.text2, Al::L);
                 }
@@ -418,7 +425,7 @@ impl Spotlight {
                     } else {
                         ui.cx.icons.app(ui.c, &h.icon.0, &h.icon.1, &h.icon.2, ic, 1., st, dk)
                     }
-                    ui.c.para(r(p.x + 24., p.y + 212., p.w - 48., 24.), &h.title, F(18., REG), th.text, 24., 2, Al::C);
+                    ui.c.para(r(p.x + 24., p.y + 212., p.w - 48., 24.), &named(h), F(18., REG), th.text, 24., 2, Al::C);
                     ui.c.rect(r(p.x + 40., p.y + 274., p.w - 80., 0.7), th.text.a(0.12));
                     ui.c.text(r(p.x, p.y + 284., p.cx() - p.x - 6., 18.), "Kind", F(11.5, REG), th.text2, Al::Rt);
                     ui.c.text(r(p.cx() + 6., p.y + 284., 160., 18.), if h.sub.is_empty() { h.group.trim_end_matches('s') } else { &h.sub }, F(11.5, REG), th.text, Al::L);
@@ -546,7 +553,7 @@ impl Spotlight {
                 } else {
                     ui.cx.icons.app(ui.c, &h.icon.0, &h.icon.1, &h.icon.2, ic, 1., st, dk)
                 }
-                let w = ui.c.text(r(row.x + 50., row.y, row.w - 200., 40.), &h.title, F(14.5, if h.group == "Calculator" { SEMI } else { REG }), ink, Al::L);
+                let w = ui.c.text(r(row.x + 50., row.y, row.w - 200., 40.), &named(h), F(14.5, if h.group == "Calculator" { SEMI } else { REG }), ink, Al::L);
                 if !h.sub.is_empty() {
                     ui.c.text(r(row.x + 60. + w, row.y, (row.w - 70. - w).max(10.), 40.), &format!("— {}", h.sub), F(13., REG), if on { Col::WHITE.a(0.75) } else { th.text2 }, Al::L);
                 }

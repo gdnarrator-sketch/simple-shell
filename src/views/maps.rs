@@ -624,8 +624,8 @@ impl Maps {
                 }
                 ui.c.circle(b.x + 22., b.cy(), 13., th.accent);
                 ui.c.sym_w("map-pin", b.x + 22., b.cy(), 14., Col::WHITE, 2.2);
-                ui.c.text(r(b.x + 44., b.y + 6., b.w - 52., 18.), &x.name, F(13., SEMI), th.text, Al::L);
-                ui.c.text(r(b.x + 44., b.y + 23., b.w - 52., 16.), &x.sub, F(11.5, REG), th.text2, Al::L);
+                ui.c.text(r(b.x + 44., b.y + 6., b.w - 52., 18.), &crate::tongue::own(&x.name), F(13., SEMI), th.text, Al::L);
+                ui.c.text(r(b.x + 44., b.y + 23., b.w - 52., 16.), &crate::tongue::own(&x.sub), F(11.5, REG), th.text2, Al::L);
                 if e.clicked {
                     hit = Some(x.clone())
                 }
@@ -670,8 +670,8 @@ impl Maps {
             }
             ui.scroll_end(id, v, tot);
         } else if let Some(x) = self.here.clone() {
-            ui.c.text(r(p.x + 16., y, p.w - 32., 22.), &x.name, F(16., SEMI), th.text, Al::L);
-            ui.c.para(r(p.x + 16., y + 23., p.w - 32., 16.), &x.sub, F(12., REG), th.text2, 15., 2, Al::L);
+            ui.c.text(r(p.x + 16., y, p.w - 32., 22.), &crate::tongue::own(&x.name), F(16., SEMI), th.text, Al::L);
+            ui.c.para(r(p.x + 16., y + 23., p.w - 32., 16.), &crate::tongue::own(&x.sub), F(12., REG), th.text2, 15., 2, Al::L);
             let bw = (p.w - 28.) / 2.;
             if ui.button(hid("mway", 0), r(p.x + 10., y + 62., bw, 30.), "Directions", true) {
                 self.ways = true;

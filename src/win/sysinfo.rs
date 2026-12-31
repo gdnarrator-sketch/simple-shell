@@ -151,6 +151,32 @@ fn wlan<T>(f: impl FnOnce(HANDLE, &WLAN_INTERFACE_INFO) -> T) -> Option<T> {
         out
     }
 }
+/// Whether SimpleOS keeps the Wi-Fi steady for a game right now.
+static STEADY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Tells the Wi-Fi card not to look for other networks and not to doze. That holds until `loose`, or until SimpleOS
+/// is gone, whatever happens to it: Windows takes it back with the handle.
+pub fn steady() -> Option<isize> {
+    unsafe {
+        let (mut h, mut ver) = (HANDLE::default(), 0);
+        if WlanOpenHandle(2, None, &mut ver, &mut h) != 0 { return None }
+        let (mut l, mut any) = (std::ptr::null_mut(), false);
+        if WlanEnumInterfaces(h, None, &mut l) == 0 && !l.is_null() {
+            for i in std::slice::from_raw_parts((*l).InterfaceInfo.as_ptr(), (*l).dwNumberOfItems as usize).iter().filter(|i| i.isState == wlan_interface_state_connected) {
+                let (yes, no) = (1i32, 0i32);
+                any |= WlanSetInterface(h, &i.InterfaceGuid, wlan_intf_opcode_media_streaming_mode, 4, &yes as *const _ as *const _, None) == 0;
+                any |= WlanSetInterface(h, &i.InterfaceGuid, wlan_intf_opcode_background_scan_enabled, 4, &no as *const _ as *const _, None) == 0;
+            }
+            WlanFreeMemory(l as *const _);
+        }
+        if !any { WlanCloseHandle(h, None); return None }
+        STEADY.store(true, Relaxed);
+        Some(h.0 as isize)
+    }
+}
+pub fn loose(h: isize) {
+    STEADY.store(false, Relaxed);
+    unsafe { WlanCloseHandle(HANDLE(h as *mut _), None); }
+}
 /// The networks Windows has saved. They hardly ever change, so they are read once in a while.
 fn saved(h: HANDLE, g: &GUID) -> Vec<(String, String)> {
     static LAST: std::sync::Mutex<(Option<std::time::Instant>, Vec<(String, String)>)> = std::sync::Mutex::new((None, vec![]));
@@ -280,6 +306,8 @@ pub fn wifi_do(what: &str, tx: Tx) {
         let news = |tx: &Tx| { STALE.store(true, Relaxed); tx.send(Upd::Wifi(wifi())) };
         match k.as_str() {
             "scan" => {
+                // looking around costs a game a tenth of a second and more
+                if STEADY.load(Relaxed) { return news(&tx) }
                 wlan(|h, i| unsafe { WlanScan(h, &i.InterfaceGuid, None, None, None) });
                 // Windows takes up to four seconds
                 for _ in 0..4 { std::thread::sleep(Duration::from_millis(1100)); news(&tx) }
@@ -403,7 +431,7 @@ fn notes() -> Result<Vec<Note>> {
             let at = n.CreationTime()?.UniversalTime / 10_000_000 - 11_644_473_600;
             let m = (now - at).max(0) / 60;
             let time = match m { 0 => "now".into(), 1..=59 => format!("{m}m ago"), 60..=1439 => format!("{}h ago", m / 60), _ => format!("{}d ago", m / 1440) };
-            Ok(Note { id: n.Id()?, app, title: t.first().cloned().unwrap_or_default(), body: t.get(1..).unwrap_or(&[]).join("\n"), time })
+            Ok(Note { id: n.Id()?, app, title: t.first().map(|t| crate::tongue::own(t).into_owned()).unwrap_or_default(), body: crate::tongue::own(&t.get(1..).unwrap_or(&[]).join("\n")).into_owned(), time })
         })();
         if let Ok(x) = one {
             o.push(x)
@@ -531,7 +559,20 @@ fn load(prev: &mut (u64, u64)) -> f32 {
     }
 }
 /// Set while System Monitor is open; the process list is only read then.
-pub static WANT_PROCS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static WANT_PROCS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static PROCS: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+/// Whether somebody looks at the list of programs.
+pub fn want_procs(on: bool) {
+    if WANT_PROCS.swap(on, Relaxed) != on && on { if let Some(t) = PROCS.get() { t.unpark() } }
+}
+/// Sleeps, and much longer while a game has the PC to itself or while nobody has touched it for a minute.
+fn doze(ms: u64) {
+    let slow = || if super::watch::GAME.load(Relaxed) { 10 } else if super::idle() > Duration::from_secs(60) { 5 } else { 1 };
+    for n in 1.. {
+        std::thread::sleep(Duration::from_millis(ms));
+        if n >= slow() { return }
+    }
+}
 type Times = std::collections::HashMap<u32, u64>;
 fn procs(prev: &mut Times, dt: f64, cores: u32) -> Vec<Proc> {
     use windows::Win32::System::Diagnostics::ToolHelp::*;
@@ -613,6 +654,7 @@ fn kill(pid: u32, force: bool) {
 pub fn spawn(tx: Tx) {
     let t = tx.clone();
     std::thread::spawn(move || {
+        let _ = PROCS.set(std::thread::current());
         let mut prev = Times::new();
         let mut at = std::time::Instant::now();
         loop {
@@ -623,7 +665,7 @@ pub fn spawn(tx: Tx) {
                 std::thread::sleep(Duration::from_millis(1500))
             } else {
                 prev.clear();
-                std::thread::sleep(Duration::from_millis(250))
+                std::thread::park()
             }
         }
     });
@@ -660,7 +702,7 @@ pub fn spawn(tx: Tx) {
                 t.send(Upd::Drives(shellio::drives()));
             }
             n += 1;
-            std::thread::sleep(Duration::from_millis(1000));
+            doze(1000);
         }
     });
     // Network and display: these can be slow, so they get their own thread
@@ -677,7 +719,7 @@ pub fn spawn(tx: Tx) {
                 t.send(Upd::Bright(brightness()));
             }
             n += 1;
-            std::thread::sleep(Duration::from_secs(4));
+            doze(4000);
         }
     });
     // WinRT services
@@ -696,7 +738,7 @@ pub fn spawn(tx: Tx) {
                 tx.send(Upd::Bluetooth(b));
             }
             n += 1;
-            std::thread::sleep(Duration::from_millis(1200));
+            doze(1200);
         }
     });
 }

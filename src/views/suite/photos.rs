@@ -410,7 +410,7 @@ impl Tool for Photos {
             let y0 = y;
             y += h;
             if y < v.y || y0 > v.bottom() { continue }
-            ui.c.text(r(v.x + 18., y0 + 12., v.w, 26.), &b.0, F(17., BOLD), th.text, Al::L);
+            ui.c.text(r(v.x + 18., y0 + 12., v.w, 26.), &crate::tongue::own(&b.0), F(17., BOLD), th.text, Al::L);
             for i in b.1..b.2 {
                 let j = i - b.1;
                 let q = r(v.x + 16. + (j as f32 % n) * (c + 4.), y0 + 42. + (j as f32 / n).floor() * (c + 4.), c, c);

@@ -151,7 +151,7 @@ fn notes(ui: &mut Ui, q: R) -> f32 {
         return q.h;
     }
     for n in &list {
-        let lines = wrap(&n.body, F(12.5, REG), q.w - 72., 3).len().max(1) as f32;
+        let lines = wrap(&crate::tongue::own(&n.body), F(12.5, REG), q.w - 72., 3).len().max(1) as f32;
         let b = r(q.x, y, q.w, 44. + lines * 16.);
         if b.bottom() > q.bottom() {
             break;
@@ -163,7 +163,7 @@ fn notes(ui: &mut Ui, q: R) -> f32 {
         ui.cx.icons.app(ui.c, &app.key, &app.name, &app.path, r(b.x + 10., b.y + 11., 34., 34.), 1., st, dk);
         ui.c.text(r(b.x + 54., b.y + 9., b.w - 120., 18.), if n.title.is_empty() { &n.app } else { &n.title }, F(13., SEMI), th.text, Al::L);
         ui.c.text(r(b.x + 54., b.y + 9., b.w - 64., 18.), if resp.hover { "Dismiss" } else { &n.time }, F(11., REG), th.text2, Al::Rt);
-        ui.c.para(r(b.x + 54., b.y + 28., b.w - 72., 16.), &n.body, F(12.5, REG), th.text2, 16., 3, Al::L);
+        ui.c.para(r(b.x + 54., b.y + 28., b.w - 72., 16.), &crate::tongue::own(&n.body), F(12.5, REG), th.text2, 16., 3, Al::L);
         if resp.clicked {
             ui.cx.sys.notes.retain(|x| x.id != n.id);
             ui.cx.send(Cmd::DismissNote(n.id))
@@ -176,7 +176,7 @@ fn widgets(ui: &mut Ui, x: f32, mut y: f32, w: f32) {
     let th = ui.cx.th.clone();
     for wd in ui.cx.sys.plug.iter().filter_map(|o| o.widget.clone()).collect::<Vec<_>>() {
         ui.c.rect(r(x, y, w, 1.), th.sep);
-        ui.c.text(r(x, y + 7., w, 18.), &wd.title, F(12.5, SEMI), th.text, Al::L);
+        ui.c.text(r(x, y + 7., w, 18.), &crate::tongue::own(&wd.title), F(12.5, SEMI), th.text, Al::L);
         for (i, (a, b)) in wd.lines.iter().enumerate() {
             let l = r(x, y + 26. + i as f32 * 20., w, 20.);
             ui.c.text(l, a, F(12.5, REG), th.text2, Al::L);
@@ -376,7 +376,7 @@ fn tray7(ui: &mut Ui, q: R) {
                 ui.c.rr_grad(b, 3., rgb(0xebf4fd).a(if th.dark { 0.15 } else { 1. }), rgb(0xd4e8fc).a(if th.dark { 0.15 } else { 1. }), false);
                 ui.c.stroke(b, 3., 1., rgb(0xb8d6fb))
             }
-            ui.c.text(r(b.x + 10., b.y, 150., b.h), &n.ssid, F(12.5, if n.connected { SEMI } else { REG }), th.text, Al::L);
+            ui.c.text(r(b.x + 10., b.y, 150., b.h), &crate::tongue::own(&n.ssid), F(12.5, if n.connected { SEMI } else { REG }), th.text, Al::L);
             if n.connected {
                 ui.c.text(r(b.x, b.y, b.w - 32., b.h), "Connected", F(12., SEMI), th.text, Al::Rt)
             } else {

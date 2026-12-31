@@ -672,7 +672,7 @@ impl Clock {
                 let (x, w) = (p.x + 24., p.w - 48.);
                 let mut y = p.y + 164.;
                 ui.c.text(r(x, y, 100., 30.), "Repeat", F(13., REG), th.text, Al::L);
-                for (i, n) in ["S", "M", "T", "W", "T", "F", "S"].iter().enumerate() {
+                for (i, n) in crate::tongue::week().iter().enumerate() {
                     let k = r(p.right() - 24. - (7 - i) as f32 * 32. + 4., y + 1., 28., 28.);
                     let on = a.days >> i & 1 == 1;
                     if ui.click(hid("ck-day", i), k).clicked { a.days ^= 1 << i }

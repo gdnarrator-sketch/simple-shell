@@ -40,6 +40,7 @@ const POWER: &[(&str, u128, u128)] = &[
     ("boost", 0x54533251_82be_4824_96c1_47b60b740d00, 0xbe337238_0d82_4146_a960_4f3749d470c7),
     ("mincpu", 0x54533251_82be_4824_96c1_47b60b740d00, 0x893dee8e_2bef_41e0_89c6_b55d0929964c),
     ("disksleep", 0x0012ee47_9041_4b5d_9b77_535fba8b1442, 0x6738e2c4_e8a5_4a42_b16a_e040e769756e),
+    ("wifisave", 0x19cbb8fa_5279_450e_9fac_8a3d5fedd0c1, 0x12bbebe6_58d6_4636_95bb_3217ef867c1a),
     ("linksleep", 0x501a4d13_42af_4429_9fd1_a8218c268e20, 0xee12f906_d277_404b_b6da_e5fa1a576df5),
 ];
 fn power(k: &str, n: &str) -> Option<(GUID, GUID, GUID)> {
@@ -151,6 +152,11 @@ fn regs(id: &str) -> Vec<Reg> {
             .filter(|k| ["DhcpIPAddress", "IPAddress"].iter().any(|n| matches!(read(HKEY_LOCAL_MACHINE, k, n), Val::S(a) if !a.is_empty() && a != "0.0.0.0")))
             .flat_map(|k| [pc(&k, "TcpAckFrequency", D(1), Gone), pc(&k, "TCPNoDelay", D(1), Gone)])
             .collect(),
+        // each maker names its savings differently; only what a card already has is touched
+        "nicbatch" => cards(&["*InterruptModeration"]).into_iter().map(|(k, n)| pc(&k, n, s("1"), s("0"))).collect(),
+        "cablesave" => cards(&["*EEE", "EEELinkAdvertisement", "EnableGreenEthernet", "GreenEthernet", "GigaLite", "PowerSavingMode", "AdvancedEEE"]).into_iter().map(|(k, n)| pc(&k, n, s("1"), s("0"))).collect(),
+        "nicsleep" => cards(&[""]).into_iter().map(|(k, _)| pc(&k, "PnPCapabilities", D(0), D(24))).collect(),
+        "bgdown" => vec![pc("SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization", "DOPercentageMaxBackgroundBandwidth", Gone, D(20))],
         "throttle" => vec![pc(MEDIA, "NetworkThrottlingIndex", D(u32::MAX), D(10))],
         "p2p" => vec![pc("SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization", "DODownloadMode", Gone, D(0))],
         "bgapps" => vec![me("Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", "GlobalUserDisabled", D(0), D(1))],
@@ -180,9 +186,9 @@ fn regs(id: &str) -> Vec<Reg> {
         "restartapps" => vec![me("Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon", "RestartApps", D(1), D(0))],
         "hiber" => vec![pc("SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "HiberbootEnabled", D(1), D(0))],
         "endtasks" => vec![me(DESK, "AutoEndTasks", s("1"), s("0"))],
-        "parking" | "usbsleep" | "linksleep" | "epp" | "boost" | "mincpu" | "disksleep" => {
+        "parking" | "usbsleep" | "linksleep" | "epp" | "boost" | "mincpu" | "disksleep" | "wifisave" => {
             let k = format!("power|{:032x}", plan().map_or(0, |p| p.to_u128()));
-            let (n, on, off) = match id { "parking" => ("parking", 10, 100), "usbsleep" => ("usbsleep", 1, 0), "epp" => ("epp", 0, 33), "boost" => ("boost", 2, 1), "mincpu" => ("mincpu", 100, 5), "disksleep" => ("disksleep", 1200, 0), _ => ("linksleep", 1, 0) };
+            let (n, on, off) = match id { "parking" => ("parking", 10, 100), "usbsleep" => ("usbsleep", 1, 0), "epp" => ("epp", 0, 33), "boost" => ("boost", 2, 1), "mincpu" => ("mincpu", 100, 5), "disksleep" => ("disksleep", 1200, 0), "wifisave" => ("wifisave", 2, 0), _ => ("linksleep", 1, 0) };
             vec![me(&k, n, D(on), D(off))]
         }
         "foldertypes" => vec![me("Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\\AllFolders\\Shell", "FolderType", Gone, s("NotSpecified"))],
@@ -263,6 +269,15 @@ fn regs(id: &str) -> Vec<Reg> {
         _ => vec![],
     }
 }
+/// Network cards that are really there, each with those of these values it has. An empty name fits every card.
+fn cards(names: &[&'static str]) -> Vec<(String, &'static str)> {
+    const NET: &str = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}";
+    subkeys(NET).into_iter().filter(|k| k.len() == 4).map(|k| format!("{NET}\\{k}"))
+        // the bit for hardware, as opposed to VPNs and virtual switches
+        .filter(|k| matches!(read(HKEY_LOCAL_MACHINE, k, "Characteristics"), Val::D(c) if c & 4 != 0))
+        .flat_map(|k| names.iter().filter(|n| n.is_empty() || matches!(read(HKEY_LOCAL_MACHINE, &k, n), Val::S(_))).map(|n| (k.clone(), *n)).collect::<Vec<_>>())
+        .collect()
+}
 fn service(n: &str) -> String {
     format!("SYSTEM\\CurrentControlSet\\Services\\{n}")
 }
@@ -286,6 +301,8 @@ fn state(id: &str) -> Option<bool> {
         "windowed" => win11.then(|| matches!(now(0), Val::S(s) if s.contains(DX_ON))),
         "mouse" => Some(now(0) != Val::S("0".into())),
         "nagle" => (!r.is_empty()).then(|| r.iter().all(|x| read(HKEY_LOCAL_MACHINE, &x.key, x.name) == Val::D(1))),
+        "nicbatch" | "cablesave" => Some((0..r.len()).any(|i| now(i) != Val::S("0".into()))),
+        "nicsleep" => Some((0..r.len()).any(|i| !matches!(now(i), Val::D(v) if v & 16 != 0))),
         "throttle" => Some(now(0) == Val::D(u32::MAX)),
         "p2p" => {
             let user = read(HKEY_USERS, "S-1-5-20\\Software\\Microsoft\\Windows\\CurrentVersion\\DeliveryOptimization\\Settings", "DownloadMode");
@@ -299,7 +316,7 @@ fn state(id: &str) -> Option<bool> {
         // numbers in between count as what they are closer to
         "menudelay" => Some(match now(0) { Val::S(v) => v.parse::<u32>().unwrap_or(400) > 150, _ => true }),
         "parking" => match now(0) { Val::D(v) => Some(v < 100), _ => None },
-        "usbsleep" | "linksleep" => match now(0) { Val::D(v) => Some(v > 0), _ => None },
+        "usbsleep" | "linksleep" | "wifisave" => match now(0) { Val::D(v) => Some(v > 0), _ => None },
         "epp" => match now(0) { Val::D(v) => Some(v <= 10), _ => None },
         "boost" => match now(0) { Val::D(v) => Some(v == 2), _ => None },
         "mincpu" => match now(0) { Val::D(v) => Some(v >= 90), _ => None },
@@ -411,6 +428,14 @@ fn settle(ids: &[(&'static str, bool)]) {
 fn look() -> Vec<(&'static str, bool)> {
     ALL.iter().filter_map(|t| state(t.id).map(|s| (t.id, s))).collect()
 }
+fn memory() -> Vec<crate::spare::Stick> {
+    unsafe {
+        let n = GetSystemFirmwareTable(RSMB, 0, None);
+        let mut b = vec![0u8; n as usize];
+        if n < 8 || GetSystemFirmwareTable(RSMB, 0, Some(&mut b)) < 8 { return vec![] }
+        crate::spare::sticks(&b[8..])
+    }
+}
 /// Reads everything on a thread of its own.
 pub fn survey(tx: Tx) {
     std::thread::spawn(move || {
@@ -422,6 +447,8 @@ pub fn survey(tx: Tx) {
         }
         let ram = m.ullTotalPhys as f32 / (1u64 << 30) as f32;
         let (gpu, mb) = super::gpu::card().unwrap_or_default();
+        let mem = memory();
+        tx.send(Upd::Screens(super::display::read()));
         let low = perf::low(ram, super::sysinfo::cores(), &gpu, mb);
         tx.send(Upd::Perf(Box::new(move |p: &mut Perf| {
             p.read = true;
@@ -429,7 +456,8 @@ pub fn survey(tx: Tx) {
             p.ram_gb = ram;
             p.gpu = gpu;
             p.gpu_mb = mb;
-            p.low = low
+            p.low = low;
+            p.mem = mem
         })))
     });
 }
@@ -503,8 +531,10 @@ const FAST: GUID = GUID::from_u128(0x8c5e7fda_e8bf_4a96_9a85_a6e23a8c635c);
 struct Game {
     proc: Option<(isize, u32)>,
     plan: Option<GUID>,
+    /// Wi-Fi stays as it is as long as this is open
+    air: Option<isize>,
 }
-static GAME: std::sync::Mutex<Game> = std::sync::Mutex::new(Game { proc: None, plan: None });
+static GAME: std::sync::Mutex<Game> = std::sync::Mutex::new(Game { proc: None, plan: None, air: None });
 fn plan_file() -> PathBuf {
     crate::config::dir().join("power-plan.txt")
 }
@@ -533,7 +563,7 @@ fn manners(low: bool) {
 /// Windows may slow down programs it takes for background ones. The desktop isn't one of them.
 pub fn awake() { manners(false) }
 /// A game has taken the screen.
-pub fn start(window: isize, priority: bool, power: bool) {
+pub fn start(window: isize, priority: bool, power: bool, wifi: bool) {
     std::thread::spawn(move || unsafe {
         let mut g = GAME.lock().unwrap();
         if priority {
@@ -552,6 +582,7 @@ pub fn start(window: isize, priority: bool, power: bool) {
                 }
             }
         }
+        if wifi && g.air.is_none() { g.air = super::sysinfo::steady() }
         let mut st = SYSTEM_POWER_STATUS::default();
         let _ = GetSystemPowerStatus(&mut st);
         if power && g.plan.is_none() && st.ACLineStatus == 1 {
@@ -569,6 +600,7 @@ pub fn start(window: isize, priority: bool, power: bool) {
 pub fn stop() {
     let mut g = GAME.lock().unwrap_or_else(|e| e.into_inner());
     manners(false);
+    if let Some(a) = g.air.take() { super::sysinfo::loose(a) }
     unsafe {
         if let Some((h, was)) = g.proc.take() {
             let h = HANDLE(h as *mut _);
@@ -603,7 +635,7 @@ mod tests {
     }
     #[test]
     fn every_admin_tweak_and_only_those_touch_the_machine() {
-        for t in ALL.iter().filter(|t| !matches!(t.id, "nagle" | "quietservices")) {
+        for t in ALL.iter().filter(|t| !matches!(t.id, "nagle" | "quietservices" | "nicbatch" | "cablesave" | "nicsleep")) {
             let r = regs(t.id);
             assert!(!r.is_empty(), "{} has no values", t.id);
             assert!(r.iter().all(|r| r.machine == t.admin), "{} is on the wrong side", t.id);

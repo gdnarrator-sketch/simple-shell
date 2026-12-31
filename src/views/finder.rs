@@ -556,8 +556,8 @@ impl Finder {
         let hide = !cx.cfg.finder_extensions && !e.dir;
         let lnk = e.name.to_lowercase().ends_with(".lnk") || e.name.to_lowercase().ends_with(".url");
         match e.name.rsplit_once('.') {
-            Some((s, _)) if (hide || lnk) && !s.is_empty() => s.into(),
-            _ => e.name.clone(),
+            Some((s, _)) if (hide || lnk) && !s.is_empty() => crate::tongue::folder(s).into_owned(),
+            _ => crate::tongue::folder(&e.name).into_owned(),
         }
     }
     fn commit_rename(&mut self) {
@@ -1196,7 +1196,7 @@ impl Finder {
         if !narrow {
             rx -= 152.
         }
-        ui.c.text(r(x, tb.y, (rx - x).max(20.), tb.h), &self.names, F(15., BOLD), th.text.a(if ui.i.focused { 1. } else { 0.6 }), Al::L);
+        ui.c.text(r(x, tb.y, (rx - x).max(20.), tb.h), &crate::tongue::folder(&self.names), F(15., BOLD), th.text.a(if ui.i.focused { 1. } else { 0.6 }), Al::L);
         out
     }
     fn side(&mut self, ui: &mut Ui, q: R, w: f32) {
@@ -1590,7 +1590,7 @@ impl Finder {
             let w = (v.right() - x).max(cw);
             let c = x + w / 2.;
             shelf::pic(ui, &e, R::center(c, v.y + 110., 150., 150.), th.accent);
-            ui.c.para(r(x + 14., v.y + 206., w - 28., 18.), &e.name, F(13.5, SEMI), th.text, 18., 2, Al::C);
+            ui.c.para(r(x + 14., v.y + 206., w - 28., 18.), &crate::tongue::folder(&e.name), F(13.5, SEMI), th.text, 18., 2, Al::C);
             ui.c.text(r(x + 14., v.y + 244., w - 28., 16.), &format!("{} - {}", kind(&e), plat::size_str(e.size)), F(11.5, REG), th.text2, Al::C);
             ui.c.text(r(x + 14., v.y + 262., w - 28., 16.), &when(e.time), F(11.5, REG), th.text2, Al::C);
         }
@@ -1736,7 +1736,7 @@ impl Finder {
         ui.c.rr(q, k, th.toolbar);
         ui.c.stroke(q, k, 0.6, th.sep);
         shelf::pic(ui, &e, r(q.x + 18., q.y + 18., 48., 48.), th.accent);
-        ui.c.para(r(q.x + 78., q.y + 20., q.w - 96., 17.), &e.name, F(13.5, SEMI), th.text, 17., 2, Al::L);
+        ui.c.para(r(q.x + 78., q.y + 20., q.w - 96., 17.), &crate::tongue::folder(&e.name), F(13.5, SEMI), th.text, 17., 2, Al::L);
         ui.c.rect(r(q.x + 18., q.y + 78., q.w - 36., 0.6), th.sep);
         let par = Path::new(&e.path).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
         let made = std::fs::metadata(&e.path).and_then(|m| m.created()).ok();

@@ -331,7 +331,7 @@ impl Paint {
             return;
         }
         x += 42.;
-        ui.c.text(r(x, q.y + 8., 300., 20.), &fit(&self.name, F(14.5, BOLD), 300., true), F(14.5, BOLD), th.text, Al::L);
+        ui.c.text(r(x, q.y + 8., 300., 20.), &fit(&crate::tongue::own(&self.name), F(14.5, BOLD), 300., true), F(14.5, BOLD), th.text, Al::L);
         let a = self.art.as_mut().unwrap();
         let sub = format!("{} × {}, {:.0} %", a.w, a.h, self.zoom * 100.);
         ui.c.text(r(x, q.y + 27., 300., 16.), &sub, F(11.5, REG), th.text2, Al::L);

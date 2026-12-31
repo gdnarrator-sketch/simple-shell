@@ -268,8 +268,8 @@ impl Tool for Passwords {
             let o = ui.click(hid("pw", x.id as usize), b);
             if on { ui.c.rr(b, 9., th.text.a(0.11)) } else if o.hover { ui.c.rr(b, 9., th.text.a(0.04)) }
             badge(ui, r(b.x + 9., b.cy() - 15., 30., 30.), &x.name);
-            ui.c.text(r(b.x + 49., b.y + 6., b.w - 74., 18.), &fit(&x.name, F(13.2, SEMI), b.w - 74., false), F(13.2, SEMI), th.text, Al::L);
-            ui.c.text(r(b.x + 49., b.y + 24., b.w - 74., 16.), &fit(&x.user, F(11.8, REG), b.w - 74., false), F(11.8, REG), th.text2, Al::L);
+            ui.c.text(r(b.x + 49., b.y + 6., b.w - 74., 18.), &fit(&crate::tongue::own(&x.name), F(13.2, SEMI), b.w - 74., false), F(13.2, SEMI), th.text, Al::L);
+            ui.c.text(r(b.x + 49., b.y + 24., b.w - 74., 16.), &fit(&crate::tongue::own(&x.user), F(11.8, REG), b.w - 74., false), F(11.8, REG), th.text2, Al::L);
             if self.worry(x).is_some() { ui.c.sym_w("triangle-alert", b.right() - 15., b.cy(), 13., rgb(0xf78a1d), 2.2) } else if x.star { ui.c.sym_w("*star", b.right() - 15., b.cy(), 12., rgb(0xf5b51b), 2.) }
             if o.clicked { self.pick = x.id; self.show = false }
         }
@@ -295,7 +295,7 @@ impl Tool for Passwords {
         let x0 = e.cx() - w / 2.;
         let mut y = e.y + 78.;
         badge(ui, r(x0, y, 56., 56.), &c.name);
-        ui.c.text(r(x0 + 72., y + 5., w - 110., 28.), &fit(&c.name, F(21., BOLD), w - 110., false), F(21., BOLD), th.text, Al::L);
+        ui.c.text(r(x0 + 72., y + 5., w - 110., 28.), &fit(&crate::tongue::own(&c.name), F(21., BOLD), w - 110., false), F(21., BOLD), th.text, Al::L);
         let when = plans::when(c.at / 1000 + crate::clock::zone(c.at / 1000) as i64).format("Changed %B %-d, %Y").to_string();
         ui.c.text(r(x0 + 72., y + 33., w - 110., 17.), &when, F(12., REG), th.text2, Al::L);
         let st = R::center(x0 + w - 14., y + 28., 30., 30.);
@@ -325,7 +325,7 @@ impl Tool for Passwords {
             if k.is_empty() { ui.c.para(r(q.x + 102., q.y + 13., q.w - 102., 18.), v, f, th.text, 18., 8, Al::L); continue }
             let o = ui.click(hid("pw-r", i), r(q.x + 96., q.y + 4., q.w - 96. - if *k == "pass" { 36. } else { 0. }, q.h - 8.));
             if o.hover { ui.c.rr(r(q.x + 94., q.y + 5., q.w - 94. + 4., q.h - 10.), 8., th.text.a(0.045)) }
-            ui.c.text(r(q.x + 102., q.y, q.w - 150., q.h), &fit(v, f, q.w - 150., true), f, if *k == "site" || *k == "code" { th.accent } else { th.text }, Al::L);
+            ui.c.text(r(q.x + 102., q.y, q.w - 150., q.h), &fit(&crate::tongue::own(v), f, q.w - 150., true), f, if *k == "site" || *k == "code" { th.accent } else { th.text }, Al::L);
             match *k {
                 "pass" => {
                     let e = R::center(q.right() - 12., q.cy(), 28., 28.);

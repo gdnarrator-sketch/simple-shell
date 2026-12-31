@@ -61,7 +61,7 @@ impl Settings {
         }
         if let Some(n) = &here {
             let q = g[1];
-            ui.c.text(r(q.x, q.y + 9., q.w - 190., 20.), &fit(&n.ssid, F(13., REG), q.w - 190., false), F(13., REG), th.text, Al::L);
+            ui.c.text(r(q.x, q.y + 9., q.w - 190., 20.), &fit(&crate::tongue::own(&n.ssid), F(13., REG), q.w - 190., false), F(13., REG), th.text, Al::L);
             ui.c.circle(q.x + 7., q.y + 37., 5., rgb(0x5fc95c));
             ui.c.text(r(q.x + 19., q.y + 27., 140., 20.), "Connected", F(13., REG), th.text2, Al::L);
             if ui.button(hid("wdet", 0), r(q.right() - 76., q.cy() - 12., 76., 24.), "Details…", false) { (self.more, self.card) = (true, 5) }
@@ -97,7 +97,7 @@ impl Settings {
                     let k = ui.click(hid(&n.ssid, 9), r(q.x - 6., q.y + 2., q.w - 26., q.h - 4.));
                     if k.hover { ui.c.rr(r(q.x - 6., q.y + 2., q.w + 12., q.h - 4.), 8., th.text.a(0.04)) }
                     if n.connected { ui.c.sym_w("check", q.x + 16., q.cy(), 13., th.text, 3.2) }
-                    ui.c.text(r(q.x + 30.5, q.y, q.w - 130., q.h), &fit(&n.ssid, F(13., REG), q.w - 130., false), F(13., REG), th.text, Al::L);
+                    ui.c.text(r(q.x + 30.5, q.y, q.w - 130., q.h), &fit(&crate::tongue::own(&n.ssid), F(13., REG), q.w - 130., false), F(13., REG), th.text, Al::L);
                     signs(ui, q.right() - 30., q.cy(), n.bars, n.secure);
                     let join = |me: &mut Settings, ui: &mut Ui| {
                         if n.known { ui.cx.send(go(format!("join:{}", n.ssid))) }
@@ -140,7 +140,7 @@ impl Settings {
         let n = w.nets.iter().find(|n| n.connected).cloned().unwrap_or(Net { ssid: w.ssid.clone(), bars: w.bars, ..Default::default() });
         let p = leaf(ui, q, 430., 300.);
         let mut f = Form { x: p.x + 20., w: p.w - 40., y: p.y + 18., top: p.y };
-        ui.c.text(r(f.x + 10., f.y, f.w, 24.), &fit(&n.ssid, F(15., BOLD), f.w - 20., false), F(15., BOLD), th.text, Al::L);
+        ui.c.text(r(f.x + 10., f.y, f.w, 24.), &fit(&crate::tongue::own(&n.ssid), F(15., BOLD), f.w - 20., false), F(15., BOLD), th.text, Al::L);
         f.y += 34.;
         let g = f.group(ui, &[38., 38., 38., 38.]);
         for (q, (a, b)) in g.iter().zip([("Status", if w.ssid.is_empty() { "Not Connected".to_string() } else { "Connected".into() }), ("Security", if n.kind.is_empty() { "Not known".into() } else { n.kind.clone() }), ("Signal", ["None", "Weak", "Fair", "Strong"][n.bars.min(3) as usize].into()), ("Wi-Fi MAC address", if w.mac.is_empty() { "Not known".into() } else { w.mac.clone() })]) {

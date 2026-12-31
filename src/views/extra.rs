@@ -30,7 +30,7 @@ impl Settings {
         }
         // ---- while playing
         f.head(ui, if p.gaming { "While a game is full screen: active now" } else { "While a game is full screen" });
-        let rows: &[f32] = if mac { &[46.] } else { &[46., 46., 46., 46.] };
+        let rows: &[f32] = if mac { &[46.] } else { &[46., 46., 46., 46., 46.] };
         let g = f.group(ui, rows);
         c.pause_in_games = sw(ui, g[0], "Stop drawing the shell", "The whole graphics card goes to the game", c.pause_in_games);
         if mac {
@@ -39,6 +39,12 @@ impl Settings {
         c.game_priority = sw(ui, g[1], "Give the game a higher priority", "And SimpleOS the lowest. Ends with the game", c.game_priority);
         c.game_power = sw(ui, g[2], "High performance power plan", "Only when plugged in. Your own plan comes back after", c.game_power);
         c.game_quiet = sw(ui, g[3], "Hold notifications", "From SimpleOS and its plugins", c.game_quiet);
+        c.game_wifi = sw(ui, g[4], "Keep Wi-Fi steady", "No search for other networks, which makes ping jump", c.game_wifi);
+        f.head(ui, "Ping");
+        let g = f.group(ui, &[46.])[0];
+        let said = ui.cx.sys.line.last.as_ref().map(|r| crate::line::words(r).remove(0).title);
+        if act(ui, g, "Find out where your ping comes from", &said.unwrap_or("Wi-Fi, router, provider or distance, and what helps".into()), "Open…") { ui.cx.send(Cmd::Settings("Network".into())) }
+        self.unused(ui, f);
         // ---- Windows' own settings
         if !p.read {
             f.head(ui, "Windows settings");
@@ -73,11 +79,12 @@ impl Settings {
                 return;
             }
             f.head(ui, name);
-            let g = f.group(ui, &vec![46.; rows.len()]);
-            for (q, t) in g.iter().zip(rows.drain(..)) {
+            let said: Vec<String> = rows.iter().map(|t| if t.admin { format!("{}. Asks for approval", t.sub.trim_end_matches('.')) } else { t.sub.to_string() }).collect();
+            let hs: Vec<f32> = said.iter().map(|s| tall_enough(ui, f.w - 22., s)).collect();
+            let g = f.group(ui, &hs);
+            for ((q, t), s) in g.iter().zip(rows.drain(..)).zip(said) {
                 let cur = p.is(t.id);
-                let s = if t.admin { format!("{} ·  Asks for approval", t.sub) } else { t.sub.to_string() };
-                let s = fit(&s, F(12., REG), q.w * 0.80, false);
+                let s = if q.h > 58. || th.fam == Fam::Mac && !th.prefs_grid { s } else { fit(&s, F(12., REG), q.w * 0.80, false) };
                 // a dot marks what still differs from the suggestion
                 if t.want.map_or(false, |w| w != cur) {
                     ui.c.circle(q.x - 7., q.cy() - 8., 2.6, th.accent)
@@ -117,12 +124,13 @@ impl Settings {
         }
     }
     fn switches(&mut self, ui: &mut Ui, f: &mut Form, l: &[&'static Tweak]) {
+        let th = ui.cx.th.clone();
         let p = ui.cx.sys.perf.clone();
-        let g = f.group(ui, &l.iter().map(|t| if t.sub.is_empty() && !t.admin { 40. } else { 46. }).collect::<Vec<_>>());
-        for (q, t) in g.iter().zip(l) {
+        let said: Vec<String> = l.iter().map(|t| match (t.sub, t.admin) { ("", true) => "Asks for approval".to_string(), (s, true) => format!("{}. Asks for approval", s.trim_end_matches('.')), (s, _) => s.to_string() }).collect();
+        let hs: Vec<f32> = said.iter().map(|s| tall_enough(ui, f.w - 22., s)).collect();
+        for ((q, t), s) in f.group(ui, &hs).iter().zip(l).zip(said) {
             let cur = p.is(t.id);
-            let s = match (t.sub, t.admin) { ("", true) => "Asks for approval".to_string(), (s, true) => format!("{s} ·  Asks for approval"), (s, _) => s.to_string() };
-            let s = fit(&s, F(12., REG), q.w * 0.80, false);
+            let s = if q.h > 58. || th.fam == Fam::Mac && !th.prefs_grid { s } else { fit(&s, F(12., REG), q.w * 0.80, false) };
             if sw(ui, *q, t.name, &s, cur) != cur && !p.busy {
                 ui.cx.send(Cmd::PerfSet(vec![(t.id, !cur)]))
             }

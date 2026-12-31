@@ -129,7 +129,7 @@ impl Tool for Games {
                     let c = [(0x5a6cf0, 0x2b2f7a), (0xf0653c, 0x7a2335), (0x2fa98a, 0x12424d), (0xb06cf5, 0x3c2080), (0x55606f, 0x20242c)][c];
                     ui.c.rr_grad(q, 10., rgb(c.0), rgb(c.1), false);
                     ui.c.sym_w("gamepad", q.cx(), q.cy() - 24., q.w * 0.34, Col::WHITE.a(0.8), 1.5);
-                    ui.c.para(r(q.x + 10., q.cy() + 14., q.w - 20., 19.), &g.name, F(14., BOLD), Col::WHITE, 19., 3, Al::C);
+                    ui.c.para(r(q.x + 10., q.cy() + 14., q.w - 20., 19.), &crate::tongue::own(&g.name), F(14., BOLD), Col::WHITE, 19., 3, Al::C);
                 }
             }
             if o.hover {
@@ -140,7 +140,7 @@ impl Tool for Games {
             }
             let love = self.b.love.contains(&g.id);
             if love { ui.c.sym_w("*heart", q.right() - 16., q.y + 16., 14., Col::WHITE, 2.) }
-            ui.c.text(r(q.x, q.bottom() + 8., q.w, 18.), &fit(&g.name, F(12.8, SEMI), q.w, false), F(12.8, SEMI), th.text, Al::L);
+            ui.c.text(r(q.x, q.bottom() + 8., q.w, 18.), &fit(&crate::tongue::own(&g.name), F(12.8, SEMI), q.w, false), F(12.8, SEMI), th.text, Al::L);
             ui.c.text(r(q.x, q.bottom() + 25., q.w, 15.), &if g.size > 0 { format!("{}  ·  {}", g.from, crate::plat::size_str(g.size)) } else { g.from.clone() }, F(11.4, REG), th.text2, Al::L);
             if o.right { here(ui, vec![Item::new(if love { "Remove from Favorites" } else { "Add to Favorites" }, todo("games", &format!("love:{}", g.id))), Item::new("Show in Finder", Cmd::Finder(g.dir.clone())).dis(g.dir.is_empty()), Item::sep(), Item::new(if self.b.hidden.contains(&g.id) { "Show Again" } else { "Hide" }, todo("games", &format!("hide:{}", g.id)))]) } else if o.clicked { let g = g.clone(); self.play(ui, &g) }
         }

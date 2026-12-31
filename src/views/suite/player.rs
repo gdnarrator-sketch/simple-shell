@@ -104,7 +104,7 @@ impl Films {
         } }
         if let Some((a, l, _)) = self.kept.at.get(&f.path) { let b = r(p.x + 9., p.bottom() - 9., p.w - 18., 3.4); ui.c.rr(b, 1.7, Col::WHITE.a(0.34)); ui.c.rr(r(b.x, b.y, (b.w * a / l.max(1.)).max(4.), b.h), 1.7, th.accent) }
         if o.hover { ui.c.circle(p.cx(), p.cy(), 22., Col::BLACK.a(0.45)); ui.c.ring(p.cx(), p.cy(), 22., 1., Col::WHITE.a(0.4)); ui.c.sym_w("*play", p.cx() + 1.5, p.cy(), 19., Col::WHITE, 1.) }
-        ui.c.text(r(q.x + 2., p.bottom() + 6., q.w - 4., 18.), &fit(&f.name, F(12.8, SEMI), q.w - 6., false), F(12.8, SEMI), Col::WHITE.a(0.94), Al::L);
+        ui.c.text(r(q.x + 2., p.bottom() + 6., q.w - 4., 18.), &fit(&crate::tongue::own(&f.name), F(12.8, SEMI), q.w - 6., false), F(12.8, SEMI), Col::WHITE.a(0.94), Al::L);
         ui.c.text(r(q.x + 2., p.bottom() + 23., q.w - 4., 16.), &crate::plat::size_str(f.size), F(11.4, REG), Col::WHITE.a(0.5), Al::L);
         if o.clicked { ui.cx.send(Cmd::App("movie".into(), f.path.clone())) }
         if o.right {
@@ -177,7 +177,7 @@ impl Films {
             ui.c.rr(b, 14., Col::WHITE.a(0.09));
             let d = j.done.load(Relaxed) as f32 / 10_000.;
             ui.c.sym_w("download", b.x + 26., b.cy(), 18., Col::WHITE, 2.);
-            ui.c.text(r(b.x + 50., b.y + 9., b.w - 150., 18.), &fit(&j.name.lock().unwrap(), F(12.8, SEMI), b.w - 170., false), F(12.8, SEMI), Col::WHITE, Al::L);
+            ui.c.text(r(b.x + 50., b.y + 9., b.w - 150., 18.), &fit(&crate::tongue::own(&j.name.lock().unwrap()), F(12.8, SEMI), b.w - 170., false), F(12.8, SEMI), Col::WHITE, Al::L);
             let t = r(b.x + 50., b.y + 36., b.w - 160., 5.);
             ui.c.rr(t, 2.5, Col::WHITE.a(0.18));
             ui.c.rr(r(t.x, t.y, (t.w * d).max(5.), 5.), 2.5, th.accent);
@@ -205,7 +205,7 @@ impl Films {
                 ui.c.pop();
                 let at = self.kept.at.get(&f.path).copied();
                 ui.c.text(r(b.x + 24., b.bottom() - 98., w, 18.), if at.is_some() { "GO ON WATCHING" } else { "NEWEST" }, F(11.2, BOLD), Col::WHITE.a(0.75), Al::L);
-                ui.c.text(r(b.x + 24., b.bottom() - 80., w - 200., 32.), &fit(&f.name, F(23., BOLD), w - 210., false), F(23., BOLD), Col::WHITE, Al::L);
+                ui.c.text(r(b.x + 24., b.bottom() - 80., w - 200., 32.), &fit(&crate::tongue::own(&f.name), F(23., BOLD), w - 210., false), F(23., BOLD), Col::WHITE, Al::L);
                 if let Some((a, l, _)) = at { let t = r(b.x + 24., b.bottom() - 34., (w - 48.) * 0.36, 4.); ui.c.rr(t, 2., Col::WHITE.a(0.35)); ui.c.rr(r(t.x, t.y, t.w * a / l.max(1.), 4.), 2., Col::WHITE); ui.c.text(r(t.right() + 10., t.y - 8., 120., 20.), &format!("{} left", long((l - a) as f64)), F(11.6, MED), Col::WHITE.a(0.8), Al::L); }
                 let c = (b.right() - 52., b.bottom() - 52.);
                 ui.c.circle(c.0, c.1, 27., Col::WHITE.a(if o.hover { 1. } else { 0.9 }));

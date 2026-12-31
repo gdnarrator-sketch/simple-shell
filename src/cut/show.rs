@@ -97,6 +97,7 @@ pub fn title(k: &Title, w: u32, h: u32, t: f32, len: f32, under: &Pixmap) -> Pix
     let mut c = Canvas::new(w, h, s);
     let f = F(k.size, k.weight);
     let words = if k.moves == 4 { let n = k.text.chars().count(); let n2 = ((t * 24.) as usize).min(n); k.text.chars().take(n2).collect::<String>() } else { k.text.clone() };
+    let _as_is = crate::tongue::as_is();
     let lines = |x: &str| -> Vec<String> { x.split('\n').flat_map(|l| if l.is_empty() { vec![String::new()] } else { wrap(l, f, vw * 0.9, 40) }).collect() };
     let full = lines(&k.text);
     let ls = lines(&words);

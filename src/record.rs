@@ -260,7 +260,7 @@ impl Canvas {
             Op::Circle(x, y, k, _) => self.bx(R::center(*x, *y, k * 2., k * 2.), 1.),
             Op::Ring(x, y, k, w, _) => self.bx(R::center(*x, *y, (k + w) * 2., (k + w) * 2.), 1.),
             Op::Sym(_, x, y, z, ..) => self.bx(R::center(*x, *y, *z, *z), 1.),
-            Op::Text(x, y, t, f, _) => self.bx(r(*x, y - f.0 * 1.15, measure(t, *f), f.0 * 1.6), f.0 * s * 0.35),
+            Op::Text(x, y, t, f, _) => self.bx(r(*x, y - f.0 * 1.15, raw_measure(t, *f), f.0 * 1.6), f.0 * s * 0.35),
             Op::Shadow(q, _, bl, dy, _) => {
                 let e = bl * s * 1.3 + 1.;
                 join(&self.bx(*q, e), &self.bx(q.off(0., *dy), e))
@@ -421,7 +421,7 @@ impl Canvas {
                 Op::Image(p, q, d, o) => c.image_px(p.px(), *q, *d, *o),
                 Op::Cover(p, q, d) => c.cover_px(p.px(), *q, *d),
                 Op::Sym(n, x, y, z, k, w) => c.sym_w(n, *x, *y, *z, *k, *w),
-                Op::Text(x, y, s, f, k) => c.text_at(*x, *y, s, *f, *k),
+                Op::Text(x, y, s, f, k) => c.raw_text_at(*x, *y, s, *f, *k),
                 Op::Shadow(q, d, b, y, k) => c.shadow(*q, *d, *b, *y, *k),
                 Op::Glass(q, d, b, g) => c.glass(*q, *d, b, *g),
                 Op::Veil(q, b, f) => c.veil(*q, b, *f),

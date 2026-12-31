@@ -164,8 +164,8 @@ fn paint(c: &mut Canvas, l: &[Mark], o: P, k: f32) {
                 // readable on anything
                 let back = if m.col.luma() > 0.6 { Col::BLACK } else { Col::WHITE };
                 let e = (w * 0.45).max(0.8);
-                for (dx, dy) in [(-e, 0.), (e, 0.), (0., -e), (0., e)] { c.text_at(a.0 + dx, a.1 + dy, s, f, back.a(0.55)) }
-                c.text_at(a.0, a.1, s, f, m.col)
+                for (dx, dy) in [(-e, 0.), (e, 0.), (0., -e), (0., e)] { c.raw_text_at(a.0 + dx, a.1 + dy, s, f, back.a(0.55)) }
+                c.raw_text_at(a.0, a.1, s, f, m.col)
             }
             What::Hide(s, p) => { let t = at((s.x, s.y)); c.image(p, r(t.0, t.1, s.w * k, s.h * k), 1.) }
         }
@@ -302,7 +302,7 @@ impl Markup {
         if let Some(m) = &self.draft { paint(ui.c, std::slice::from_ref(m), o, k) }
         if let Some(What::Text(p, t)) = self.typing.and_then(|t| self.now.marks.get(t)).map(|m| &m.what) {
             let f = F(self.now.marks[self.typing.unwrap()].wide * k * 6., BOLD);
-            let x = o.0 + p.0 * k + measure(t, f) + 2.;
+            let x = o.0 + p.0 * k + raw_measure(t, f) + 2.;
             ui.m.blink = true;
             if (ui.m.age * 1.6).fract() < 0.6 { ui.c.rect(r(x, o.1 + p.1 * k, 2., f.0 * 1.2), self.col()) }
         }

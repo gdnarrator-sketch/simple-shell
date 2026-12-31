@@ -83,7 +83,7 @@ impl Peek {
             let c = r(q.x + 6. + i as f32 * (w + 12.), q.y + 5., w + 12., q.h - 10.);
             let o = ui.click(hid("peek", *id as usize), c);
             if o.hover { ui.c.rr(c, 16., th.text.a(if o.held { 0.18 } else { 0.10 })) }
-            ui.c.text(r(c.x + 8., c.y + 1., c.w - if o.hover { 32. } else { 16. }, 22.), &fit(title, F(11.8, MED), c.w - if o.hover { 36. } else { 18. }, true), F(11.8, MED), th.text, Al::L);
+            ui.c.text(r(c.x + 8., c.y + 1., c.w - if o.hover { 32. } else { 16. }, 22.), &fit(&crate::tongue::own(title), F(11.8, MED), c.w - if o.hover { 36. } else { 18. }, true), F(11.8, MED), th.text, Al::L);
             let area = r(c.x + 6., c.y + TOP - 5., w, w * 0.62);
             match pic {
                 Some(p) => {
@@ -130,7 +130,7 @@ impl Peek {
             let w = h * 1.6;
             let a = R::center(x, y, w, h);
             let f = F(12.2, SEMI);
-            let name = fit(&title, f, 190., true);
+            let name = fit(&crate::tongue::own(&title), f, 190., true);
             let tw = measure(&name, f) + 22.;
             let t = r(if side > 0. { a.x - tw - 9. } else { a.right() + 9. }, y - 13., tw, 26.);
             let o = ui.click(hid("fan", id as usize), if side > 0. { r(t.x, a.y - 3., a.right() - t.x, a.h + 6.) } else { r(a.x, a.y - 3., t.right() - a.x, a.h + 6.) });

@@ -202,7 +202,7 @@ impl Finder {
         }
         ui.c.rect(r(q.x + 100., q.y + 10., 1., 12.), line);
         ui.c.sym_w("chevron-down", q.x + 92., q.y + 16., 9., th.text2, 2.6);
-        ui.c.text(r(q.x + 109., q.y, q.w - 270., 31.), &self.names, f, th.text.a(if ui.i.focused { 1. } else { 0.5 }), Al::L);
+        ui.c.text(r(q.x + 109., q.y, q.w - 270., 31.), &crate::tongue::folder(&self.names), f, th.text.a(if ui.i.focused { 1. } else { 0.5 }), Al::L);
         let out = ui.buttons(q, q.y + 15.5, ui.i.focused, true);
         // tabs
         let ty = q.y + 31.;
@@ -478,7 +478,7 @@ impl Finder {
                 "" => {}
                 _ => ui.cx.icons.file(ui.c, &x.to, &x.name, true, ic, th.accent),
             }
-            ui.c.text(r(ix + 20., b.y, b.right() - ix - 38., b.h), &x.name, F(12.5, REG), if seven && x.deep == 0. { rgb(0x1a3f7a).mix(th.text, if th.dark { 1. } else { 0. }) } else { th.text }, Al::L);
+            ui.c.text(r(ix + 20., b.y, b.right() - ix - 38., b.h), &crate::tongue::folder(&x.name), F(12.5, REG), if seven && x.deep == 0. { rgb(0x1a3f7a).mix(th.text, if th.dark { 1. } else { 0. }) } else { th.text }, Al::L);
             if !seven && x.deep > 0. && i < 6 {
                 ui.c.sym_w("pin", b.right() - 14., b.cy(), 10., th.text3.a(1.4), 2.)
             }
@@ -519,7 +519,7 @@ impl Finder {
         let t = r(q.x + 8., q.y + 8., 240f32.min(q.w * 0.4), 33.);
         ui.c.rr4(t, [8., 8., 0., 0.], bar);
         ui.cx.icons.file(ui.c, "", "", true, r(t.x + 10., t.cy() - 9., 17., 17.), th.accent);
-        ui.c.text(r(t.x + 34., t.y, t.w - 66., t.h), &self.names, F(12., REG), th.text, Al::L);
+        ui.c.text(r(t.x + 34., t.y, t.w - 66., t.h), &crate::tongue::folder(&self.names), F(12., REG), th.text, Al::L);
         let mut close = 0;
         if self.mini(ui, "tabx", r(t.right() - 28., t.cy() - 11., 22., 22.), "x", false) {
             close = 1
@@ -841,7 +841,7 @@ impl Finder {
             let b = r(v.x + 5., yy, v.w - 11., 29.);
             yy += 30.;
             if x.head {
-                ui.c.text(r(b.x + 6., b.y + 4., b.w, 22.), &x.name, F(12.5, BOLD), th.text, Al::L);
+                ui.c.text(r(b.x + 6., b.y + 4., b.w, 22.), &crate::tongue::folder(&x.name), F(12.5, BOLD), th.text, Al::L);
                 continue;
             }
             let resp = ui.click(hid("place", i), b);
@@ -854,7 +854,7 @@ impl Finder {
             }
             let ink = if on || drop { Col::WHITE } else { th.text };
             ui.c.sym_w(x.icon, b.x + 20., b.cy(), 16., ink.a(0.92), 1.9);
-            ui.c.text(r(b.x + 37., b.y, b.w - 40., b.h), &x.name, f, ink, Al::L);
+            ui.c.text(r(b.x + 37., b.y, b.w - 40., b.h), &crate::tongue::folder(&x.name), f, ink, Al::L);
         }
         ui.scroll_end(id, v, total);
         // status bar across the whole window
@@ -955,7 +955,7 @@ impl Finder {
             let b = r(v.x + 4., yy, v.w - 9., 28.);
             yy += 29.;
             if x.head {
-                ui.c.text(r(b.x + 6., b.y + 4., b.w, 22.), &x.name, F(12., REG), th.text2, Al::L);
+                ui.c.text(r(b.x + 6., b.y + 4., b.w, 22.), &crate::tongue::folder(&x.name), F(12., REG), th.text2, Al::L);
                 continue;
             }
             let resp = ui.click(hid("place", i), b);
@@ -969,7 +969,7 @@ impl Finder {
                 ui.c.stroke(b, 4., 1., th.accent.a(0.6))
             }
             ui.c.sym_w(x.icon, b.x + 16., b.cy(), 17., th.text.a(0.9), 1.7);
-            ui.c.text(r(b.x + 32., b.y, b.w - 36., b.h), &x.name, f, th.text, Al::L);
+            ui.c.text(r(b.x + 32., b.y, b.w - 36., b.h), &crate::tongue::folder(&x.name), f, th.text, Al::L);
         }
         ui.scroll_end(id, v, total);
         // status bar: summary, zoom, free space
@@ -1049,7 +1049,7 @@ impl Finder {
                     ui.c.rr(b, 9., if drop { th.accent.a(0.4) } else { th.text.a(if on { 0.11 } else { 0.06 }) })
                 }
                 ui.c.sym_w(x.icon, b.x + 20., b.cy(), 16.5, th.text.a(0.9), 2.1);
-                ui.c.text(r(b.x + 40., b.y, b.w - 48., b.h), &x.name, F(13.5, REG), th.text, Al::L);
+                ui.c.text(r(b.x + 40., b.y, b.w - 48., b.h), &crate::tongue::folder(&x.name), F(13.5, REG), th.text, Al::L);
             }
             ui.scroll_end(id, l, total);
         }

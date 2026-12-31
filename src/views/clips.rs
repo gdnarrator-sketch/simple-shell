@@ -103,7 +103,7 @@ impl Clips {
             let l = wrap(&c.label(), F(13., REG), tw, 2);
             let two = l.len() > 1;
             for (j, s) in l.iter().enumerate() {
-                ui.c.text(r(tx, row.y + if two { 3. } else { 9. } + j as f32 * 16., tw, 18.), s, F(13., REG), ink, Al::L);
+                ui.c.text(r(tx, row.y + if two { 3. } else { 9. } + j as f32 * 16., tw, 18.), &crate::tongue::own(s), F(13., REG), ink, Al::L);
             }
             let from = if c.app.is_empty() { clips::ago(c.at, now) } else { format!("{} · {}", c.app, clips::ago(c.at, now)) };
             ui.c.text(r(tx, row.bottom() - if two { 18. } else { 25. }, tw, 15.), &from, F(11., REG), dim, Al::L);

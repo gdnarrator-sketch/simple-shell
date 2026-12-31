@@ -28,6 +28,8 @@ mod drive;
 mod displays;
 #[path = "look.rs"]
 mod look;
+#[path = "line.rs"]
+mod line;
 #[path = "nets.rs"]
 mod nets;
 #[path = "renew.rs"]
@@ -280,12 +282,37 @@ fn lab(ui: &mut Ui, q: R, t: &str, sub: &str) {
         }
         return;
     }
+    // long words, as other languages have them, are written a little smaller before anything is cut off
+    let small = |s: &str, f: F, w: f32, least: f32| { let m = measure(s, f); if m > w { F((f.0 * w / m).max(least), f.1) } else { f } };
     if sub.is_empty() {
-        ui.c.text(r(q.x, q.y, q.w * 0.62, q.h), t, f, th.text, Al::L);
+        ui.c.text(r(q.x, q.y, q.w * 0.62, q.h), t, small(t, f, q.w * 0.62, 11.), th.text, Al::L);
     } else {
+        let s = F(if th.fam == Fam::Mac { 11. } else { 12. }, REG);
+        // a row that is taller has room for the whole explanation
+        let n = 1 + ((q.h - 46.) / 15.).max(0.) as usize;
+        if n > 1 && !(th.fam == Fam::Gnome && q.h < 60.) && measure(sub, s) > q.w * 0.80 {
+            let n = wrap(sub, s, q.w * 0.80, n).len();
+            let y = q.cy() - (17. + 15. * n as f32) / 2.;
+            ui.c.text(r(q.x, y, q.w * 0.78, 17.), t, f, th.text, Al::L);
+            ui.c.para(r(q.x, y + 17., q.w * 0.80, 15.), sub, s, th.text2, 15., n, Al::L);
+            return;
+        }
+        let f = small(t, f, q.w * 0.78, 11.);
+        if q.h >= 44. && measure(sub, s) > q.w * 0.80 * s.0 / 10.4 {
+            ui.c.text(r(q.x, q.cy() - 21., q.w * 0.78, 16.), t, f, th.text, Al::L);
+            ui.c.para(r(q.x, q.cy() - 5., q.w * 0.82, 12.5), sub, F(s.0 - 1.2, REG), th.text2, 12.5, 2, Al::L);
+            return;
+        }
         ui.c.text(r(q.x, q.cy() - 17., q.w * 0.78, 17.), t, f, th.text, Al::L);
-        ui.c.text(r(q.x, q.cy(), q.w * 0.80, 16.), sub, F(if th.fam == Fam::Mac { 11. } else { 12. }, REG), th.text2, Al::L);
+        ui.c.text(r(q.x, q.cy(), q.w * 0.80, 16.), sub, small(sub, s, q.w * 0.80, 10.4), th.text2, Al::L);
     }
+}
+/// How high a row must be to show all of its explanation. Styles that put it beside the switch keep one line.
+fn tall_enough(ui: &Ui, w: f32, sub: &str) -> f32 {
+    let th = form(ui);
+    if !matches!(th.fam, Fam::Mac | Fam::Gnome) || sub.is_empty() { return if sub.is_empty() { 40. } else { 46. } }
+    let n = wrap(sub, F(if th.fam == Fam::Mac { 11. } else { 12. }, REG), w * 0.80, 3).len().max(1);
+    46. + 15. * (n - 1) as f32
 }
 fn val(ui: &mut Ui, q: R, v: &str) {
     let c = ui.cx.th.text2;
@@ -351,8 +378,10 @@ fn sw(ui: &mut Ui, q: R, t: &str, sub: &str, v: bool) -> bool {
 }
 /// A labelled row with a button. True when pressed.
 fn act(ui: &mut Ui, q: R, t: &str, sub: &str, b: &str) -> bool {
-    lab(ui, q, t, sub);
     let w = (measure(b, F(13., REG)) + 28.).max(76.);
+    // the words end where the button begins
+    let room = (q.w - w - 8.) / 0.80;
+    lab(ui, if room < q.w && form(ui).fam != Fam::Plasma { r(q.x, q.y, room, q.h) } else { q }, t, sub);
     ui.button(hid(t, 84), r(q.right() - w, q.cy() - 12., w, 24.), b, false)
 }
 /// The small arrow that puts one setting back.
@@ -623,7 +652,7 @@ impl Settings {
         }
         let lv = r(p.x, y, p.w, p.bottom() - y - 4.);
         let sq = self.search.to_lowercase();
-        let rows: Vec<usize> = (0..PANES.len()).filter(|i| !(crate::plat::mac() && PANES[*i].0 == "Security")).filter(|i| if sq.is_empty() { general::parent(PANES[*i].0).is_none() && PANES[*i].0 != "Simple Account" } else { PANES[*i].0.to_lowercase().contains(&sq) }).collect();
+        let rows: Vec<usize> = (0..PANES.len()).filter(|i| !(crate::plat::mac() && PANES[*i].0 == "Security")).filter(|i| if sq.is_empty() { general::parent(PANES[*i].0).is_none() && PANES[*i].0 != "Simple Account" } else { PANES[*i].0.to_lowercase().contains(&sq) || crate::tongue::tr(PANES[*i].0).to_lowercase().contains(&sq) }).collect();
         let here = general::parent(PANES[self.pane].0).filter(|_| sq.is_empty()).map_or(self.pane, pane);
         // Ventura and Sonoma had another order than the ones after them
         let early = sq.is_empty() && matches!(th.look, Look::Ventura | Look::Sonoma);
@@ -1143,7 +1172,8 @@ impl Settings {
             ends(ui, b, q.y + 48., "Min", "Max")
         } else {
             ends(ui, b, q.y + 48., "Off", "Large");
-            ui.c.text(r(b.x + b.w * 0.12 - 4., q.y + 48., 60., 14.), "Small", small, th.text, Al::L);
+            let x = (b.x + b.w * 0.12 - 4.).max(b.x + measure("Off", small) + 9.);
+            ui.c.text(r(x, q.y + 48., 60., 14.), "Small", small, th.text, Al::L);
         }
         let dp = c.dock_pos;
         let name = |p: DockPos| match p { DockPos::Bottom => "Bottom", DockPos::Left => "Left", DockPos::Right => "Right" };
@@ -1502,6 +1532,7 @@ impl Settings {
                 val(ui, g[0], if on { "Connected" } else { "Not Connected" });
                 win_link(ui, g[1], "VPN", "", "ms-settings:network-vpn");
                 win_link(ui, g[2], "Network details", "", "ms-settings:network-status");
+                self.connection(ui, f);
             }
             "Battery" => {
                 let g = f.group(ui, &[40., 40.]);
@@ -1630,8 +1661,13 @@ impl Settings {
             "Finder" => {
                 let mac = th.fam == Fam::Mac;
                 let g = f.group(ui, if mac { &[38., 38., 54., 38.] } else { &[38., 38., 54.] });
-                let a = f.group(ui, &[46.])[0];
-                c.archives_own = sw(ui, a, "Open archives here", "ZIP, 7z, RAR and TAR open with SimpleOS's archiver", c.archives_own);
+                f.head(ui, "Archives");
+                let a = f.group(ui, if crate::plat::mac() { &[46.] } else { &[46., 46., 46.] });
+                c.archives_own = sw(ui, a[0], "Unpack with a double click", "ZIP, 7z, RAR and TAR, with SimpleOS's own archiver", c.archives_own);
+                if !crate::plat::mac() {
+                    c.unzip = sw(ui, a[1], "Unpack downloads automatically", "Only files from the internet, and not while you play", c.unzip);
+                    c.unzip_bin = sw(ui, a[2], "Then move the archive to the Trash", "Otherwise it stays beside what was in it", c.unzip_bin);
+                }
                 c.finder_extensions = sw(ui, g[0], "Show all filename extensions", "", c.finder_extensions);
                 c.finder_hidden = sw(ui, g[1], "Show hidden files", "", c.finder_hidden);
                 if mac {

@@ -211,7 +211,7 @@ fn ink(c: &mut Canvas, q: R, l: &[Mark], page: usize) {
     for m in l.iter().filter(|m| m.page == page) {
         let p: Vec<(f32, f32)> = m.at.iter().map(|a| (q.x + a.0 * q.w, q.y + a.1 * q.w)).collect();
         match m.kind {
-            2 => { let f = F(m.size * q.w, MED); let mut y = p[0].1; for l in m.text.lines() { c.text_at(p[0].0, y + f.0, l, f, rgb(m.hue)); y += f.0 * 1.3 } }
+            2 => { let f = F(m.size * q.w, MED); let mut y = p[0].1; for l in m.text.lines() { c.raw_text_at(p[0].0, y + f.0, l, f, rgb(m.hue)); y += f.0 * 1.3 } }
             k => { let col = if k == 0 { rgb(m.hue).a(0.38) } else { rgb(m.hue) }; if p.len() == 1 { c.circle(p[0].0, p[0].1, m.size * q.w / 2., col) } else if p.len() > 1 { c.line(&p, m.size * q.w, col) } }
         }
     }
@@ -448,11 +448,11 @@ impl Reader {
             let p = self.cover(&b.path);
             let g = c.inset(if o.hover { -2. } else { 0. });
             ui.c.shadow(g, 5., if o.hover { 13. } else { 9. }, 4., Col::BLACK.a(0.28));
-            match &p { Some(p) => ui.c.cover(p, g, 5.), None => { ui.c.rr_grad(g, 5., rgb(0xf3ede2), rgb(0xdfd3bf), false); ui.c.para(r(g.x + 14., g.y + 26., g.w - 28., 20.), &b.title, F(14.5, BOLD), rgb(0x54462f), 20., 5, Al::C); } }
+            match &p { Some(p) => ui.c.cover(p, g, 5.), None => { ui.c.rr_grad(g, 5., rgb(0xf3ede2), rgb(0xdfd3bf), false); ui.c.para(r(g.x + 14., g.y + 26., g.w - 28., 20.), &crate::tongue::own(&b.title), F(14.5, BOLD), rgb(0x54462f), 20., 5, Al::C); } }
             ui.c.stroke(g, 5., 0.6, Col::BLACK.a(0.16));
-            ui.c.text(r(c.x, c.bottom() + 9., c.w, 18.), &fit(&b.title, F(12.8, SEMI), c.w, false), F(12.8, SEMI), th.text, Al::L);
+            ui.c.text(r(c.x, c.bottom() + 9., c.w, 18.), &fit(&crate::tongue::own(&b.title), F(12.8, SEMI), c.w, false), F(12.8, SEMI), th.text, Al::L);
             let far = if b.pages > 1 { format!("{}%", ((b.page as f32 + b.part.min(1.)) / b.pages as f32 * 100.).min(100.).round()) } else { String::new() };
-            ui.c.text(r(c.x, c.bottom() + 26., c.w, 16.), &if b.by.is_empty() { far } else { format!("{far}  ·  {}", fit(&b.by, F(11.6, REG), c.w - 44., false)) }, F(11.6, REG), th.text2, Al::L);
+            ui.c.text(r(c.x, c.bottom() + 26., c.w, 16.), &if b.by.is_empty() { far } else { format!("{far}  ·  {}", fit(&crate::tongue::own(&b.by), F(11.6, REG), c.w - 44., false)) }, F(11.6, REG), th.text2, Al::L);
             if o.clicked { let p = b.path.clone(); self.start(&p, "") }
             if o.right { here(ui, vec![Item::new("Show in Finder", Cmd::Finder(Path::new(&b.path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())), Item::new("Take Off the Shelf", todo("reader", &format!("forget:{}", b.path)))]) }
         }
@@ -595,7 +595,7 @@ impl Reader {
                     for l in &self.b.sign { o.k.marks.push(Mark { page: i, kind: 1, hue: 0x14213d, size: 0.0028, at: l.iter().map(|a| (p.0 + (a.0 - x0) * z - 0.13, p.1 + (a.1 - y0) * z - 0.03)).collect(), text: String::new() }) }
                     o.tool = 0
                 }
-                5 => if let Some(j) = o.k.marks.iter().rposition(|m| m.page == i && if m.kind == 2 { let w = measure(&m.text, F(m.size * q.w, MED)) / q.w; p.0 > m.at[0].0 - 0.01 && p.0 < m.at[0].0 + w + 0.01 && p.1 > m.at[0].1 - 0.01 && p.1 < m.at[0].1 + 0.04 } else { m.at.windows(2).any(|s| near(p, s[0], s[1]) < m.size / 2. + 0.008) || m.at.len() == 1 && near(p, m.at[0], m.at[0]) < 0.015 }) { o.undo.push(o.k.marks.clone()); o.k.marks.remove(j); },
+                5 => if let Some(j) = o.k.marks.iter().rposition(|m| m.page == i && if m.kind == 2 { let w = measure(&crate::tongue::own(&m.text), F(m.size * q.w, MED)) / q.w; p.0 > m.at[0].0 - 0.01 && p.0 < m.at[0].0 + w + 0.01 && p.1 > m.at[0].1 - 0.01 && p.1 < m.at[0].1 + 0.04 } else { m.at.windows(2).any(|s| near(p, s[0], s[1]) < m.size / 2. + 0.008) || m.at.len() == 1 && near(p, m.at[0], m.at[0]) < 0.015 }) { o.undo.push(o.k.marks.clone()); o.k.marks.remove(j); },
                 _ => {}
             } }
             if let Some(d) = o.draw.as_mut().filter(|d| d.page == i && ui.i.down) {
@@ -664,7 +664,7 @@ impl Reader {
                         if let Some(p) = p { let k = (w / p.width() as f32).min(620. / p.height() as f32).min(1.); let h = p.height() as f32 * k; l.push((y, h, i, vec![])); y += h + 18. }
                     }
                     Block::Rule => { l.push((y, 24., i, vec![])); y += 34. }
-                    Block::Head(_, t) | Block::Para(t) | Block::Item(t) | Block::Quote(t) => { if matches!(x, Block::Head(..)) && y > 40. { y += z * 0.8 } let t = wrap(t, f, w - ind, 9999); let h = t.len() as f32 * lh; l.push((y, h, i, t)); y += h + gap }
+                    Block::Head(_, t) | Block::Para(t) | Block::Item(t) | Block::Quote(t) => { if matches!(x, Block::Head(..)) && y > 40. { y += z * 0.8 } let t = raw_wrap(t, f, w - ind, 9999); let h = t.len() as f32 * lh; l.push((y, h, i, t)); y += h + gap }
                 }
             }
             o.lay = Some((key, l, y + 90.));
@@ -691,7 +691,7 @@ impl Reader {
                 _ => {
                     if let Block::Quote(_) = x { ui.c.rr(r(x0 + 4., y, 3., *h), 1.5, ink.a(0.25)) }
                     if let Block::Item(_) = x { ui.c.circle(x0 + 9., y + lh / 2., 2.4, ink.a(0.7)) }
-                    for (n, t) in t.iter().enumerate() { let y = y + n as f32 * lh; if y > v.y - lh && y < v.bottom() { ui.c.text_at(x0 + ind, y + lh / 2. + f.0 * 0.36, t, f, ink.a(if matches!(x, Block::Quote(_)) { 0.8 } else { 1. })) } }
+                    for (n, t) in t.iter().enumerate() { let y = y + n as f32 * lh; if y > v.y - lh && y < v.bottom() { ui.c.raw_text_at(x0 + ind, y + lh / 2. + f.0 * 0.36, t, f, ink.a(if matches!(x, Block::Quote(_)) { 0.8 } else { 1. })) } }
                 }
             }
         }

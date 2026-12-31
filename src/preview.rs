@@ -511,7 +511,18 @@ fn film(out: &str, only: &str) {
         }
     }
 }
+/// Writes down which words had no translation, when it is over.
+struct Left;
+impl Drop for Left {
+    fn drop(&mut self) {
+        use std::io::Write;
+        if let (Ok(p), Ok(m)) = (std::env::var("SS_MISS"), simple_shell::tongue::MISSED.lock()) {
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) { for w in m.iter() { let _ = writeln!(f, "{}", w.replace('\n', "\\n")); } }
+        }
+    }
+}
 fn main() {
+    let _left = Left;
     let a: Vec<String> = std::env::args().collect();
     if let Some(c) = simple_shell::sse::chore(&a) {
         std::process::exit(c)
@@ -566,6 +577,7 @@ fn main() {
                     continue;
                 }
                 let mut cfg = Config { look, mode, ..Default::default() };
+                if let Ok(l) = std::env::var("SS_LANG") { simple_shell::tongue::set(&l, ""); simple_shell::tongue::MISS.store(true, std::sync::atomic::Ordering::Relaxed); cfg.tongue = l }
                 if matches!(scene, "island" | "notch") { cfg.finder_bar = Some(true) }
                 // a theme file to wear
                 if let Some(t) = std::env::var("SS_THEME").ok().and_then(|n| simple_shell::custom::load(&n)) {
@@ -603,6 +615,19 @@ fn main() {
                     continue;
                 }
                 cx.sys.perf = Perf { read: true, on: simple_shell::perf::ALL.iter().map(|t| (t.id, t.id == "p2p" || t.id == "tips" || t.id == "gamemode" || t.id == "mouse")).collect(), ram_gb: 16., gpu: "NVIDIA GeForce RTX 4060".into(), gpu_mb: 8192, ..Default::default() };
+                cx.sys.perf.mem = vec![simple_shell::spare::Stick { mb: 16384, able: 4800, runs: 4800, part: "F5-6000J3038F16G".into() }; 2];
+                // SS_LINE: a line in trouble, a good one, or one that is being measured
+                if let Ok(k) = std::env::var("SS_LINE") {
+                    use simple_shell::line::*;
+                    let w = |usual, slow, lost| Some(Way { usual, slow, jitter: 1.5, lost });
+                    let at = simple_shell::clock::millis() / 1000 - 1500;
+                    let places: Vec<(String, f32)> = [("Virginia", 19.), ("Ohio", 27.), ("Montreal", 31.), ("Oregon", 78.), ("London", 88.), ("Tokyo", 171.)].map(|(n, v)| (n.to_string(), v)).into();
+                    cx.sys.line.last = Some(match &*k {
+                        "good" => Report { at, home: w(0.5, 0.9, 0.), out: w(6.2, 8., 0.), net: w(9.1, 11., 0.).unwrap(), down: w(16., 24., 0.), up: w(14., 21., 0.), down_speed: 912., up_speed: 41., places, ..Default::default() },
+                        _ => Report { at, air: true, home: w(3.4, 46., 2.), out: w(11., 48., 0.), net: w(18., 61., 2.).unwrap(), down: w(214., 290., 0.), up: w(96., 140., 0.), down_speed: 238., up_speed: 11.7, places },
+                    });
+                    if k == "busy" { (cx.sys.line.doing, cx.sys.line.part) = ("Filling the line with a download".into(), 0.48) }
+                }
                 cx.sys.wayfarer = Wayfarer { bundled: true, path: (scene == "wayf").then(|| "C:\\Users\\Alex\\AppData\\Local\\Programs\\Wayfarer\\Wayfarer.exe".into()), edition: "firefox".into(), ..Default::default() };
                 if scene == "maker" {
                     let (dw, dh) = settings::maker::Maker::SIZE;

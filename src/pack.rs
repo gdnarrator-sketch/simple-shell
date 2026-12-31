@@ -531,11 +531,21 @@ pub(crate) fn start(job: Arc<Job>, f: impl FnOnce(&Job) -> Result<PathBuf, Strin
         *job.end.lock().unwrap() = Some(r)
     });
 }
+/// What was unpacked goes to the Trash.
+pub static BIN: AtomicBool = AtomicBool::new(false);
+/// Unpacks next to the archive without showing anything.
+pub fn quiet(p: &Path) -> Result<PathBuf, String> {
+    extract(p, p.parent().ok_or("It has no folder.")?, &Job::new(String::new()))
+}
 /// Unpacks in the background, next to the archive unless told otherwise.
 pub fn open(p: &str, dir: Option<String>) {
     let p = PathBuf::from(p);
     let dir = dir.map(PathBuf::from).or_else(|| p.parent().map(|d| d.into())).unwrap_or_default();
-    start(Job::new(format!("Extracting “{}”", p.file_name().unwrap_or_default().to_string_lossy())), move |j| extract(&p, &dir, j))
+    start(Job::new(format!("Extracting “{}”", p.file_name().unwrap_or_default().to_string_lossy())), move |j| {
+        let to = extract(&p, &dir, j)?;
+        if BIN.load(Relaxed) { crate::plat::trash(vec![p.to_string_lossy().into_owned()]) }
+        Ok(to)
+    })
 }
 /// Makes a ZIP next to the first of these.
 pub fn make(l: Vec<String>) {

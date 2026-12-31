@@ -219,6 +219,7 @@ fn link(s: &str) -> Option<String> {
 }
 /// Where a text breaks into lines, as ranges of its characters.
 fn flow(ch: &[char], f: F, w: f32) -> Vec<(usize, usize)> {
+    let _as_is = crate::tongue::as_is();
     let mut out = vec![];
     let mut a = 0;
     let wide = |a: usize, b: usize| measure(&ch[a..b].iter().collect::<String>(), f);
@@ -249,6 +250,8 @@ fn area(ui: &mut Ui, id: u64, q: R, s: &mut String, hint: &str, f: F, lh: f32) -
 /// The same for whole letters, where Enter is a new line.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn paper(ui: &mut Ui, id: u64, q: R, s: &mut String, hint: &str, f: F, lh: f32, long: bool) -> bool {
+    let hint = crate::tongue::tr(hint);
+    let _as_is = crate::tongue::as_is();
     let th = ui.cx.th.clone();
     let resp = ui.click(id, q);
     let mut ch: Vec<char> = s.chars().collect();
@@ -344,7 +347,7 @@ pub(super) fn paper(ui: &mut Ui, id: u64, q: R, s: &mut String, hint: &str, f: F
     let caret = if on { ui.m.caret.min(ch.len()) } else { 0 };
     let top = if on { first(caret, &lines) } else { 0 };
     if s.is_empty() {
-        ui.c.text(r(q.x, q.y, q.w, lh), hint, f, th.text3, Al::L);
+        ui.c.text(r(q.x, q.y, q.w, lh), &hint, f, th.text3, Al::L);
     }
     for (i, l) in lines.iter().enumerate().skip(top).take(rows) {
         let b = r(q.x, q.y + (i - top) as f32 * lh, q.w, lh);
@@ -361,6 +364,7 @@ pub(super) fn paper(ui: &mut Ui, id: u64, q: R, s: &mut String, hint: &str, f: F
     send
 }
 fn rows(s: &str, f: F, w: f32) -> usize {
+    let _as_is = crate::tongue::as_is();
     flow(&s.chars().collect::<Vec<_>>(), f, w).len()
 }
 
@@ -774,11 +778,11 @@ impl Sender {
                         room -= 16.
                     }
                 }
-                ui.c.text(r(x, b.y + 9., room, 17.), &v.title(c), F(13.5, SEMI), ink, Al::L);
+                ui.c.text(r(x, b.y + 9., room, 17.), &crate::tongue::own(&v.title(c)), F(13.5, SEMI), ink, Al::L);
                 let line = last.map_or(String::new(), |m| {
                     let who = if m.from == v.me.key { "You".to_string() } else { v.name(&m.from) };
-                    if v.covered(m) { "Hidden message".into() } else if m.note { format!("{who} {}", m.text) } else {
-                        let t = if m.pic.is_some() && m.text.is_empty() { "Picture".to_string() } else { m.text.replace('\n', " ") };
+                    if v.covered(m) { "Hidden message".into() } else if m.note { format!("{who} {}", crate::tongue::own(&m.text)) } else {
+                        let t = if m.pic.is_some() && m.text.is_empty() { "Picture".to_string() } else { crate::tongue::own(&m.text.replace('\n', " ")).into_owned() };
                         if m.from == v.me.key || c.with.len() > 1 { format!("{who}: {t}") } else { t }
                     }
                 });
@@ -802,7 +806,7 @@ impl Sender {
             }
             let big = emoji::only(&m.text).is_some_and(|n| n <= 3);
             let f = if big { F(40., REG) } else { F(14., REG) };
-            let lines = wrap(&m.text, f, w, 600);
+            let lines = wrap(&crate::tongue::own(&m.text), f, w, 600);
             let wide = lines.iter().map(|l| measure(l, f)).fold(0., f32::max);
             self.lay.insert(m.id.clone(), Lay { w: k, lines, wide, big });
         }
@@ -832,7 +836,7 @@ impl Sender {
             None if x.with.is_empty() => "Only you can read this".into(),
             None => format!("{} people", x.with.len() + 1),
         };
-        ui.c.text(r(t.x + 58., t.y + 9., right - t.x - 110., 18.), &v.title(x), F(14., SEMI), th.text, Al::L);
+        ui.c.text(r(t.x + 58., t.y + 9., right - t.x - 110., 18.), &crate::tongue::own(&v.title(x)), F(14., SEMI), th.text, Al::L);
         ui.c.text(r(t.x + 58., t.y + 27., right - t.x - 110., 15.), &if x.fade > 0 { format!("{sub}  ·  messages disappear") } else { sub }, F(11.3, REG), th.text2, Al::L);
         let hr = ui.click(hid("sd-hd", 0), hb);
         if ui.tool(hid("sd-in", 0), r(right - 34., t.y + 12., 28., 28.), "info", false, false).clicked || hr.clicked {
@@ -1581,7 +1585,7 @@ impl Sender {
                 if !guest && !m.from.is_empty() && (!ours || staff) && ui.click(hid(&m.id, 951), fq).clicked {
                     self.sheet = Some(Sheet::Person(m.from.clone()))
                 }
-                let nw = ui.c.text(r(x, y, 260., 18.), &name, F(13.8, SEMI), th.text, Al::L);
+                let nw = ui.c.text(r(x, y, 260., 18.), &crate::tongue::own(&name), F(13.8, SEMI), th.text, Al::L);
                 let mut nx = x + nw + 7.;
                 let role = if m.from.is_empty() { Role::Team } else { v.town.role(&m.from) };
                 if role > Role::Member {
@@ -1704,12 +1708,12 @@ impl Sender {
             ui.c.rr(g, th.pane_r.clamp(0., 14.), th.group);
             ui.c.stroke(g, th.pane_r.clamp(0., 14.), 0.8, th.pane_line);
             face(ui, &x.who, &x.name, r(g.x + 14., g.y + 12., 34., 34.));
-            ui.c.text(r(g.x + 58., g.y + 11., g.w - 200., 18.), &x.name, F(14., SEMI), th.text, Al::L);
+            ui.c.text(r(g.x + 58., g.y + 11., g.w - 200., 18.), &crate::tongue::own(&x.name), F(14., SEMI), th.text, Al::L);
             ui.c.text(r(g.x + 58., g.y + 29., g.w - 72., 17.), &x.why, F(12.3, REG), th.text2, Al::L);
             ui.c.text(r(g.x, g.y + 11., g.w - 14., 18.), &format!("{} {}", day(x.at), clock(ui, x.at)), F(11.5, REG), th.text2, Al::Rt);
             let mut ty = g.y + 56.;
             for t in &x.texts {
-                let l = wrap(t, F(13., REG), w - 40., 4);
+                let l = wrap(&crate::tongue::own(t), F(13., REG), w - 40., 4);
                 let h = l.len() as f32 * 18. + 6.;
                 ui.c.rect(r(g.x + 16., ty, 3., h), rgb(0xe0383e).a(0.6));
                 for (j, l) in l.iter().enumerate() {
@@ -2108,7 +2112,7 @@ impl Sender {
                 let Some(c) = self.chat.as_ref().and_then(|c| v.chats.iter().find(|x| x.id == *c)) else { self.sheet = None; return };
                 let n = c.with.len().min(6) as f32;
                 let b = card(ui, q, 440., 392. + n * 44.);
-                ui.c.text(r(b.x + 20., b.y + 18., b.w - 40., 26.), &v.title(c), F(17.5, SEMI), th.text, Al::C);
+                ui.c.text(r(b.x + 20., b.y + 18., b.w - 40., 26.), &crate::tongue::own(&v.title(c)), F(17.5, SEMI), th.text, Al::C);
                 let mut y = b.y + 54.;
                 for k in c.with.iter().take(6) {
                     let g = r(b.x + 24., y, b.w - 48., 42.);

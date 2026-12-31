@@ -62,7 +62,7 @@ impl Packing {
             if std::mem::take(&mut self.first) { ui.m.focus = hid("dpname", 0); ui.m.caret = self.d.name.chars().count() }
             ui.field(hid("dpname", 0), r(tx, pic.y + 22., tw, 30.), &mut self.d.name, "Homework", F(13.5, REG), false);
         } else {
-            for (i, l) in wrap(&self.d.name, F(18., SEMI), tw, 2).iter().enumerate() { ui.c.text(r(tx, pic.y + 4. + i as f32 * 23., tw, 23.), l, F(18., SEMI), th.text, Al::L); }
+            for (i, l) in wrap(&crate::tongue::own(&self.d.name), F(18., SEMI), tw, 2).iter().enumerate() { ui.c.text(r(tx, pic.y + 4. + i as f32 * 23., tw, 23.), l, F(18., SEMI), th.text, Al::L); }
         }
         let n = self.d.seats.len();
         let docs = self.d.docs.iter().filter(|d| !d.off && !d.folder).count();

@@ -203,6 +203,8 @@ pub struct Sys {
     #[serde(skip)]
     pub tray: Vec<TrayIcon>,
     pub perf: Perf,
+    /// The way to the internet, as it was last measured
+    pub line: crate::line::Line,
     pub wayfarer: Wayfarer,
     pub starts: Vec<StartApp>,
     /// The desktops, by name and with their windows, and the one that is seen
@@ -270,6 +272,8 @@ pub struct Perf {
     /// A full-screen game has the computer to itself right now
     pub gaming: bool,
     pub reboot: bool,
+    /// The memory modules, as far as the PC says
+    pub mem: Vec<crate::spare::Stick>,
     /// What was changed, the latest first
     pub log: Vec<Change>,
 }

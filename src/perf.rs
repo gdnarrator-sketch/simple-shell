@@ -33,8 +33,13 @@ pub static ALL: &[Tweak] = &[
     t("fso", "Games", "Full-screen optimizations", "Lets Windows show full-screen games like windows. Turn off only if a game stutters", None, false, false),
     t("vrr", "Games", "Variable refresh rate for older games", "For screens with G-Sync or FreeSync", None, false, false),
     t("mpo", "Games", "Overlay planes", "Lets the graphics card layer windows. Turn off only if the screen flickers", None, true, true),
-    t("nagle", "Network", "Send small packets at once", "Turns off Nagle's algorithm. Can lower delay in some online games", Some(true), true, true),
-    t("throttle", "Network", "Full network speed during media", "Lifts Windows' limit on network traffic while sound or video plays", Some(true), true, true),
+    t("nagle", "Network", "Send small packets at once", "Turns off Nagle's algorithm. Only for the few games that use TCP; most use UDP and feel nothing", None, true, true),
+    t("throttle", "Network", "Full network speed during media", "Lifts Windows' limit on network traffic while sound or video plays, also in a game", Some(true), true, true),
+    t("nicbatch", "Network", "Network card hands packets over in groups", "Off passes each one on at once: up to a millisecond less, a little more work for the processor", None, true, true),
+    t("cablesave", "Network", "Save energy on the network cable", "Off can end short dropouts and stutter on a cable", None, true, true),
+    t("nicsleep", "Network", "Let Windows switch the network card off", "To save power. Off helps when the internet is slow to come back after a break", None, true, true),
+    t("wifisave", "Network", "Let Wi-Fi doze between packets", "Plugged in. Off answers faster", Some(false), false, false),
+    t("bgdown", "Network", "Background downloads at full speed", "For Windows and Store updates. Off leaves four fifths of the line to you", None, true, false),
     t("p2p", "Network", "Share updates with other PCs", "Delivery Optimization uploads Windows updates from your PC to others", Some(false), true, false),
     t("bgapps", "Background", "Store apps in the background", "Turning this off can stop their notifications", None, false, false),
     t("edge", "Background", "Microsoft Edge in the background", "Edge starts with Windows and stays after you close it", Some(false), true, false),
@@ -217,8 +222,10 @@ pub static LINKS: &[(&str, &str, &str, &str)] = &[
 pub fn find(q: &str) -> (Vec<&'static Tweak>, Vec<&'static (&'static str, &'static str, &'static str, &'static str)>) {
     let q = q.trim().to_lowercase();
     let w: Vec<&str> = q.split_whitespace().collect();
+    // in English, and as it stands on the screen
+    let both = |a: &str, b: &str| if crate::tongue::english() { format!("{a} {b}") } else { format!("{a} {b} {} {}", crate::tongue::tr(a), crate::tongue::tr(b)) };
     let fits = |t: String| { let t = t.to_lowercase(); !w.is_empty() && w.iter().all(|w| t.contains(w)) };
-    (ALL.iter().filter(|t| fits(format!("{} {}", t.name, t.sub))).collect(), LINKS.iter().filter(|l| fits(format!("{} {}", l.1, l.2))).collect())
+    (ALL.iter().filter(|t| fits(both(t.name, t.sub))).collect(), LINKS.iter().filter(|l| fits(both(l.1, l.2))).collect())
 }
 pub fn get(id: &str) -> Option<&'static Tweak> {
     ALL.iter().find(|t| t.id == id)

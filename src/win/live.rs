@@ -299,7 +299,7 @@ fn run() {
             last = Instant::now();
             let _ = idle;
             let g = WANT.lock().unwrap();
-            let _ = NEWS.wait_timeout_while(g, Duration::from_millis(200), |x| *x == w).unwrap();
+            let _ = NEWS.wait_timeout_while(g, Duration::from_millis(1000), |x| *x == w).unwrap();
             continue;
         }
         idle = Instant::now();

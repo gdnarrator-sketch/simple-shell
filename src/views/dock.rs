@@ -729,7 +729,7 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
         return v;
     }
     for w in cx.sys.windows.iter().filter(|w| it.wins.contains(&w.id)).take(12) {
-        v.push(Item::new(&fit(&w.title, F(13., REG), 280., true), Cmd::Activate(w.id)).on(w.id == cx.sys.active));
+        v.push(Item::new(&fit(&crate::tongue::own(&w.title), F(13., REG), 280., true), Cmd::Activate(w.id)).on(w.id == cx.sys.active));
     }
     // documents it had open lately, each with one click
     #[cfg(not(target_os = "macos"))]

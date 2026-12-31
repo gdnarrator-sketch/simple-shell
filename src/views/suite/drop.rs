@@ -137,7 +137,7 @@ impl Tool for Drops {
                 let e = -std::f32::consts::FRAC_PI_2;
                 ui.c.arc(x, y, 36., e, e + u * std::f32::consts::TAU, 3., th.accent)
             }
-            ui.c.text(R::center(x, y + 47., 104., 18.), &fit(&p.name, F(12., SEMI), 100., false), F(12., SEMI), th.text, Al::C);
+            ui.c.text(R::center(x, y + 47., 104., 18.), &fit(&crate::tongue::own(&p.name), F(12., SEMI), 100., false), F(12., SEMI), th.text, Al::C);
             if o.clicked {
                 if self.files.is_empty() { ui.cx.send(Cmd::App("suite-picks".into(), "drop\nAll files\n*.*".into())) }
                 else if !self.posed { hand::give(p, &self.files); self.files.clear(); self.weigh() }

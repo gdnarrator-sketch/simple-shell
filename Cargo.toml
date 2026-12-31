@@ -1,6 +1,6 @@
 [package]
 name = "simple-shell"
-version = "0.8.0-beta.2"
+version = "0.8.0-beta.3"
 edition = "2021"
 description = "A desktop shell for Windows and macOS with the looks of twenty-two systems, written entirely in Rust"
 license = "MIT"
@@ -66,7 +66,7 @@ windows = { version = "0.62", features = [
   "Win32_Media_Audio", "Win32_Media_MediaFoundation", "Win32_Media_Audio_Endpoints", "Win32_NetworkManagement_WiFi", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis",
   "Win32_Devices_Display", "Win32_Devices_FunctionDiscovery", "Win32_Networking_NetworkListManager", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_System_Console", "Win32_System_Pipes", "Win32_System_TaskScheduler", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_Media_KernelStreaming", "Devices_Bluetooth_Advertisement", "Devices_Enumeration",
   "Media_Control", "Data_Pdf", "Security_Credentials_UI", "Win32_System_WinRT", "Media_Capture", "Media_Ocr", "Media_SpeechRecognition", "Graphics_Imaging", "Globalization", "Media_Transcoding", "Media_MediaProperties", "Media_Core", "Devices_Radios", "Networking_Connectivity", "Networking_NetworkOperators", "Devices_Sensors", "Win32_UI_ColorSystem", "Foundation", "Foundation_Collections", "Storage_Streams",
-  "Win32_Networking_WinHttp", "Win32_System_UpdateAgent", "System_UserProfile", "Storage", "Storage_Search", "Storage_FileProperties", "UI_Notifications", "UI_Notifications_Management", "ApplicationModel",
+  "Win32_Networking_WinHttp", "Win32_Networking_WinSock", "Win32_System_UpdateAgent", "System_UserProfile", "Storage", "Storage_Search", "Storage_FileProperties", "UI_Notifications", "UI_Notifications_Management", "ApplicationModel",
 ] }
 windows-core = "0.62"
 

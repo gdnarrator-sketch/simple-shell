@@ -220,7 +220,7 @@ impl Finder {
             rx -= 168.
         }
         let w = (rx - x).max(20.);
-        ui.c.text(r(x, cy - 18., w, 36.), &fit(&self.names, F(15., BOLD), w, false), F(15., BOLD), th.text.a(if ui.i.focused { 0.86 } else { 0.62 }), Al::L);
+        ui.c.text(r(x, cy - 18., w, 36.), &fit(&crate::tongue::folder(&self.names), F(15., BOLD), w, false), F(15., BOLD), th.text.a(if ui.i.focused { 0.86 } else { 0.62 }), Al::L);
         out
     }
     fn share_menu(&self) -> Vec<Item> {
