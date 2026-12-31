@@ -296,10 +296,18 @@ impl IconStore {
             // a new day, a new picture
             cache += &chrono::Datelike::day(&chrono::Local::now()).to_string()
         }
+        let dark0 = dark;
         let dark = match st { IconStyle::Clear => self.shade.unwrap_or(true), IconStyle::Tinted => self.shade.unwrap_or(dark), _ => dark };
         let mk = (cache.clone(), px, st as u8 | (self.fam as u8) << 2 | set() << 5, dark);
         if self.flip {
             let fk = (format!("~{cache}"), px, mk.2, dark);
+            // the upright one first, or the mirror image would miss a beat whenever the icon has a new size
+            if self.masters.get(&mk).is_none() {
+                let mut t = Canvas::new(1, 1, c.s);
+                self.flip = false;
+                self.app(&mut t, key, name, path, q, 1., st, dark0);
+                self.flip = true
+            }
             let m = self.masters.get(&fk).or_else(|| {
                 let m = self.masters.get(&mk)?;
                 let mut f = Pixmap::new(m.width(), m.height())?;
@@ -311,7 +319,7 @@ impl IconStore {
                 self.masters.put(fk, f.clone());
                 Some(f)
             });
-            // until the upright one has been drawn there is nothing to mirror
+            // a picture that isn't loaded yet has nothing to mirror
             return if let Some(m) = m { c.image(&m, q, op) };
         }
         if let Some(m) = self.masters.get(&mk) {
@@ -348,6 +356,8 @@ impl IconStore {
                 return;
             }
         }
+        // an app for the Mac is a folder that wears a picture
+        if dir && name.to_lowercase().ends_with(".app") { if let Some(t) = self.thumb(path) { return c.image(&t, q.inset(q.w * 0.02), 1.) } }
         if !dir && matches!(ext.as_str(), "exe" | "lnk" | "msi" | "url" | "ico" | "appref-ms") {
             if let Some(t) = self.raw(path) {
                 c.image(&t, q.inset(q.w * 0.06), 1.);
@@ -402,6 +412,8 @@ fn added(k: &str) -> Option<std::path::PathBuf> {
     }
 }
 fn thumb(p: &str) -> Option<Pixmap> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if p.to_lowercase().ends_with(".app") { return decode(&crate::images::face(std::path::Path::new(p))?, 512) }
     if std::fs::metadata(p).ok()?.len() > 60 << 20 {
         return None;
     }

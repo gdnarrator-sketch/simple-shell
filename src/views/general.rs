@@ -83,8 +83,11 @@ impl Settings {
         if apple {
             let got = fonts::has(fonts::SF);
             let now = busy.as_deref().and_then(|b| b.strip_prefix(fonts::SF)).map(|n| match n.trim() { "" => "Getting it…".to_string(), "open" => "Opening it…".into(), m => format!("{m} MB…") });
-            let b = match &now { Some(t) => t.clone(), None if got && c.sf < 2 => "Use Inter".into(), None if got => "Use SF Pro".into(), None => "Get".into() };
-            if act(ui, g[k], "SF Pro", if got { "Apple's own font, from Apple. The Mac looks use it" } else { "From Apple, free. Meant for designing apps for its own systems" }, &b) && now.is_none() {
+            let b = match &now { Some(t) => t.clone(), None => "Get".into() };
+            if got && now.is_none() {
+                let on = sw(ui, g[k], "Write in SF Pro", "Apple's own font, from Apple. Off, SimpleOS writes in Inter", c.sf < 2);
+                if on != (c.sf < 2) { c.sf = if on { 1 } else { 2 } }
+            } else if act(ui, g[k], "SF Pro", if got { "Apple's own font, from Apple. The Mac looks use it" } else { "From Apple, free. Meant for designing apps for its own systems" }, &b) && now.is_none() {
                 if got { c.sf = if c.sf < 2 { 2 } else { 1 } } else { c.sf = 1; ui.cx.send(Cmd::FontGet(fonts::SF.into())) }
             }
             k += 1
@@ -101,7 +104,7 @@ impl Settings {
         let th = form(ui);
         let (_, s, c) = PANES[pane(n)];
         let resp = ui.click(hid(n, 790), r(q.x - 8., q.y, q.w + 16., q.h));
-        if resp.hover {
+        if resp.hover && th.fam != Fam::Mac {
             ui.c.rr(r(q.x - 8., q.y + 2., q.w + 16., q.h - 4.), 7f32.min(th.ctl_r), th.text.a(0.04))
         }
         let t = R::center(q.x + 12., q.cy(), 22., 22.);

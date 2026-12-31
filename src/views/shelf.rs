@@ -36,7 +36,7 @@ pub(super) fn pic(ui: &mut Ui, e: &Entry, q: R, accent: Col) {
     }
 }
 /// What stands above a group.
-fn head_of(e: &Entry, by: u8) -> (i64, String) {
+pub(super) fn head_of(e: &Entry, by: u8) -> (i64, String) {
     match by {
         1 => (0, kind(e)),
         2 | 3 => {
@@ -90,6 +90,7 @@ impl Finder {
         rows.push(("Simple Drive".into(), "cloud", 21., if ui.cx.cfg.drive.on { ui.cx.cfg.drive.root.clone() } else { "drive:".into() }, false));
         if let Some(h) = k("Home") { rows.push((ui.cx.sys.host.user.clone(), "f-house", 20., h, false)) }
         for d in &ui.cx.sys.drives { rows.push((format!("{} ({})", d.name, d.root.trim_end_matches('\\')), "f-disk", 20., d.root.clone(), d.out)) }
+        for o in crate::images::open() { rows.push((o.name, "f-disk", 20., o.root, true)) }
         let smart = labels::smart();
         if !smart.is_empty() { rows.push(("#Smart Folders".into(), "", 0., String::new(), false)); for s in &smart { rows.push((s.name.clone(), "sparkles", 17., format!("smart:{}", s.id), false)) } }
         rows.push(("#Tags".into(), "", 0., String::new(), false));
@@ -152,7 +153,15 @@ impl Finder {
         };
         let mut x = tb.x + 8.;
         if !self.sidebar_on { x = q.x + lr.max(12.); }
-        match window::pair(ui, x, cy, "fd", !self.back.is_empty(), !self.fwd.is_empty()) { Some(false) => self.act("back", ui.cx), Some(true) => self.act("fwd", ui.cx), None => {} }
+        let (tap, long) = window::pair_long(ui, x, cy, "fd", !self.back.is_empty(), !self.fwd.is_empty());
+        if let Some(on) = long {
+            // the places behind the arrow, the nearest first
+            let l = if on { &self.fwd } else { &self.back };
+            let v = l.iter().rev().take(12).enumerate().map(|(n, p)| Item::new(&crate::tongue::folder(&super::title_of(p)), Cmd::FinderAct(format!("past:{}:{n}", on as u8))).i(&format!("~{p}"))).collect();
+            let (px, py) = ui.to_screen(x + if on { 36. } else { 0. }, cy + 21.);
+            ui.cx.send(Cmd::Show(Popup::Menu("finder".into(), v, (px, py, false))))
+        }
+        match tap { Some(false) => self.act("back", ui.cx), Some(true) => self.act("fwd", ui.cx), None => {} }
         x += 73. + 12.5;
         let mut rx = tb.right() - 8. - rr;
         // ---- search
@@ -220,7 +229,24 @@ impl Finder {
             rx -= 168.
         }
         let w = (rx - x).max(20.);
-        ui.c.text(r(x, cy - 18., w, 36.), &fit(&crate::tongue::folder(&self.names), F(15., BOLD), w, false), F(15., BOLD), th.text.a(if ui.i.focused { 0.86 } else { 0.62 }), Al::L);
+        // a moment over the title, and the folder itself slides in beside it
+        let f = F(15., BOLD);
+        let name = fit(&crate::tongue::folder(&self.names), f, w, false);
+        let over = ui.i.inside && !ui.i.down && r(x - 4., cy - 13., (measure(&name, f) + 30.).min(w), 26.).has(ui.i.mouse) && self.real();
+        let tid = hid("ftitle", 1);
+        let t = if over { ui.m.anim.get(&tid).copied().unwrap_or(0.) + ui.dt } else { 0. };
+        if over && t < 1. { ui.m.animating = true }
+        ui.m.anim.insert(tid, t);
+        let k = ui.anim(hid("ftitle", 2), (t > 0.75) as u8 as f32, 13.);
+        if k > 0.01 {
+            ui.clip_push(r(x, cy - 12., 21. * k, 24.));
+            ui.c.push(r(x, cy - 12., 21. * k, 24.), k.min(1.));
+            let (p, n) = (self.path.clone(), self.names.clone());
+            ui.cx.icons.file(ui.c, &p, &n, true, R::center(x + 7.5 - 21. * (1. - k), cy, 17., 17.), th.accent);
+            ui.c.pop();
+            ui.clip_pop();
+        }
+        ui.c.text(r(x + 20.5 * k, cy - 18., w, 36.), &name, f, th.text.a(if ui.i.focused { 0.86 } else { 0.42 }), Al::L);
         out
     }
     fn share_menu(&self) -> Vec<Item> {

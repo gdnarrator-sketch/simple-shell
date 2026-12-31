@@ -14,17 +14,23 @@ use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const RATE: u32 = 30;
+/// What is recorded: a part of the screen, or one window wherever it is and whatever lies over it.
+#[derive(Clone, Copy)]
+pub enum What {
+    Part(i32, i32, i32, i32),
+    Window(isize),
+}
 pub struct Reel {
     end: Arc<AtomicBool>,
     who: std::thread::JoinHandle<()>,
 }
 impl Reel {
-    pub fn begin(tx: Tx, q: (i32, i32, i32, i32), path: PathBuf) -> Reel {
+    pub fn begin(tx: Tx, what: What, path: PathBuf, hand: bool) -> Reel {
         let end = Arc::new(AtomicBool::new(false));
         let e = end.clone();
         let who = std::thread::spawn(move || {
             super::shellio::com();
-            let r = record(q, &path, &e);
+            let r = record(what, &path, &e, hand);
             let r = match r {
                 Ok(()) => Ok(path.to_string_lossy().to_string()),
                 Err(e) => {
@@ -115,7 +121,7 @@ impl Writer {
 }
 type Make2x = unsafe extern "system" fn(u32, *mut *mut c_void) -> HRESULT;
 /// The pointer isn't part of what the screen gives away.
-unsafe fn pointer(dc: HDC, at: (i32, i32), k: (f32, f32)) {
+pub unsafe fn pointer(dc: HDC, at: (i32, i32), k: (f32, f32)) {
     unsafe {
         let mut c = CURSORINFO { cbSize: std::mem::size_of::<CURSORINFO>() as u32, ..Default::default() };
         if GetCursorInfo(&mut c).is_err() || c.flags != CURSOR_SHOWING {
@@ -131,8 +137,15 @@ unsafe fn pointer(dc: HDC, at: (i32, i32), k: (f32, f32)) {
         let _ = DeleteObject(i.hbmColor.into());
     }
 }
-fn record(q: (i32, i32, i32, i32), path: &Path, end: &AtomicBool) -> Result<()> {
+fn record(what: What, path: &Path, end: &AtomicBool, hand: bool) -> Result<()> {
+    // a window gives its pictures itself. Where Windows can't do that, its place on the screen is recorded
+    let mut eye = if let What::Window(id) = what { super::eye::Light::new().and_then(|l| super::eye::Eye::new(&l, HWND(id as *mut _)).map(|e| (l, e))).ok() } else { None };
+    let q = match what {
+        What::Part(x, y, w, h) => (x, y, w, h),
+        What::Window(id) => { let f = super::apps::frame(HWND(id as *mut _)); (f.left, f.top, (f.right - f.left).max(64), (f.bottom - f.top).max(64)) }
+    };
     let (w, h) = size(q.2, q.3);
+    let mut own = eye.is_some().then(|| vec![0u8; (q.2 * q.3 * 4) as usize]);
     let out = Writer::new(path, w, h)?;
     unsafe {
         let sdc = GetDC(None);
@@ -151,12 +164,19 @@ fn record(q: (i32, i32, i32, i32), path: &Path, end: &AtomicBool) -> Result<()> 
         // an hour and a half is enough for anybody who has forgotten about it
         while !end.load(Relaxed) && t0.elapsed() < Duration::from_secs(5400) {
             let at = t0.elapsed();
-            if same {
+            if let (Some((l, e)), Some(own)) = (&mut eye, &mut own) {
+                // it was closed: that is the end of the recording
+                if !IsWindow(Some(HWND(match what { What::Window(i) => i, _ => 0 } as *mut _))).as_bool() { break }
+                e.raw(l, q.2, q.3, own);
+                let bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: 40, biWidth: q.2, biHeight: -q.3, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+                StretchDIBits(dc, 0, 0, w as i32, h as i32, 0, 0, q.2, q.3, Some(own.as_ptr() as *const _), &bi, DIB_RGB_COLORS, SRCCOPY);
+            } else if same {
                 let _ = BitBlt(dc, 0, 0, w as i32, h as i32, Some(sdc), q.0, q.1, SRCCOPY);
             } else {
                 let _ = StretchBlt(dc, 0, 0, w as i32, h as i32, Some(sdc), q.0, q.1, q.2, q.3, SRCCOPY);
             }
-            pointer(dc, (q.0, q.1), if same { (1., 1.) } else { (w as f32 / q.2 as f32, h as f32 / q.3 as f32) });
+            let from = if let (What::Window(i), true) = (what, eye.is_some()) { let f = super::apps::frame(HWND(i as *mut _)); (f.left, f.top) } else { (q.0, q.1) };
+            if hand { pointer(dc, from, if same { (1., 1.) } else { (w as f32 / q.2 as f32, h as f32 / q.3 as f32) }) }
             let _ = GdiFlush();
             r = out.add((at.as_nanos() / 100) as i64, |d| crate::film::nv12(px, w as usize, h as usize, d));
             if r.is_err() {
@@ -264,7 +284,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1500));
             e.store(true, Relaxed)
         });
-        match record((0, 0, 401, 300), &p, &end) {
+        match record(What::Part(0, 0, 401, 300), &p, &end, true) {
             Ok(()) => {
                 let f = crate::win::film::frame(&p).unwrap();
                 assert_eq!((f.width(), f.height()), (400, 300))

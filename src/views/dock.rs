@@ -81,6 +81,22 @@ impl Dock {
         ui.c.image_rr(&pic, b, d * 0.182, thick)
     }
 }
+/// How the Dock swells under the pointer, measured on a recording of 1,900 pictures. Everything on it, dividers too, moves
+/// away from the pointer along one sine, and the pointer itself is the point that stays.
+pub struct Swell { at: f32, reach: f32, push: f32, grow: f32 }
+impl Swell {
+    /// `sz` is an icon at rest, `gap` the room between two, `big` the largest an icon gets, `k` how far along it is.
+    pub fn new(at: f32, sz: f32, gap: f32, big: f32, k: f32) -> Swell {
+        let peak = (big / sz).max(1.);
+        let reach = 3.14 * (sz + gap);
+        Swell { at, reach, push: (peak - 1.) * sz / (sz + gap) * 2. * reach / std::f32::consts::PI * k, grow: (peak - 1.) * k }
+    }
+    fn way(&self, x: f32) -> f32 { ((x - self.at) / self.reach).clamp(-1., 1.) * std::f32::consts::FRAC_PI_2 }
+    /// Where something is that rests at `x`.
+    pub fn at(&self, x: f32) -> f32 { x + self.push * self.way(x).sin() }
+    /// How many times larger an icon is that rests there.
+    pub fn size(&self, x: f32) -> f32 { 1. + self.grow * self.way(x).cos() }
+}
 /// How long an icon rests on another before the two make a folder.
 const REST: f32 = 0.22;
 pub fn items(cx: &Cx) -> Vec<DItem> {
@@ -244,25 +260,28 @@ impl Dock {
         let total: f32 = base.iter().sum();
         let mid = if vert { th.bar_h + (sh - th.bar_h) / 2. } else { sw / 2. };
         let start = mid - total / 2.;
-        let on = inside && mo < tall + edge + if cfg.dock_mag { cfg.dock_mag_size * 0.45 } else { 0. } && self.hide < 0.5;
-        let mag = ui.anim(hid("mag", 0), (on && cfg.dock_mag && th.fam == Fam::Mac && self.drag.is_none()) as u8 as f32, 16.);
-        let peak = (cfg.dock_mag_size / sz).max(1.);
-        let range = sz * 2.7;
-        let mut size = vec![];
-        let mut shift = 0.;
-        let mut a = start;
-        for (i, w) in base.iter().enumerate() {
-            let c = a + w / 2.;
-            let k = if its[i].kind == Kind::Sep { 0. } else { (1. - ((ma - c) / range).abs()).max(0.) };
-            let k = (k * std::f32::consts::FRAC_PI_2).sin().powi(2);
-            let nw = w * (1. + (peak - 1.) * k * mag);
-            let left = ((ma - a) / w.max(1.)).clamp(0., 1.);
-            shift += (nw - w) * left;
-            size.push(nw);
-            a += w;
-        }
-        let left = start - shift;
-        let len: f32 = size.iter().sum();
+        // it begins where the pointer comes onto the shelf, and stays as long as it is on an icon that has grown out of it
+        let was = ui.m.anim.get(&hid("mag", 0)).copied().unwrap_or(0.);
+        let on = inside && mo < tall + edge + if cfg.dock_mag && was > 0. { cfg.dock_mag_size * 0.45 } else { 0. } && self.hide < 0.5;
+        let want = on && cfg.dock_mag && th.fam == Fam::Mac && self.drag.is_none();
+        // 0.14 seconds up or down, soft at both ends; it may turn around anywhere on the way
+        let p = if cfg.calm() { want as u8 as f32 } else { (was + if want { ui.dt } else { -ui.dt } / 0.14).clamp(0., 1.) };
+        if p != was || p > 0. && p < 1. { ui.m.animating = true }
+        ui.m.anim.insert(hid("mag", 0), p);
+        let mag = p * p * (3. - 2. * p);
+        let len: f32;
+        let (mids, size, left) = {
+            let f = Swell::new(ma, sz, gap, cfg.dock_mag_size, mag);
+            let (mut mids, mut size, mut a) = (vec![], vec![], start);
+            for (i, w) in base.iter().enumerate() {
+                let c = a + w / 2.;
+                mids.push(f.at(c));
+                size.push(if its[i].kind == Kind::Sep { *w } else { (w - gap).max(0.) * f.size(c) + gap });
+                a += w
+            }
+            len = f.at(a) - f.at(start);
+            (mids, size, f.at(start))
+        };
         // ---- shelf
         let o0 = edge - off;
         let o1 = o0 + tall;
@@ -316,7 +335,6 @@ impl Dock {
             _ => {}
         }
         // ---- icons
-        let mut a = left;
         let mut label: Option<(String, f32, f32)> = None;
         let mut on = String::new();
         let act = ui.cx.sys.active;
@@ -330,9 +348,7 @@ impl Dock {
         }
         self.spots.clear();
         for (n, it) in its.iter().enumerate() {
-            let w = size[n];
-            let c = a + w / 2.;
-            a += w;
+            let (w, c) = (size[n], mids[n]);
             if it.kind == Kind::Sep {
                 if stand {
                     // a crossing painted on the shelf
@@ -884,11 +900,37 @@ mod tests {
                         continue;
                     }
                     let at: Vec<_> = c.px.data().iter().zip(o.px.data()).enumerate().filter(|x| x.1 .0.abs_diff(*x.1 .1) > 2).map(|x| (x.0 / 4 % c.px.width() as usize, x.0 / 4 / c.px.width() as usize, *x.1 .0, *x.1 .1)).collect();
+                    if at.len() > 60 { let _ = c.px.save_png("/tmp/k/dq.png"); let _ = o.px.save_png("/tmp/k/ds.png"); }
                     // processors round differently: a handful of values may be a little off
                     assert!(far <= 2 || at.len() <= 60 && far <= 32, "{look:?} {mode:?} picture {n} of {}x{}: {far} at {} places, {:?} set {}", c.px.width(), c.px.height(), at.len(), &at[..at.len().min(12)], crate::icons::SET.load(Relaxed))
                 }
             }
         }
         SOFT.store(false, Relaxed)
+    }
+}
+
+#[cfg(test)]
+mod swell {
+    use super::Swell;
+    #[test]
+    fn like_in_the_recording() {
+        // in its pixels: icons of 146.6 with 6.7 between them, which grow to 256; the pointer at 1140
+        let f = Swell::new(1140., 146.6, 6.7, 256., 1.);
+        // Finder, Music, a chat, videos, a shield, a terminal, the divider, the next one, the last one
+        for (rest, seen) in [(217.5, 3.5), (675.5, 464.), (829.5, 648.), (981.5, 876.), (1135.5, 1130.), (1441.5, 1620.), (1554.5, 1764.5), (1663.5, 1878.), (2583.5, 2797.5)] {
+            assert!((f.at(rest) - seen).abs() < 7., "{rest}: {} instead of {seen}", f.at(rest))
+        }
+        // the icons beside the pointer
+        assert!((f.size(1135.5) - 1.75).abs() < 0.03 && (f.size(981.5) - 1.65).abs() < 0.04 && f.size(217.5) < 1.001);
+        // nothing jumps on the way across a divider, and nothing changes places
+        let mut was: Option<Vec<f32>> = None;
+        for p in 1440..1680 {
+            let f = Swell::new(p as f32, 146.6, 6.7, 256., 1.);
+            let l: Vec<f32> = [1288.5, 1441.5, 1554.5, 1663.5, 1817.5].iter().map(|x| f.at(*x)).collect();
+            assert!(l.windows(2).all(|w| w[0] < w[1]));
+            if let Some(w) = &was { assert!(w.iter().zip(&l).all(|(a, b)| (a - b).abs() < 1.5)) }
+            was = Some(l)
+        }
     }
 }

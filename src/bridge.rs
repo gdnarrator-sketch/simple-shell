@@ -140,6 +140,8 @@ impl Pen {
             Op::Pop => self.b(18),
             Op::PopScaled(k, x, y) => { self.b(19); self.f(&[*k, *x, *y]) }
             Op::Over(p, a, q, k, g) => { let n = pic(p); self.b(22); self.u(n); self.r(a); self.r(q); self.f(&[*k, g.lens, g.rim, g.sat, g.frost, g.side]); self.c(&g.tint) }
+            Op::Mist(q, k) => { self.b(23); self.r(q); self.f(&[*k]) }
+            Op::Glow(q, k, t, z, a) => { self.b(24); self.r(q); self.f(&[*k, t.0, t.1, *z, *a]) }
             Op::Veil(..) | Op::Speech(..) => {}
             #[cfg(target_arch = "wasm32")]
             Op::File(p, n, d, q, c) => { self.b(21); self.s(p); self.s(n); self.b(*d as u8); self.r(q); self.c(c) }
@@ -249,6 +251,8 @@ pub fn draw(d: &[u8], ui: &mut crate::ui::Ui, pic: impl Fn(u32) -> Option<Arc<Pi
                     let g = Glass { lens: e.f()?, rim: e.f()?, sat: e.f()?, frost: e.f()?, side: e.f()?, tint: e.c()? };
                     c.glass(q, k, &bd, g)
                 }
+                23 => c.mist(e.r()?, e.f()?.clamp(0., 40.)),
+                24 => c.glow(e.r()?, e.f()?, (e.f()?, e.f()?), e.f()?.clamp(1., 400.), e.f()?.clamp(0., 1.)),
                 16 => c.clip_window(e.r()?, e.f()?),
                 17 => {
                     c.push(e.r()?, e.f()?);

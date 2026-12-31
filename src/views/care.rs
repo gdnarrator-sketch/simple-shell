@@ -62,7 +62,6 @@ impl Settings {
             let g = f.tall(ui, &vec![46.; l.len()]);
             for (q, n) in g.iter().zip(l) {
                 let o = ui.click(hid(n, 790), r(q.x - 8., q.y, q.w + 16., q.h));
-                if o.hover { ui.c.rr(r(q.x - 7., q.y + 2., q.w + 14., q.h - 4.), 8f32.min(th.ctl_r.max(2.)), th.text.a(if o.held { 0.08 } else { 0.04 })) }
                 emblem(ui, n, R::center(q.x + 13.5, q.cy(), 23.5, 23.5));
                 ui.c.text(r(q.x + 37.5, q.y, q.w - 60., q.h), title_of(&th, n), F(13.4, REG), th.text, Al::L);
                 if n == "Software Update" && ui.cx.sys.update.state == UpState::Available {

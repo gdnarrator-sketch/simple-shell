@@ -42,6 +42,7 @@ pub mod icons;
 pub mod live;
 pub mod looks;
 pub mod perf;
+pub mod images;
 pub mod pack;
 pub mod pictures;
 #[cfg(not(target_arch = "wasm32"))]

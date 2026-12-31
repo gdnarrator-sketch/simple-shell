@@ -36,7 +36,7 @@ pub static JOBS: Mutex<Vec<Arc<Job>>> = Mutex::new(vec![]);
 
 const TARS: &[&str] = &[".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".tar.zst", ".tzst", ".tar"];
 const ONE: &[&str] = &[".gz", ".xz", ".bz2", ".zst"];
-const OTHER: &[&str] = &[".rar", ".iso", ".cab"];
+const OTHER: &[&str] = &[".rar", ".iso", ".cab", ".dmg"];
 /// The name without its archive ending, if it is one we can open.
 pub fn stem(name: &str) -> Option<&str> {
     let l = name.to_lowercase();
@@ -257,8 +257,24 @@ fn roomy(at: &Path, need: u64) -> Result<(), String> {
         _ => Ok(()),
     }
 }
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn disk(_: &Path, _: &Path, _: &Job) -> Result<String, String> { Err(String::new()) }
+/// Everything on a Mac's disk image. Says what the disk is called.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn disk(p: &Path, root: &Path, job: &Job) -> Result<String, String> {
+    let mut v = crate::dmg::Volume::open(p)?;
+    let all = v.bytes();
+    roomy(root, all)?;
+    job.total.store(all.max(1), Relaxed);
+    let t = v.copy(root, &mut |n| job.on(n).map_err(|_| "Stopped".to_string()))?;
+    if t.files == 0 && !t.failed.is_empty() { return Err("Its files are packed in a way that SimpleOS doesn't know yet.".into()) }
+    // nothing is left out without a word
+    if !t.failed.is_empty() { let _ = std::fs::write(root.join("Files that could not be read.txt"), t.failed.join("\r\n")); }
+    Ok(v.name)
+}
 /// Everything inside an archive, into the empty folder `root`. `l` is its name in small letters.
 pub(crate) fn pour(p: &Path, base: &str, l: &str, root: &Path, job: &Job) -> Result<(), String> {
+    if l.ends_with(".dmg") { return disk(p, root, job).map(|_| ()) }
     if OTHER.iter().any(|e| l.ends_with(e)) {
         return system(p, root, job);
     }

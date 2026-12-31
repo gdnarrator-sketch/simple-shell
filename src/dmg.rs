@@ -1,29 +1,75 @@
 //! Reads Apple's disk images (.dmg) far enough to take single files out of an installer inside one. Nothing in it is
 //! ever run: the image is unpacked, the package in it is looked up, and the wanted files are copied out.
 use std::io::{Read, Seek, SeekFrom, Write};
+mod disk;
+mod hfs;
+mod apfs;
+pub mod volume;
+use disk::Disk;
+pub use volume::Volume;
 
 type Res<T> = Result<T, String>;
 fn odd<T>(_: T) -> String { "Apple's file is built in a way that SimpleOS doesn't know yet.".into() }
 fn b32(d: &[u8], at: usize) -> Res<u32> { d.get(at..at + 4).map(|b| u32::from_be_bytes(b.try_into().unwrap())).ok_or_else(|| odd(())) }
 fn b64(d: &[u8], at: usize) -> Res<u64> { d.get(at..at + 8).map(|b| u64::from_be_bytes(b.try_into().unwrap())).ok_or_else(|| odd(())) }
+fn le16(d: &[u8], at: usize) -> Res<u16> { d.get(at..at + 2).map(|b| u16::from_le_bytes(b.try_into().unwrap())).ok_or_else(|| odd(())) }
+fn le32(d: &[u8], at: usize) -> Res<u32> { d.get(at..at + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).ok_or_else(|| odd(())) }
+fn le64(d: &[u8], at: usize) -> Res<u64> { d.get(at..at + 8).map(|b| u64::from_le_bytes(b.try_into().unwrap())).ok_or_else(|| odd(())) }
 fn cut(d: &[u8], at: u64, n: u64) -> Res<&[u8]> { let e = at.checked_add(n).ok_or_else(|| odd(()))?; d.get(at as usize..e as usize).ok_or_else(|| odd(())) }
 /// No image is unpacked beyond this, and no piece of one.
 const MOST: u64 = 4 << 30;
 const PIECE: u64 = 64 << 20;
 
+/// The lists in an image that say where which piece of the disk is.
+fn pieces(x: &[u8]) -> Res<Vec<Vec<u8>>> {
+    let x = std::str::from_utf8(x).map_err(odd)?;
+    let x = roxmltree::Document::parse_with_options(x, roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() }).map_err(odd)?;
+    let list = x.descendants().find(|n| n.has_tag_name("key") && n.text() == Some("blkx")).and_then(|n| n.next_sibling_element()).ok_or_else(|| odd(()))?;
+    list.descendants().filter(|n| n.has_tag_name("data")).map(|n| {
+        use base64::Engine;
+        let t: String = n.text().unwrap_or("").chars().filter(|c| !c.is_whitespace()).collect();
+        let m = base64::engine::general_purpose::STANDARD.decode(t).map_err(odd)?;
+        if m.starts_with(b"mish") { Ok(m) } else { Err(odd(())) }
+    }).collect()
+}
+/// One piece as it was before it was packed: `n` bytes of the disk.
+fn squeezed(kind: u32, s: &[u8], n: u64) -> Res<Vec<u8>> {
+    let all = |r: &mut dyn Read| -> Res<Vec<u8>> { let mut v = vec![]; r.take(n).read_to_end(&mut v).map_err(|_| "The disk image is damaged.".to_string())?; Ok(v) };
+    let v = match kind {
+        1 => s.to_vec(),
+        0x8000_0004 => adc(s, n as usize)?,
+        0x8000_0005 => all(&mut flate2::read::ZlibDecoder::new(s))?,
+        0x8000_0006 => all(&mut bzip2::read::BzDecoder::new(s))?,
+        0x8000_0007 => { let mut v = vec![]; lzfse_rust::LzfseRingDecoder::default().decode(&mut &*s, &mut Lid(&mut v, n as usize)).map_err(odd)?; v }
+        0x8000_0008 => all(&mut lzma_rust2::XzReader::new(s, true))?,
+        _ => return Err(odd(())),
+    };
+    if v.len() as u64 == n { Ok(v) } else { Err("The disk image is damaged.".into()) }
+}
+/// Apple's oldest way to pack: bytes as they are, or a look back at what came before.
+fn adc(s: &[u8], n: usize) -> Res<Vec<u8>> {
+    let mut v = Vec::with_capacity(n);
+    let mut i = 0;
+    while i < s.len() && v.len() < n {
+        let b = s[i];
+        let (len, back) = if b & 0x80 != 0 {
+            let k = (b & 0x7f) as usize + 1;
+            v.extend(s.get(i + 1..i + 1 + k).ok_or_else(|| odd(()))?);
+            i += 1 + k;
+            continue
+        } else if b & 0x40 != 0 { let q = s.get(i + 1..i + 3).ok_or_else(|| odd(()))?; i += 3; ((b & 0x3f) as usize + 4, (q[0] as usize) << 8 | q[1] as usize) } else { let q = *s.get(i + 1).ok_or_else(|| odd(()))? as usize; i += 2; ((b >> 2 & 15) as usize + 3, (b as usize & 3) << 8 | q) };
+        let from = v.len().checked_sub(back + 1).ok_or_else(|| odd(()))?;
+        for k in 0..len { let c = v[from + k]; v.push(c) }
+    }
+    v.truncate(n);
+    Ok(v)
+}
 /// Writes the disk that the image stands for, piece by piece.
 pub fn unpack<W: Write + Seek>(d: &[u8], out: &mut W) -> Res<u64> {
     let k = d.len().checked_sub(512).map(|n| &d[n..]).filter(|k| k.starts_with(b"koly")).ok_or("That isn't a disk image.")?;
     let (fork, at, len) = (b64(k, 24)?, b64(k, 216)?, b64(k, 224)?);
-    let x = std::str::from_utf8(cut(d, at, len)?).map_err(odd)?;
-    let x = roxmltree::Document::parse_with_options(x, roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() }).map_err(odd)?;
-    let list = x.descendants().find(|n| n.has_tag_name("key") && n.text() == Some("blkx")).and_then(|n| n.next_sibling_element()).ok_or_else(|| odd(()))?;
     let mut end = 0;
-    for n in list.descendants().filter(|n| n.has_tag_name("data")) {
-        use base64::Engine;
-        let t: String = n.text().unwrap_or("").chars().filter(|c| !c.is_whitespace()).collect();
-        let m = base64::engine::general_purpose::STANDARD.decode(t).map_err(odd)?;
-        if !m.starts_with(b"mish") { return Err(odd(())) }
+    for m in pieces(cut(d, at, len)?)? {
         let (first, base) = (b64(&m, 8)?, b64(&m, 24)?);
         for i in 0..b32(&m, 200)? as usize {
             let c = 204 + i * 40;
@@ -37,15 +83,7 @@ pub fn unpack<W: Write + Seek>(d: &[u8], out: &mut W) -> Res<u64> {
                 _ => {
                     let s = cut(d, fork.checked_add(base).and_then(|b| b.checked_add(off)).ok_or_else(|| odd(()))?, clen)?;
                     if kind != 1 && n > PIECE { return Err(odd(())) }
-                    let all = |r: &mut dyn Read| -> Res<Vec<u8>> { let mut v = vec![]; r.take(n).read_to_end(&mut v).map_err(|_| "Apple's file arrived damaged.".to_string())?; Ok(v) };
-                    match kind {
-                        1 => s.to_vec(),
-                        0x8000_0005 => all(&mut flate2::read::ZlibDecoder::new(s))?,
-                        0x8000_0006 => all(&mut bzip2::read::BzDecoder::new(s))?,
-                        0x8000_0007 => { let mut v = vec![]; lzfse_rust::LzfseRingDecoder::default().decode(&mut &*s, &mut Lid(&mut v, n as usize)).map_err(odd)?; v }
-                        0x8000_0008 => all(&mut lzma_rust2::XzReader::new(s, true))?,
-                        _ => return Err(odd(())),
-                    }
+                    squeezed(kind, s, n)?
                 }
             };
             if b.len() as u64 != n { return Err("Apple's file arrived damaged.".into()) }
@@ -149,6 +187,50 @@ fn cpio(mut s: Box<dyn Read + '_>, want: &dyn Fn(&str) -> bool, most: u64, out: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Real ones, where there are some: SS_DMGS=folder. Writes what came out beside them.
+    #[test]
+    fn opens_real_images() {
+        let Some(d) = std::env::var_os("SS_DMGS") else { return };
+        for e in std::fs::read_dir(d).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "dmg")) {
+            let t0 = std::time::Instant::now();
+            let mut v = match Volume::open(&e.path()) { Ok(v) => v, Err(w) => { println!("{:?}: {w}", e.file_name()); continue } };
+            let t1 = t0.elapsed();
+            let to = e.path().with_extension("out");
+            let _ = std::fs::remove_dir_all(&to);
+            let t = v.copy(&to, &mut |_| Ok(())).unwrap();
+            println!("{:?} “{}” open {t1:?} all {:?}\n   {t:?}", e.file_name(), v.name, t0.elapsed())
+        }
+    }
+    /// Damaged ones, made from a small real one: SS_DMG1=file. They may fail, but not crash or hang.
+    #[test]
+    fn damage_is_no_crash() {
+        let Some(f) = std::env::var_os("SS_DMG1") else { return };
+        let good = { let mut v = vec![]; unpack(&std::fs::read(f).unwrap(), &mut std::io::Cursor::new(&mut v)).unwrap(); v };
+        let p = std::env::temp_dir().join("ss-dmg-bad.img");
+        std::fs::write(&p, &good).unwrap();
+        let mut f = std::fs::File::options().write(true).open(&p).unwrap();
+        let (mut x, mut fine, mut bad) = (12345u64, 0, 0);
+        // where the lists are kept, not the files: what isn't text or zeros near the start of each block
+        for n in 0..400 {
+            x = x.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            let at = if n % 2 == 0 { (x >> 20) % (200 << 10).min(good.len() as u64) } else { (x >> 20) % good.len() as u64 };
+            f.seek(SeekFrom::Start(at)).unwrap(); f.write_all(&[(x >> 50) as u8; 3]).unwrap();
+            match Volume::open(&p) { Ok(v) => { let _ = v.list().len(); fine += 1 } Err(_) => bad += 1 }
+            let k = (at as usize + 3).min(good.len());
+            f.seek(SeekFrom::Start(at)).unwrap(); f.write_all(&good[at as usize..k]).unwrap();
+        }
+        println!("{fine} opened, {bad} refused");
+        let _ = std::fs::remove_file(p);
+    }
+    #[test]
+    fn old_packing_comes_out_right() {
+        // "abc", then nine more from two places back, then four from a far look back
+        assert_eq!(adc(&[0x82, b'a', b'b', b'c', 6 << 2, 2, 0x40, 0, 11], 16).unwrap(), b"abcabcabcabcabca");
+        assert!(adc(&[0x40, 0, 9], 4).is_err());
+        assert_eq!(crate::images::safe("a/b:c?. "), "a_b_c_");
+        assert_eq!(crate::images::safe("con.txt"), "_con.txt");
+        assert_eq!(crate::images::safe(".."), "_");
+    }
     fn zip(b: &[u8]) -> Vec<u8> { let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::default()); z.write_all(b).unwrap(); z.finish().unwrap() }
     fn entry(n: &str, b: &[u8], newc: bool) -> Vec<u8> {
         let mut o = if newc { format!("070701{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}", 1, 0o100644, 0, 0, 1, 0, b.len(), 0, 0, 0, 0, n.len() + 1, 0) } else { format!("070707{:06o}{:06o}{:06o}{:06o}{:06o}{:06o}{:06o}{:011o}{:06o}{:011o}", 1, 1, 0o100644, 0, 0, 1, 0, 0, n.len() + 1, b.len()) }.into_bytes();

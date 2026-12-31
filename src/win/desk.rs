@@ -275,6 +275,7 @@ pub fn desktop_icons(show: bool) {
 }
 /// Puts the Windows desktop back exactly as it was. Safe to call more than once.
 pub fn restore() {
+    super::asks::release();
     super::desks::bring_back();
     super::sounds::back();
     super::tray::stop();

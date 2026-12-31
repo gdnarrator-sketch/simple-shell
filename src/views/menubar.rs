@@ -15,6 +15,19 @@ pub struct MenuBar {
     pub up: bool,
     /// On another screen than the main one: whether a window lies in its place there, and whether one fills that screen
     pub over: Option<(bool, bool)>,
+    /// Over an app in full screen: how much of it is still above the edge, and whether it has gone again
+    pub drop: Option<f32>,
+    pub gone: bool,
+    /// The pointer is there, whether or not the bar has heard of it yet
+    pub near: bool,
+}
+/// Ends a recording: a full circle with a square cut out of it.
+fn halt(ui: &mut Ui, x: f32, y: f32, ink: Col) {
+    let (k, e) = (6.7, 2.45);
+    let mut p: Vec<(f32, f32)> = (0..=48).map(|i| { let a = i as f32 / 48. * std::f32::consts::TAU; (x + k * a.cos(), y + k * a.sin()) }).collect();
+    // in to the square and round it the other way, so that it stays open
+    p.extend([(x + e, y), (x + e, y - e), (x - e, y - e), (x - e, y + e), (x + e, y + e), (x + e, y)]);
+    ui.c.poly(&p, ink)
 }
 fn alert(t: &str, b: &str, ok: &str, c: Cmd) -> Cmd {
     Cmd::Show(Popup::Alert(t.into(), b.into(), ok.into(), Box::new(c)))
@@ -283,6 +296,19 @@ impl MenuBar {
     /// The one on another screen than the main one.
     pub fn other() -> MenuBar { MenuBar { over: Some((false, false)), ..Default::default() } }
     pub fn draw(&mut self, ui: &mut Ui, w: f32) {
+        if let Some(k) = self.drop {
+            // called down over an app in full screen: it stays while it is used, and goes up again
+            self.away = if self.near || self.open.is_some() { 0. } else { self.away + ui.dt.min(0.05) };
+            let to = if self.away > 0.4 { 1. } else { 0. };
+            let k = if ui.cx.cfg.calm() { to } else { k + (to - k) * (1. - (-ui.dt * 16.).exp()) };
+            let k = if (k - to).abs() < 0.01 { to } else { k };
+            self.drop = Some(k);
+            self.gone = k == 1. && to == 1.;
+            ui.m.animating = true;
+            self.shown(ui, w);
+            (ui.m.shift.1, ui.m.ghost) = (-k * ui.cx.th.bar_h, k * k);
+            return
+        }
         let gone = match ui.cx.cfg.bar_hide { 0 => false, 1 => self.over.map_or(ui.cx.sys.under_bar, |o| o.0), _ => true };
         // it stays while it is used
         if self.away > 0.35 && (ui.i.inside || self.open.is_some()) && gone { self.up = true }
@@ -583,6 +609,13 @@ impl MenuBar {
             if go {
                 show = Some(Cmd::Show(Popup::Menu(id, plug_menu(&o), (q.x * ui.c.s, h * ui.c.s, false))))
             }
+        }
+        if ui.cx.sys.filming {
+            x -= 30.;
+            let q = r(x, 0., 30., h);
+            let k = ui.click(hid("barstop", 0), q);
+            halt(ui, q.cx(), h / 2., ink.a(if k.held { 0.6 } else { 1. }));
+            if k.clicked { ui.cx.send(Cmd::Shot("stop".into())) }
         }
         if let Some(Cmd::Show(p)) = show {
             self.open = Some(match &p {

@@ -161,6 +161,7 @@ These come along with a theme and go away with it. When someone turns the theme 
 | `icon_style`, `icon_shade`, `icon_tint` | How app icons look |
 | `multi`, `mark`, `mark_own` | A color of its own for every app, and the color behind selected text |
 | `folder_color`, `folder_own` | The color of folders: 0 is automatic, 1 to 8 are the accent colors, 9 is your own |
+| `blades`, `blades_own` | The color of the Blades wallpaper: 0 goes with the accent, 1 to 8 are the accent colors, 9 a color of your own, 10 as it was painted |
 | `side_size`, `wall_tint` | How large symbols in sidebars are, and whether windows take on a breath of the wallpaper |
 | `glass` | How solid all glass is |
 | `dock_size`, `dock_mag`, `dock_mag_size` | Icon size, and how much icons grow under the pointer |

@@ -17,6 +17,8 @@ pub mod files;
 pub mod classic;
 #[path = "shelf.rs"]
 pub mod shelf;
+#[path = "ask.rs"]
+pub mod ask;
 
 #[derive(Clone, Debug, Default)]
 pub struct Entry {
@@ -100,6 +102,7 @@ struct LookAt {
 
 pub fn kind(e: &Entry) -> String {
     if e.dir {
+        if e.name.to_lowercase().ends_with(".app") { return "Mac Application".into() }
         return "Folder".into();
     }
     if e.app.is_some() { return "Application".into() }
@@ -196,9 +199,10 @@ fn read(path: &str, hidden: bool) -> Result<Vec<Entry>, String> {
         _ => e.to_string(),
     })?;
     let mut v = vec![];
+    let mac = crate::images::inside(path);
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        if !hidden && (plat::is_hidden(&e) || name.eq_ignore_ascii_case("desktop.ini")) {
+        if !hidden && (mac && name.starts_with('.') || plat::is_hidden(&e) || name.eq_ignore_ascii_case("desktop.ini")) {
             continue;
         }
         let md = e.metadata().ok();
@@ -221,7 +225,7 @@ fn when(t: Option<SystemTime>) -> String {
         format!("{} at {hm}", d.format("%b %-d, %Y"))
     }
 }
-fn title_of(p: &str) -> String {
+pub(super) fn title_of(p: &str) -> String {
     match p {
         "computer:" => "Computer".into(),
         "trash:" => "Trash".into(),
@@ -404,8 +408,14 @@ impl Finder {
         if let Some((k, p)) = &e.app {
             return cx.send(match k.as_str() { "settings" => Cmd::Settings("".into()), "sysmon" => Cmd::SysMon, "apps" => Cmd::Show(Popup::Launchpad), _ => Cmd::Launch(k.clone(), p.clone()) })
         }
+        if e.dir && crate::images::mac_app(&e.path) {
+            let n = e.name.get(..e.name.len() - 4).unwrap_or(&e.name);
+            return cx.send(Cmd::Show(Popup::Alert(format!("“{n}” is an app for the Mac"), "SimpleOS can open the disk image it came on, but it can't run Mac apps yet. You can look at the files it is made of.".into(), "Look Inside".into(), Box::new(Cmd::FinderAct(format!("into:{}", e.path))))))
+        }
         if e.dir {
             self.go(&e.path.clone(), true)
+        } else if crate::images::ours(&e.path) {
+            crate::images::attach(&e.path)
         } else {
             // disc images stay with the system, which can mount them
             if cx.cfg.archives_own && crate::pack::stem(&e.name).is_some() && !matches!(crate::shield::ending(&e.name).as_str(), "iso" | "cab") {
@@ -413,6 +423,12 @@ impl Finder {
             }
             cx.send(Cmd::Open(e.path.clone()))
         }
+    }
+    /// That place is gone: whoever is in it goes home.
+    pub fn left(&mut self, root: &str) {
+        if Path::new(&self.path).starts_with(root) { self.known("Home") }
+        self.back.retain(|p| !Path::new(p).starts_with(root));
+        self.fwd.retain(|p| !Path::new(p).starts_with(root))
     }
     fn real(&self) -> bool {
         !matches!(self.path.as_str(), "trash:" | "computer:" | "apps:") && !self.found()
@@ -428,6 +444,7 @@ impl Finder {
                 cx.send(Cmd::Guard(Guard::Scan(p.iter().map(|e| e.path.clone()).collect())));
                 cx.send(Cmd::Settings("Security".into()))
             }
+            a if a.starts_with("into:") => self.go(&a[5..], true),
             "extract" => p.iter().filter(|e| crate::pack::stem(&e.name).is_some()).for_each(|e| crate::pack::open(&e.path, None)),
             "compress" if !paths.is_empty() && self.real() => crate::pack::make(paths),
             "openwith" => {
@@ -488,6 +505,12 @@ impl Finder {
             "goto" => self.to = Some((String::new(), 0)),
             "find" => self.searching = true,
             "all" => self.sel = (0..self.list.len()).collect(),
+            a if a.starts_with("past:") => {
+                // several steps at once
+                let mut n = a[5..].split(':').filter_map(|n| n.parse::<usize>().ok());
+                let (Some(on), Some(k)) = (n.next(), n.next()) else { return };
+                for _ in 0..=k { self.act(if on == 1 { "fwd" } else { "back" }, cx) }
+            }
             "back" => {
                 if let Some(p) = self.back.pop() {
                     self.fwd.push(self.path.clone());
@@ -746,6 +769,7 @@ impl Finder {
             if j.over() {
                 crate::pack::JOBS.lock().unwrap().retain(|x| !std::sync::Arc::ptr_eq(x, j));
                 match j.end.lock().unwrap().take() {
+                    Some(Ok(p)) if crate::images::is(&p) => self.go(&p.to_string_lossy(), true),
                     Some(Ok(p)) => {
                         self.after = Some(p.to_string_lossy().into());
                         self.reload()

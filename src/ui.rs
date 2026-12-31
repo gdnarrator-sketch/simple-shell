@@ -155,6 +155,8 @@ pub struct Ui<'a> {
     pub dt: f32,
     pub bd: Arc<Backdrop>,
     clip: Vec<R>,
+    /// The window isn't the one in use, so what is switched on in it is gray
+    pub faint: bool,
 }
 #[derive(Clone, Copy, Default)]
 pub struct Resp {
@@ -207,7 +209,7 @@ impl<'a> Ui<'a> {
         if i.pressed {
             m.press_at = i.mouse;
         }
-        Ui { c, i, m, cx, dt, bd, clip: vec![] }
+        Ui { c, i, m, cx, dt, bd, clip: vec![], faint: false }
     }
     /// Call when the frame is complete.
     pub fn finish(self) {
@@ -218,6 +220,8 @@ impl<'a> Ui<'a> {
     pub fn hot(&self, q: R) -> bool {
         self.i.inside && q.has(self.i.mouse) && self.clip.last().map_or(true, |c| c.has(self.i.mouse)) && (self.m.active == 0)
     }
+    /// Whether the pointer is in this spot, whoever gets its clicks.
+    pub fn over(&self, q: R) -> bool { self.i.inside && q.has(self.i.mouse) && self.clip.last().is_none_or(|c| c.has(self.i.mouse)) }
     pub fn click(&mut self, id: u64, q: R) -> Resp {
         let over = self.i.inside && q.has(self.i.mouse) && self.clip.last().map_or(true, |c| c.has(self.i.mouse));
         let hover = over && (self.m.active == 0 || self.m.active == id);
@@ -436,9 +440,49 @@ impl<'a> Ui<'a> {
         self.c.rr_grad(q, rad, f.a(a), f.mix(Col::BLACK, 0.025).a(a), false);
         self.c.stroke(q, rad, 0.5, Col::BLACK.a(if th.dark { 0.5 } else { 0.13 }));
     }
+    /// The color of what is switched on.
+    pub fn lit(&self) -> Col {
+        if !self.faint { self.cx.th.accent } else if self.cx.th.dark { rgb(0x5c5c5f) } else { rgb(0xcdcdcd) }
+    }
+    /// A handle that turns from white to clear glass while it is held: `g` says how far. `seen` draws what lies under
+    /// it, as the glass shows it.
+    fn lens(&mut self, k: R, g: f32, under: R, ink: Col, seen: &mut dyn FnMut(&mut Canvas, R)) {
+        let dark = self.cx.th.dark;
+        let rad = k.h / 2.;
+        self.c.shadow(k, rad, 3. + 7. * g, 0.8 + 2.6 * g, Col::BLACK.a(0.26 - 0.10 * g));
+        if g <= 0.01 { return self.c.rr(k, rad, Col::WHITE) }
+        // light gathers in it
+        self.c.rr_grad(k, rad, Col::WHITE, Col::WHITE.mix(Col::BLACK, 0.055 * g), false);
+        self.c.push(k, g);
+        seen(self.c, k);
+        self.c.pop();
+        // its rim, darker where it crosses what lies under it
+        self.c.stroke(k, rad, 0.75, if dark { Col::BLACK.a(0.55 * g) } else { rgb(0x8c8c8c).a(0.85 * g) });
+        // (not at the ends of the track, which are round)
+        let x = (under.h * 0.32).min(under.w * 0.4);
+        self.c.push(r(under.x + x, under.y, (under.w - 2. * x).max(0.1), under.h), 1.);
+        self.c.stroke(k, rad, 0.9, ink.mix(Col::BLACK, 0.55).a(0.9 * g));
+        self.c.pop();
+        // light breaks into its colors in two corners
+        let arc = |a: f32, b: f32, side: f32| -> Vec<(f32, f32)> {
+            let c = (if side > 0. { k.right() - rad } else { k.x + rad }, k.cy());
+            (0..=8).map(|i| { let t = (a + (b - a) * i as f32 / 8.).to_radians(); (c.0 + side * (rad - 1.3) * t.cos(), c.1 + (rad - 1.3) * t.sin()) }).collect()
+        };
+        self.c.line(&arc(-62., -14., 1.), 0.9, rgb(0x66e0ff).a(0.62 * g));
+        self.c.line(&arc(22., 64., 1.), 0.8, rgb(0xffdc8a).a(0.60 * g));
+        self.c.line(&arc(58., 20., -1.), 0.9, rgb(0x66e0ff).a(0.50 * g));
+        self.c.line(&arc(-24., -66., -1.), 0.8, rgb(0xffdc8a).a(0.45 * g));
+    }
     /// A check box in the style of the time, with its middle line at `cy`.
     pub fn check(&mut self, x: f32, cy: f32, on: bool, held: bool) {
         let th = self.cx.th.clone();
+        if th.liquid {
+            let b = R::center(x + 8., cy, 16., 16.);
+            let f = if on { self.lit() } else if th.dark { Col::WHITE.a(0.16) } else { Col::BLACK.a(0.115) };
+            self.c.rr(b, 4.6, if held { f.mix(Col::BLACK, 0.14) } else { f });
+            if on { self.c.line(&[(b.x + 4.6, b.y + 8.6), (b.x + 7., b.y + 11.6), (b.x + 11.7, b.y + 4.5)], 1.9, if self.faint && !th.dark { rgb(0x262626) } else { Col::WHITE }) }
+            return;
+        }
         let b = R::center(x + 7., cy, 14., 14.);
         if on && !th.aqua() {
             self.c.rr_grad(b, 3., th.accent.mix(Col::WHITE, 0.32), th.accent.mix(Col::WHITE, 0.06), false);
@@ -510,6 +554,7 @@ impl<'a> Ui<'a> {
             self.check(x - 14., cy, on, resp.held);
             return resp.clicked;
         }
+        if liquid { return self.glass_switch(id, q, on, resp) }
         let off = if th.dark { Col::WHITE.a(0.20) } else { Col::BLACK.a(0.14) };
         self.c.rr(q, h / 2., off.mix(th.accent, t));
         let stretch = if resp.held { 3. } else { 0. };
@@ -520,7 +565,67 @@ impl<'a> Ui<'a> {
         self.c.rr(k, k.h / 2., Col::WHITE);
         resp.clicked
     }
+    /// The switch of the glass looks. Its handle turns clear while it is held, and can be drawn to the other side.
+    fn glass_switch(&mut self, id: u64, q: R, on: bool, resp: Resp) -> bool {
+        const FROM: u64 = 0x5a11_c0de;
+        const MOVED: u64 = 0x6a22_d1ef;
+        let mine = self.m.active == id && self.i.down;
+        let mut flip = false;
+        if resp.down { self.m.anim.insert(id ^ FROM, self.i.mouse.0); self.m.anim.insert(id ^ MOVED, 0.); }
+        let from = self.m.anim.get(&(id ^ FROM)).copied().unwrap_or(0.);
+        if mine {
+            if (self.i.mouse.0 - from).abs() > 5. { self.m.anim.insert(id ^ MOVED, 1.); }
+            // far enough over, it switches while it is still held
+            if self.m.anim.get(&(id ^ MOVED)) == Some(&1.) && (self.i.mouse.0 > q.cx()) != on { flip = true }
+        } else if resp.clicked && self.m.anim.get(&(id ^ MOVED)) != Some(&1.) { flip = true }
+        let t = self.anim(id, (on != flip) as u8 as f32, 13.);
+        let g = self.anim(id ^ 0x7b33, mine as u8 as f32, if mine { 17. } else { 14. });
+        let (dark, lit) = (self.cx.th.dark, self.lit());
+        let off = if dark { rgb(0x4a4a4d) } else { rgb(0xd9d9d9) };
+        let c = off.mix(lit, t).mix(Col::BLACK, 0.09 * g);
+        self.c.rr(q, q.h / 2., c);
+        // resting, and clear: larger, around the same middle
+        let mid = q.x + 12. + t * 12.;
+        let k = R::center(mid, q.cy(), 21.2 + 12.8 * g, 13.2 + 8. * g);
+        let deep = c.mix(Col::BLACK, 0.10);
+        self.lens(k, g, q, c, &mut |cv, k| {
+            // the glass shows the track smaller than it is
+            let (a, b) = (mid + (q.x - mid) * 0.87, mid + (q.right() - mid) * 0.87);
+            let (a, b) = (a.max(k.x + 0.8), b.min(k.right() - 0.8));
+            let hh = q.h * 0.73;
+            cv.rr(r(a, k.cy() - hh / 2., b - a, hh), hh / 2., deep)
+        });
+        flip
+    }
+    /// The slider of the glass looks: the handle stays within the track, glides to where one clicks, and is clear glass
+    /// on its way.
+    fn glass_slider(&mut self, id: u64, q: R, v: &mut f32) -> bool {
+        const FROM: u64 = 0x5a11_c0de;
+        let resp = self.click(id, r(q.x - 8., q.cy() - 12., q.w + 16., 24.));
+        let act = resp.down || (self.m.active == id && self.i.down);
+        let was = *v;
+        let (lo, room) = (q.x + 10., (q.w - 20.).max(1.));
+        if resp.down { self.m.anim.insert(id ^ FROM, self.i.mouse.0); }
+        if act { *v = ((self.i.mouse.0 - lo) / room).clamp(0., 1.) }
+        let drag = act && self.m.anim.get(&(id ^ FROM)).is_some_and(|x| (x - self.i.mouse.0).abs() > 2.);
+        let at = self.anim(id ^ 0x2c44, *v, if drag { 60. } else { 15. });
+        let g = self.anim(id ^ 0x7b33, (act || (at - *v).abs() > 0.012) as u8 as f32, if act { 20. } else { 14. });
+        let th = self.cx.th.clone();
+        let (lit, x) = (self.lit(), lo + at * room);
+        let tr = r(q.x, q.cy() - 3., q.w, 6.);
+        let rest = if th.dark { rgb(0x48484b) } else { rgb(0xd9d9d9) };
+        self.c.rr(tr, 3., rest);
+        self.c.rr(r(tr.x, tr.y, x - tr.x, 6.), 3., lit);
+        let k = R::center(x, q.cy(), 20. + 7. * g, 16. + 3. * g);
+        self.lens(k, g, r(tr.x, tr.y, x - tr.x, 6.), lit, &mut |cv, k| {
+            cv.rect(r(x, k.cy() - 2.8, (k.right() - x - 1.).min(tr.right() - x).max(0.), 5.6), rest.a(0.5));
+            let a = (k.x + 0.8).max(tr.x);
+            if x > a { cv.rr(r(a, k.cy() - 2.8, x - a, 5.6), 2.8, lit.mix(Col::BLACK, 0.12)) }
+        });
+        (*v - was).abs() > 0.0005
+    }
     pub fn slider(&mut self, id: u64, q: R, v: &mut f32) -> bool {
+        if self.cx.th.liquid { return self.glass_slider(id, q, v) }
         let resp = self.click(id, r(q.x - 8., q.cy() - 12., q.w + 16., 24.));
         let act = resp.down || (self.m.active == id && self.i.down);
         let mut ch = false;
@@ -725,6 +830,26 @@ impl<'a> Ui<'a> {
         let th = self.cx.th.clone();
         let w = measure(label, F(13., REG)) + if th.flat() { 38. } else { 34. };
         let q = r(right - w, cy - 11., w, 22.);
+        if th.liquid {
+            let w = measure(label, F(13., REG)) + 48.5;
+            let q = r(right - w, cy - 12., w, 24.);
+            let resp = self.click(id, q);
+            // under the pointer the whole button shows; otherwise only the round part with the arrows does
+            let k = |a: f32| if th.dark { Col::WHITE.a(a * 0.95) } else { Col::BLACK.a(a) };
+            if resp.hover || resp.held { self.c.rr(q, 6., k(if resp.held { 0.20 } else { 0.095 })) } else { self.c.circle(q.right() - 13.5, cy, 10., k(0.075)) }
+            self.c.text(r(q.x + 12.5, q.y, w - 46., 24.), label, F(13., REG), th.text, Al::L);
+            self.c.sym_w("chevrons-up-down", q.right() - 13.7, cy, 12.4, th.text, 2.7);
+            if resp.clicked {
+                let l = items();
+                // the row that is chosen lies right on the button
+                let at = l.iter().position(|i| i.check).unwrap_or(0);
+                let above: f32 = l[..at.min(l.len())].iter().map(|i| crate::views::menu::item_h(i, th.menu_row)).sum();
+                let lead = if l.iter().any(|i| i.check) { 10. } else { 0. };
+                let (x, y) = self.to_screen(q.x + 18. - th.menu_pad - th.menu_text - lead, cy - th.menu_row / 2. - th.menu_pad - above);
+                self.cx.send(Cmd::Show(Popup::Menu("picker".into(), l, (x, y, false))));
+            }
+            return;
+        }
         let resp = self.click(id, q);
         if th.flat() {
             self.old_popup(q, label, resp.held);
@@ -1087,7 +1212,7 @@ impl<'a> Ui<'a> {
     /// One window button: a small lens, darker at its sides in light windows, lit above and below in dark ones.
     fn bead(&mut self, x: f32, y: f32, d: f32, a: Col, i: usize, awake: bool) {
         let dark = self.cx.th.dark;
-        let [top, bot, edge, _] = if awake { self.bead_of(a, i) } else if dark { [0x4a4b4d, 0x595a5c, 0x8a8b8e, 0].map(rgb) } else { [0xeff0f3, 0xf6f7f9, 0x98989d, 0].map(rgb) };
+        let [top, bot, edge, _] = if awake { self.bead_of(a, i) } else if dark { [0x4a4b4d, 0x595a5c, 0x8a8b8e, 0].map(rgb) } else { [0xe9eaed, 0xf1f1f3, 0x98989d, 0].map(rgb) };
         let k = d / 2.;
         if awake && !dark { self.c.circle(x, y + 0.9, k + 0.5, bot.a(0.16)) }
         self.c.rr_grad(R::center(x, y, d, d), k, top, bot, false);

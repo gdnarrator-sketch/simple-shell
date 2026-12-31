@@ -26,7 +26,7 @@ impl Drop for Menu {
         if self.owner.starts_with("dock") { OF.lock().unwrap_or_else(|e| e.into_inner()).clear() }
     }
 }
-fn item_h(i: &Item, row: f32) -> f32 {
+pub(crate) fn item_h(i: &Item, row: f32) -> f32 {
     if i.sep {
         if row < 21. { 12. } else { 11. }
     } else if i.head {
@@ -37,7 +37,7 @@ fn item_h(i: &Item, row: f32) -> f32 {
 }
 /// Some items carry their symbol in every version, such as the places in Go.
 fn pictured(i: &Item, th: &crate::theme::Theme) -> bool {
-    i.icon.starts_with(['!', '#']) || th.menu_icons && !i.icon.is_empty()
+    i.icon.starts_with(['!', '#', '~']) || th.menu_icons && !i.icon.is_empty()
 }
 fn width(items: &[Item], th: &crate::theme::Theme) -> f32 {
     let ic = items.iter().any(|i| pictured(i, th));
@@ -213,7 +213,7 @@ impl Menu {
                 } else if !l.q.has(ui.i.mouse) && !child_hot && l.hot == Some(n) && !l.keys && self.flash.is_none() {
                     l.hot = None
                 }
-                let blink = self.flash.map_or(false, |f| f.0 == n && li == deepest && f.1 < 0.06);
+                let blink = self.flash.map_or(false, |f| f.0 == n && li == deepest && f.1 < 0.066);
                 let hi = l.hot == Some(n) && !it.off && !blink;
                 let ink = if hi { Col::WHITE } else if it.off { th.text3 } else { th.text };
                 let mut ink = ink;
@@ -251,6 +251,10 @@ impl Menu {
                         ui.c.circle(x + 7., q.cy(), 6.5, c);
                         ui.c.ring(x + 7., q.cy(), 6.2, 0.6, Col::BLACK.a(0.12));
                         x += 21.
+                    } else if let Some(p) = it.icon.strip_prefix('~') {
+                        // the picture of a folder
+                        if p.contains(':') && !p.contains(['\\', '/']) { ui.c.sym_w(if p.starts_with("recents") { "f-recents" } else { "folder" }, x + 8., q.cy(), 15., ink.a(0.85), 2.) } else { ui.cx.icons.file(ui.c, p, "", true, R::center(x + 8., q.cy(), 16., 16.), th.accent) }
+                        x += 22.
                     } else if pictured(&it, &th) || th.fam != Fam::Mac {
                         ui.c.sym_w(it.icon.trim_start_matches('!'), if th.fam == Fam::Mac { x + dx - 16. } else { x + 8. }, q.cy(), 15., ink.a(0.9), 2.);
                         x += dx;

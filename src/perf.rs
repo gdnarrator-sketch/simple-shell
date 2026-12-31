@@ -211,6 +211,7 @@ pub static LINKS: &[(&str, &str, &str, &str)] = &[
     ("Privacy & Security", "Microphone, by app", "permission", "ms-settings:privacy-microphone"),
     ("Privacy & Security", "Location, by app", "gps permission", "ms-settings:privacy-location"),
     ("Privacy & Security", "Files, by app", "documents pictures permission", "ms-settings:privacy-documents"),
+    ("Privacy & Security", "Live glass: allow “Screenshot borders”", "glass dock frame capture", "ms-settings:privacy-graphicscapturewithoutborder"),
     ("Privacy & Security", "Diagnostics and feedback", "telemetry delete data", "ms-settings:privacy-feedback"),
     ("Privacy & Security", "Find my device", "lost laptop", "ms-settings:findmydevice"),
     ("Privacy & Security", "Device encryption", "bitlocker", "ms-settings:deviceencryption"),

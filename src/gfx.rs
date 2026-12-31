@@ -652,7 +652,7 @@ impl Backdrop {
         });
         let rad = (blur / ds as f32).round() as usize;
         // on the way to the full blur lies the slight one
-        let near = ((blur * MID / ds as f32).round() as usize).min(rad);
+        let near = ((((blur * MID / ds as f32).powi(2) * 6. + 1.).sqrt() - 1.) / 2.).round().min(rad as f32) as usize;
         let mut mid = vec![];
         if rad > 0 {
             let mut tmp = px.clone();
@@ -791,7 +791,8 @@ pub struct Glass {
     pub sat: f32,
     /// 0 = clear, a half = slightly blurred, 1 = the middle shows only the blurred copy
     pub frost: f32,
-    /// How the sides of the rim look: 0 = as bright as the top, 1 = a thin dark line
+    /// How the sides of the rim look: 0 = as bright as the top, 1 = a thin dark line. 2 is the same as 1, but light keeps
+    /// its colors together at the edge
     pub side: f32,
 }
 /// Which half of a panel is being drawn while its glass comes up.
@@ -806,16 +807,22 @@ impl Glass {
     /// The same glass on its way: it bends less, is clearer, and its rim is fainter. At 0 there is none.
     pub fn weaker(self, k: f32, soft: bool) -> Glass {
         let least = if soft { self.frost.min(0.5) } else { 0. };
-        Glass { tint: self.tint.a(k), lens: self.lens * k, rim: self.rim * k, sat: 1. + (self.sat - 1.) * k, frost: least + (self.frost - least) * k, side: self.side * k }
+        Glass { tint: self.tint.a(k), lens: self.lens * k, rim: self.rim * k, sat: 1. + (self.sat - 1.) * k, frost: least + (self.frost - least) * k, side: if self.side > 1. { self.side } else { self.side * k } }
     }
     /// Whether it leans towards its own color where the picture behind would make its text hard to read.
     /// Smoky glass with white on it is dark enough by itself.
     fn minds(&self) -> bool {
+        if self.side > 1. { return false }
         self.tint.luma() > 0.75 || self.tint.3 > 115
     }
 }
-/// How much weaker the slight blur is.
-const MID: f32 = 0.13;
+/// How wide the slight blur is, for each point of the full one: two and a quarter points with the usual one.
+const MID: f32 = 0.075;
+/// How the newer glass bends, measured on a recording of it over many windows: at its very edge it shows what lies this
+/// many points further in, and a third as much every `FALL` points towards its middle. So the outermost line of a tile
+/// holds nearly all that is behind the tile, folded over.
+const FOLD: f32 = 57.;
+const FALL: f32 = 4.35;
 
 /// One piece of glass, measured in device pixels.
 ///
@@ -844,17 +851,21 @@ pub struct Lens {
     pub sat: f32,
     pub frost: f32,
     pub side: f32,
+    /// How far red and blue part at the edge
+    pub fringe: f32,
     pub minds: bool,
 }
 impl Lens {
     fn new(bd: &Backdrop, o: R, rad: f32, k: f32, g: Glass, off: (f32, f32)) -> Lens {
+        let mind = g.minds();
+        let (fringe, g) = (if g.side > 1. { 0. } else { 0.085 * g.side }, Glass { side: g.side.min(1.), ..g });
         let (hw, hh) = (o.w / 2., o.h / 2.);
         let small = hw.min(hh);
         // Fine detail behind, such as a page of text, would tangle with what is written on the
         // glass. Then the middle turns frosty by itself, and stays clear over a calm picture. The Dock,
         // which carries only icons, is always clear.
         let mut busy = 0.;
-        if g.lens > 0. && g.frost > 0.15 && g.frost < 1. && g.minds() && bd.full.is_some() {
+        if g.lens > 0. && g.frost > 0.15 && g.frost < 1. && mind && bd.full.is_some() {
             let (nx, ny) = (24, 12);
             for i in 0..nx * ny {
                 let x = o.x + off.0 + o.w * ((i % nx) as f32 + 0.5) / nx as f32;
@@ -874,8 +885,8 @@ impl Lens {
             soft: (rad * 1.5).min(small),
             k,
             // the newer glass is thicker: its edge reaches further in, and folds more of the picture into it
-            bevel: (small * (0.62 + 0.30 * g.side)).min((13.6 + 20.4 * g.side) * k).max(1.),
-            depth: (small * (1.05 + 0.45 * g.side)).min((32.6 + 27.4 * g.side) * k) * g.lens,
+            bevel: if g.side >= 1. { small.min(22. * k) } else { (small * (0.62 + 0.30 * g.side)).min((13.6 + 20.4 * g.side) * k) }.max(1.),
+            depth: if g.side >= 1. { (small * 1.8).min(FOLD * k) } else { (small * (1.05 + 0.45 * g.side)).min((32.6 + 27.4 * g.side) * k) } * g.lens,
             off,
             tint: [g.tint.0 as f32, g.tint.1 as f32, g.tint.2 as f32, { let a = g.tint.3 as f32 / 255.; a + (1. - a) * 0.40 * busy }],
             lens: g.lens,
@@ -883,7 +894,8 @@ impl Lens {
             sat: g.sat,
             frost: g.frost + (1. - g.frost) * busy,
             side: g.side,
-            minds: g.minds() && g.frost > 0.15,
+            fringe,
+            minds: mind && g.frost > 0.15,
         }
     }
     /// The surface at distance `d` inside the edge, where it leans towards `n`.
@@ -894,18 +906,18 @@ impl Lens {
             return Bend { n, q: 0., w: self.frost, tk: ta, add: 0., shade: 0. };
         }
         let u = 1. - (d / self.bevel).clamp(0., 1.);
-        let q = self.depth * (1. - (1. - u * u).max(0.).sqrt());
+        let q = self.depth * if self.side >= 1. { (-d.max(0.) / (FALL * k)).exp() * (1. - (1. - u).powi(4)) } else { 1. - (1. - u * u).max(0.).sqrt() };
         // how far this bit of rim looks up or down
         let lit = n.1.abs();
         let lit = lit * lit * (3. - 2. * lit);
         let e = d.max(0.) / k;
         // the newer glass: a line a point wide where it faces up or down, and light that seeps in behind it
-        let new = lit * (0.34 * (1.2 - e).clamp(0., 1.) + 0.07 * (-e / 2.).exp()) + (1. - lit) * 0.05 * (1.2 - e).clamp(0., 1.);
+        let new = lit * (0.43 * (1.08 - e).max(0.) + 0.11 * (-e / 2.3).exp());
         // the first one is lit from the upper left, all the way around, and softer
         let l = n.0 * 0.77 + n.1 * 0.64;
         let old = (0.50 + 0.50 * l * l) * (0.20 * (1.6 - e).clamp(0., 1.) + 0.13 * (-e / 2.6).exp());
         let edge = (1. - (e - 0.35).max(0.) / 0.3).clamp(0., 1.);
-        Bend { n, q, w: self.frost, tk: ta, add: self.rim * (old + (new - old) * self.side), shade: self.rim * edge * 0.20 * (1. - lit) * self.side }
+        Bend { n, q, w: self.frost, tk: ta, add: self.rim * (old + (new - old) * self.side), shade: self.rim * edge * 0.10 * (1. - lit) * self.side }
     }
     /// How far from the middle the top and bottom edges are straight, so whole rows bend alike.
     fn straight(&self) -> f32 {
@@ -944,7 +956,7 @@ impl Lens {
             }
         }
         // a thick edge bends red a little less than blue, so what is folded into it gets a warm and a cold side
-        let far = q * 0.085 * self.side;
+        let far = q * self.fringe;
         if far > 0.6 {
             let (a, z) = (q - far, q + far);
             let (mid, w) = (if bd.mid.is_empty() { &bd.px } else { &bd.mid }, b.w);
@@ -1061,7 +1073,7 @@ impl Lens {
                     for (c, (a, b)) in a.iter_mut().zip(b.iter()).enumerate() { if only > 2 || only == c { for (a, b) in a[..n].iter_mut().zip(b) { *a += (*b - *a) * k } } }
                 }
             };
-            let far = bend.q * 0.085 * self.side;
+            let far = bend.q * self.fringe;
             if far > 0.6 { see(bend.q - far, 0); see(bend.q, 1); see(bend.q + far, 2) } else { see(bend.q, 3) }
             let lit = bend.add > 0.003;
             if lit { bd.small_row(mid, sx, sy + bend.n.1 * 9. * self.k, n, 3, glow, t, i) }
@@ -1715,7 +1727,7 @@ impl Canvas {
         let to = p.off.0.floor() as i32;
         let strip = if whole && sb - sa > 160 {
             let mut k = 0x9E37_79B9u64 ^ bd.id;
-            for v in [p.k, p.rad, p.bevel, p.depth, p.tint[0], p.tint[1], p.tint[2], p.tint[3], p.lens, p.rim, p.sat, p.frost, p.side, p.hh, p.cy + p.off.1, by0 as f32 + p.off.1, p.off.0 - to as f32] {
+            for v in [p.k, p.rad, p.bevel, p.depth, p.tint[0], p.tint[1], p.tint[2], p.tint[3], p.lens, p.rim, p.sat, p.frost, p.side + p.fringe, p.hh, p.cy + p.off.1, by0 as f32 + p.off.1, p.off.0 - to as f32] {
                 k = (k.rotate_left(5) ^ v.to_bits() as u64).wrapping_mul(0x517c_c1b7_2722_0a95)
             }
             strips.get(k, mh as usize, sa + to, sb + to, |a, b, px, w, at| {
@@ -1928,10 +1940,71 @@ impl Canvas {
                 let a = down * ease((x as f32 + 0.5 - o.x) / f);
                 if a > 0.004 {
                     let c = bd.near(x as f32 + 0.5 + sx, y + sy);
-                    data[x as usize] = over(data[x as usize], Col(c[0] as u8, c[1] as u8, c[2] as u8, 255), a)
+                    // and a little darker
+                    data[x as usize] = over(data[x as usize], Col((c[0] * 0.867 + 3.5) as u8, (c[1] * 0.867 + 3.5) as u8, (c[2] * 0.867 + 3.5) as u8, 255), a)
                 }
             }
         })
+    }
+    /// Light under the glass where it is pressed: brightest at the pointer, and gone after `reach`.
+    pub fn glow(&mut self, q: R, rad: f32, at: (f32, f32), reach: f32, a: f32) {
+        if a < 0.004 { return }
+        if self.rec.is_some() { return self.log(Op::Glow(q, rad, at, reach, a)) }
+        let o = self.d(q);
+        let (pw, ph) = (self.px.width() as i32, self.px.height() as i32);
+        let (x0, y0, x1, y1) = ((o.x.floor() as i32).max(0), (o.y.floor() as i32).max(0), (o.right().ceil() as i32).min(pw), (o.bottom().ceil() as i32).min(ph));
+        if x1 <= x0 || y1 <= y0 { return }
+        let (w, h) = ((x1 - x0) as u32, (y1 - y0) as u32);
+        let Some(mut m) = Mask::new(w, h) else { return };
+        if let Some(q) = squircle(o.x - x0 as f32, o.y - y0 as f32, o.w, o.h, rad * self.s) { m.fill_path(&q, FillRule::Winding, true, Transform::identity()) }
+        let (cx, cy, k) = (at.0 * self.s - self.ox, at.1 * self.s - self.oy, 1. / (reach * self.s).powi(2));
+        let md = m.data();
+        let px: &mut [[u8; 4]] = self.px.data_mut().as_chunks_mut().0;
+        for y in y0..y1 {
+            let dy = (y as f32 + 0.5 - cy).powi(2);
+            for x in x0..x1 {
+                let c = md[((y - y0) as u32 * w + (x - x0) as u32) as usize];
+                if c == 0 { continue }
+                let v = a * (-((x as f32 + 0.5 - cx).powi(2) + dy) * k).exp() * c as f32 / 255.;
+                if v < 0.003 { continue }
+                // light is added to what is there, so nothing gets milky that is bright already
+                let p = &mut px[(y * pw + x) as usize];
+                for j in 0..3 { p[j] = (p[j] as f32 + (255. - p[j] as f32) * v + 0.5) as u8 }
+                p[3] = (p[3] as f32 + (255. - p[3] as f32) * v + 0.5) as u8
+            }
+        }
+    }
+    /// Blurs what has been drawn in `q` so far, this many points far.
+    pub fn mist(&mut self, q: R, blur: f32) {
+        if self.rec.is_some() { return self.log(Op::Mist(q, blur)) }
+        let o = self.d(q);
+        let (pw, ph) = (self.px.width() as i32, self.px.height() as i32);
+        let (x0, y0, x1, y1) = ((o.x.round() as i32).max(0), (o.y.round() as i32).max(0), (o.right().round() as i32).min(pw), (o.bottom().round() as i32).min(ph));
+        let rad = (blur * self.s * 0.5).round() as i32;
+        if x1 - x0 < 2 || y1 - y0 < 2 || rad < 1 { return }
+        // it may look at what lies just below, so nothing jumps at the lower edge
+        let y2 = (y1 + rad * 2).min(ph);
+        let (w, h) = ((x1 - x0) as usize, (y2 - y0) as usize);
+        let px: &mut [[u8; 4]] = self.px.data_mut().as_chunks_mut().0;
+        let mut a: Vec<[u8; 4]> = Vec::with_capacity(w * h);
+        for y in y0..y2 { a.extend_from_slice(&px[(y * pw + x0) as usize..(y * pw + x1) as usize]) }
+        let mut b = vec![[0u8; 4]; w * h];
+        // two boxes each way are close enough to a lens out of focus
+        let run = |from: &[[u8; 4]], to: &mut [[u8; 4]], n: usize, step: usize, lines: usize, gap: usize| {
+            let (r, k) = (rad as usize, 2 * rad as u32 + 1);
+            for l in 0..lines {
+                let at = |i: usize| from[l * gap + i.min(n - 1) * step];
+                let mut sum = [0u32; 4];
+                for i in 0..2 * r + 1 { let p = at(i.saturating_sub(r)); for c in 0..4 { sum[c] += p[c] as u32 } }
+                for i in 0..n {
+                    to[l * gap + i * step] = std::array::from_fn(|c| ((sum[c] + k / 2) / k) as u8);
+                    let (p, q) = (at(i + r + 1), at(i.saturating_sub(r)));
+                    for c in 0..4 { sum[c] = sum[c] + p[c] as u32 - q[c] as u32 }
+                }
+            }
+        };
+        for _ in 0..2 { run(&a, &mut b, w, 1, h, w); run(&b, &mut a, h, w, w, 1) }
+        for y in y0..y1 { px[(y * pw + x0) as usize..(y * pw + x1) as usize].copy_from_slice(&a[(y - y0) as usize * w..][..w]) }
     }
     /// Redirects drawing into an offscreen layer clipped to `q`.
     pub fn push(&mut self, q: R, alpha: f32) {

@@ -11,8 +11,10 @@ pub const M: f32 = 64.;
 pub fn begin(ui: &mut Ui, w: f32, h: f32, focused: bool, bg: Col) -> R {
     let q = r(M, M, w - 2. * M, h - 2. * M);
     let th = ui.cx.th.clone();
+    ui.faint = !focused && th.liquid;
     let k = if focused { 1. } else { 0.6 };
-    ui.c.shadow(q, th.win_r, th.shadow_blur * (0.55 + 0.45 * k), if th.fam == Fam::Mac { 18. } else { 16. } * k, th.shadow.a(k));
+    // the window in front stands high above the others: measured on both, its shadow is twice as wide and as dark
+    if th.fam == Fam::Mac && !focused { ui.c.shadow(q, th.win_r, th.shadow_blur * 0.467, 6.3, th.shadow.a(0.585)) } else { ui.c.shadow(q, th.win_r, th.shadow_blur * (0.55 + 0.45 * k), if th.fam == Fam::Mac { 18. } else { 16. } * k, th.shadow.a(k)) }
     // the thin line around a window lies outside of it
     if th.fam == Fam::Mac { ui.c.stroke(q.inset(-0.5), th.win_r + 0.5, 0.5, Col::BLACK.a(if th.dark { 0.45 } else { 0.23 })) } else { ui.c.shadow(q, th.win_r, 2.5, 0., Col::BLACK.a(0.30)) }
     ui.c.push(q, 1.);
@@ -65,7 +67,8 @@ pub fn sidebar(ui: &mut Ui, q: R, w: f32) -> R {
         }
         Sidebar::Edge | Sidebar::Classic => {
             let p = r(q.x, q.y, w, q.h);
-            ui.c.glass(p, 0., &bd, Glass { rim: 0., lens: 0., ..th.glass_side });
+            // behind other windows it lies flat, and nothing shines through
+            if ui.faint { ui.c.rect(p, if th.dark { rgb(0x272829) } else { rgb(0xf2f2f2) }) } else { ui.c.glass(p, 0., &bd, Glass { rim: 0., lens: 0., ..th.glass_side }) }
             ui.c.rect(r(p.right() - 0.5, p.y, 0.5, p.h), if th.dark { Col::BLACK.a(0.55) } else { Col::BLACK.a(0.13) });
             p
         }
@@ -124,21 +127,39 @@ fn rim(ui: &mut Ui, q: R, inset: f32, wd: f32, col: impl Fn(f32) -> Col) {
 pub fn chev(ui: &mut Ui, x: f32, cy: f32, fwd: bool, ink: Col) { ui.c.sym_w(if fwd { "chevron-right" } else { "chevron-left" }, x, cy, 25.6, ink, 1.7) }
 pub const PAIR: f32 = 73.5;
 /// Back and forward in one piece of glass that begins at `x`. Says which one was clicked: true for forward.
-pub fn pair(ui: &mut Ui, x: f32, cy: f32, key: &str, back: bool, fwd: bool) -> Option<bool> {
+pub fn pair(ui: &mut Ui, x: f32, cy: f32, key: &str, back: bool, fwd: bool) -> Option<bool> { pair_long(ui, x, cy, key, back, fwd).0 }
+/// The same, and which one was held long enough to ask for the places behind it. While one is pressed the glass swells
+/// a little and its arrow grows.
+pub fn pair_long(ui: &mut Ui, x: f32, cy: f32, key: &str, back: bool, fwd: bool) -> (Option<bool>, Option<bool>) {
     let th = ui.cx.th.clone();
     let q = r(x, cy - 18., PAIR, 36.);
-    capsule(ui, q);
-    ui.c.rect(r(q.x + 36.35, cy - 10., 0.8, 20.), th.text.a(if th.dark { 0.27 } else { 0.2 }));
+    let l: Vec<Resp> = [back, fwd].into_iter().enumerate().map(|(n, on)| if on { ui.click(hid(key, 700 + n), r(q.x + n as f32 * PAIR / 2., q.y, PAIR / 2., q.h)) } else { Resp::default() }).collect();
+    let big = ui.anim(hid(key, 704), l.iter().any(|k| k.held) as u8 as f32, 20.);
+    capsule(ui, q.inset(-1.1 * big));
+    let line = ui.anim(hid(key, 705), !l.iter().any(|k| k.hover || k.held) as u8 as f32, 18.);
+    ui.c.rect(r(q.x + 36.35, cy - 10., 0.8, 20.), th.text.a(if th.dark { 0.27 } else { 0.2 } * line));
     let ink = if th.dark { Col::WHITE } else { Col::BLACK };
-    let mut hit = None;
+    let (mut hit, mut long) = (None, None);
     for (n, on) in [back, fwd].into_iter().enumerate() {
-        let b = r(q.x + n as f32 * PAIR / 2., q.y, PAIR / 2., q.h);
-        let k = if on { ui.click(hid(key, 700 + n), b) } else { Resp::default() };
-        if k.hover || k.held { ui.c.rr(R::center(b.cx(), cy, 32., 28.), 14., th.text.a(if k.held { 0.12 } else { 0.05 })) }
-        chev(ui, q.x + if n == 0 { 18.2 } else { 54.9 }, cy, n == 1, ink.a(if on { 1. } else { 0.31 }));
-        if k.clicked { hit = Some(n == 1) }
+        let k = l[n];
+        let ball = ui.anim(hid(key, 706 + n), (k.hover && !k.held) as u8 as f32, 18.);
+        let grown = ui.anim(hid(key, 708 + n), k.held as u8 as f32, 20.);
+        if ball > 0.01 { ui.c.circle(q.x + if n == 0 { 19.6 } else { 54. }, cy, 15., th.text.a(if th.dark { 0.10 } else { 0.065 } * ball)) }
+        let size = 25.6 * (1. + 0.09 * grown);
+        ui.c.sym_w(if n == 1 { "chevron-right" } else { "chevron-left" }, q.x + if n == 0 { 18.2 } else { 54.9 }, cy, size, ink.a(if ui.faint { 0.33 } else if on { 1. } else { 0.31 }), 1.7);
+        // held for half a second
+        let id = hid(key, 710 + n);
+        let mut t = ui.m.anim.get(&id).copied().unwrap_or(0.);
+        if k.down { t = 0. }
+        if k.held && t < 9. {
+            t += ui.dt;
+            ui.m.animating = true;
+            if t > 0.5 { t = 10.; long = Some(n == 1) }
+        }
+        if k.clicked && t < 9. { hit = Some(n == 1) }
+        ui.m.anim.insert(id, t);
     }
-    hit
+    (hit, long)
 }
 /// Only the way back, in a round piece of glass. The other looks have their own button for it.
 pub fn back(ui: &mut Ui, id: u64, x: f32, cy: f32) -> bool {

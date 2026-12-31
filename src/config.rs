@@ -89,6 +89,9 @@ pub struct Config {
     pub folder_own: [u8; 3],
     /// Symbols in sidebars: 0 small, 1 medium, 2 large
     pub side_size: u8,
+    /// The color of Blades: 0 goes with the accent, then the accent colors, 9 for `blades_own`, 10 as it was painted
+    pub blades: usize,
+    pub blades_own: [u8; 3],
     /// Windows take on a breath of the wallpaper's color
     pub wall_tint: bool,
     /// Scroll bars: 0 by mouse or touchpad, 1 when scrolling, 2 always
@@ -167,6 +170,8 @@ pub struct Config {
     pub pins_core: bool,
     /// The bar goes away: 0 never, 1 when a window lies over its place, 2 always
     pub bar_hide: u8,
+    /// In full screen it comes while the pointer is at the top edge
+    pub bar_touch: bool,
     /// The bar is on every screen
     pub bar_all: bool,
     pub menubar_background: bool,
@@ -255,6 +260,8 @@ pub struct Config {
     pub desk_apps: std::collections::BTreeMap<String, u8>,
     /// Print Screen opens our screenshot tool
     pub shot_keys: bool,
+    /// What the screenshot tool remembers
+    pub shot: crate::views::shot::Habits,
     pub hide_desktop_icons: bool,
     /// Where the icons on the desktop begin: true for the left. None follows the look
     pub desktop_left: Option<bool>,
@@ -307,6 +314,8 @@ pub struct Config {
     pub unzip: bool,
     /// What was unpacked goes to the Trash
     pub unzip_bin: bool,
+    /// Our Finder comes up when an app asks for a file
+    pub finder_asks: bool,
     /// The language SimpleOS speaks: "en", "fr", "ru", or nothing to go with Windows
     pub tongue: String,
     // ---- setup
@@ -448,6 +457,8 @@ impl Default for Config {
             folder_color: 0,
             folder_own: [90, 160, 255],
             side_size: 1,
+            blades: 0,
+            blades_own: [38, 128, 128],
             wall_tint: true,
             bars: 0,
             bar_jump: false,
@@ -478,6 +489,7 @@ impl Default for Config {
             pins_seeded: false,
             pins_core: false,
             bar_hide: 0,
+            bar_touch: true,
             bar_all: true,
             menubar_background: false,
             battery_percent: true,
@@ -518,7 +530,7 @@ impl Default for Config {
             sound_system: true,
             panel_at: 0.5,
             panel_hide: PanelHide::Never,
-            controls: ["shot", "calc", "lock", "settings"].map(String::from).to_vec(),
+            controls: ["shot", "night"].map(String::from).to_vec(),
             show_sound: true,
             show_search: true,
             clock_24h: false,
@@ -543,6 +555,7 @@ impl Default for Config {
             desk_names: vec![],
             desk_apps: Default::default(),
             shot_keys: true,
+            shot: Default::default(),
             hide_desktop_icons: false,
             desktop_left: None,
             desktop_places: Default::default(),
@@ -571,6 +584,7 @@ impl Default for Config {
             archives_own: true,
             unzip: false,
             unzip_bin: false,
+            finder_asks: true,
             tongue: String::new(),
             term_size: 13.,
             term_shell: String::new(),

@@ -2,11 +2,15 @@
 use super::*;
 use shot::{Mode, Pick};
 
-fn place(video: bool) -> std::path::PathBuf {
+/// Where it goes, and under which name.
+fn place(video: bool, h: &shot::Habits) -> std::path::PathBuf {
+    let own = match h.to.as_str() { "desktop" => shellio::known("Desktop"), "documents" => shellio::known("Documents"), _ => None }.map(std::path::PathBuf::from);
+    let n = chrono::Local::now().format(if video { "Screen Recording %Y-%m-%d at %H.%M.%S" } else { "Screenshot %Y-%m-%d at %H.%M.%S" }).to_string();
+    let ending = if video { "mp4" } else if h.jpeg { "jpg" } else { "png" };
+    if let Some(d) = own { return finder::unique(&d, &n, ending) }
     let d = shellio::known(if video { "Videos" } else { "Pictures" }).map(std::path::PathBuf::from).or_else(crate::plat::downloads).unwrap_or_else(dir).join(if video { "Screen Recordings" } else { "Screenshots" });
     let _ = std::fs::create_dir_all(&d);
-    let n = chrono::Local::now().format(if video { "Screen Recording %Y-%m-%d at %H.%M.%S" } else { "Screenshot %Y-%m-%d at %H.%M.%S" }).to_string();
-    finder::unique(&d, &n, if video { "mp4" } else { "png" })
+    finder::unique(&d, &n, ending)
 }
 /// Reads the words in a picture with Windows' own reader. Nothing leaves the computer.
 fn words(p: &Pixmap) -> std::result::Result<String, String> {
@@ -51,25 +55,20 @@ impl Shell {
             return;
         }
         if let Some(p) = a.strip_prefix("text:") {
-            let (p, tx) = (p.to_string(), self.tx.clone());
-            std::thread::spawn(move || {
-                shellio::com();
-                let r = picture(&p).ok_or("The picture couldn't be read.".to_string()).and_then(|i| words(&i));
-                let _ = std::fs::remove_file(p);
-                match r {
-                    Ok(t) if t.trim().is_empty() => tx.send(Upd::Tell("No text was found".into(), "There are no words in this picture that Windows can read.".into())),
-                    Ok(t) => {
-                        shellio::set_clip_text(&t);
-                        tx.send(Upd::Toast(notify::Toast::new("Screenshot", "Text copied", &fit(&t.replace('\n', " "), F(12., REG), 420., false)).icon("scan-text")))
-                    }
-                    Err(e) => tx.send(Upd::Tell("The text wasn't copied".into(), e)),
-                }
-            });
+            let i = picture(p);
+            let _ = std::fs::remove_file(p);
+            if let Some(i) = i { self.read_words(i) }
             return;
         }
         if a == "folder" {
-            let p = place(false).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+            let p = place(false, &Default::default()).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
             return self.exec(Cmd::Finder(p), 0);
+        }
+        // what waits for its time doesn't come
+        if a == "no" || self.later.is_some() {
+            self.later = None;
+            for p in self.panes.iter_mut().filter(|p| matches!(p.v, V::Rec(_))) { p.dying = true }
+            return
         }
         // the same key ends a recording
         if a == "stop" || self.reel.is_some() {
@@ -83,26 +82,81 @@ impl Shell {
         }
         self.panes.retain(|p| !matches!(p.v, V::Thumb(_)));
         // with every menu that is open right now
-        let Some(p) = surface::whole(self.px.0, self.px.1) else { return };
+        let Some(p) = surface::whole(self.px.0, self.px.1, a == "screen:now" && self.cx.cfg.shot.pointer) else { return };
         let p = Arc::new(p);
+        // the apps in the Dock that have windows: one that isn't put away first
+        let its = dock::items(&self.cx);
+        let tiles = self.panes.iter().find_map(|p| if let V::Dock(d) = &p.v { Some(d) } else { None }).map_or(vec![], |d| its.into_iter().filter(|i| !i.wins.is_empty()).filter_map(|mut i| {
+            let (x, y, z) = *d.spots.get(&i.key)?;
+            i.wins.sort_by_key(|w| self.cx.sys.windows.iter().position(|x| x.id == *w && !x.min).unwrap_or(usize::MAX));
+            Some((R::center(x, y, z, z), i.name, i.wins))
+        }).collect());
         self.dismiss();
         if a == "screen:now" {
-            return self.shot_done(Pick::Picture(0, 0, self.px.0, self.px.1), p);
+            return self.shot_now(Pick::Picture(0, 0, self.px.0, self.px.1), p);
         }
-        self.panel(V::Shot(Box::new(shot::Shot::new(p, Mode::named(a)))));
+        let s = if a == "quick" { let mut s = shot::Shot::new(p, Mode::Area); s.quick = true; s } else { shot::Shot::tool(p, (!a.is_empty()).then(|| Mode::named(a)), &self.cx.cfg.shot, self.cx.screen, tiles) };
+        self.panel(V::Shot(Box::new(s)));
     }
-    /// Something was chosen: takes it out of the picture of the screen.
+    /// Copies the words in a picture.
+    fn read_words(&mut self, i: Pixmap) {
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            shellio::com();
+            let r = words(&i);
+            match r {
+                Ok(t) if t.trim().is_empty() => tx.send(Upd::Tell("No text was found".into(), "There are no words in this picture that Windows can read.".into())),
+                Ok(t) => {
+                    shellio::set_clip_text(&t);
+                    tx.send(Upd::Toast(notify::Toast::new("Screenshot", "Text copied", &fit(&t.replace('\n', " "), F(12., REG), 420., false)).icon("scan-text")))
+                }
+                Err(e) => tx.send(Upd::Tell("The text wasn't copied".into(), e)),
+            }
+        });
+    }
+    /// The time is up: takes the picture, or begins to record.
+    pub(super) fn shot_go(&mut self, n: u32) {
+        let Some((_, k)) = self.later.take_if(|l| l.0 == n) else { return };
+        for p in self.panes.iter_mut().filter(|p| matches!(p.v, V::Rec(_))) { p.dying = true; p.fade = 0.; p.s.hide() }
+        if let Some(p) = surface::whole(self.px.0, self.px.1, self.cx.cfg.shot.pointer) { self.shot_now(k, Arc::new(p)) }
+    }
+    /// Something was chosen: at once, or after the seconds somebody wants to have before.
     pub(super) fn shot_done(&mut self, k: Pick, all: Arc<Pixmap>) {
         self.dismiss();
+        let mut ms = self.cx.cfg.shot.wait as u64 * 1000;
+        let wait = self.cx.cfg.shot.wait;
+        if let Pick::Window(id) | Pick::RecordWindow(id) = k {
+            // one that was put away comes back first
+            unsafe { if IsIconic(hw(id)).as_bool() { let _ = ShowWindow(hw(id), SW_SHOWNOACTIVATE); ms = ms.max(700) } }
+        }
+        if ms == 0 { return self.shot_now(k, all) }
+        self.shot_n += 1;
+        let (n, tx) = (self.shot_n, self.tx.clone());
+        self.later = Some((n, k));
+        if wait > 0 { if let Some(id) = self.panel(V::Rec(shot::Rec { since: Instant::now(), wait })) { unsafe { let _ = SetWindowDisplayAffinity(hw(id), WDA_EXCLUDEFROMCAPTURE); } } }
+        std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(ms)); tx.send(Upd::ShotGo(n)) });
+    }
+    /// Takes it out of the picture of the screen.
+    fn shot_now(&mut self, k: Pick, all: Arc<Pixmap>) {
+        let h = self.cx.cfg.shot.clone();
         let p = match k {
-            Pick::Record(x, y, w, h) => {
-                if let Some(id) = self.panel(V::Rec(shot::Rec { since: Instant::now() })) {
+            Pick::Words(x, y, w, h) => {
+                if let Some(p) = shot::cut(&all, x, y, w, h) { self.read_words(p) }
+                return;
+            }
+            Pick::Record(..) | Pick::RecordWindow(_) => {
+                let what = match k { Pick::RecordWindow(id) => reel::What::Window(id), Pick::Record(x, y, w, h) => reel::What::Part(x, y, w, h), _ => return };
+                // the bar has a button to stop; only where there is none, a pill of its own has one
+                self.cx.sys.filming = true;
+                self.dirty(|v| matches!(v, V::Bar(_)));
+                let bar = self.cx.th.fam == Fam::Mac && self.panes.iter().any(|p| matches!(p.v, V::Bar(_)));
+                if let Some(id) = (!bar).then(|| self.panel(V::Rec(shot::Rec { since: Instant::now(), wait: 0 }))).flatten() {
                     unsafe {
                         // seen by people, not by the recording; Windows before 2004 can't do that and shows black instead
                         let _ = SetWindowDisplayAffinity(hw(id), WDA_EXCLUDEFROMCAPTURE);
                     }
                 }
-                self.reel = Some(reel::Reel::begin(self.tx.clone(), (x, y, w, h), place(true)));
+                self.reel = Some(reel::Reel::begin(self.tx.clone(), what, place(true, &h), h.pointer));
                 return;
             }
             Pick::Picture(x, y, w, h) => shot::cut(&all, x, y, w, h),
@@ -124,9 +178,11 @@ impl Shell {
         let Some(p) = p else { return };
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let to = place(false);
-            let r = p.encode_png().map_err(|e| e.to_string()).and_then(|b| std::fs::write(&to, b).map_err(|e| e.to_string()));
             clips::put_picture(&p);
+            if h.to == "clipboard" { return tx.send(Upd::Toast(notify::Toast::new("Screenshot", "Copied", "The picture is on the clipboard.").icon("clipboard"))) }
+            let to = place(false, &h);
+            let b = if h.jpeg { crate::pictures::to_jpeg(&p, 92) } else { p.encode_png().map_err(|e| e.to_string()) };
+            let r = b.and_then(|b| std::fs::write(&to, b).map_err(|e| e.to_string()));
             tx.send(Upd::Shot(r.map(|_| to.to_string_lossy().to_string()), Arc::new(p)))
         });
     }
@@ -134,6 +190,8 @@ impl Shell {
         match r {
             Ok(path) => {
                 self.panes.retain(|p| !matches!(p.v, V::Thumb(_)));
+                if self.cx.cfg.shot.to == "open" { return self.shot(&format!("draw:{path}")) }
+                if !self.cx.cfg.shot.thumb { return }
                 self.panel(V::Thumb(shot::Thumb::new(&p, &path)));
             }
             Err(e) => self.popup(Popup::Alert("The picture wasn't saved".into(), format!("It's still on the clipboard, so you can paste it. {e}"), "OK".into(), Box::new(Cmd::Dismiss))),
@@ -141,6 +199,8 @@ impl Shell {
     }
     pub(super) fn reel_done(&mut self, r: std::result::Result<String, String>) {
         self.reel = None;
+        self.cx.sys.filming = false;
+        self.dirty(|v| matches!(v, V::Bar(_)));
         for p in self.panes.iter_mut().filter(|p| matches!(p.v, V::Rec(_))) {
             p.dying = true
         }

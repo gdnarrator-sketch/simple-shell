@@ -27,6 +27,7 @@
 1 song	1 morceau	1 песня
 1 step	1 étape	1 шаг
 1 to 10 MB	1 à 10 Mo	От 1 до 10 МБ
+10 Seconds	10 secondes	10 секунд
 10 min	10 min	10 мин
 10 to 100 MB	10 à 100 Mo	От 10 до 100 МБ
 10-DAY FORECAST	PRÉVISIONS SUR 10 JOURS	ПРОГНОЗ НА 10 ДНЕЙ
@@ -40,11 +41,14 @@
 30 days	30 jours	30 дней
 30 min	30 min	30 мин
 45 min	45 min	45 мин
+5 Seconds	5 secondes	5 секунд
 5 min	5 min	5 мин
 7 days	7 jours	7 дней
 A 25-minute focus timer in the menu bar, with a break reminder.	Un minuteur de 25 minutes dans la barre des menus, avec un rappel de pause.	Таймер на 25 минут в строке меню, с напоминанием о перерыве.
 A GitHub repository	Un dépôt GitHub	Репозиторий GitHub
+A New Control Center	Un nouveau centre de contrôle	Новый Пункт управления
 A New Name: SimpleOS 27	Un nouveau nom : SimpleOS 27	Новое имя: SimpleOS 27
+A New Screenshot Tool	Un nouvel outil de capture	Новый инструмент снимков
 A Quiet Minute	Une minute tranquille	Тихая минутка
 A USB disk you carry along, or a drive in your home network. Free, and nothing leaves the house.	Un disque USB que vous emportez, ou un disque de votre réseau. Gratuit, et rien ne quitte la maison.	USB-диск, который вы носите с собой, или диск в домашней сети. Бесплатно, и ничего не покидает дом.
 A cable should need less than one millisecond and lose nothing. Try another cable or another socket on the router, and update the network card's driver.	Un câble devrait prendre moins d’une milliseconde et ne rien perdre. Essayez un autre câble ou une autre prise du routeur, et mettez à jour le pilote de la carte réseau.	По кабелю должно быть меньше миллисекунды и без потерь. Попробуйте другой кабель или порт роутера и обновите драйвер сетевой карты.
@@ -244,6 +248,7 @@ Appearance & Style	Apparence et style	Внешний вид и стиль
 Appearance and Personalization	Apparence et personnalisation	Оформление и персонализация
 Appears right after Windows signs you in	Apparaît juste après la connexion à Windows	Появляется сразу после входа в Windows
 Apple means it for designing apps for its own systems.	Apple la destine à la conception d’apps pour ses propres systèmes.	Apple предназначает его для дизайна приложений под свои системы.
+Apple's own font, from Apple. Off, SimpleOS writes in Inter	La police d’Apple, venue de chez Apple. Désactivé, SimpleOS écrit en Inter	Шрифт Apple, полученный от Apple. Если выключено, SimpleOS пишет шрифтом Inter
 Apple's own font, from Apple. The Mac looks use it	La police d’Apple, fournie par Apple. Les styles Mac l’utilisent	Собственный шрифт Apple, от самой Apple. Его используют стили Mac
 Applets	Applets	Апплеты
 Application	Application	Приложение
@@ -279,6 +284,7 @@ Arranging your desktop	Mise en place de votre bureau	Расставляем ра
 Arrow	Flèche	Стрелка
 Artists	Artistes	Артисты
 As it is	Sans changement	Как есть
+As it was painted	Couleurs d’origine	Как нарисовано
 As sharp and smooth as it gets	Aussi net et fluide que possible	Максимально четко и плавно
 Ask	Demander	Спросить
 Ask Again	Redemander	Спрашивать снова
@@ -367,6 +373,7 @@ Big letters or a lot of room? No two desks and no two pairs of eyes are the same
 Bin	Corbeille	Корзина
 Birthday	Date de naissance	День рождения
 Blades	Lames	Лопасти
+Blades in Any Color	Blades dans toutes les couleurs	Blades любого цвета
 Blender File	Fichier Blender	Файл Blender
 Block	Bloquer	Заблокировать
 Block {}?	Bloquer {} ?	Заблокировать {}?
@@ -404,6 +411,7 @@ Brings back the Dock and menu bar	Fait revenir le Dock et la barre des menus	В�
 Brought back “{}”	« {} » ramené	Возвращено: «{}»
 Browser	Navigateur	Браузер
 Browser caches	Caches des navigateurs	Кэши браузеров
+Browsers and other apps with a bar of their own get the buttons at its right end	Les navigateurs et les apps qui ont leur propre barre reçoivent les boutons à son extrémité droite	Браузеры и программы с собственной панелью получают кнопки у её правого края
 Brush, B	Pinceau, B	Кисть, B
 Bucket	Bucket	Бакет
 Bucket, key ID and key are missing.	Il manque le bucket, l’identifiant de clé et la clé.	Нет бакета, ID ключа и ключа.
@@ -442,6 +450,10 @@ Canada	Canada	Канада
 Cancel	Annuler	Отменить
 Cape Town	Le Cap	Кейптаун
 Captions	Sous-titres	Субтитры
+Capture	Capturer	Снять
+Capture Entire Screen	Capturer tout l’écran	Снимок всего экрана
+Capture Selected Portion	Capturer une zone	Снимок выбранной области
+Capture Selected Window	Capturer une fenêtre	Снимок выбранного окна
 Captures	Captures	Записи
 Cards on file	Cartes enregistrées	Сохраненные карты
 Case	Boîtier	Футляр
@@ -509,6 +521,7 @@ Choose Another…	En choisir un autre…	Выбрать другое…
 Choose App	Choisir une app	Выбрать приложение
 Choose Color…	Choisir une couleur…	Выбрать цвет…
 Choose Focus	Choisir une concentration	Выбрать фокусирование
+Choose Windows in the Dock	Choisir les fenêtres dans le Dock	Выбирать окна в Dock
 Choose a City	Choisir une ville	Выберите город
 Choose a Picture…	Choisir une image…	Выбрать картинку…
 Choose a Video…	Choisir une vidéo…	Выбрать видео…
@@ -661,6 +674,7 @@ Copy as Pathname	Copier le chemin d’accès	Скопировать путь
 Copy as path	Copier le chemin	Копировать как путь
 Copy from a look…	Copier d’un style…	Взять из стиля…
 Copy path	Copier le chemin	Скопировать путь
+Copy the Text in a Portion	Copier le texte d’une zone	Скопировать текст из области
 Copy the text in it	Copier le texte qu’elle contient	Скопировать текст с него
 Copying	Copie	Копирование
 Copyright	Copyright	Авторские права
@@ -683,6 +697,7 @@ Crashes	Plantages	Сбои
 Create	Créer	Творчество
 Create a new account…	Créer un nouveau compte…	Создать новый аккаунт…
 Create an Account	Créer un compte	Создать аккаунт
+Created	Création	Создан
 Created:	Créé :	Создано:
 Creates a small working plugin and shows its folder	Crée une petite extension qui marche et montre son dossier	Создает простой рабочий плагин и показывает его папку
 Creates a working taskbar and lock screen to change	Crée une barre des tâches et un écran verrouillé à modifier	Создает рабочую панель задач и экран блокировки для правки
@@ -788,6 +803,7 @@ Discord, Slack, Teams, Spotify's web cache, Steam's web cache and code editors	D
 Discover	Découvrir	Обзор
 Disk	Disque	Диск
 Disk Image	Image disque	Образ диска
+Disk Images from the Mac Open	Les images disque du Mac s’ouvrent	Образы дисков Mac открываются
 Disk Management…	Gestion des disques…	Управление дисками…
 Disk Map	Carte du disque	Карта диска
 Disk {}%	Disque {} %	Диск {} %
@@ -1019,6 +1035,7 @@ Find anything	Tout trouver	Найти что угодно
 Find my device	Localiser mon appareil	Поиск устройства
 Find out where your ping comes from	Trouver d’où vient votre ping	Узнать, откуда берется пинг
 Finder Bar	Barre du Finder	Панель Finder
+Finder Opens When Apps Ask for a File	Finder quand une app veut un fichier	Finder, когда программа просит файл
 Finder, Settings and all core apps come with it	Finder, Réglages et toutes les apps de base sont compris	Finder, Настройки и все основные приложения уже внутри
 Finder, Settings, iSender, Mail, News, Clock and the other core apps are part of SimpleOS, so one update brings them all along.	Finder, Réglages, iSender, Mail, News, Horloge et les autres apps de base font partie de SimpleOS : une seule mise à jour suffit pour toutes.	Finder, Настройки, iSender, Почта, Новости, Часы и другие основные приложения — часть SimpleOS, поэтому обновляются все сразу.
 Finding the closest servers	Recherche des serveurs proches	Ищем ближайшие серверы
@@ -1332,6 +1349,7 @@ In Windows' own menus and apps	Dans les menus et apps de Windows	В меню и 
 In apps that draw their own	Dans les apps qui dessinent la leur	В приложениях, рисующих свои заголовки
 In every calendar of SimpleOS	Dans tous les calendriers de SimpleOS	Во всех календарях SimpleOS
 In front of everything, games too	Devant tout, même les jeux	Поверх всего, даже игр
+In games and full-screen apps it comes down while the pointer is at the top edge	Dans les jeux et les apps en plein écran, elle descend quand le pointeur touche le bord supérieur	В играх и полноэкранных программах она опускается, пока указатель у верхнего края
 In one file, for the day you need it	Dans un seul fichier, pour le jour où vous en aurez besoin	В одном файле, на всякий случай
 In place of Windows	À la place de Windows	Вместо Windows
 In short, in the sender's own words. Made on this PC.	En bref, avec les mots de l’expéditeur. Fait sur ce PC.	Вкратце, словами отправителя. Сделано на этом ПК.
@@ -1371,6 +1389,7 @@ Installing {} of {}	Installation {} sur {}	Установка: {} из {}
 Installing…	Installation…	Установка…
 Installing… {}%  {}	Installation… {} %  {}	Установка… {} %  {}
 Instead of Home	Au lieu d’Accueil	Вместо «Главной»
+Instead of Windows' own dialog. Saving under a name stays with Windows.	À la place de la fenêtre de Windows. L’enregistrement sous un nom reste à Windows.	Вместо окна Windows. Сохранение под именем остаётся за Windows.
 Instead of only “Please wait”	Au lieu de « Veuillez patienter »	Вместо одного «Подождите»
 Internet	Internet	Интернет
 Internet Accounts	Comptes Internet	Учетные записи интернета
@@ -1419,6 +1438,7 @@ It is gone from this PC for good. The other side keeps theirs.	Elle disparaît d
 It is guarded with {}.	Il est protégé par {}.	Защита: {}.
 It is in Downloads, beside the archive.	Il est dans Téléchargements, à côté de l’archive.	Лежит в «Загрузках» рядом с архивом.
 It is installed. You find it among your apps.	C’est installé. Vous le trouvez parmi vos apps.	Установлено. Ищите среди своих приложений.
+It is packed in a way that SimpleOS doesn't know yet.	Il est compressé d’une façon que SimpleOS ne connaît pas encore.	Сжато способом, которого SimpleOS ещё не знает.
 It is there already	C’est déjà là	Уже установлено
 It is your PC, so it should look like yours.	C’est votre PC, qu’il vous ressemble.	Это ваш ПК, пусть и выглядит по-вашему.
 It needs an administrator	Il faut un administrateur	Нужен администратор
@@ -1452,6 +1472,7 @@ Italy	Italie	Италия
 Its Menu…	Son menu…	Его меню…
 Its code is packed and rewrites itself while running	Son code est compressé et se réécrit en marche	Код упакован и переписывает себя на ходу
 Its code is packed, so little can be seen of it	Son code est compressé, on en voit donc peu	Код упакован, поэтому видно мало
+Its files are packed in a way that SimpleOS doesn't know yet.	Ses fichiers sont compressés d’une façon que SimpleOS ne connaît pas encore.	Файлы сжаты способом, которого SimpleOS ещё не знает.
 Its files go to the Recycle Bin.	Ses fichiers vont dans la Corbeille.	Файлы отправятся в Корзину.
 Its files go to the {}.	Ses fichiers vont dans : {}.	Файлы отправятся сюда: {}.
 Its first version. Everything in it is new.	Sa première version. Tout y est nouveau.	Первая версия. В ней новое все.
@@ -1621,6 +1642,7 @@ Little helpers	Petits assistants	Маленькие помощники
 Live Wallpaper	Fond animé	Живые обои
 Live Wallpapers	Fonds animés	Живые обои
 Live Wallpapers for OLED	Fonds animés pour OLED	Живые обои для OLED
+Live glass: allow “Screenshot borders”	Verre vivant : autoriser « Bordures de capture d’écran »	Живое стекло: разрешите «Границы снимков экрана»
 Load often-used apps ahead	Charger d’avance les apps fréquentes	Заранее загружать частые приложения
 Loaded	Chargé	Загружено
 Loaded from the internet every day	Chargées d’Internet chaque jour	Загружаются из интернета каждый день
@@ -1653,6 +1675,7 @@ Long file paths	Chemins de fichiers longs	Длинные пути к файла�
 Longer turns for the app in front	Des tours plus longs pour l’app au premier plan	Более длинные отрезки для активного приложения
 Look Again	Regarder à nouveau	Посмотреть снова
 Look First	Regarder d’abord	Сначала посмотреть
+Look Inside	Regarder dedans	Заглянуть внутрь
 Look at Ideas	Voir des idées	Посмотреть идеи
 Look at It	Le regarder	Посмотреть
 Look at the file before you let it in.	Regardez le fichier avant de l’accepter.	Посмотрите файл, прежде чем принять.
@@ -1693,6 +1716,7 @@ MP3 (sound only)	MP3 (son seul)	MP3 (только звук)
 MP4 that every program can open	Un MP4 que tout programme peut ouvrir	MP4, который откроет любая программа
 MPEG-4 movie	Vidéo MPEG-4	Видео MPEG-4
 Mac Account	Compte Mac	Учетная запись Mac
+Mac Application	Application Mac	Программа для Mac
 Mac account	Compte Mac	Учетная запись Mac
 Made by	Éditeur	Создатель
 Made for SimpleOS	Fait pour SimpleOS	Для SimpleOS
@@ -1793,6 +1817,7 @@ Mobile hotspot	Point d’accès mobile	Мобильный хот-спот
 Mod Settings…	Réglages des mods…	Настройки модов…
 Mode	Mode	Режим
 Moderate	Modéré	Средний
+Modified	Modification	Изменён
 Modified:	Modifié :	Изменено:
 Mods	Mods	Моды
 Mods and plugins that are on	Mods et extensions activés	Включенные моды и плагины
@@ -2174,6 +2199,7 @@ On the left are the menus of the app in front, on the right everything that is g
 On the lock screen	Sur l’écran verrouillé	На экране блокировки
 On time	À l’heure	Вовремя
 Once for each program. Harmful ones are always stopped	Une fois par programme. Les dangereux sont toujours arrêtés	Один раз для каждой программы. Опасные останавливаются всегда
+One Glass for Everything, and It Moves	Un seul verre pour tout, et il vit	Одно стекло для всего, и оно живое
 One above the other, like cards in a hand, with their names beside them	L’une au-dessus de l’autre, comme des cartes en main, avec leurs noms à côté	Одна над другой, как карты в руке, с именами рядом
 One account for everything SimpleOS.	Un compte pour tout SimpleOS.	Один аккаунт для всей SimpleOS.
 One account for iSender and all your PCs.	Un compte pour iSender et tous vos PC.	Один аккаунт для iSender и всех ваших ПК.
@@ -2213,6 +2239,7 @@ Open Control Center and choose Edit Controls to add, remove and drag them	Ouvrez
 Open Energy Saver Preferences…	Ouvrir les préférences d’économie d’énergie…	Открыть настройки экономии энергии…
 Open File Explorer at This PC	Ouvrir l’Explorateur sur Ce PC	Открывать Проводник на «Этот компьютер»
 Open File or Folder	Ouvrir un fichier ou dossier	Открыть файл или папку
+Open Finder when an app asks for a file	Ouvrir le Finder quand une app demande un fichier	Открывать Finder, когда программа просит файл
 Open Link…	Ouvrir le lien…	Открыть ссылку…
 Open Microsoft Store…	Ouvrir le Microsoft Store…	Открыть Microsoft Store…
 Open Network and Sharing Center	Ouvrir le Centre Réseau et partage	Центр управления сетями и общим доступом
@@ -2251,6 +2278,7 @@ Open {}?	Ouvrir {} ?	Открыть {}?
 Opened apps	Apps ouvertes	Запущенные приложения
 Opening SimpleOS	Ouverture de SimpleOS	Открываем SimpleOS
 Opening it…	Ouverture…	Открывается…
+Opening “{}”	Ouverture de « {} »	Открытие «{}»
 Opening…	Ouverture…	Открываем…
 Opens	Ouvre	Открывает
 Opens a group with all of them in iSender	Ouvre un groupe avec eux tous dans iSender	Откроет группу со всеми в iSender
@@ -2516,6 +2544,7 @@ Races, railways and ice. Nothing to pay, ever.	Des courses, des trains et de la 
 Rain	Pluie	Дождь
 Rain and snow on the glass	Pluie et neige sur le verre	Дождь и снег на стекле
 Ratings & Reviews	Notes et avis	Оценки и отзывы
+Reach it in full screen	Accessible en plein écran	Доступна в полном экране
 Read	Lire	Читать
 Read in {} s	Lu en {} s	Прочитано за {} с
 Read receipts	Accusés de lecture	Отчеты о прочтении
@@ -2544,7 +2573,10 @@ Recommendations in Windows' Start	Recommandations dans Démarrer	Рекомен�
 Recommended	Recommandé	Рекомендуется
 Record	Enregistrer	Запись
 Record Area	Enregistrer une zone	Записать область
+Record Entire Screen	Filmer tout l’écran	Записать весь экран
 Record Screen	Enregistrer l’écran	Записать экран
+Record Selected Portion	Filmer une zone	Записать выбранную область
+Record Selected Window	Filmer une fenêtre	Записать выбранное окно
 Record games in the background	Enregistrer les jeux en arrière-plan	Записывать игры в фоне
 Record the Screen	Enregistrer l’écran	Записать экран
 Recorder	Dictaphone	Диктофон
@@ -2563,6 +2595,7 @@ Region and formats	Région et formats	Регион и форматы
 Reload	Recharger	Перезагрузить
 Reload all mods	Recharger tous les mods	Перезагрузить все моды
 Reload all plugins	Recharger toutes les extensions	Перезагрузить все плагины
+Remember Last Selection	Se souvenir de la dernière sélection	Запоминать последнее выделение
 Remember recently opened files	Se souvenir des fichiers récents	Помнить недавние файлы
 Remember what I copy	Se souvenir de ce que je copie	Помнить, что я копирую
 Remember where windows were	Se souvenir de la place des fenêtres	Помнить, где были окна
@@ -2693,6 +2726,7 @@ Save space by automatically erasing items that have been in the Trash for more t
 Save space by removing temporary files, caches, and what updates left behind.	Gagnez de la place en supprimant fichiers temporaires, caches et restes de mises à jour.	Освободите место, удалив временные файлы, кэши и остатки обновлений.
 Save the changes?	Enregistrer les modifications ?	Сохранить изменения?
 Save the windows that are open	Enregistrer les fenêtres ouvertes	Сохранить открытые окна
+Save to	Enregistrer dans	Сохранять в
 Save your work first. Windows will ask for permission, and may need a restart afterwards.	Enregistrez d’abord votre travail. Windows demandera l’autorisation, et peut-être un redémarrage ensuite.	Сначала сохраните работу. Windows попросит разрешения, потом может понадобиться перезагрузка.
 Save your work first. You can also restart later.	Enregistrez d’abord votre travail. Vous pouvez aussi redémarrer plus tard.	Сначала сохраните работу. Перезагрузить можно и позже.
 Save your work first: every open app is closed. The blue menu that comes up belongs to Windows. Choose “Use a device”, or “Continue” to come back here.	Enregistrez d’abord votre travail : toutes les apps se ferment. Le menu bleu appartient à Windows. Choisissez « Utiliser un périphérique », ou « Continuer » pour revenir ici.	Сначала сохраните работу: все приложения закроются. Появится синее меню Windows. Выберите «Использовать устройство» или «Продолжить», чтобы вернуться сюда.
@@ -2855,8 +2889,11 @@ Show Desktop Icons	Afficher les icônes du bureau	Показать значки 
 Show Earlier	Afficher plus ancien	Показать раньше
 Show File	Afficher le fichier	Показать файл
 Show File Extensions	Afficher les extensions	Показать расширения файлов
+Show Floating Thumbnail	Afficher la vignette flottante	Показывать плавающую миниатюру
 Show Hidden Files	Afficher les fichiers cachés	Показать скрытые файлы
 Show Less	Afficher moins	Показать меньше
+Show More	En voir plus	Ещё
+Show Mouse Pointer	Afficher le pointeur	Показывать указатель
 Show Networks	Afficher les réseaux	Показать сети
 Show Path Bar	Afficher la barre du chemin	Показать строку пути
 Show Percentage	Afficher le pourcentage	Показывать проценты
@@ -2959,6 +2996,7 @@ SimpleOS Passwords	Mots de passe SimpleOS	Пароли SimpleOS
 SimpleOS Setup	Installation de SimpleOS	Установка SimpleOS
 SimpleOS backup	Sauvegarde SimpleOS	Копия SimpleOS
 SimpleOS can get Apple's own font now. {} You can change this in Settings, Appearance.	SimpleOS peut récupérer la police d’Apple maintenant. {} À changer dans Réglages, Apparence.	SimpleOS может загрузить шрифт Apple сейчас. {} Изменить можно в Настройках, «Оформление».
+SimpleOS can open the disk image it came on, but it can't run Mac apps yet. You can look at the files it is made of.	SimpleOS peut ouvrir l’image disque qui la contient, mais pas encore lancer les apps Mac. Vous pouvez regarder les fichiers qui la composent.	SimpleOS открывает образ диска, на котором она была, но пока не запускает программы для Mac. Можно посмотреть, из каких файлов она состоит.
 SimpleOS can't read notifications yet	SimpleOS ne peut pas encore lire les notifications	SimpleOS пока не может читать уведомления
 SimpleOS community	Communauté SimpleOS	Сообщество SimpleOS
 SimpleOS doesn't know what this app collects, and its makers haven't told us. Their privacy policy says more.	SimpleOS ne sait pas ce que cette app collecte, et ses auteurs ne nous l’ont pas dit. Leur politique de confidentialité en dit plus.	SimpleOS не знает, что собирает это приложение, и авторы нам не сообщили. Подробнее в их политике конфиденциальности.
@@ -2994,6 +3032,7 @@ Slow down background programs	Ralentir les programmes en arrière-plan	Заме�
 Small	Petite	Маленький
 Small and quick to start, using the Edge engine built into Windows. Runs Chrome's web pages and extensions.	Petite et rapide à démarrer, avec le moteur Edge intégré à Windows. Fait tourner les pages et extensions de Chrome.	Маленькая и быстрая, на движке Edge, встроенном в Windows. Работает со страницами и расширениями Chrome.
 Small previews	Miniatures	Миниатюры
+Smaller Files (JPEG)	Fichiers plus légers (JPEG)	Файлы поменьше (JPEG)
 Smaller Letters	Lettres plus petites	Мельче буквы
 Smaller Text	Texte plus petit	Мельче текст
 Smart Folder	Dossier intelligent	Смарт-папка
@@ -3214,6 +3253,7 @@ That doesn't look like a VirusTotal key. It has 64 letters and digits.	Cela ne r
 That is usual for DSL, mobile and satellite connections, and it is there before any game starts. Fiber or cable would take a few.	C’est normal en DSL, mobile et satellite, et c’est là avant même le jeu. La fibre ou le câble en prendraient quelques-unes.	Это обычно для DSL, мобильной и спутниковой связи и есть еще до запуска игры. С оптикой или кабелем было бы несколько.
 That is your Wi-Fi. A cable to the router is the surest cure. Otherwise move closer, use the 5 or 6 GHz network, and leave “Keep Wi-Fi steady” on in Performance.	C’est votre Wi-Fi. Un câble vers le routeur est le meilleur remède. Sinon, rapprochez-vous, utilisez le réseau 5 ou 6 GHz et laissez « Wi-Fi stable » activé dans Performances.	Это ваш Wi-Fi. Надежнее всего кабель до роутера. Иначе подойдите ближе, выберите сеть 5 или 6 ГГц и не выключайте «Стабильный Wi-Fi» в разделе «Производительность».
 That isn't a SimpleOS backup.	Ce n’est pas une sauvegarde SimpleOS.	Это не копия SimpleOS.
+That isn't a disk image.	Ce n’est pas une image disque.	Это не образ диска.
 That isn't a drive.	Ce n’est pas un disque.	Это не диск.
 That isn't it	Ce n’est pas ça	Не подходит
 That mod couldn't be added	Ce mod n’a pas pu être ajouté	Не удалось добавить мод
@@ -3225,6 +3265,7 @@ That was {} for today	C’était {} pour aujourd’hui	На сегодня с {}
 That's what is left after trying.	C’est ce qui reste après l’essai.	Это то, что осталось после попытки.
 The AI menu over pictures and text	Le menu IA sur les images et le texte	Меню ИИ поверх картинок и текста
 The Bar	La barre	Строка меню
+The Bar in Full Screen	La barre en plein écran	Панель в полном экране
 The Default look uses Windows' own	Le style par défaut utilise celui de Windows	Стиль по умолчанию использует родное из Windows
 The Desktop	Le bureau	Рабочий стол
 The Dock	Le Dock	Dock
@@ -3267,6 +3308,9 @@ The command prompt. Closing it ends what runs inside. If you didn't open it, loo
 The community in iSender answers questions about SimpleOS.	La communauté dans iSender répond aux questions sur SimpleOS.	Сообщество в iSender отвечает на вопросы о SimpleOS.
 The contact is taken off this PC.	Le contact est retiré de ce PC.	Контакт удалится с этого ПК.
 The developer has not yet indicated which accessibility features this app supports.	Le développeur n’a pas encore indiqué les fonctions d’accessibilité de cette app.	Разработчик пока не указал, какие функции универсального доступа есть в приложении.
+The disk image can't be read: {}	L’image disque ne peut pas être lue : {}	Не удаётся прочитать образ диска: {}
+The disk image is damaged.	L’image disque est endommagée.	Образ диска повреждён.
+The disk image is still open	L’image disque est encore ouverte	Образ диска ещё открыт
 The disk this PC starts from. If there is another system on it, or on a stick, you can choose it at the next start.	Le disque sur lequel ce PC démarre. S’il contient un autre système, ou si une clé en contient un, vous pouvez le choisir au prochain démarrage.	Диск, с которого запускается этот ПК. Если на нем или на флешке есть другая система, ее можно выбрать при следующем запуске.
 The display wasn't changed	L’écran n’a pas été changé	Дисплей не изменился
 The download couldn't be measured this time	Le téléchargement n’a pas pu être mesuré cette fois	На этот раз загрузку измерить не удалось
@@ -3330,6 +3374,7 @@ The picture couldn't be opened.	L’image n’a pas pu être ouverte.	Не уд�
 The picture couldn't be read.	L’image n’a pas pu être lue.	Не удалось прочитать картинку.
 The picture couldn't be saved.	L’image n’a pas pu être enregistrée.	Не удалось сохранить картинку.
 The picture has another size	L’image a une autre taille	У картинки другой размер
+The picture is on the clipboard.	L’image est dans le presse-papiers.	Снимок в буфере обмена.
 The picture isn't here yet.	L’image n’est pas encore là.	Картинка еще не пришла.
 The picture wasn't saved	L’image n’a pas été enregistrée	Картинка не сохранена
 The plugin wasn't created	L’extension n’a pas été créée	Плагин не создан
@@ -3391,10 +3436,13 @@ There	Installé	Готово
 There are no contacts in this file	Il n’y a pas de contacts dans ce fichier	В этом файле нет контактов
 There are no passwords in this file	Il n’y a pas de mots de passe dans ce fichier	В этом файле нет паролей
 There are no words in this picture that Windows can read.	Cette image n’a pas de mots que Windows puisse lire.	На этой картинке нет слов, которые Windows может прочитать.
+There are too many files on this disk image.	Il y a trop de fichiers sur cette image disque.	На этом образе слишком много файлов.
 There is already a “{}” in its old place.	Il y a déjà un « {} » à son ancienne place.	На старом месте уже есть «{}».
 There is more in it than fits.	Il contient plus que ce qui tient.	Внутри больше, чем помещается.
+There is no disk in it that SimpleOS can read.	Elle ne contient aucun disque que SimpleOS sache lire.	В нём нет диска, который SimpleOS может прочитать.
 There is no internet	Pas d’Internet	Нет интернета
 There is no microphone, or apps may not use it. Look in Settings > Privacy & Security.	Il n’y a pas de micro, ou les apps ne peuvent pas l’utiliser. Voyez Réglages > Confidentialité et sécurité.	Микрофона нет или он закрыт для приложений. Загляните в Настройки > Конфиденциальность и безопасность.
+There is no room for it: {}	Il n’y a pas assez de place : {}	Не хватает места: {}
 There is no such format.	Ce format n’existe pas.	Такого формата нет.
 There is nothing in it	Il n’y a rien dedans	Внутри пусто
 There is nothing in this archive.	Cette archive est vide.	В этом архиве пусто.
@@ -3448,6 +3496,7 @@ This counts for the community, not for private conversations.	Cela vaut pour la 
 This desktop can't be opened	Ce bureau ne peut pas être ouvert	Этот рабочий стол не открыть
 This desktop is locked	Ce bureau est verrouillé	Рабочий стол заблокирован
 This desktop was packed by a newer SimpleOS.	Ce bureau a été emballé par un SimpleOS plus récent.	Этот рабочий стол упакован более новой SimpleOS.
+This disk image is locked with a password. SimpleOS can't open those yet.	Cette image disque est protégée par un mot de passe. SimpleOS ne sait pas encore les ouvrir.	Этот образ защищён паролем. SimpleOS пока не умеет такие открывать.
 This document has a password	Ce document a un mot de passe	У документа есть пароль
 This drive is part of the PC.	Ce disque fait partie du PC.	Этот диск — часть ПК.
 This edition of Windows has no video encoder. Microsoft's free Media Feature Pack adds it.	Cette édition de Windows n’a pas d’encodeur vidéo. Le Media Feature Pack gratuit de Microsoft l’ajoute.	В этой версии Windows нет кодировщика видео. Его добавит бесплатный Media Feature Pack от Microsoft.
@@ -3544,6 +3593,7 @@ Top right	En haut à droite	Справа сверху
 Total	Total	Всего
 Touch the top-left corner to open the overview	Touchez le coin supérieur gauche pour ouvrir la vue d’ensemble	Коснитесь левого верхнего угла, чтобы открыть обзор
 Touchpad	Pavé tactile	Сенсорная панель
+Traffic Lights on Browsers Too	Les boutons colorés sur les navigateurs	Цветные кнопки и в браузерах
 Transfer or Reset	Transférer ou réinitialiser	Перенос или сброс
 Transition Before It	Transition avant	Переход перед ним
 Transitions	Transitions	Переходы
@@ -4020,6 +4070,7 @@ Would you like to install Wayfarer?	Voulez-vous installer Wayfarer ?	Устан�
 Wrap Long Lines	Couper les longues lignes	Переносить длинные строки
 Write as	Écrire en tant que	Писать как
 Write down your backup codes	Notez vos codes de secours	Запишите резервные коды
+Write in SF Pro	Écrire en SF Pro	Писать шрифтом SF Pro
 Write in SF Pro?	Écrire en SF Pro ?	Писать шрифтом SF Pro?
 Write it with the mouse, a finger or a pen. It stays on this PC.	Écrivez-la à la souris, au doigt ou au stylet. Elle reste sur ce PC.	Нарисуйте мышью, пальцем или пером. Она останется на этом ПК.
 Write one with the pen above, or press Ctrl+N.	Écrivez-en une avec le stylo ci-dessus, ou appuyez sur Ctrl+N.	Создайте ее ручкой выше или нажмите Ctrl+N.
@@ -4076,6 +4127,7 @@ Your Pictures folder can't be written to.	Impossible d’écrire dans votre doss
 Your Pictures, by Day	Vos images, par jour	Ваши фото по дням
 Your Signature	Votre signature	Ваша подпись
 Your Simple account	Votre compte Simple	Ваш аккаунт Simple
+Your accent color	Votre couleur d’accent	Ваш цвет акцента
 Your accounts, email, sign-in	Vos comptes, e-mail, connexion	Учетные записи, почта, вход
 Your apps live at the bottom. Hold one with the mouse for its menu, or drag it to another place. A small dot means it is open.	Vos apps sont en bas. Maintenez-en une avec la souris pour son menu, ou déplacez-la. Un petit point indique qu’elle est ouverte.	Приложения внизу. Удерживайте значок мышью, чтобы открыть меню, или перетащите. Точка значит, что оно открыто.
 Your apps, the ones that are open, and the Trash. Hold an icon for more.	Vos apps, celles qui sont ouvertes, et la corbeille. Maintenez une icône pour plus.	Ваши приложения, открытые программы и Корзина. Удерживайте значок, чтобы узнать больше.
@@ -4367,6 +4419,7 @@ zip bomb	bombe zip	zip-бомба
 “{}” can't be read: {}	« {} » est illisible : {}	«{}» не прочитать: {}
 “{}” changed Windows	« {} » a modifié Windows	«{}» изменил Windows
 “{}” couldn't be repaired	« {} » n’a pas pu être réparé	Не удалось исправить «{}»
+“{}” is an app for the Mac	« {} » est une app pour Mac	«{}» — программа для Mac
 “{}” is here	« {} » est arrivé	«{}» уже здесь
 “{}” is in quarantine	« {} » est en quarantaine	«{}» в карантине
 “{}” is packed	« {} » est emballé	«{}» упакован

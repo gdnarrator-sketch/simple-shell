@@ -11,6 +11,8 @@ pub struct Notify {
     slide: f32,
 }
 const W: f32 = 344.;
+/// Red words, but white ones on clear glass over a light picture, where red could be anything.
+fn red(ui: &Ui) -> Col { if ui.cx.th.over_pic && !ui.cx.th.dark { Col::WHITE.a(0.92) } else { rgb(0xff453a) } }
 impl Notify {
     pub fn bounds(&self, cx: &Cx) -> R {
         if cx.th.fam != Fam::Mac {
@@ -150,7 +152,7 @@ impl Notify {
         // date
         let q = r(x, y, hw, hw);
         card(ui, q);
-        ui.c.text(r(q.x + 16., q.y + 14., q.w - 30., 16.), &now.format("%A").to_string().to_uppercase(), F(11.5, SEMI), rgb(0xff453a), Al::L);
+        ui.c.text(r(q.x + 16., q.y + 14., q.w - 30., 16.), &now.format("%A").to_string().to_uppercase(), F(11.5, SEMI), red(ui), Al::L);
         ui.c.text(r(q.x + 15., q.y + 30., q.w - 30., 42.), &now.day().to_string(), F(38., REG), th.text, Al::L);
         ui.c.para(r(q.x + 16., q.y + 88., q.w - 30., 16.), &format!("{}\nWeek {}", now.format("%B %Y"), now.iso_week().week()), F(12.5, MED), th.text2, 17., 3, Al::L);
         // clock
@@ -182,7 +184,7 @@ impl Notify {
         };
         let q = r(x, y, ww - 12., 192.);
         card(ui, q);
-        ui.c.text(r(q.x + 18., q.y + 12., 200., 18.), &first.format("%B %Y").to_string(), F(13., SEMI), rgb(0xff453a), Al::L);
+        ui.c.text(r(q.x + 18., q.y + 12., 200., 18.), &first.format("%B %Y").to_string(), F(13., SEMI), red(ui), Al::L);
         for (i, s) in ["chevron-left", "chevron-right"].iter().enumerate() {
             let b = r(q.right() - 58. + i as f32 * 24., q.y + 10., 22., 22.);
             let resp = ui.click(hid(s, 3), b);

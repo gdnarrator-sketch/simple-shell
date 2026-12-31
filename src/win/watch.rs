@@ -45,6 +45,8 @@ pub struct Deco {
     pub r: (i32, i32, i32, i32),
     pub title: String,
     pub active: bool,
+    /// Only over the window's own buttons, since the rest of its bar belongs to the app
+    pub lights: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Hot {
@@ -165,8 +167,9 @@ fn refresh() {
             if unsafe { PostMessageW(Some(h), WM_NULL, WPARAM(0), LPARAM(0)) }.is_err() {
                 continue;
             }
-            if let Some(r) = apps::caption(h) {
-                decos.push(Deco { id: w.id, r: rect(r), title: w.title.clone(), active: w.id == s.active })
+            // our own browser has them already
+            if let Some((r, lights)) = apps::crown(h).filter(|c| !c.1 || !w.exe.to_lowercase().contains("wayfarer")) {
+                decos.push(Deco { id: w.id, r: rect(r), title: w.title.clone(), active: w.id == s.active, lights })
             }
         }
         s.decos = decos.iter().map(|d| d.id).collect();
@@ -189,6 +192,7 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
     if obj != 0 || h.is_invalid() {
         return;
     }
+    if super::trace_on() { eprintln!("  heard {ev:x} {}", apps::class(h)) }
     if ev == EVENT_OBJECT_SHOW && apps::class(h) == "#32768" {
         // a classic menu, now laid out and sized
         if SKIN.load(Relaxed) && !GAME.load(Relaxed) && !SETUP.load(Relaxed) {
@@ -201,6 +205,8 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
         super::desk::conceal(h);
         return;
     }
+    if ev == EVENT_OBJECT_SHOW && super::asks::ON.load(Relaxed) && !GAME.load(Relaxed) && !SETUP.load(Relaxed) && apps::class(h) == "#32770" { super::asks::came(h, TX.get().unwrap().clone()) }
+    if ev == EVENT_SYSTEM_FOREGROUND { if let Some(d) = super::asks::behind(h) { TX.get().unwrap().send(Upd::AskFront(d)) } }
     if ev == EVENT_SYSTEM_MOVESIZEEND {
         if FENCED.swap(false, Relaxed) { let _ = unsafe { ClipCursor(None) }; }
         MOVED.store(h.0 as isize, Relaxed);
@@ -223,7 +229,7 @@ unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32,
         // keep title bars glued to their windows without waiting for a full refresh
         let known = ST.with(|s| s.try_borrow().map_or(false, |s| s.as_ref().map_or(false, |s| s.decos.contains(&(h.0 as isize)))));
         if known {
-            let r = if ev == EVENT_OBJECT_LOCATIONCHANGE { apps::caption(h).map(rect) } else { None };
+            let r = if ev == EVENT_OBJECT_LOCATIONCHANGE { apps::crown(h).map(|c| rect(c.0)) } else { None };
             TX.get().unwrap().send(Upd::Deco(h.0 as isize, r));
         }
         if ev == EVENT_OBJECT_LOCATIONCHANGE && known {
@@ -602,6 +608,25 @@ pub fn covers_monitor(h: HWND) -> bool {
         let mut r = RECT::default();
         GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() && GetWindowRect(h, &mut r).is_ok() && covers(rect(r), rect(i.rcMonitor)) && !IsZoomed(h).as_bool() && IsWindowVisible(h).as_bool()
     }
+}
+/// Looks ten times a second whether the pointer waits at the top edge, as long as an app is in full screen. Games that
+/// hide the pointer or hold it in the middle never notice.
+pub fn reach(x: i32, y: i32, w: i32, bar: i32) {
+    static ON: AtomicBool = AtomicBool::new(false);
+    if ON.swap(true, Relaxed) { return }
+    std::thread::spawn(move || {
+        let (mut n, mut wait) = (0, false);
+        while GAME.load(Relaxed) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let mut c = CURSORINFO { cbSize: std::mem::size_of::<CURSORINFO>() as u32, ..Default::default() };
+            if unsafe { GetCursorInfo(&mut c) }.is_err() || !(c.flags == CURSOR_SHOWING || std::env::var_os("SS_TEST_KEYS").is_some()) { n = 0; continue }
+            let p = c.ptScreenPos;
+            if wait { wait = p.y <= y + bar; continue }
+            n = if p.y <= y + 1 && p.x >= x && p.x < x + w { n + 1 } else { 0 };
+            if n == 3 { (n, wait) = (0, true); TX.get().unwrap().send(Upd::Reach) }
+        }
+        ON.store(false, Relaxed)
+    });
 }
 pub fn full_now() -> bool {
     let h = unsafe { GetForegroundWindow() };

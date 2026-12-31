@@ -66,6 +66,9 @@ pub enum Op {
     Shadow(R, f32, f32, f32, Col),
     Glass(R, f32, Arc<Backdrop>, Glass),
     Veil(R, Arc<Backdrop>, f32),
+    /// Blurs what is there so far
+    Mist(R, f32),
+    Glow(R, f32, (f32, f32), f32, f32),
     /// Glass over a picture that fills the first rectangle
     Over(Keep, R, R, f32, Glass),
     Speech(R, f32, (f32, f32), Arc<Backdrop>, Glass, Col),
@@ -88,7 +91,7 @@ fn name(op: &Op) -> &'static str {
     match op {
         Op::Image(..) | Op::Cover(..) => "image",
         Op::Shadow(..) => "shadow",
-        Op::Glass(..) | Op::Veil(..) | Op::Speech(..) | Op::Over(..) => "glass",
+        Op::Glass(..) | Op::Veil(..) | Op::Mist(..) | Op::Speech(..) | Op::Over(..) => "glass",
         Op::Text(..) => "text",
         Op::Sym(..) => "symbol",
         Op::Push { .. } | Op::Pop | Op::PopScaled(..) | Op::Clip(..) => "layer",
@@ -159,6 +162,8 @@ fn hash(op: &Op) -> H {
         Op::Sym(n, x, y, z, c, w) => h.u(12).s(n).f(*x).f(*y).f(*z).c(c).f(*w),
         Op::Text(x, y, s, f, c) => h.u(13).f(*x).f(*y).s(s).f(f.0).u(f.1 as u64).c(c),
         Op::Shadow(q, k, b, d, c) => h.u(14).r(q).f(*k).f(*b).f(*d).c(c),
+        Op::Mist(q, b) => h.u(31).r(q).f(*b),
+        Op::Glow(q, k, t, z, a) => h.u(32).r(q).f(*k).f(t.0).f(t.1).f(*z).f(*a),
         Op::Veil(q, b, f) => h.u(19).r(q).u(b.id).f(*f),
         Op::Over(p, a, q, k, g) => h.u(21).k(p).r(a).r(q).f(*k).c(&g.tint).f(g.lens).f(g.rim).f(g.sat).f(g.frost).f(g.side),
         Op::Speech(q, k, t, b, g, l) => h.u(20).r(q).f(*k).f(t.0).f(t.1).u(b.id).c(&g.tint).f(g.lens).f(g.rim).f(g.sat).f(g.frost).c(l),
@@ -235,10 +240,10 @@ impl Canvas {
                 Op::Over(p, a, q, r, g) => Op::Over(p, a, q, r, g.weaker(k, soft)),
                 Op::Speech(q, r, t, b, g, c) => Op::Speech(q, r, t, b, g.weaker(k, soft), c.a(k)),
                 Op::Shadow(q, r, b, y, c) => Op::Shadow(q, r, b, y, c.a(k)),
-                op @ (Op::Clip(..) | Op::Push { .. } | Op::Pop | Op::PopScaled(..) | Op::Veil(..)) => op,
+                op @ (Op::Clip(..) | Op::Push { .. } | Op::Pop | Op::PopScaled(..) | Op::Veil(..) | Op::Mist(..)) => op,
                 _ => return,
             },
-            (Some(Melt::Rest), Op::Glass(..) | Op::Over(..) | Op::Speech(..) | Op::Shadow(..) | Op::Veil(..)) => return,
+            (Some(Melt::Rest), Op::Glass(..) | Op::Over(..) | Op::Speech(..) | Op::Shadow(..) | Op::Veil(..) | Op::Mist(..)) => return,
             (_, op) => op,
         };
         let s = self.s;
@@ -254,6 +259,8 @@ impl Canvas {
         let b = match &op {
             Op::Rect(q, _) | Op::Rr(q, ..) | Op::Rr4(q, ..) | Op::Grad(q, ..) | Op::Stroke(q, ..) | Op::Image(_, q, ..) | Op::Cover(_, q, _) | Op::Glass(q, ..) | Op::Veil(q, ..) => self.bx(*q, 1.),
             Op::Over(_, _, q, ..) => self.bx(*q, 1.),
+            Op::Mist(q, b) => self.bx(*q, b * s + 2.),
+            Op::Glow(q, ..) => self.bx(*q, 1.),
             Op::Speech(q, _, t, ..) => self.bx(speech_box(*q, *t), 2.),
             Op::Line(p, w, _) => pts(p, *w),
             Op::Poly(p, _) => pts(p, 1.),
@@ -357,6 +364,16 @@ impl Canvas {
         } else {
             changes(&rec.old, &new, all)
         };
+        // a blur looks at its surroundings: where one of its pixels changes, all of them are painted again
+        let mut areas = areas;
+        for m in rec.ops.iter().filter(|e| matches!(e.op, Op::Mist(..))) {
+            let mut b = m.b;
+            if !areas.iter().any(|a| !empty(&cut(a, &b)) && !inside(&b, a)) { continue }
+            areas.retain(|a| { let hit = !empty(&cut(a, &b)); if hit { b = join(a, &b) } !hit });
+            // the larger piece may touch others now
+            while let Some(i) = areas.iter().position(|a| !empty(&cut(a, &b))) { b = join(&areas.swap_remove(i), &b) }
+            areas.push(b)
+        }
         self.pieces(&rec, &areas, to);
         rec.old = new;
         self.rec = Some(rec);
@@ -425,6 +442,8 @@ impl Canvas {
                 Op::Shadow(q, d, b, y, k) => c.shadow(*q, *d, *b, *y, *k),
                 Op::Glass(q, d, b, g) => c.glass(*q, *d, b, *g),
                 Op::Veil(q, b, f) => c.veil(*q, b, *f),
+                Op::Mist(q, b) => c.mist(*q, *b),
+                Op::Glow(q, k, t, z, a) => c.glow(*q, *k, *t, *z, *a),
                 Op::Over(p, a, q, k, g) => c.over_px(p, *a, *q, *k, *g),
                 Op::Speech(q, k, t, b, g, l) => c.speech(*q, *k, *t, b, *g, *l),
                 Op::Clip(q, d) => c.clip_window(*q, *d),

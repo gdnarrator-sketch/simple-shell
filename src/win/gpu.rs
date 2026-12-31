@@ -51,9 +51,10 @@ float4 ps(float4 pos : SV_Position) : SV_Target {
         float2 n = (e.x > 0 || e.y > 0) ? a / max(length(a), 1e-4) : (e.x > e.y ? float2(1, 0) : float2(0, 1));
         n *= float2(p.x < 0 ? -1 : 1, p.y < 0 ? -1 : 1);
         float u = 1 - saturate(d / bevel);
-        float2 at2 = s - n * depth * (1 - sqrt(max(1 - u * u, 0)));
+        float q = depth * (side >= 1 ? exp(-max(d, 0) / (4.35 * k)) * (1 - pow(1 - u, 4)) : 1 - sqrt(max(1 - u * u, 0)));
+        float2 at2 = s - n * q;
         col = frosted(clearAt(at2), at2, frost);
-        float far = depth * (1 - sqrt(max(1 - u * u, 0))) * 0.085 * side;
+        float far = q * rest;
         if (far > 0.6) {
             float2 a2 = at2 + n * far, z2 = at2 - n * far;
             col.r = frosted(clearAt(a2), a2, frost).r;
@@ -64,10 +65,10 @@ float4 ps(float4 pos : SV_Position) : SV_Target {
         float lit = abs(n.y);
         lit = lit * lit * (3 - 2 * lit);
         float e2 = max(d, 0) / k, l2 = dot(n, float2(0.77, 0.64));
-        float fresh = lit * (0.34 * saturate(1.2 - e2) + 0.07 * exp(-e2 / 2)) + (1 - lit) * 0.05 * saturate(1.2 - e2);
+        float fresh = lit * (0.43 * max(1.08 - e2, 0) + 0.11 * exp(-e2 / 2.3));
         float first = (0.50 + 0.50 * l2 * l2) * (0.20 * saturate(1.6 - e2) + 0.13 * exp(-e2 / 2.6));
         add = rim * lerp(first, fresh, side);
-        shade = rim * saturate(1 - max(e2 - 0.35, 0) / 0.3) * 0.20 * (1 - lit) * side;
+        shade = rim * saturate(1 - max(e2 - 0.35, 0) / 0.3) * 0.10 * (1 - lit) * side;
     } else {
         col = frosted(clearAt(s), s, frost);
     }
@@ -346,7 +347,7 @@ impl Gpu {
             p.sat, p.frost, x as f32, y as f32,
             bd.x, bd.y, 1. / (f.0.width() as f32 * f.1), 1. / (f.0.height() as f32 * f.1),
             bd.x, bd.y, 1. / (bd.w as f32 * bd.ds), 1. / (bd.h as f32 * bd.ds),
-            p.side, p.soft, p.minds as u8 as f32, 0.,
+            p.side, p.soft, p.minds as u8 as f32, p.fringe,
         ]);
         unsafe {
             let x = &self.ctx;
@@ -411,7 +412,7 @@ mod tests {
         // steady work calls the card back
         for _ in 0..200 {
             took(12.);
-            glass(&bd, &Lens { cx: 620., cy: 420., hw: 600., hh: 400., rad: 20., k: 1., bevel: 20., depth: 30., off: (0., 0.), tint: [255., 255., 255., 0.2], lens: 1., rim: 1., sat: 1., frost: 0., side: 0., soft: 0., minds: false }, 20, 20, 1200, 800);
+            glass(&bd, &Lens { cx: 620., cy: 420., hw: 600., hh: 400., rad: 20., k: 1., bevel: 20., depth: 30., off: (0., 0.), tint: [255., 255., 255., 0.2], lens: 1., rim: 1., sat: 1., frost: 0., side: 0., fringe: 0., soft: 0., minds: false }, 20, 20, 1200, 800);
             if GPU.with(|g| matches!(g.borrow().state, State::On(_))) { break }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }

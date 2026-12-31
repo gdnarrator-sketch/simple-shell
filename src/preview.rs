@@ -289,6 +289,67 @@ fn networks() -> Wifi {
                         Wifi { on: true, ssid: "Harbor House".into(), bars: 3, nets: vec![n("Harbor House", 3, true, true), n("Library", 3, true, true), n("Attic", 2, true, false), n("Cafe Luna", 3, false, false), n("Flower Shop", 1, true, false), n("Garden 2.4", 2, true, false), n("Kite", 3, true, false), n("Moon Base", 1, true, false), n("Printer in the Hall", 2, true, false), n("River Hotel", 1, false, false), n("Third Floor", 2, true, false)], known: [("Grandma's House", "WPA2 Personal"), ("Harbor House", "WPA3 Personal"), ("Library", "WPA2 Personal"), ("River Hotel", "Open"), ("Sam's Phone", "WPA3 Personal")].map(|(a, b)| (a.to_string(), b.to_string())).into(), mac: "02:00:5e:10:20:30".into(), hotspot: Some((true, "Studio PC".into(), 1)) }
 }
 /// The project's own pictures: logo, banners and the sizes an app icon needs.
+/// The switch, the slider and the button of a menu, picture by picture while they are used, at three times their size.
+fn controls(out: &str, dark: bool) {
+    let s = 6.;
+    let (mut cx, _) = sample(Config { look: Look::GoldenGate, mode: if dark { Mode::Dark } else { Mode::Light }, ..Default::default() }, 1440., 900., s);
+    let (w, h) = (300., 250.);
+    let mut all = Canvas::new((w * s) as u32, (h * s) as u32, s);
+    all.rect(r(0., 0., w, h), if dark { rgb(0x2a2a2c) } else { rgb(0xf4f4f4) });
+    let bd = cx.wall.clone();
+    let mut row = |cx: &mut Cx, y: f32, step: f32, n: usize, from: usize, f: &mut dyn FnMut(&mut Ui, f32, usize), mouse: &dyn Fn(usize) -> (f32, f32, bool, bool, bool)| {
+        let mut m = Mem::default();
+        let mut k = 0;
+        let mut was = (0., 0.);
+        for i in 0..n * 2 + from {
+            let shown = i >= from && (i - from) % 2 == 0;
+            let x = 10. + k as f32 * step;
+            let (mx, my, down, pressed, released) = mouse(i);
+            // the handle remembers where it was in the picture before, which stood further left
+            let put = Input { inside: true, focused: true, mouse: (x + mx, y + my), down, pressed, released, ..Default::default() };
+            for v in m.anim.iter_mut().filter(|v| *v.1 > 5. && was.0 > 0.) { *v.1 += x - was.0 }
+            was = (x, y);
+            let mut none = Canvas::new(1, 1, s);
+            let c = if shown { &mut all } else { &mut none };
+            let mut u = Ui::new(c, &put, &mut m, cx, 0.0167, bd.clone());
+            f(&mut u, x, i);
+            u.finish();
+            if released { m.active = 0 }
+            if shown { k += 1 }
+        }
+    };
+    // a click that is held a little, off to on; then the other way, held long; then drawn across
+    let mut on = false;
+    row(&mut cx, 14., 48., 6, 0, &mut |u, x, _| if u.toggle(77, x + 36., 14., on) { on = !on }, &|i| (12., 0., (1..8).contains(&i), i == 1, i == 8));
+    let mut on = true;
+    row(&mut cx, 44., 48., 6, 0, &mut |u, x, _| if u.toggle(78, x + 36., 44., on) { on = !on }, &|i| (24., 0., i >= 1, i == 1, false));
+    let mut on = false;
+    row(&mut cx, 74., 48., 6, 4, &mut |u, x, _| if u.toggle(79, x + 36., 74., on) { on = !on }, &|i| (10. + (i as f32 - 6.).max(0.) * 3., 0., i >= 1, i == 1, false));
+    let mut v = 0.95;
+    row(&mut cx, 104., 95., 3, 2, &mut |u, x, _| { u.slider(80, r(x, 94., 80., 20.), &mut v); }, &|i| (30., 0., (1..5).contains(&i), i == 1, i == 5));
+    let mut v = 0.4;
+    row(&mut cx, 130., 95., 3, 10, &mut |u, x, _| { u.slider(81, r(x, 120., 80., 20.), &mut v); }, &|i| (40., 0., i >= 1, i == 1, false));
+    for (k, (mx, down)) in [(-40., false), (60., false), (60., true)].into_iter().enumerate() {
+        let i = Input { inside: true, focused: true, mouse: (10. + k as f32 * 95. + mx, 160.), down, pressed: down, ..Default::default() };
+        let mut m = Mem::default();
+        let mut u = Ui::new(&mut all, &i, &mut m, &mut cx, 0.0167, bd.clone());
+        u.picker(5, 95. + k as f32 * 95., 160., "Always", Vec::new);
+        u.finish()
+    }
+    for (k, faint) in [false, true].into_iter().enumerate() {
+        let i = Input { focused: !faint, ..Default::default() };
+        let mut m = Mem::default();
+        let mut u = Ui::new(&mut all, &i, &mut m, &mut cx, 0.0167, bd.clone());
+        u.faint = faint;
+        let x = 10. + k as f32 * 145.;
+        u.check(x, 190., true, false);
+        u.check(x + 24., 190., false, false);
+        u.toggle(6, x + 84., 190., true);
+        u.toggle(7, x + 130., 190., false);
+        u.finish()
+    }
+    all.px.save_png(out).unwrap()
+}
 fn art(out: &str) {
     std::fs::create_dir_all(out).unwrap();
     let (mut cx, _) = sample(Config { look: Look::Tahoe, ..Default::default() }, 1280., 800., 1.);
@@ -555,6 +616,7 @@ fn main() {
         }
         return;
     }
+    if a.get(1).map_or(false, |x| x == "controls") { return controls(a.get(2).map_or("controls.png", |s| s), a.get(3).is_some_and(|s| s == "dark")) }
     if a.get(1).map_or(false, |x| x == "art") {
         return art(a.get(2).map_or("art", |s| s));
     }
@@ -568,8 +630,8 @@ fn main() {
     let (w, h) = (1440., 900.);
     for look in Look::ALL.iter().copied() {
         for mode in [Mode::Light, Mode::Dark] {
-            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "setup12", "setup13", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg", "calc", "calc2", "stranger", "install", "cc", "desk", "store", "clips", "folder", "stage", "zones", "shot", "markup", "press", "press2", "paint", "paint0", "clock1", "clock2", "clock3", "clock4", "clock5", "clock6", "clock7", "clock8", "clock9", "mail1", "mail2", "mail3", "under", "hold", "app", "airs", "ears", "spot", "join", "peek", "melt", "what", "point", "ribbon", "pack", "sky", "dusty"] {
-                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg" | "calc" | "calc2" | "stranger" | "install" | "cc" | "desk" | "store" | "clips" | "folder" | "stage" | "zones" | "shot" | "markup" | "press" | "press2" | "paint" | "paint0" | "clock1" | "clock2" | "clock3" | "clock4" | "clock5" | "clock6" | "clock7" | "clock8" | "clock9" | "mail1" | "mail2" | "mail3" | "app" | "airs" | "ears" | "spot" | "join" | "peek" | "melt") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
+            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "setup12", "setup13", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg", "calc", "calc2", "stranger", "install", "cc", "desk", "store", "clips", "folder", "stage", "zones", "shot", "markup", "press", "press2", "paint", "paint0", "clock1", "clock2", "clock3", "clock4", "clock5", "clock6", "clock7", "clock8", "clock9", "mail1", "mail2", "mail3", "under", "hold", "app", "airs", "ears", "spot", "join", "peek", "melt", "what", "point", "ribbon", "pack", "sky", "dusty", "sheet"] {
+                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg" | "calc" | "calc2" | "stranger" | "install" | "cc" | "desk" | "store" | "clips" | "folder" | "stage" | "zones" | "shot" | "markup" | "press" | "press2" | "paint" | "paint0" | "clock1" | "clock2" | "clock3" | "clock4" | "clock5" | "clock6" | "clock7" | "clock8" | "clock9" | "mail1" | "mail2" | "mail3" | "app" | "airs" | "ears" | "spot" | "join" | "peek" | "melt" | "sheet") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
                     continue;
                 }
                 let name = format!("{:?}-{:?}-{scene}", look, mode).to_lowercase();
@@ -589,7 +651,11 @@ fn main() {
                 if std::env::var("SS_TOP").is_ok() { cfg.panel_pos = simple_shell::config::PanelPos::Top }
                 if let Ok(k) = std::env::var("SS_ICON") { cfg.icon_style = match k.as_str() { "clear" => IconStyle::Clear, "dark" => IconStyle::Dark, "tinted" => IconStyle::Tinted, _ => IconStyle::Default } }
                 cfg.finder_view = if scene == "misc" { 1 } else { 0 };
+                if let Some(n) = std::env::var("SS_ACCENT").ok().and_then(|n| n.parse().ok()) { cfg.accent = n; cfg.multi = false }
+                if let Some(n) = std::env::var("SS_BLADES").ok().and_then(|n| n.parse().ok()) { cfg.blades = n }
+                let _ = wallpaper::in_use(&cfg, mode == simple_shell::config::Mode::Dark);
                 let (mut cx, mut d) = sample(cfg, w, h, s);
+                cx.sys.filming = std::env::var_os("SS_FILM").is_some();
                 if matches!(scene, "page" | "setup11") {
                     simple_shell::sender::pretend(letters(&std::env::var("SS_SD").unwrap_or("join".into())));
                 }
@@ -820,6 +886,12 @@ fn main() {
                             if labels::smart().is_empty() { labels::keep(labels::Smart { id: 1, name: "Recent Pictures".into(), root: home, kind: 2, days: 30, ..Default::default() }) }
                         }
                         if let Ok(p) = std::env::var("SS_AT") { f = finder::Finder::new(&p) }
+                        if let Ok(p) = std::env::var("SS_DMG") {
+                            simple_shell::images::attach(&p);
+                            while !simple_shell::pack::JOBS.lock().unwrap().iter().all(|j| j.over()) { std::thread::sleep(std::time::Duration::from_millis(20)) }
+                            simple_shell::pack::JOBS.lock().unwrap().clear();
+                            f = finder::Finder::new(&format!("{}{}", simple_shell::images::open()[0].root, std::env::var("SS_IN").unwrap_or_default()))
+                        }
                         f.film(&std::env::var("SS_PICK").unwrap_or_default(), &cx);
                         for a in std::env::var("SS_DO").unwrap_or_default().split('|').filter(|a| !a.is_empty()) { f.act(a, &mut cx) }
                         win(&mut cx, &mut d, 180., 90., 1060., 640., &mut |u| {
@@ -1096,6 +1168,23 @@ fn main() {
                         pop(&mut cx, &mut d, b, &mut idle, &mut |u| k.draw(u));
                         cx.wall = was;
                     }
+                    "sheet" => {
+                        // the sheet that comes up when an app asks for a file, over files made up here
+                        use simple_shell::views::finder::ask::{Ask, Wish, SIZE};
+                        let at = std::env::temp_dir().join("Documents");
+                        let _ = std::fs::remove_dir_all(&at);
+                        let _ = std::fs::create_dir_all(at.join("Garden").join("Seeds"));
+                        let age = |n: u64| std::time::SystemTime::now() - std::time::Duration::from_secs(n * 86_400 + 60);
+                        for (i, (n, d)) in [("Harbor at noon.png", 0), ("Window seat.png", 0), ("Boat.png", 1), ("Letter to Ida.txt", 1), ("Map of the old town.png", 1), ("Kitchen plan.png", 4), ("Lamp.png", 5), ("Receipt.pdf", 5), ("Shelf.png", 6), ("Tea.png", 20)].iter().enumerate() {
+                            let p = at.join(n);
+                            if n.ends_with("png") { let _ = wallpaper::draw(wallpaper::LAND[i % wallpaper::LAND.len()].0.id, i % 2 == 1, 640, 400).save_png(&p); } else { let _ = std::fs::write(&p, vec![b'a'; 4000 * (i + 1)]); }
+                            if let Ok(f) = std::fs::File::options().append(true).open(&p) { let _ = f.set_modified(age(*d)); }
+                        }
+                        let _ = std::fs::File::open(at.join("Garden")).and_then(|f| f.set_modified(age(4)));
+                        let mut v = Ask::new(Wish { start: Some(at.to_string_lossy().into()), many: true, ends: if std::env::var_os("SS_ENDS").is_some() { vec!["png".into(), "jpg".into()] } else { vec![] }, ..Default::default() });
+                        if let Ok(n) = std::env::var("SS_SD") { for n in n.split(',') { v.pretend(n) } }
+                        win(&mut cx, &mut d, 160., 90., SIZE.0 + 128., SIZE.1 + 128., &mut |u| { v.draw(u, SIZE.0 + 128., SIZE.1 + 128.); });
+                    }
                     "what" => {
                         use simple_shell::what::Facts;
                         for (i, f) in [
@@ -1187,14 +1276,17 @@ fn main() {
                     }
                     "shot" => {
                         let what = std::env::var("SS_SD").unwrap_or_default();
-                        let mut v = shot::Shot::new(std::sync::Arc::new(d.clone()), shot::Mode::named(&what));
-                        v.demo(r(260., 150., 620., 380.));
+                        if let Some(p) = std::env::var_os("SS_BACK").and_then(|p| Pixmap::load_png(p).ok()) { d = p; cx.screen = (d.width() as f32 / s, d.height() as f32 / s) }
+                        let (w, h) = cx.screen;
+                        let mut v = shot::Shot::tool(std::sync::Arc::new(d.clone()), Some(shot::Mode::named(&what)), &cx.cfg.shot, cx.screen, vec![]);
+                        v.demo(r(w * 0.3, h * 0.2, w * 0.3, h * 0.5));
+                        if std::env::var_os("SS_MENU").is_some() { v.demo_menu() }
                         let mut i = Input { inside: true, focused: true, mouse: (700., 300.), ..Default::default() };
                         pop(&mut cx, &mut d, r(0., 0., w, h), &mut i, &mut |u| v.draw(u));
                         let mut t = shot::Thumb::new(&d, "x.png");
                         let b = t.bounds(&cx);
                         pop(&mut cx, &mut d, b, &mut idle, &mut |u| t.draw(u));
-                        let mut t = shot::Rec { since: std::time::Instant::now() };
+                        let mut t = shot::Rec { since: std::time::Instant::now(), wait: 0 };
                         let b = shot::Rec::bounds(&cx);
                         pop(&mut cx, &mut d, b, &mut idle, &mut |u| t.draw(u));
                     }
@@ -1218,8 +1310,13 @@ fn main() {
                         }
                         let mut c = control::Control::open();
                         c.apps = std::env::var_os("SS_APPS").is_some();
+                        // a picture behind it, to compare with a drawing, and one of its panels
+                        if let Some(p) = std::env::var_os("SS_BACK").and_then(|p| Pixmap::load_png(p).ok()) { d = p; cx.wall = Backdrop::new(&Arc::new(d.clone()), 0., 0., cx.th.blur * s); cx.screen = (d.width() as f32 / s, d.height() as f32 / s); c.using = true; if std::env::var_os("SS_DUMP").is_some() { eprintln!("blur {}", cx.th.blur) } cx.sys.media = None; cx.cfg.focus = true; cx.cfg.focus_name = "Do Not Disturb".into(); cx.sys.brightness = Some(1.); cx.sys.volume = 0.22 }
+                        c.page = std::env::var("SS_CC").ok().and_then(|n| n.parse().ok());
                         let b = c.bounds(&cx);
-                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| c.draw(u));
+                        // pressed somewhere: "x,y" from the corner of the screen
+                        let mut press = std::env::var("SS_PRESS").ok().and_then(|p| { let (x, y) = p.split_once(',')?; Some(Input { inside: true, down: true, pressed: true, mouse: (x.parse::<f32>().ok()?, y.parse::<f32>().ok()?), ..Default::default() }) });
+                        pop(&mut cx, &mut d, b, press.as_mut().unwrap_or(&mut idle), &mut |u| c.draw(u));
                     }
                     "airs" => {
                         cx.sys.wifi = Some(networks());

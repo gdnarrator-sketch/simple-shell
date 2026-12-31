@@ -7,7 +7,7 @@ fn size<const N: usize>(c: &mut Config) { c.side_size = N as u8 }
 const SIZES: [&str; 3] = ["Small", "Medium", "Large"];
 fn dot(c: Col) -> String { format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2) }
 /// The colors around the wheel, for the choice that leaves every app its own.
-fn wheel(ui: &mut Ui, x: f32, y: f32, k: f32) {
+pub(super) fn wheel(ui: &mut Ui, x: f32, y: f32, k: f32) {
     use std::f32::consts::TAU;
     const C: [u32; 9] = [0x2f7dfb, 0x5a4fe0, 0x8e2fb5, 0xe0207f, 0xf52a3d, 0xf5762a, 0xd6a93a, 0x58a84a, 0x1fa5a8];
     ui.c.circle(x, y, k, rgb(C[0]));
@@ -75,7 +75,7 @@ fn choice(ui: &mut Ui, id: u64, q: R, t: &str, on: bool) -> bool {
 }
 impl Settings {
     /// Hue, strength and brightness of a color of one's own.
-    fn mix(&mut self, ui: &mut Ui, q: R, key: &'static str, v: &mut [u8; 3]) {
+    pub(super) fn mix(&mut self, ui: &mut Ui, q: R, key: &'static str, v: &mut [u8; 3]) {
         use crate::tweak::{from_hsv, to_hsv};
         let th = form(ui);
         let mut h = self.mixing.filter(|m| m.0 == key).map_or_else(|| to_hsv(Col(v[0], v[1], v[2], 255)), |m| m.1);
@@ -89,7 +89,7 @@ impl Settings {
                 u[i] = j as f32 / 23.;
                 ui.c.rect(r(s.x + j as f32 * s.w / 24., s.bottom() + 1., s.w / 24. + 0.5, 4.), from_hsv(u))
             }
-            ch |= ui.slider(hid(n, if key == "mark" { 84 } else { 86 }), s, &mut h[i])
+            ch |= ui.slider(hid(n, match key { "mark" => 84, "blades" => 88, _ => 86 }), s, &mut h[i])
         }
         if ch {
             self.mixing = Some((key, h));

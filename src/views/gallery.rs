@@ -5,11 +5,13 @@ use std::sync::Arc;
 
 /// A small copy of a built-in picture, kept.
 pub fn pic(cx: &mut Cx, id: &str, dark: bool) -> Arc<Pixmap> {
-    let k = format!("pic-{id}-{dark}");
+    let k = if id == wallpaper::BLADES { format!("pic-{id}-{dark}-{:x}", wallpaper::dye()) } else { format!("pic-{id}-{dark}") };
     if let Some(p) = cx.walls.get(&k) {
         return p.clone();
     }
     let p = Arc::new(wallpaper::draw(id, dark, 320, 200));
+    // while a color is being mixed only the last few are kept
+    if id == wallpaper::BLADES { cx.walls.retain(|o, _| !o.starts_with(&format!("pic-{id}-{dark}-"))) }
     cx.walls.insert(k, p.clone());
     p
 }
@@ -154,6 +156,39 @@ impl Settings {
         }
         f.y += (show as f32 / cols as f32).ceil() * (hh + 28.) + 4.;
     }
+    /// The color of Blades: with the accent, one of the colors, one of your own, or as it was painted.
+    fn blades(&mut self, ui: &mut Ui, f: &mut Form, c: &mut Config) {
+        let th = ui.cx.th.clone();
+        let mixes = c.blades == 9;
+        let g = f.group(ui, if mixes { &[62., 112.] } else { &[62.] });
+        let q = g[0];
+        let to = match c.blades { 0 => "Your accent color", 10 => "As it was painted", 9 => "Your own", n => crate::theme::ACCENTS[n - 1].0 };
+        lab(ui, q, "Color", to);
+        const GOLD: u32 = 0xe08a2a;
+        let auto = if c.accent == 0 && c.multi { rgb(GOLD) } else { th.accent };
+        let own = Col(c.blades_own[0], c.blades_own[1], c.blades_own[2], 255);
+        let mut x = q.right() - 12.;
+        let l: Vec<(usize, Col)> = [0, 10].into_iter().chain(1..=9).map(|n| (n, match n { 0 => auto, 10 => rgb(GOLD), 9 => own, n => rgb(crate::theme::ACCENTS[n - 1].1) })).collect();
+        for (n, k) in l.into_iter().rev() {
+            let on = c.blades == n;
+            let b = R::center(x, q.cy(), 23., 30.);
+            let o = ui.click(hid("blades", n), b);
+            let z = ui.anim(hid("bladesz", n), if o.held { 7.2 } else { 8. }, 24.);
+            if n == 0 {
+                // half of it the color it has now, half the wheel of all others: it changes by itself
+                ui.c.circle(x, b.cy(), z, k);
+                ui.c.sym_w("sparkles", x, b.cy(), 10., Col::WHITE, 2.2)
+            } else if n == 9 {
+                look::wheel(ui, x, b.cy(), z);
+                ui.c.circle(x, b.cy(), z * 0.42, k)
+            } else { ui.c.circle(x, b.cy(), z, k) }
+            ui.c.ring(x, b.cy(), z - 0.3, 0.6, Col::BLACK.a(0.14));
+            if on { ui.c.ring(x, b.cy(), 10.6, 1.8, if n == 9 { own } else { k }) }
+            if o.clicked { c.blades = n }
+            x -= if n == 10 { 26. } else { 24. }
+        }
+        if mixes { self.mix(ui, g[1], "blades", &mut c.blades_own) }
+    }
     pub(super) fn wallpapers(&mut self, ui: &mut Ui, f: &mut Form, c: &mut Config) {
         let th = ui.cx.th.clone();
         // ---- the picture in use, and what it's called
@@ -203,6 +238,7 @@ impl Settings {
         f.y = b.bottom().max(y + 24.) + 14.;
         ui.c.rect(r(f.x - 20., f.y, f.w + 40., 0.7), th.sep);
         f.y += 12.;
+        if built.is_some_and(|b| b.0 == wallpaper::BLADES) && c.live.is_none() { self.blades(ui, f, c) }
         let g = f.group(ui, &[46., 46.]);
         let each = sw(ui, g[0], "Each theme keeps its own", &format!("What you choose here is for {} only", c.look.name()), c.wall_each);
         if each != c.wall_each {

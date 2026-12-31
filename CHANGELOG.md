@@ -1,5 +1,26 @@
 # What's new
 
+## 27 Beta 4
+
+The one about how everything looks and moves. Settings, Finder, Control Center and the Screenshot tool are drawn again after their designer's own recordings, and there is now one kind of glass everywhere. This is still a beta.
+
+SimpleOS stuck, or not for you? **Ctrl+Alt+Shift+F12** brings Windows back right away.
+
+- **One glass for everything**: the Dock, Control Center, menus and buttons bend and blur what is behind them by the same rules, whether that is one color or a busy window. It lights up from where you press it
+- **What moves under glass moves in it**, right away and smoothly. This needs Windows 11; on Windows 10 it follows a little later
+- **Blades in any color**: the wallpaper goes with your accent color, or with one you pick in Settings > Wallpaper
+- **A new Control Center**, which opens more like a liquid. Display and Sound grow into panels of their own
+- **A new Screenshot tool** (Print Screen): the whole screen, a window or a part of it, as a picture or a recording. You can also click an open app in the Dock to take its window
+- **Stop a recording from the bar**: there is a button for it beside the clock
+- **Finder opens when an app asks for a file**. Upload in your browser, and our Finder comes up instead of Windows' dialog. Saving under a name stays with Windows, and you can turn it off in Settings > Finder
+- **Disk images from the Mac open in Finder** (.dmg), with everything on them and a button to eject. Mac apps can be looked into, but they don't run on Windows
+- **Traffic lights on more apps**: browsers like Edge, Chrome and Helium, and other apps that paint their own bar. They sit at the right there, because tabs begin at the left
+- **Reach the bar in full screen**: rest the pointer at the top edge of a game or a full-screen app, and it comes down so you can quit an app or open a menu
+- **The Dock grows as it should**, also over the lines between icons
+- **New switches, sliders and pop-up buttons**, and windows behind others step back: paler, with a smaller shadow
+- **Finder**: hold the arrows to see where you have been
+- **A switch for SF Pro**, once it is there
+
 ## 27 Beta 3
 
 The fast one. This beta looks for what really slows your games and your PC down, and leaves out the switches that only sound good. This is still a beta, and what a switch brings depends on your PC, so try them one at a time.

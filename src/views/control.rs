@@ -4,11 +4,13 @@ use crate::config::{Fam, Mode};
 use crate::gfx::*;
 use crate::sys::*;
 use crate::ui::*;
+#[path = "control/glass.rs"]
+mod glass;
 
 /// A button people can put in Control Center: its name in the settings, symbol, label, and whether it only makes sense on Windows.
 struct Extra(&'static str, &'static str, &'static str, bool);
 const EXTRAS: &[Extra] = &[
-    Extra("shot", "camera", "Screenshot", false),
+    Extra("shot", "scan", "Screenshot", false),
     Extra("calc", "calculator", "Calculator", false),
     Extra("lock", "lock", "Lock Screen", false),
     Extra("settings", "settings", "Settings", false),
@@ -124,6 +126,13 @@ pub struct Control {
     /// How far its glass has come up, and whether it is on its way out
     pub k: f32,
     pub leave: bool,
+    /// The panel that is open: 0 for the screen, 1 for the sound, and the one that was open last
+    pub page: Option<u8>,
+    pub shown: u8,
+    /// The screen is being recorded
+    pub using: bool,
+    /// Where the glass was pressed, and how much of that light is left
+    shine: ((f32, f32), f32),
 }
 /// How wide it is: the glass ones float free, the others sit in a sheet.
 fn wide(th: &crate::theme::Theme) -> f32 {
@@ -139,14 +148,14 @@ impl Control {
     fn tail(cx: &Cx, edit: bool) -> f32 {
         let u = if cx.th.liquid { (293. - 36.) / 4. + 12. } else { 68. };
         let left = if edit { EXTRAS.iter().filter(|e| extra(e.0).is_some()).count() + cx.cfg.pins().count() - knobs(cx).len() } else { 0 };
-        Self::rows(cx) as f32 * u + 34. + if edit { 36. + left.div_ceil(5) as f32 * 62. } else { 0. }
+        Self::rows(cx) as f32 * u + 40. + if edit { 36. + left.div_ceil(5) as f32 * 62. } else { 0. }
     }
     pub fn bounds(&self, cx: &Cx) -> R {
         if cx.th.fam != Fam::Mac {
             return super::flyout::bounds(super::flyout::tray_rect(cx));
         }
         // room for editing, so the window needn't grow under the pointer
-        let h = (if cx.th.liquid { 388. } else { 384. } + Self::tail(cx, true).max(Self::tail(cx, false) + self.more(cx))).min(cx.screen.1 - Self::top(cx) - 60.);
+        let h = (if cx.th.liquid { 458. + self.pill() } else { 384. } + Self::tail(cx, true).max(Self::tail(cx, false) + if cx.th.liquid { 0. } else { self.more(cx) })).min(cx.screen.1 - Self::top(cx) - 60.);
         let y = Self::top(cx);
         let up = if cx.th.fam.panel() { 50. } else { y - cx.th.bar_h };
         let w = wide(&cx.th);
@@ -181,14 +190,7 @@ impl Control {
             return super::flyout::tray(ui);
         }
         if th.liquid {
-            let b = self.bounds(ui.cx);
-            // what is behind goes soft at once, and the controls come up out of it; on the way out it is sharp first
-            if th.over_pic && !self.leave && ui.c.melt.is_none() {
-                let bd = ui.bd.clone();
-                ui.c.veil(r(b.x, b.y, b.w, (388. + Self::tail(ui.cx, self.edit) + self.more(ui.cx) + 30.).min(b.h)), &bd, 56.)
-            }
-            let k = self.k;
-            ui.melt(k, th.over_pic && !self.leave, b, &mut |ui| self.liquid(ui, q))
+            self.glass(ui, q)
         } else {
             self.classic(ui, q)
         }
@@ -197,10 +199,16 @@ impl Control {
         let th = ui.cx.th.clone();
         if th.liquid && th.over_pic {
             // the newer pieces barely cast a shadow, the first ones do
-            let k = 0.46 - 0.30 * th.glass_module.side;
-            ui.c.shadow(q, rad, 26., 5., Col::BLACK.a(k));
+            let k = 0.46 - 0.30 * th.glass_module.side.min(1.);
+            if th.glass_module.side > 1. {
+                // this one casts none. Only its sides end in a thin dark line, which lies outside of it
+                for x in [-0.5, 0.5] { ui.c.rr(q.off(x, 0.), rad, Col::BLACK.a(0.6)) }
+            } else { ui.c.shadow(q, rad, 26., 5., Col::BLACK.a(k)) }
             let bd = ui.bd.clone();
-            ui.c.glass(q, rad, &bd, th.glass_module)
+            ui.c.glass(q, rad, &bd, th.glass_module);
+            // it lights up from the pointer, and so do the pieces beside it
+            ui.c.glow(q, rad, self.shine.0, 74., 0.30 * self.shine.1);
+            if ui.cx.cfg.contrast { ui.c.stroke(q, rad, 1., Col::WHITE.a(0.75)) }
         } else if th.liquid {
             ui.panel(q, rad, th.glass_module);
         } else {
@@ -388,56 +396,6 @@ impl Control {
             ui.cx.send(c)
         }
     }
-    fn liquid(&mut self, ui: &mut Ui, q: R) {
-        let th = ui.cx.th.clone();
-        let g = 12.;
-        let u = (q.w - 3. * g) / 4.;
-        let two = u * 2. + g;
-        let cell = |c: usize, rw: usize, w: f32, h: f32| r(q.x + c as f32 * (u + g), q.y + rw as f32 * (u + g), w, h);
-        let blue = th.accent;
-        for (i, (sym, n, s, on, c)) in Self::conn(ui).into_iter().enumerate() {
-            let b = cell(0, i, two, u);
-            self.module(ui, b, u / 2.);
-            if self.dot(ui, hid(n, 0), b.x + u / 2., b.cy(), 36., sym, on, blue) {
-                Self::toggle_conn(ui, i, c)
-            }
-            ui.c.text(r(b.x + 57., b.cy() - 17., b.w - 66., 17.), n, F(13., SEMI), th.text, Al::L);
-            ui.c.text(r(b.x + 57., b.cy(), b.w - 66., 16.), &s, F(12., REG), th.text2, Al::L);
-        }
-        let b = cell(2, 0, two, two);
-        self.module(ui, b, 26.);
-        self.media(ui, b, true);
-        let b = cell(0, 2, two, u);
-        self.module(ui, b, u / 2.);
-        let f = ui.cx.cfg.quiet();
-        if self.dot(ui, hid("focus", 0), b.x + u / 2., b.cy(), 36., "*moon", f, rgb(0x5e5ce6)) {
-            ui.cx.cfg.hush()
-        }
-        ui.c.snug(r(b.x + 57., b.cy() - 9., b.w - 62., 17.), &focus_name(&ui.cx.cfg), F(13., SEMI), th.text, Al::L);
-        let round = |ui: &mut Ui, me: &Self, c: usize, rw: f32, sym: &str, on: bool| -> bool {
-            let b = r(q.x + c as f32 * (u + g), rw, u, u);
-            me.module(ui, b, u / 2.);
-            let resp = ui.click(hid(sym, 88), b);
-            if on {
-                ui.c.circle(b.cx(), b.cy(), u / 2. - 1., Col::WHITE);
-            }
-            if resp.hover {
-                ui.c.circle(b.cx(), b.cy(), u / 2. - 1., th.text.a(0.06));
-            }
-            strong(ui, sym, b.cx(), b.cy(), 25., if on { rgb(0x1c1c1e) } else { th.text.a(0.94) });
-            resp.clicked
-        };
-        let y2 = q.y + 2. * (u + g);
-        if round(ui, self, 2, y2, "contrast", th.dark) {
-            Self::dark(ui)
-        }
-        if round(ui, self, 3, y2, "airplay", false) {
-            ui.cx.send(Cmd::Dismiss);
-            ui.cx.send(Cmd::Keys(vec![0x5B, b'K']))
-        }
-        let y = self.sliders(ui, q.x, q.y + 3. * (u + g), q.w);
-        self.extras(ui, r(q.x, y + 2., q.w, u), u, g)
-    }
     /// The row of buttons that is people's own to fill.
     fn extras(&mut self, ui: &mut Ui, q: R, u: f32, g: f32) {
         let th = ui.cx.th.clone();
@@ -465,8 +423,8 @@ impl Control {
             if t > 0.01 {
                 ui.c.rr(b.inset(1.), rad - 1., if glass { Col::WHITE.a(t) } else { th.accent.a(t) })
             }
-            if resp.hover {
-                ui.c.rr(b.inset(1.), rad - 1., th.text.a(0.06))
+            if resp.hover && !glass || resp.held {
+                ui.c.rr(b.inset(1.), rad - 1., th.text.a(if glass { 0.12 } else { 0.06 }))
             }
             let ink = if !on { th.text.a(0.88) } else if glass { rgb(0x1c1c1e) } else { Col::WHITE };
             match k {
@@ -511,14 +469,15 @@ impl Control {
         }
         let y = q.y + list.len().div_ceil(4) as f32 * (q.h + g);
         let t = if self.edit { "Done" } else { "Edit Controls" };
-        let w = measure(t, F(12., MED)) + 28.;
-        let b = R::center(q.cx(), y + 11., w, 24.);
+        let f = if glass { F(13., SEMI) } else { F(12., MED) };
+        let w = measure(t, f) + if glass { 17. } else { 28. };
+        let b = R::center(q.cx(), y + if glass { 16.2 } else { 11. }, w, if glass { 23. } else { 24. });
         self.module(ui, b, 12.);
         let resp = ui.click(hid("cc-edit", 0), b);
         if resp.hover {
             ui.c.rr(b, 12., th.text.a(0.06))
         }
-        ui.c.text(b, t, F(12., MED), th.text, Al::C);
+        ui.c.text(b, t, f, th.text, Al::C);
         if resp.clicked {
             self.edit = !self.edit
         }

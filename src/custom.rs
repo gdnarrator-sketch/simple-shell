@@ -123,7 +123,7 @@ pub const KNOBS: &[Knob] = &[
 ];
 /// Choices a theme may bring along. Nothing here says anything about the person or changes the system.
 pub const CHOICES: &[&str] = &[
-    "dock_size", "dock_mag", "dock_mag_size", "dock_pos", "dock_autohide", "dock_indicators", "dock_recents", "dock_bounce", "minimize_effect_genie", "icon_style", "icon_shade", "icon_tint", "multi", "mark", "mark_own", "folder_color", "folder_own", "side_size", "wall_tint", "glass", "menubar_background", "bar_hide", "battery_percent", "clock_seconds",
+    "dock_size", "dock_mag", "dock_mag_size", "dock_pos", "dock_autohide", "dock_indicators", "dock_recents", "dock_bounce", "minimize_effect_genie", "icon_style", "icon_shade", "icon_tint", "multi", "mark", "mark_own", "folder_color", "folder_own", "side_size", "blades", "blades_own", "wall_tint", "glass", "menubar_background", "bar_hide", "battery_percent", "clock_seconds",
     "clock_date", "plasma_floating", "plasma_opacity", "plasma_labels", "plasma_height", "gnome_dash", "gnome_buttons", "gnome_hot_corner", "gnome_center_clock", "w10_search", "w10_transparent", "w10_accent_bar", "w10_labels", "w10_ribbon", "w7_glass", "w7_strength",
     "w7_labels", "w7_small", "cin_labels", "cin_height", "mate_bottom", "panel_pos", "panel_at", "panel_hide", "finder_bar", "island", "island_notch", "wobbly", "wobble", "hide_desktop_icons", "mode", "icons",
 ];
@@ -153,7 +153,8 @@ fn clean(m: &Map<String, Value>) -> Map<String, Value> {
                 for (n, v) in o {
                     let v = match n.as_str() {
                         "color" | "full_color" => each(v, &|v| v.as_str().and_then(crate::tweak::hex).map(|_| v.clone())),
-                        "alpha" | "full" | "frost" | "side" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 1.).into())),
+                        "side" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 2.).into())),
+                        "alpha" | "full" | "frost" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 1.).into())),
                         "lens" | "rim" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 2.).into())),
                         "sat" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 2.5).into())),
                         _ => None,

@@ -178,6 +178,8 @@ pub struct Sys {
     pub covered: bool,
     /// A window lies where the bar is
     pub under_bar: bool,
+    /// The screen is being recorded
+    pub filming: bool,
     pub cpu: f32,
     pub mem: f32,
     pub drives: Vec<Drive>,

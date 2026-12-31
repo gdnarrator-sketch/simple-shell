@@ -183,7 +183,7 @@ impl Ident {
 }
 pub fn listed(h: HWND) -> bool {
     unsafe {
-        if !IsWindowVisible(h).as_bool() {
+        if !IsWindowVisible(h).as_bool() || super::asks::hidden(h) {
             return false;
         }
         let ex = GetWindowLongW(h, GWL_EXSTYLE) as u32;
@@ -321,5 +321,102 @@ pub fn caption(h: HWND) -> Option<RECT> {
         }
         let r = RECT { left: f.left, top: f.top, right: f.right, bottom: cap.bottom };
         (r.bottom - r.top >= 18 && r.right - r.left > 140).then_some(r)
+    }
+}
+/// What the row of a window's upper right corner answers when it is asked, from the right edge on: the codes Windows uses
+/// for its parts, one every `step` pixels. Gives where the three buttons begin and end, counted from the right edge.
+pub fn buttons_in(row: &[u32], step: i32, k: f32) -> Option<(i32, i32)> {
+    const CLOSE: u32 = 20;
+    let button = |c: u32| matches!(c, 8 | 9 | CLOSE);
+    if row.contains(&CLOSE) {
+        let (a, b) = (row.iter().position(|c| button(*c))?, row.iter().rposition(|c| button(*c))?);
+        return Some((a as i32 * step, (b as i32 + 1) * step))
+    }
+    // an app that paints its own: they are the piece at the corner that can't be used to drag the window
+    let a = row.iter().position(|c| *c == 1)?;
+    if a as i32 * step > (12. * k) as i32 { return None }
+    let n = row[a..].iter().position(|c| *c != 1)?;
+    let w = (n as i32 * step) as f32 / k;
+    (row[a + n] == 2 && (78. ..=150.).contains(&w)).then_some((0, (a + n) as i32 * step))
+}
+/// Where a window that draws its own frame has the buttons to close, zoom and put it away.
+pub fn lights(h: HWND) -> Option<RECT> {
+    use std::time::Instant;
+    struct Known { zoomed: bool, at: Instant, w: i32, found: Option<(i32, i32, i32)> }
+    thread_local!(static KNOWN: std::cell::RefCell<std::collections::HashMap<isize, Known>> = Default::default());
+    unsafe {
+        let st = GetWindowLongW(h, GWL_STYLE) as u32;
+        if st & (WS_CAPTION.0 | WS_THICKFRAME.0) == 0 || IsIconic(h).as_bool() || !IsWindowVisible(h).as_bool() || IsHungAppWindow(h).as_bool() { return None }
+        let f = frame(h);
+        let zoomed = IsZoomed(h).as_bool();
+        let w = f.right - f.left;
+        if w < 260 || f.bottom - f.top < 120 { return None }
+        let id = h.0 as isize;
+        // the buttons keep their distance from the right edge while a window is made wider
+        let had = KNOWN.with(|m| m.borrow().get(&id).filter(|x| x.zoomed == zoomed && x.at.elapsed().as_millis() < if x.found.is_none() { 4000 } else if x.w == w { 20_000 } else { 700 }).map(|x| x.found));
+        let found = had.unwrap_or_else(|| {
+            let k = windows::Win32::UI::HiDpi::GetDpiForWindow(h).max(96) as f32 / 96.;
+            let one = |h: HWND, x: i32, y: i32| {
+                let mut r = 0usize;
+                let l = LPARAM(((y as u16 as u32) << 16 | x as u16 as u32) as i32 as isize);
+                if SendMessageTimeoutW(h, WM_NCHITTEST, WPARAM(0), l, SMTO_ABORTIFHUNG | SMTO_BLOCK, 40, Some(&mut r)).0 == 0 { u32::MAX } else { r as i32 as u32 }
+            };
+            // Explorer, Terminal and their like have a window of its own for the buttons inside of the large one
+            let ask = |x: i32, y: i32| {
+                let mut at = h;
+                for _ in 0..6 {
+                    let mut p = POINT { x, y };
+                    let _ = windows::Win32::Graphics::Gdi::ScreenToClient(at, &mut p);
+                    let c = ChildWindowFromPointEx(at, p, CWP_SKIPINVISIBLE);
+                    if c.is_invalid() || c == at { break }
+                    at = c
+                }
+                while at != h && !at.is_invalid() {
+                    let a = one(at, x, y);
+                    if matches!(a, 2 | 8 | 9 | 20) { return a }
+                    at = GetParent(at).unwrap_or_default()
+                }
+                one(h, x, y)
+            };
+            let step = (4. * k) as i32;
+            let y = f.top + (13. * k) as i32;
+            // nothing is asked of an app that doesn't answer
+            if ask(f.right - step, y) == u32::MAX { return None }
+            let row: Vec<u32> = (0..(270. * k) as i32 / step).map(|i| ask(f.right - 1 - i * step - step / 2, y)).collect();
+            let (a, b) = buttons_in(&row, step, k)?;
+            let mid = f.right - (a + b) / 2;
+            let own = row.contains(&20);
+            let same = |c: u32| if own { matches!(c, 8 | 9 | 20) } else { c == 1 };
+            let mut low = y;
+            if own { while low < f.top + (56. * k) as i32 && same(ask(mid, low)) { low += step } } else { low = f.top + (32. * k) as i32 }
+            Some((a, b, (low - f.top).clamp((22. * k) as i32, (56. * k) as i32)))
+        });
+        if had.is_none() {
+            KNOWN.with(|m| {
+                let mut m = m.borrow_mut();
+                if m.len() > 60 { m.retain(|_, x| x.at.elapsed().as_secs() < 60) }
+                m.insert(id, Known { zoomed, at: Instant::now(), w, found })
+            });
+        }
+        let (a, b, low) = found?;
+        Some(RECT { left: f.right - b, top: f.top, right: f.right - a, bottom: f.top + low })
+    }
+}
+/// The bar we draw for a window: over all of its own, or only over its buttons.
+pub fn crown(h: HWND) -> Option<(RECT, bool)> { if super::asks::hidden(h) { return None } caption(h).map(|r| (r, false)).or_else(|| lights(h).map(|r| (r, true))) }
+#[cfg(test)]
+mod corner {
+    #[test]
+    fn buttons_are_found_by_their_answers() {
+        use super::buttons_in as b;
+        // a browser: the edge, three buttons of 46, then room to drag, then tabs
+        let row: Vec<u32> = [vec![11; 1], vec![20; 11], vec![9; 12], vec![8; 11], vec![2; 6], vec![1; 26]].concat();
+        assert_eq!(b(&row, 4, 1.), Some((4, 140)));
+        // an app with its own: 112 points of page, then what drags the window
+        assert_eq!(b(&[vec![14; 1], vec![1; 28], vec![2; 30]].concat(), 4, 1.), Some((0, 116)));
+        // nothing but page, or too much of it, or no answer
+        assert_eq!(b(&vec![1; 60], 4, 1.), None);
+        assert_eq!(b(&[vec![1; 45], vec![2; 15]].concat(), 4, 1.), None);
+        assert_eq!(b(&vec![0; 60], 4, 1.), None);
     }
 }

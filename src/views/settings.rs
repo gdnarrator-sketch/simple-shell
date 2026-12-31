@@ -420,7 +420,7 @@ fn win_link(ui: &mut Ui, q: R, t: &str, sub: &str, uri: &str) {
 }
 /// Small preview render of a built-in wallpaper, cached.
 pub fn wall_thumb(cx: &mut Cx, look: Look, dark: bool) -> std::sync::Arc<Pixmap> {
-    let k = format!("{}-{dark}", look.name());
+    let k = if look.scene() == crate::wallpaper::BLADES { format!("{}-{dark}-{:x}", look.name(), crate::wallpaper::dye()) } else { format!("{}-{dark}", look.name()) };
     if let Some(p) = cx.walls.get(&k) {
         return p.clone();
     }
@@ -432,7 +432,7 @@ pub fn wall_thumb(cx: &mut Cx, look: Look, dark: bool) -> std::sync::Arc<Pixmap>
 fn wall_view(cx: &mut Cx) -> std::sync::Arc<Pixmap> {
     let (dark, look) = (cx.th.dark, cx.cfg.look);
     let own = cx.cfg.wall().and_then(|k| crate::wallpaper::built_in(k, dark));
-    let k = format!("view-{:?}-{}-{dark}", own, look.name());
+    let k = format!("view-{:?}-{}-{dark}-{:x}", own, look.name(), crate::wallpaper::dye());
     if let Some(p) = cx.walls.get(&k) {
         return p.clone();
     }
@@ -578,15 +578,28 @@ impl Settings {
         let sw_ = th.side_w;
         let bar = th.toolbar_h;
         // ---- content
-        let v = r(q.x + sw_, q.y + bar, q.w - sw_, q.h - bar);
+        // in the glass looks the page runs on beneath the title, and nothing down there notices the pointer
+        let lap = if th.liquid { bar } else { 0. };
+        let v = r(q.x + sw_, q.y + bar - lap, q.w - sw_, q.h - bar + lap);
         let id = hid("setc", self.pane);
-        let known = ui.m.anim.get(&hid("seth", self.pane)).copied().unwrap_or(v.h);
+        let known = ui.m.anim.get(&hid("seth", self.pane)).copied().unwrap_or(v.h - lap) + lap;
+        let top = ui.i;
+        if lap > 0. && ui.i.mouse.1 < q.y + 49. && ui.m.active == 0 { ui.i = CALM.get_or_init(|| Input { focused: true, ..Default::default() }) }
         let off = ui.scroll_begin(id, v, known);
-        let mut f = Form { x: v.x + 20., w: v.w - 40., y: v.y - off, top: v.y - off };
+        let mut f = Form { x: v.x + 20., w: v.w - 40., y: v.y + lap - off, top: v.y + lap - off };
         self.pane_body(ui, &mut f);
-        let total = f.y + off - v.y + 10.;
+        let total = f.y + off - v.y - lap + 10.;
         ui.m.anim.insert(hid("seth", self.pane), total);
         ui.scroll_end(id, v, known);
+        ui.i = top;
+        if lap > 0. && off > 0.5 {
+            // what passes under the title pales, and a fine line marks where it goes
+            let k = (off / 14.).min(1.);
+            let base = if own { th.win } else { th.pane };
+            ui.c.mist(r(v.x, v.y, v.w, 49.), 5. * k);
+            ui.c.rr_grad(r(v.x, v.y, v.w, 49.), 0., base.a(0.95 * k), base.a(0.80 * k), false);
+            ui.c.rect(r(v.x, v.y + 49., v.w, 0.6), th.text.a(0.13 * k))
+        }
         // ---- title bar
         let cy = q.y + th.light_y;
         let (_, rr) = ui.button_room(false);
@@ -603,7 +616,7 @@ impl Settings {
             Some(true) => if let Some(p) = self.fwd.pop() { self.back.push(self.pane); self.pane = p },
             None => {}
         }
-        ui.c.text(r(bx + 84., cy - 14., 300., 28.), if th.gate() && PANES[self.pane].0 == "General" { "Simple Settings" } else { title_of(&th, PANES[self.pane].0) }, F(15., SEMI), th.text.a(0.92), Al::L);
+        ui.c.text(r(bx + 84., cy - 14., 300., 28.), if th.gate() && PANES[self.pane].0 == "General" { "Simple Settings" } else { title_of(&th, PANES[self.pane].0) }, F(15., SEMI), th.text.a(if ui.faint { 0.34 } else { 0.92 }), Al::L);
         // ---- sidebar
         let p = sidebar(ui, q, sw_);
         let mut y = q.y + if th.liquid { 61. } else { 53. };
@@ -671,7 +684,7 @@ impl Settings {
             let on = i == here && PANES[self.pane].0 != "Simple Account";
             if on {
                 // light shines through the older ones
-                ui.c.rr(b, th.side_sel_r, if th.liquid { th.accent } else { th.accent.mix(rgb(0xffc8e7), if th.dark { 0. } else { 0.33 }) })
+                ui.c.rr(b, th.side_sel_r, if th.liquid { if ui.faint { th.text.a(if th.dark { 0.12 } else { 0.065 }) } else { th.accent } } else { th.accent.mix(rgb(0xffc8e7), if th.dark { 0. } else { 0.33 }) })
             }
             let (n, s, c) = PANES[i];
             let t = R::center(b.x + 6. + th.side_icon / 2., b.cy(), th.side_icon, th.side_icon);
@@ -681,7 +694,7 @@ impl Settings {
                 None if s == "wifi" => super::menubar::wifi(ui.c, t.cx(), t.cy() + 3.8, 0.70, 3, Col::WHITE),
                 None => ui.c.sym_w(s, t.cx(), t.cy(), 14., Col::WHITE, 2.2),
             }
-            ui.c.text(r(b.x + 11. + th.side_icon, b.y, b.w - 34., b.h), title_of(&th, n), F(13., if on && th.gate() { BOLD } else if th.liquid { MED } else { REG }), if on { Col::WHITE } else { th.text }, Al::L);
+            ui.c.text(r(b.x + 11. + th.side_icon, b.y, b.w - 34., b.h), title_of(&th, n), F(13., if on && th.gate() { BOLD } else if th.liquid { MED } else { REG }), if ui.faint { th.text.a(if on { 0.58 } else { 0.5 }) } else if on { Col::WHITE } else { th.text }, Al::L);
             if ui.click(hid(n, 70), b).clicked {
                 self.to(i)
             }
@@ -692,9 +705,9 @@ impl Settings {
             ui.scroll_end(sid, whole, long);
             // only an outline, until something passes under it
             let k = (gone / 12.).min(1.);
-            let over = if th.dark { rgb(0x4b4d4f) } else { rgb(0xfcfcfc) };
-            ui.c.rr(sf, sf.h / 2., over.a(k));
-            ui.c.rr(sf, sf.h / 2., Col::WHITE.a(if th.dark { 0.05 } else { 0.35 }));
+            let over = if ui.faint { if th.dark { rgb(0x353637) } else { rgb(0xe3e3e3) } } else if th.dark { rgb(0x4b4d4f) } else { rgb(0xfcfcfc) };
+            ui.c.rr(sf, sf.h / 2., over.a(if ui.faint { 1. } else { k }));
+            if !ui.faint { ui.c.rr(sf, sf.h / 2., Col::WHITE.a(if th.dark { 0.05 } else { 0.35 })) }
             ui.c.stroke(sf, sf.h / 2., 0.8, th.text.a(0.13 + 0.08 * k));
             ui.c.sym_w("search", sf.x + 15., sf.cy(), 13.5, th.text2, 2.5);
             ui.field(hid("setq", 0), r(sf.x + 20., sf.y, sf.w - 26., sf.h), &mut self.search, "Search", F(13., REG), true);
@@ -1143,6 +1156,7 @@ impl Settings {
         let (a, b) = (r(q.x, q.y, half, q.h), r(q.x + half + 28., q.y, half, q.h));
         let small = F(11., REG);
         let ends = |ui: &mut Ui, s: R, y: f32, l: &str, z: &str| {
+            if th.liquid { for x in [s.x + 10., s.right() - 10.] { ui.c.circle(x, y - 3.6, 0.9, th.text.a(0.32)) } }
             ui.c.text(r(s.x, y, 90., 14.), l, small, th.text, Al::L);
             ui.c.text(r(s.right() - 90., y, 90., 14.), z, small, th.text, Al::Rt);
         };
@@ -1395,7 +1409,7 @@ impl Settings {
                 }
                 f.head(ui, "Windows");
                 let g = f.group(ui, &[46.; 7]);
-                c.mac_titlebars = sw(ui, g[0], "Restyle window title bars", "For apps that use the standard Windows title bar", c.mac_titlebars);
+                c.mac_titlebars = sw(ui, g[0], "Restyle window title bars", "Browsers and other apps with a bar of their own get the buttons at its right end", c.mac_titlebars);
                 c.skin_menus = sw(ui, g[1], "Restyle Windows menus", "Right-click and drop-down menus take on this theme", c.skin_menus);
                 lab(ui, g[2], "Classic menus in File Explorer", "Lets Explorer's right-click menu be restyled. Applies at next sign-in");
                 for (i, t) in ["Turn Off", "Turn On"].iter().enumerate() {
@@ -1426,7 +1440,8 @@ impl Settings {
                 }
                 f.head(ui, if mac { "Menu Bar" } else { "Icons" });
                 if th.bar_h > 0. && !crate::plat::mac() {
-                    let g = f.group(ui, &[46., 38.]);
+                    let g = f.group(ui, &[46., 38., 46.]);
+                    c.bar_touch = sw(ui, g[2], "Reach it in full screen", "In games and full-screen apps it comes down while the pointer is at the top edge", c.bar_touch);
                     c.bar_all = sw(ui, g[1], "Show the bar on every screen", "", c.bar_all);
                     let now = c.bar_hide;
                     let l = ["Never", "Under windows", "Always"];
@@ -1661,6 +1676,10 @@ impl Settings {
             "Finder" => {
                 let mac = th.fam == Fam::Mac;
                 let g = f.group(ui, if mac { &[38., 38., 54., 38.] } else { &[38., 38., 54.] });
+                if mac && !crate::plat::mac() {
+                    let q = f.group(ui, &[46.]);
+                    c.finder_asks = sw(ui, q[0], "Open Finder when an app asks for a file", "Instead of Windows' own dialog. Saving under a name stays with Windows.", c.finder_asks);
+                }
                 f.head(ui, "Archives");
                 let a = f.group(ui, if crate::plat::mac() { &[46.] } else { &[46., 46., 46.] });
                 c.archives_own = sw(ui, a[0], "Unpack with a double click", "ZIP, 7z, RAR and TAR, with SimpleOS's own archiver", c.archives_own);

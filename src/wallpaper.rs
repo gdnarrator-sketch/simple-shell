@@ -555,6 +555,7 @@ pub fn find(id: &str) -> Option<&'static Pic> {
 /// What a saved wallpaper means: a built-in picture and whether it is the dark one. None for a file.
 /// "Tahoe:dark" is a look's own picture, "scene:silk" follows light and dark mode, "scene:silk:dark" doesn't.
 pub fn built_in(key: &str, dark: bool) -> Option<(&'static str, bool)> {
+    let key = key.split_once('~').map_or(key, |k| k.0);
     let (a, b) = key.split_once(':')?;
     if a == "scene" {
         let (id, m) = b.split_once(':').map_or((b, None), |(i, m)| (i, Some(m == "dark")));
@@ -573,11 +574,88 @@ pub fn in_use(c: &crate::config::Config, dark: bool) -> String {
         // dynamic HEIC files carry separate day and night pictures
         Some(p) if heic(&p) => format!("heic-{m}|{p}"),
         Some(p) => match built_in(&p, dark) {
-            Some((id, d)) => format!("scene:{id}:{}", if d { "dark" } else { "light" }),
+            Some((id, d)) => format!("scene:{id}:{}{}", if d { "dark" } else { "light" }, dyed(c, id)),
             None => p,
         },
-        None => format!("scene:{}:{m}", c.look.scene()),
+        None => format!("scene:{}:{m}{}", c.look.scene(), dyed(c, c.look.scene())),
     }
+}
+/// The one picture that takes on any color.
+pub const BLADES: &str = "art-blades";
+/// The color it has now, everywhere it is shown; none as it was painted
+static DYE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(NONE);
+const NONE: u32 = u32::MAX;
+pub fn dye() -> u32 { DYE.load(std::sync::atomic::Ordering::Relaxed) }
+/// Which color Blades is to have. With no accent chosen it stays gold.
+pub fn color(c: &crate::config::Config) -> Option<u32> {
+    use crate::theme::ACCENTS;
+    match c.blades {
+        0 if c.accent == 0 && c.multi => None,
+        0 => Some(ACCENTS[c.accent.min(7)].1),
+        n @ 1..=8 => Some(ACCENTS[n - 1].1),
+        9 => Some(u32::from_be_bytes([0, c.blades_own[0], c.blades_own[1], c.blades_own[2]])),
+        _ => None,
+    }
+}
+/// What a picture's name needs to say its color, and remembers it for every small copy.
+fn dyed(c: &crate::config::Config, id: &str) -> String {
+    let k = color(c);
+    DYE.store(k.unwrap_or(NONE), std::sync::atomic::Ordering::Relaxed);
+    k.filter(|_| id == BLADES).map_or(String::new(), |k| format!("~{k:06x}"))
+}
+type Lab = [f32; 3];
+fn to_lab(c: Lab) -> Lab {
+    let l = c.map(|v| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
+    let m = |a: f32, b: f32, c: f32| (a * l[0] + b * l[1] + c * l[2]).cbrt();
+    let (x, y, z) = (m(0.412_221_46, 0.536_332_55, 0.051_445_995), m(0.211_903_5, 0.680_699_5, 0.107_396_96), m(0.088_302_46, 0.281_718_85, 0.629_978_7));
+    [0.210_454_26 * x + 0.793_617_8 * y - 0.004_072_047 * z, 1.977_998_5 * x - 2.428_592_2 * y + 0.450_593_7 * z, 0.025_904_037 * x + 0.782_771_77 * y - 0.808_675_77 * z]
+}
+fn from_lab(c: Lab) -> Lab {
+    let p = |a: f32, b: f32| (c[0] + a * c[1] + b * c[2]).powi(3);
+    let (l, m, s) = (p(0.396_337_78, 0.215_803_76), p(-0.105_561_346, -0.063_854_17), p(-0.089_484_18, -1.291_485_5));
+    [4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s, -1.268_438 * l + 2.609_757_4 * m - 0.341_319_4 * s, -0.004_196_086 * l - 0.703_418_6 * m + 1.707_614_7 * s].map(|v| if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1. / 2.4) - 0.055 })
+}
+/// Gives gold metal another color: how light each spot is stays, and so does the way its light turns warmer.
+pub fn tinge(p: &mut Pixmap, to: u32) {
+    use std::f32::consts::{PI, TAU};
+    let turn = |a: f32| (a + PI).rem_euclid(TAU) - PI;
+    let [_, a, b, c] = to.to_be_bytes();
+    let t = to_lab([a, b, c].map(|v| v as f32 / 255.));
+    let (hue, much) = (t[2].atan2(t[1]), (t[1].hypot(t[2]) / 0.155).min(1.5));
+    // light lies where a color is brightest by nature: from blue that is toward cyan, from red toward orange
+    let deg = hue.to_degrees().rem_euclid(360.);
+    let way = if (105. ..290.).contains(&deg) { -1. } else { 1. };
+    const N: usize = 33;
+    let one = |i: usize| -> Lab {
+        let v = [i % N, i / N % N, i / N / N].map(|v| v as f32 / (N - 1) as f32);
+        let o = to_lab(v);
+        let (ch, off) = (o[1].hypot(o[2]) * much, turn(o[2].atan2(o[1]) - 0.80).clamp(-0.6, 1.0) * 0.5 * way);
+        let (s, c) = (hue + off).sin_cos();
+        // a color that no screen can show gets paler, not another one
+        let (mut lo, mut hi) = (0., 1.);
+        let at = |k: f32| from_lab([o[0], ch * k * c, ch * k * s]);
+        let fits = |v: Lab| v.iter().all(|v| (-0.002..=1.002).contains(v));
+        if fits(at(1.)) { lo = 1. } else { for _ in 0..12 { let m = (lo + hi) / 2.; if fits(at(m)) { lo = m } else { hi = m } } }
+        at(lo).map(|v| v.clamp(0., 1.) * 255.)
+    };
+    let cube: Vec<Lab> = (0..N * N * N).map(one).collect();
+    let w = p.width() as usize * 4;
+    let rows = (p.height() as usize).div_ceil(16).max(1);
+    std::thread::scope(|s| for (n, part) in p.data_mut().chunks_mut(w * rows).enumerate() {
+        let cube = &cube;
+        s.spawn(move || for (i, d) in part.chunks_exact_mut(4).enumerate() {
+            let f = [d[0], d[1], d[2]].map(|v| v as f32 / 255. * (N - 1) as f32);
+            let (a, k) = (f.map(|v| (v as usize).min(N - 2)), [0, 1, 2].map(|j| f[j] - (f[j] as usize).min(N - 2) as f32));
+            let mut o = [0f32; 3];
+            for c in 0..8usize {
+                let g = [c & 1, c >> 1 & 1, c >> 2];
+                let m = (0..3).map(|j| if g[j] == 1 { k[j] } else { 1. - k[j] }).product::<f32>();
+                if m > 0. { let q = cube[a[0] + g[0] + (a[1] + g[1]) * N + (a[2] + g[2]) * N * N]; for j in 0..3 { o[j] += q[j] * m } }
+            }
+            let grain = hash(i as i32, n as i32) - 0.5;
+            for j in 0..3 { d[j] = (o[j] + grain + 0.5).clamp(0., 255.) as u8 }
+        });
+    });
 }
 pub fn render(look: Look, dark: bool, w: u32, h: u32) -> Pixmap {
     draw(look.scene(), dark, w, h)
@@ -591,6 +669,28 @@ pub fn draw(id: &str, dark: bool, w: u32, h: u32) -> Pixmap {
 }
 #[cfg(not(target_arch = "wasm32"))]
 fn paint(id: &str, dark: bool, w: u32, h: u32) -> Pixmap {
+    // a color may stand behind its name; without one it has the color in use
+    let (id, k) = id.split_once('~').map_or((id, None), |(i, k)| (i, u32::from_str_radix(k, 16).ok()));
+    if id != BLADES { return paint_as_is(id, dark, w, h) }
+    // while a color is being mixed the same picture is wanted again and again
+    static LAST: std::sync::Mutex<Option<(bool, u32, u32, Pixmap, std::time::Instant)>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut p = match last.as_mut().filter(|l| (l.0, l.1, l.2) == (dark, w, h)) { Some(l) => { l.4 = std::time::Instant::now(); l.3.clone() } None => paint_as_is(id, dark, w, h) };
+    if w > 1000 && last.is_none() {
+        std::thread::spawn(|| loop {
+            std::thread::sleep(std::time::Duration::from_secs(15));
+            let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
+            if l.as_ref().is_none_or(|l| l.4.elapsed().as_secs() >= 15) { *l = None; break }
+        });
+    }
+    if w > 1000 { *last = Some((dark, w, h, p.clone(), std::time::Instant::now())) }
+    drop(last);
+    let k = k.unwrap_or(dye());
+    if k <= 0xff_ffff { tinge(&mut p, k) }
+    p
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn paint_as_is(id: &str, dark: bool, w: u32, h: u32) -> Pixmap {
     let Some(l) = ART.iter().chain(LAND).find(|l| l.0.id == id) else { return code(DRAWN.iter().find(|d| d.0.id == id).map_or(silk, |d| d.1), dark, w, h) };
     // small ones come from the small copy, which reads in a moment
     let small = w <= 640;
@@ -646,6 +746,36 @@ mod tests {
         assert_eq!(built_in("scene:silk:light", true), Some(("silk", false)));
         assert_eq!(built_in("C:\\Pictures\\a.png", true), None);
         assert_eq!(built_in("scene:nothing", true), None);
+    }
+    #[test]
+    fn blades_take_any_color() {
+        use crate::config::Config;
+        let gold = paint_as_is(BLADES, false, 480, 300);
+        let mean = |p: &Pixmap| { let mut s = [0f64; 3]; for c in p.data().chunks_exact(4) { for j in 0..3 { s[j] += c[j] as f64 } } s.map(|v| v / (480. * 300.)) };
+        let light = |p: &Pixmap| p.data().chunks_exact(4).step_by(7).map(|c| to_lab([c[0], c[1], c[2]].map(|v| v as f32 / 255.))[0]).collect::<Vec<_>>();
+        for (k, most) in [(0x006dfdu32, 2), (0x57b03d, 1), (0xdb3035, 0)] {
+            let mut p = gold.clone();
+            tinge(&mut p, k);
+            let m = mean(&p);
+            assert!((0..3).all(|j| j == most || m[j] < m[most]), "{k:06x}: {m:?}");
+            // as light as before, spot by spot
+            let far = light(&p).iter().zip(light(&gold)).map(|(a, b)| (a - b).abs()).sum::<f32>() / light(&gold).len() as f32;
+            assert!(far < 0.03, "{k:06x}: {far}")
+        }
+        let mut gray = gold.clone();
+        tinge(&mut gray, 0x8c8c8c);
+        let m = mean(&gray);
+        assert!((m[0] - m[2]).abs() < 4., "{m:?}");
+        let mut c = Config { look: Look::GoldenGate, ..Default::default() };
+        assert_eq!(in_use(&c, false), "scene:art-blades:light");
+        c.accent = 1;
+        assert_eq!(in_use(&c, true), "scene:art-blades:dark~883289");
+        assert_eq!(built_in("scene:art-blades:dark~883289", false), Some((BLADES, true)));
+        c.blades = 10;
+        assert_eq!(color(&c), None);
+        c.blades = 9; c.blades_own = [1, 2, 3];
+        assert_eq!(color(&c), Some(0x010203));
+        in_use(&Config::default(), false);
     }
     #[test]
     fn landscapes_open_by_day_and_by_night() {
