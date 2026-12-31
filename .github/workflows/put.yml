@@ -1,4 +1,4 @@
-# Puts what is new for SimpleOS 27 Beta 2 on a branch of its own and tries it on real Windows: every test, and pictures of what is new.
+# Puts what is new for SimpleOS 27 Beta 3 on a branch of its own and tries it on real Windows: every test, and pictures of what is new.
 name: Try SimpleOS 27
 on:
   push:
@@ -11,25 +11,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { ref: simpleos }
+        with: { ref: beta-2 }
       - uses: actions/checkout@v4
         with: { path: over }
       - run: |
-          cat over/b2-* | tar xJf -; rm -rf over
+          cat over/b3-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted da35a36722da4ee8b7b8208d583dc805aa308cf3"
+          git add -A; echo "tree $(git write-tree), wanted e2394f73e8e58dc233399b24beb7ad9d4fe0cf25"
           git reset -q HEAD .github; git checkout -q -- .github
-          git commit -qm "SimpleOS 27 Beta 2 [skip ci]"; git push -f origin HEAD:beta-2
+          git commit -qm "SimpleOS 27 Beta 3 [skip ci]"; git push -f origin HEAD:beta-3
   tests:
     needs: put
     strategy: { fail-fast: false, matrix: { os: [windows-latest, windows-2022] } }
     runs-on: ${{ matrix.os }}
-    env: { SS_WORDS: "${{ secrets.SS_WORDS }}", SS_TWEAK_TEST: 1 }
+    env: { SS_WORDS: "${{ secrets.SS_WORDS }}", SS_TWEAK_TEST: 1, SS_ONLINE: 1 }
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-        with: { ref: beta-2 }
+        with: { ref: beta-3 }
       - shell: pwsh
         run: |
           New-Item -ItemType Directory -Force shots | Out-Null
@@ -38,7 +38,7 @@ jobs:
           $env:SS_APPLE = "$PWD/sf.dmg"
           cargo test --lib -- --nocapture 2>&1 | Tee-Object all.txt | Out-Null
           $bad = $LASTEXITCODE
-          Select-String -Path all.txt -Pattern "FAILED|panicked|test result|^error|way |image |shared:|no encoder" -Context 0,4 | Select-Object -Last 80 | Out-File -Encoding utf8 shots/tests-${{ matrix.os }}.txt
+          Select-String -Path all.txt -Pattern "LINE |FAILED|panicked|test result|^error|way |image |shared:|no encoder" -Context 0,4 | Select-Object -Last 80 | Out-File -Encoding utf8 shots/tests-${{ matrix.os }}.txt
           Get-Content shots/tests-${{ matrix.os }}.txt; exit $bad
       - if: always()
         shell: bash
@@ -52,7 +52,7 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-        with: { ref: beta-2 }
+        with: { ref: beta-3 }
       - run: cargo build --release --bin simple-shell
       - shell: pwsh
         run: |
@@ -94,7 +94,7 @@ jobs:
           function Main($n) { (Get-Process $n -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle }
           $d = "$env:APPDATA/SimpleShell"; $env:SS_TEST_KEYS = "1"
           function Begin($more) {
-            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; lite_auto = $false; lite = $false; wayfarer_asked = $true; seen_version = "0.8.0-beta.2"; corners = @("", "mission", "desktop", ""); clips = $true; snap_layout = 4 }
+            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; lite_auto = $false; lite = $false; wayfarer_asked = $true; seen_version = "0.8.0-beta.3"; corners = @("", "mission", "desktop", ""); clips = $true; snap_layout = 4 }
             foreach ($k in $more.Keys) { $c[$k] = $more[$k] }
             $c | ConvertTo-Json -Depth 6 | Set-Content "$d/config.json"
             $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru
@@ -103,7 +103,7 @@ jobs:
           function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait }
           & { try {
             "screen $($b.Width)x$($b.Height)"
-            $v = "0.8.0-beta.2"; $WIN = 0x5B; $CTRL = 0x11
+            $v = "0.8.0-beta.3"; $WIN = 0x5B; $CTRL = 0x11
             $env:SS_TRACE = "1"; $env:SS_OPEN = "none"
             function Weight($w) { $q = Get-Process -Id $script:p.Id; "$w  working set $([int]($q.WorkingSet64 / 1MB)) MB, own memory $([int]($q.PrivateMemorySize64 / 1MB)) MB, processor $([math]::Round($q.TotalProcessorTime.TotalSeconds, 1)) s" }
             function Start2($more, $extra) {
@@ -115,35 +115,20 @@ jobs:
               foreach ($k in 1..400) { if ([U.M]::FindWindow("SimpleShell.panel", "SimpleOS") -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 20 }
               "bar there after $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
             }
-            # ---- snow, the Dock, and the four new things
-            $script:part = "a"; $env:SS_SKY = "snow"; Start2 @{} "--shell"; Start-Sleep 20; Weight "after 20 s"; Shot "01-snow"
-            $doc = "$([Environment]::GetFolderPath('MyDocuments'))\Essay on tea.txt"; "Tea is older than most countries." | Set-Content $doc
-            $rec = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Recent\Essay on tea.txt.lnk"); $rec.TargetPath = $doc; $rec.Save()
-            Start-Process notepad $doc; Start-Sleep 8; $h = Main notepad; [U.M]::SetWindowPos($h, [IntPtr]::Zero, 80, 90, 620, 420, 4) | Out-Null; [U.M]::SetForegroundWindow($h) | Out-Null; Start-Sleep 12
-            At 300 300; Keys @($WIN, 0xBF); Start-Sleep 4; Shot "02-what"; Keys @(0x1B); Start-Sleep 1
-            At ($b.Width / 2 - 180) ($b.Height - 45); Start-Sleep 1; Keys @($WIN, 0xBF); Start-Sleep 3; Shot "03-what-dock"; Keys @(0x1B); Start-Sleep 1; At 300 300
-            Start-Sleep 5; Keys @($WIN, 0x4A); Start-Sleep 3; Shot "04-ribbon"; Keys @(0x1B); Start-Sleep 1
-            [U.M]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1; At 0 0; Start-Sleep 4; At 600 500; Start-Sleep 1; Shot "05-pack"
-            Keys @(0x0D); Start-Sleep 4; Shot "06-save"; [Windows.Forms.SendKeys]::SendWait("$PWD\shots\tea.simpledesk{ENTER}"); Start-Sleep 4; Shot "07-packed"
-            "file $((Get-Item shots/tea.simpledesk -ErrorAction SilentlyContinue).Length)"
-            Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue
-            # ---- a bar that makes way, and an app's documents in the Dock's menu
-            Quit; $script:part = "e"; $env:SS_SKY = ""; Start2 @{ bar_hide = 1 } "--shell"; Start-Sleep 6; Start-Process notepad $doc; Start-Sleep 6; $h = Main notepad; [U.M]::ShowWindow($h, 3) | Out-Null; At 500 400; Start-Sleep 4; Shot "15-gone"
-            At 500 0; Start-Sleep 2; Shot "16-back"; At 500 400; Start-Sleep 2; Shot "17-gone-again"
-            At 712 733; [U.M]::mouse_event(8, 0, 0, 0, 0); Start-Sleep -Milliseconds 80; [U.M]::mouse_event(16, 0, 0, 0, 0); Start-Sleep 3; Shot "18-docs"; Keys @(0x1B)
-            Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue; Quit; $script:part = "f"; $env:SS_SKY = "rain"; Start2 @{} "--shell"
-            # ---- how a panel opens, picture by picture
-            Start-Sleep 5; Click ($b.Width - 175) 15; foreach ($k in 1..6) { Shot "08-panel-$k" }; Start-Sleep 2; Shot "08-panel-z"; Keys @(0x1B); Start-Sleep 2
-            Click 28 15; Start-Sleep 2; Shot "09-menu"; Keys @(0x1B); Start-Sleep 1
-            Weight "at the end"; Quit; $env:SS_SKY = "rain"
-            # ---- the packed desktop comes back
-            $script:part = "b"; $env:SS_OPEN = "$PWD\shots\tea.simpledesk"; Start2 @{ mode = "Dark" } "--shell"; Start-Sleep 12; Shot "10-open"; Keys @(0x0D); Start-Sleep 9; Shot "11-opened"; "notepad $(Rect (Main notepad))"
-            Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue; Quit
-            # ---- Settings, the App Store, joining a network
-            $script:part = "c"; $env:SS_SKY = ""; $env:SS_OPEN = "settings:Performance,store"; Start2 @{} "--shell"; foreach ($k in 1..5) { Shot "12-open-$k" }; Start-Sleep 5; Shot "12-open-z"; Quit
-            $script:part = "g"; $env:SS_OPEN = "join"; Start2 @{} "--shell"; Start-Sleep 10; Shot "19-join"; Quit
-            # ---- the lock screen lifts off
-            $script:part = "d"; $env:SS_OPEN = "none"; Start2 @{ boot_screen = $true; boot_lock = $true } "--startup"; Start-Sleep 14; Shot "13-lock"; Click 500 400; foreach ($k in 1..10) { Shot "14-off-$k" }; Start-Sleep 3; Shot "14-off-z"; Quit
+            # ---- a zip from the internet, and one that somebody made here
+            $dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl, z | Out-Null; "one" | Set-Content z/a.txt; "two" | Set-Content z/b.txt
+            $script:part = "a"; Start2 @{ unzip = $true; unzip_bin = $true } "--shell"; Start-Sleep 10; Weight "after 10 s"
+            Compress-Archive z/* mine.zip -Force; Copy-Item mine.zip "$dl/Made here.zip"
+            Copy-Item mine.zip "$dl/Holiday.zip.crdownload"; Rename-Item "$dl/Holiday.zip.crdownload" "Holiday.zip"; Start-Sleep -Milliseconds 300; Set-Content "$dl/Holiday.zip" -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3"
+            Start-Sleep 5; Shot "01-unpacked"; Start-Sleep 4; Get-ChildItem $dl | ForEach-Object { "downloads: $($_.Name)" }; Get-ChildItem "$dl/Holiday" -ErrorAction SilentlyContinue | ForEach-Object { "in it: $($_.Name)" }; Quit
+            # ---- a whole check of the connection, pressed by hand
+            $script:part = "b"; $env:SS_OPEN = "settings:Network"; Start2 @{} "--shell"; Start-Sleep 12; Shot "02-network"
+            $h = [IntPtr]::Zero; foreach ($w in 1..1) { $h = [U.M]::GetForegroundWindow() }; $r = New-Object U.M+R; [U.M]::GetWindowRect($h, [ref]$r) | Out-Null; "window $(Rect $h)"
+            foreach ($y in 380, 395, 410, 425) { Click ($r.r - 92) ($r.t + $y); Start-Sleep -Milliseconds 700; Shot "03-try-$y" }
+            Start-Sleep 8; Shot "04-busy"; Start-Sleep 35; Shot "05-done"; Get-Content "$d/line.json" -ErrorAction SilentlyContinue
+            At ($r.r - 200) ($r.t + 500); foreach ($k in 1..6) { [U.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 60 }; Start-Sleep 2; Shot "06-more"; Quit
+            # ---- Performance, read from this PC
+            $script:part = "c"; $env:SS_OPEN = "settings:Performance"; Start2 @{} "--shell"; Start-Sleep 10; At ($r.r - 200) ($r.t + 500); foreach ($k in 1..7) { Shot "07-perf-$k"; foreach ($n in 1..6) { [U.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 60 }; Start-Sleep 1 }; Quit
             Get-Content "$d/slow.log" -ErrorAction SilentlyContinue | Select-Object -Last 60
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
           } catch { "$_ $($_.ScriptStackTrace)" } } *>&1 | Tee-Object shots/log.txt
