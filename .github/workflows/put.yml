@@ -18,7 +18,7 @@ jobs:
           cat over/b3-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted e2394f73e8e58dc233399b24beb7ad9d4fe0cf25"
+          git add -A; echo "tree $(git write-tree), wanted 6b854d180145336d6981c8b354ac71f328dda073"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 3 [skip ci]"; git push -f origin HEAD:beta-3
   tests:
@@ -124,8 +124,8 @@ jobs:
             # ---- a whole check of the connection, pressed by hand
             $script:part = "b"; $env:SS_OPEN = "settings:Network"; Start2 @{} "--shell"; Start-Sleep 12; Shot "02-network"
             $h = [IntPtr]::Zero; foreach ($w in 1..1) { $h = [U.M]::GetForegroundWindow() }; $r = New-Object U.M+R; [U.M]::GetWindowRect($h, [ref]$r) | Out-Null; "window $(Rect $h)"
-            foreach ($y in 380, 395, 410, 425) { Click ($r.r - 92) ($r.t + $y); Start-Sleep -Milliseconds 700; Shot "03-try-$y" }
-            Start-Sleep 8; Shot "04-busy"; Start-Sleep 35; Shot "05-done"; Get-Content "$d/line.json" -ErrorAction SilentlyContinue
+            Click ($r.r - 131) ($r.t + 442); Start-Sleep 1; Shot "03-pressed"
+            Start-Sleep 12; Shot "04-busy"; Start-Sleep 38; Shot "05-done"; Get-Content "$d/line.json" -ErrorAction SilentlyContinue
             At ($r.r - 200) ($r.t + 500); foreach ($k in 1..6) { [U.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 60 }; Start-Sleep 2; Shot "06-more"; Quit
             # ---- Performance, read from this PC
             $script:part = "c"; $env:SS_OPEN = "settings:Performance"; Start2 @{} "--shell"; Start-Sleep 10; At ($r.r - 200) ($r.t + 500); foreach ($k in 1..7) { Shot "07-perf-$k"; foreach ($n in 1..6) { [U.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 60 }; Start-Sleep 1 }; Quit
@@ -138,3 +138,4 @@ jobs:
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
 # beta 2, round 5
+# round 2
