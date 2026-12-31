@@ -130,9 +130,10 @@ impl Settings {
     fn drop_page(&mut self, ui: &mut Ui, f: &mut Form, c: &mut Config) {
         self.hero(ui, f, "Your things on all your devices, and a quick way to hand something to somebody else.");
         f.head(ui, "Continuity");
-        let g = f.group(ui, &[46., 46.]);
+        let g = f.group(ui, &[46., 46., 46.]);
         if act(ui, g[0], "Simple Drive", "The same files on all your PCs", "Open") { self.show("Simple Drive") }
-        c.sync = sw(ui, g[1], "Same look and settings on all your PCs", "Needs a Simple account. Locked with your key", c.sync);
+        if act(ui, g[1], "Simple Drop", "Hands files to a PC nearby, or to your phone", "Open") { ui.cx.send(Cmd::App("drop".into(), String::new())) }
+        c.sync = sw(ui, g[2], "Same look and settings on all your PCs", "Needs a Simple account. Locked with your key", c.sync);
         let g = f.group(ui, &[40.])[0];
         win_link(ui, g, "Phone connected to Windows", "", "ms-settings:mobile-devices")
     }

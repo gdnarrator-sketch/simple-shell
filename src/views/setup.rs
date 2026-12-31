@@ -850,10 +850,10 @@ impl Setup {
         let look = ui.cx.cfg.look;
         let (name, note) = match fonts::suits(look).and_then(fonts::free) {
             Some(f) => (f.name.to_string(), format!("The font that goes with this look. Free, {:.0} MB", f.size as f32 / 1e6)),
-            None if look.fam() == Fam::Mac && !crate::plat::mac() => ("SF Pro".into(), "Apple gives it out for free on its own page, under its own terms. Until then it's Inter".into()),
+            None if look.fam() == Fam::Mac && !crate::plat::mac() => if ui.cx.cfg.sf < 2 { ("SF Pro".into(), "Comes straight from Apple when you continue, under Apple's terms".into()) } else { ("Inter".into(), "Free, and already here".into()) },
             None => return,
         };
-        let w = c.w.min(520.);
+        let w = c.w.min(if fonts::sf_suits(look) { 640. } else { 520. });
         let b = r(c.cx() - w / 2., c.y, w, c.h);
         let k = th.ctl_r.min(14.);
         ui.c.rr(b, k, if th.group.3 == 255 { th.group } else { th.text.a(0.045) });
@@ -871,8 +871,18 @@ impl Setup {
                 }
             }
             None => {
-                if ui.button(hid("sufn", 0), bt, "Open Page", false) {
-                    ui.cx.send(Cmd::Uri(fonts::APPLE.into()))
+                // it comes by itself after setup, unless somebody would rather not
+                let no = ui.cx.cfg.sf == 2;
+                if ui.button(hid("sufn", 0), bt, if no { "Use SF Pro" } else { "Use Inter" }, false) { ui.cx.cfg.sf = if no { 1 } else { 2 } }
+                if !no {
+                    let (t, f) = ("Apple means it for designing apps for its own systems.", F(11.6, REG));
+                    let (tw, lw) = (measure(t, f), measure("Read the Terms", F(11.6, MED)));
+                    let x = b.cx() - (tw + lw + 7.) / 2.;
+                    ui.c.text(r(x, b.bottom() + 6., tw + 4., 18.), t, f, th.text2, Al::L);
+                    let l = r(x + tw + 7., b.bottom() + 6., lw + 4., 18.);
+                    let o = ui.click(hid("sufn", 1), l);
+                    ui.c.text(l, "Read the Terms", F(11.6, MED), th.accent.a(if o.hover { 0.7 } else { 1. }), Al::L);
+                    if o.clicked { ui.cx.send(Cmd::Uri(fonts::APPLE.into())) }
                 }
             }
         }

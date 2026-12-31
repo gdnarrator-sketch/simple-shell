@@ -1172,6 +1172,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "lzfse_rust"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5edeac3ec657925dececc672bdd58fa2212291886ddcb3e08aa46924c78340c6"
+
+[[package]]
 name = "lzma-rust2"
 version = "0.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1515,6 +1521,12 @@ checksum = "7f6d64c71eb498fe9eae14ce4ec935c555749aef511cca85b5568910d6e48001"
 dependencies = [
  "bytemuck",
 ]
+
+[[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
 
 [[package]]
 name = "quick-error"
@@ -1901,7 +1913,7 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
 name = "simple-shell"
-version = "0.8.0-beta.1"
+version = "0.8.0-beta.2"
 dependencies = [
  "ab_glyph",
  "base64",
@@ -1916,12 +1928,15 @@ dependencies = [
  "include_dir",
  "k256",
  "libc",
+ "lzfse_rust",
  "lzma-rust2",
  "memmap2",
  "native-tls",
  "objc2",
+ "qrcodegen",
  "resvg",
  "rhai",
+ "roxmltree",
  "rustybuzz",
  "ruzstd",
  "scrypt",
@@ -1937,6 +1952,7 @@ dependencies = [
  "vte",
  "wasmtime",
  "windows",
+ "windows-collections",
  "windows-core",
  "windows-future",
  "zip",

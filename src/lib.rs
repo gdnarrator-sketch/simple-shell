@@ -29,6 +29,8 @@ pub mod tweak;
 pub mod emoji;
 pub mod film;
 pub mod fonts;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod dmg;
 pub mod gfx;
 pub mod record;
 pub mod heic;
@@ -46,6 +48,10 @@ pub mod design;
 pub mod cut;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod room;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod handoff;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod peers;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod fetch;
 #[cfg(not(target_arch = "wasm32"))]
@@ -109,6 +115,11 @@ pub mod mac;
 pub mod win;
 pub mod wobble;
 pub mod ways;
+pub mod ribbon;
+pub mod what;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod deskpack;
 pub mod labels;
 pub mod spaces;
 pub mod shelves;
+pub mod ears;

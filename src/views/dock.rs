@@ -39,6 +39,47 @@ pub struct Dock {
     loud: (usize, f32),
     /// The icon the pointer rests on, and since when
     rest: (String, f32),
+    /// Rain or snow on the glass
+    sky: super::rain::Sky,
+    /// The dust itself, and the icon that is being wiped: its key, what is left on it, and where the pointer was
+    dust: Option<std::rc::Rc<Pixmap>>,
+    wiped: Option<(String, std::rc::Rc<Pixmap>, (f32, f32))>,
+}
+/// After so many days without being opened, dust begins to settle on an app.
+pub const DUSTY: u16 = 60;
+impl Dock {
+    /// Lets the weather go on by itself for a moment, for pictures.
+    pub fn pass(&mut self, ui: &mut Ui, dt: f32) {
+        let Some((f, much)) = super::rain::posed() else { return };
+        let b = Self::bounds(ui.cx);
+        let Some(q) = self.shelf else { return };
+        self.sky.step(ui, q, 26., f, much, dt, &[])
+    }
+    /// The dust on one icon. Rubbing over it takes it away.
+    fn dusty(&mut self, ui: &mut Ui, it: &DItem, q: R, d: f32, days: u16) {
+        let full = self.dust.get_or_insert_with(|| std::rc::Rc::new(super::rain::dust(112))).clone();
+        // icons keep a little distance from the edge of their square
+        let b = r(q.x + d * 0.098, q.y + d * 0.085, d * 0.804, d * 0.804);
+        let m = ui.i.mouse;
+        let near = ui.i.inside && b.inset(-3.).has(m) && self.drag.is_none();
+        let mine = self.wiped.as_ref().is_some_and(|w| w.0 == it.key);
+        if near && !mine { self.wiped = Some((it.key.clone(), full.clone(), m)) }
+        let mut pic = full;
+        if let Some((k, p, was)) = self.wiped.as_mut().filter(|w| w.0 == it.key) {
+            let way = (m.0 - was.0).hypot(m.1 - was.1);
+            // resting on it doesn't wipe, moving does
+            if near && way > 1.2 {
+                let mut c = (**p).clone();
+                let left = super::rain::wipe(&mut c, (m.0 - b.x) / b.w, (m.1 - b.y) / b.h, 0.27);
+                (*p, *was) = (std::rc::Rc::new(c), m);
+                if left < 0.22 { ui.cx.send(Cmd::App("dusted".into(), k.clone())); ui.cx.sys.unused.remove(k); }
+            }
+            pic = p.clone()
+        }
+        // it settles over months
+        let thick = 0.42 + 0.58 * ((days - DUSTY) as f32 / 150.).min(1.);
+        ui.c.image_rr(&pic, b, d * 0.182, thick)
+    }
 }
 /// How long an icon rests on another before the two make a folder.
 const REST: f32 = 0.22;
@@ -266,6 +307,14 @@ impl Dock {
                 }
             }
         }
+        // ---- the weather outside
+        let sky = if cfg.rain && th.liquid && !cfg.lite && !cfg.calm() && pos == DockPos::Bottom && ui.cx.sys.battery.is_none_or(|b| b.1) { crate::weather::now(cfg.city_at).and_then(|n| super::rain::falls(n.code)) } else { None };
+        let sky = sky.or_else(super::rain::posed);
+        match sky {
+            Some((f @ super::rain::Fall::Snow, much)) => self.sky.draw(ui, shelf, rad, f, much, &[]),
+            None => self.sky.dry(),
+            _ => {}
+        }
         // ---- icons
         let mut a = left;
         let mut label: Option<(String, f32, f32)> = None;
@@ -356,10 +405,18 @@ impl Dock {
                     let bd = ui.bd.clone();
                     ui.c.glass(t, q.w * 0.184, &bd, Glass { tint: th.glass_dock.tint, lens: 0., rim: 0., side: 0., frost: 1., sat: th.glass_dock.sat })
                 }
+                if it.kind == Kind::Trash && th.liquid {
+                    // clear plastic over a white window needs some shade to be seen
+                    let s = ui.c.s;
+                    let l = ui.bd.luma(q.x * s, q.y * s, q.w * s, q.h * s);
+                    if l > 0.7 { ui.c.shadow(r(q.x + d * 0.25, q.y + d * 0.16, d * 0.50, d * 0.72), d * 0.10, d * 0.10, d * 0.02, Col::BLACK.a(0.42 * ((l - 0.7) / 0.2).min(1.) * op)) }
+                }
                 ui.cx.icons.app(ui.c, key, &it.name, &it.path, q, op, st, dk);
                 if it.key == "isender" {
                     badge(ui, q)
                 }
+                let days = ui.cx.sys.unused.get(&it.key).copied().unwrap_or(0);
+                if cfg.dust && days >= DUSTY && it.wins.is_empty() && op > 0.5 { self.dusty(ui, it, q, d, days) }
             }
             // holding the button is as good as the right one
             if resp.held && self.drag.is_none() && it.kind != Kind::Sep {
@@ -457,6 +514,10 @@ impl Dock {
         }
         if on.is_empty() { self.rest.0.clear() }
         *super::peek::OVER.lock().unwrap_or_else(|e| e.into_inner()) = on;
+        if let Some((f @ super::rain::Fall::Rain, much)) = sky {
+            let l: Vec<_> = self.spots.values().copied().collect();
+            self.sky.draw(ui, shelf, rad, f, much, &l)
+        }
         // ---- drag in progress
         if let Some((n, _)) = self.drag {
             let away = mo > sz * 2.0;
@@ -503,7 +564,12 @@ impl Dock {
             };
             if mac {
                 let (bd, g) = (ui.bd.clone(), th.glass_menu);
-                let (g, k, line) = if th.liquid { (Glass { lens: 0.7, frost: 0.7, rim: 1., ..g }, h / 2., Col::BLACK.a(if th.dark { 0.55 } else { 0.28 })) } else { (Glass { lens: 0., rim: 0., ..g }, 5., Col::BLACK.a(if th.dark { 0.55 } else { 0.22 })) };
+                let (g, k, line) = if th.liquid {
+                    // measured from the owner's pictures: nearly clear, a little lighter than what is under it, and so in both modes
+                    let tint = if th.dark { rgb(0xc3c3c5).a(0.235) } else { rgb(0xdfe0e0).a(0.76) };
+                    let g = if ui.cx.cfg.solid || ui.cx.cfg.lite { g } else { Glass { tint, sat: 1.25, ..g } };
+                    (Glass { lens: 1., frost: 0.3, rim: if th.dark { 0.55 } else { 1. }, ..g }, h / 2., Col::BLACK.a(if th.dark { 0.55 } else { 0.30 }))
+                } else { (Glass { lens: 0., rim: 0., ..g }, 5., Col::BLACK.a(if th.dark { 0.55 } else { 0.22 })) };
                 ui.c.shadow(q, k, 10., 2., Col::BLACK.a(if th.liquid { 0.10 } else { 0.20 }));
                 ui.c.speech(q, k, (x, y), &bd, g, line)
             } else {
@@ -665,6 +731,17 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
     for w in cx.sys.windows.iter().filter(|w| it.wins.contains(&w.id)).take(12) {
         v.push(Item::new(&fit(&w.title, F(13., REG), 280., true), Cmd::Activate(w.id)).on(w.id == cx.sys.active));
     }
+    // documents it had open lately, each with one click
+    #[cfg(not(target_os = "macos"))]
+    if cx.cfg.dock_docs && it.kind != Kind::Min && !matches!(it.key.as_str(), "finder" | "apps" | "settings") {
+        let a = cx.sys.apps.iter().find(|a| a.key == it.key);
+        let l = crate::plat::docs_of(a.map_or(it.path.as_str(), |a| a.path.as_str()), &it.key);
+        if !l.is_empty() {
+            if !v.is_empty() { v.push(Item::sep()) }
+            let exe = a.map_or("", |a| a.exe.as_str());
+            v.extend(l.iter().take(8).map(|(n, p)| Item::new(&fit(n, F(13., REG), 260., true), Cmd::App("doc-in".into(), format!("{exe}\n{p}"))).i("file-text")))
+        }
+    }
     if !v.is_empty() {
         v.push(Item::sep())
     }
@@ -728,6 +805,12 @@ pub fn context(cx: &Cx, it: &DItem) -> Vec<Item> {
             v.push(Item::new("New Window", Cmd::Launch(it.key.clone(), it.path.clone())));
         }
         v.push(Item::sep());
+    }
+    if let (true, Some(days)) = (cx.cfg.dust && it.wins.is_empty(), cx.sys.unused.get(&it.key).filter(|d| **d >= DUSTY)) {
+        v.push(Item::off(&format!("Not opened for {} months", (days / 30).max(2))));
+        v.push(Item::new("Wipe the Dust Off", Cmd::App("dusted".into(), it.key.clone())));
+        if !it.path.is_empty() && !crate::plat::mac() { v.push(Item::new("Uninstall…", Cmd::Uri("ms-settings:appsfeatures".into()))) }
+        v.push(Item::sep())
     }
     if it.wins.is_empty() {
         v.push(Item::new("Open", if it.key == "apps" { Cmd::Show(Popup::Launchpad) } else if it.key == "finder" { Cmd::Finder("".into()) } else if it.key == "settings" { Cmd::Settings("".into()) } else { Cmd::Launch(it.key.clone(), it.path.clone()) }));

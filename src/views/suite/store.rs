@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, PartialEq, Debug)]
-enum At { Discover, Arcade, Shelf(Shelf), Categories, Updates, App(String), Mine }
+enum At { Discover, Ours, Arcade, Shelf(Shelf), Categories, Updates, App(String), Mine }
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum State { No, Going, Have, Newer }
 enum News { Have(HashSet<String>), Newer(HashMap<String, Vec<String>>), Found(String, Vec<(String, String)>), Done(String, bool, String), Without, Facts(String, HashMap<String, String>) }
@@ -39,11 +39,16 @@ pub struct Store {
     jump: (f32, u8),
 }
 /// The large cards: a word above, the title, a line below, where they lead, and their two colors.
-const HEROES: [(&str, &str, &str, &str, u32, u32); 3] = [
+const HEROES: [(&str, &str, &str, &str, u32, u32); 6] = [
     ("MADE FOR SIMPLEOS", "Cut a Film Tonight", "Simple Cut Professional is free, and as easy or as deep as you like.", "Simple Cut Professional", 0x5a1546, 0xe0405f),
     ("BETTER TOGETHER", "Design With Everybody", "Simple Design has no limit on how many people draw at once.", "Simple Design", 0x2b1a72, 0x7a4cf0),
-    ("OUR FAVORITES", "Great Apps for 2027", "Start the new year with things that are free and made with care.", "Create", 0x0b2c5e, 0x1f8fe0),
+    ("NEW", "Hand It Over", "Simple Drop gives files to a PC nearby, or to your phone.", "Simple Drop", 0x0b3a7a, 0x27a4ee),
+    ("MADE FOR SIMPLEOS", "Every Video, One Place", "Simple Player goes on where you stopped.", "Simple Player", 0x2a1466, 0x5b46e8),
+    ("MADE FOR SIMPLEOS", "Your Pictures, by Day", "Photos finds them, turns them and gives them better light.", "Photos", 0x0d4a57, 0x2fb3a0),
+    ("OUR FAVORITES", "Everything We Make", "More than thirty apps for SimpleOS. All free, and none asks for an account.", "ours", 0x0b2c5e, 0x1f8fe0),
 ];
+/// The app each large card shows; the last one shows them all.
+const SHOWN: [&str; 5] = ["cut", "design", "drop", "video", "photos"];
 fn key_of(i: &Ware) -> String { match i.from { Src::Ours(k) | Src::Extra(k) => k.into(), Src::Win(k) => k.into() } }
 impl Store {
     pub fn new(what: &str) -> Store {
@@ -52,7 +57,7 @@ impl Store {
         if !what.is_empty() { s.open(what) }
         s
     }
-    fn open(&mut self, what: &str) { if let Some(id) = what.strip_prefix("get:") { return self.get(id, false) } let to = match what { "updates" => At::Updates, "mine" => At::Mine, "arcade" => At::Arcade, "categories" => At::Categories, "discover" => At::Discover, w => mk::SHELVES.iter().find(|s| s.1.eq_ignore_ascii_case(w)).map(|s| At::Shelf(s.0)).unwrap_or(At::App(w.into())) }; self.go(to) }
+    fn open(&mut self, what: &str) { if let Some(id) = what.strip_prefix("get:") { return self.get(id, false) } let to = match what { "updates" => At::Updates, "mine" => At::Mine, "arcade" => At::Arcade, "categories" => At::Categories, "discover" => At::Discover, "ours" => At::Ours, w => mk::SHELVES.iter().find(|s| s.1.eq_ignore_ascii_case(w)).map(|s| At::Shelf(s.0)).unwrap_or(At::App(w.into())) }; self.go(to) }
     fn go(&mut self, to: At) { if self.at != to { self.back.push(std::mem::replace(&mut self.at, to)); if self.back.len() > 30 { self.back.remove(0); } (self.shot, self.all, self.out) = (0, false, 0) } self.find.clear() }
     fn say(&mut self, s: &str) { self.note = (s.into(), 4.) }
     /// Lets the package manager do something, and hears about it later.
@@ -164,11 +169,12 @@ impl Store {
         let s = ui.c.s.max(1.);
         let left = 220f32.min(q.w * 0.36);
         let pw = q.w - left;
-        let p = self.picture(ui, &format!("hero{n}"), (pw * s) as u32, (q.h * s) as u32, |ui| hero_art(ui, n, (pw * s) as u32, (q.h * s) as u32));
+        let _ = s;
+        let p = hero_pic(n, ui);
         ui.c.shadow(q, 14., 14., 4., Col::BLACK.a(if o.hover { 0.26 } else { 0.14 }));
         ui.c.push(q, 1.);
         ui.c.rr_grad(r(q.x, q.y, left + 14., q.h), 14., rgb(a).mix(Col::BLACK, 0.12), rgb(a).mix(rgb(b), 0.22).mix(Col::BLACK, 0.25), true);
-        ui.c.image(&p, r(q.x + left, q.y, pw, q.h), 1.);
+        if let Some(p) = &p { let v = r(q.x + left, q.y, pw, q.h); ui.c.push(v, 1.); ui.c.cover(p, v, 0.); ui.c.pop() } else { ui.c.rr_grad(r(q.x + left, q.y, pw, q.h), 0., rgb(a).mix(rgb(b), 0.25), rgb(b), true) }
         ui.c.clip_window(q, 14.);
         ui.c.pop();
         let x = q.x + 26.;
@@ -231,13 +237,13 @@ impl Store {
         if ui.field(hid("st-find", 0), r(b.x + 22., b.y, b.w - 30., b.h), &mut s, "Search", F(13., REG), true).0 { self.typed = std::time::Instant::now() }
         self.find = s;
         let n = self.newer.len() + (ui.cx.sys.update.state == UpState::Available) as usize;
-        let rows = [(At::Discover, "Discover", "star"), (At::Arcade, "Arcade", "gamepad-2"), (At::Shelf(Shelf::Create), "Create", "paintbrush"), (At::Shelf(Shelf::Work), "Work", "send"), (At::Shelf(Shelf::Play), "Play", "rocket"), (At::Shelf(Shelf::Develop), "Develop", "wrench"), (At::Categories, "Categories", "layout-grid"), (At::Updates, "Updates", "download")];
+        let rows = [(At::Discover, "Discover", "star"), (At::Ours, "Made for SimpleOS", "sparkles"), (At::Arcade, "Arcade", "gamepad-2"), (At::Shelf(Shelf::Create), "Create", "paintbrush"), (At::Shelf(Shelf::Work), "Work", "send"), (At::Shelf(Shelf::Play), "Play", "rocket"), (At::Shelf(Shelf::Develop), "Develop", "wrench"), (At::Categories, "Categories", "layout-grid"), (At::Updates, "Updates", "download")];
         let mut y = b.bottom() + 17.;
         for (i, (at, name, s)) in rows.into_iter().enumerate() {
             let q = r(p.x + 9., y, p.w - 18., 36.);
             y += 38.;
             let on = self.at == at && self.find.is_empty();
-            if row(ui, hid("st-row", i), q, s, th.accent, name, &if i == 7 && n > 0 { n.to_string() } else { String::new() }, on).clicked { self.go(at) }
+            if row(ui, hid("st-row", i), q, s, th.accent, name, &if i == 8 && n > 0 { n.to_string() } else { String::new() }, on).clicked { self.go(at) }
         }
         // who is here
         let q = r(p.x + 9., p.bottom() - 58., p.w - 18., 48.);
@@ -280,6 +286,17 @@ impl Store {
         if !self.find.trim().is_empty() { self.found(ui, x, w, &mut y, v) } else {
             match self.at.clone() {
                 At::Discover => { title(ui, &mut y, "Discover"); self.discover(ui, x, w, &mut y, v) }
+                At::Ours => {
+                    title(ui, &mut y, "Made for SimpleOS");
+                    ui.c.text(r(x, y - 12., w, 20.), "Our own apps. They are free, look like the rest of your PC, and keep what is yours on it.", F(13.6, REG), th.text2, Al::L);
+                    y += 22.;
+                    for (n, s) in mk::SHELVES.iter().enumerate() {
+                        let l: Vec<Ware> = mk::ALL.iter().filter(|i| i.shelf == s.0 && !matches!(i.from, Src::Win(_))).copied().collect();
+                        if l.is_empty() { continue }
+                        self.heading(ui, x, &mut y, w, s.1);
+                        y += self.list(ui, x, y, w, &l, v, ["st-o0", "st-o1", "st-o2", "st-o3", "st-o4"][n]) + 18.
+                    }
+                }
                 At::Arcade => { title(ui, &mut y, "Arcade"); self.arcade(ui, x, w, &mut y, v) }
                 At::Shelf(s) => {
                     let d = mk::SHELVES.iter().find(|k| k.0 == s).unwrap();
@@ -340,16 +357,22 @@ impl Store {
             if o.clicked { self.page = to as usize }
         } }
         *y += h + 26.;
+        // ours come first, and all of them are one click away
+        let ours: Vec<Ware> = ["cut", "design", "drop", "video", "photos", "paint", "isender", "notes", "shortcuts", "mail", "music", "games"].iter().filter_map(|k| mk::ALL.iter().find(|i| matches!(i.from, Src::Ours(x) | Src::Extra(x) if x == *k)).copied()).collect();
+        let top = *y;
+        self.heading(ui, x, y, w, "Made for SimpleOS");
+        let b = r(x + w - 70., top + 12., 70., 26.);
+        let o = ui.click(hid("st-ours", 0), b);
+        ui.c.text(b, "See All", F(13.4, MED), th.accent.a(if o.hover { 0.7 } else { 1. }), Al::Rt);
+        if o.clicked { self.go(At::Ours) }
+        *y += self.list(ui, x, *y, w, &ours, v, "st-1") + 24.;
         let cw = (w - 20.) / 2.;
         let ch = (cw * 0.52).clamp(168., 230.);
-        if self.small(ui, 0, r(x, *y, cw, ch), "TRY SOMETHING NEW", "Free Games for Everybody", "Races, railways and ice. Nothing to pay, ever.") { self.go(At::Arcade) }
-        if self.small(ui, 1, r(x + cw + 20., *y, cw, ch), "GET STARTED", "New to SimpleOS?", "The apps that belong on every PC.") { self.go(At::Shelf(Shelf::Work)) }
+        if self.small(ui, 1, r(x, *y, cw, ch), "GET STARTED", "New to SimpleOS?", "The apps that belong on every PC.") { self.go(At::Ours) }
+        if self.small(ui, 0, r(x + cw + 20., *y, cw, ch), "TRY SOMETHING NEW", "Free Games for Everybody", "Races, railways and ice. Nothing to pay, ever.") { self.go(At::Arcade) }
         *y += ch + 30.;
-        let ours: Vec<Ware> = mk::ALL.iter().filter(|i| !matches!(i.from, Src::Win(_))).take(9).copied().collect();
-        self.heading(ui, x, y, w, "Made for SimpleOS");
-        *y += self.list(ui, x, *y, w, &ours, v, "st-1") + 20.;
         let l: Vec<Ware> = ["VLC", "Firefox", "Obsidian", "Blender", "LibreOffice", "Everything", "Signal", "Krita", "Steam"].iter().filter_map(|n| mk::ALL.iter().find(|i| i.name == *n).copied()).collect();
-        self.heading(ui, x, y, w, "Free and Loved");
+        self.heading(ui, x, y, w, "Free Apps for Windows");
         *y += self.list(ui, x, *y, w, &l, v, "st-2")
     }
     fn arcade(&mut self, ui: &mut Ui, x: f32, w: f32, y: &mut f32, v: R) {
@@ -536,21 +559,45 @@ fn lay(o: &mut Pixmap, p: &Pixmap, x: f32, y: f32, size: f32, turn: f32, shade: 
     }
     o.draw_pixmap(0, 0, p.as_ref(), &q, t(0., 0.), None)
 }
-fn hero_art(ui: &mut Ui, n: usize, w: u32, h: u32) -> Pixmap {
+static HERO: include_dir::Dir = include_dir::include_dir!("$CARGO_MANIFEST_DIR/assets/store");
+/// The large pictures are painted beforehand (`preview heroes`), because painting all of them takes half a second.
+/// They are unpacked beside the window, which opens in the meantime.
+fn hero_pic(n: usize, ui: &mut Ui) -> Option<Arc<Pixmap>> {
+    static HAVE: Mutex<Option<Vec<Option<Arc<Pixmap>>>>> = Mutex::new(None);
+    let mut h = HAVE.lock().unwrap();
+    let l = h.get_or_insert_with(|| {
+        for n in 0..HEROES.len() {
+            std::thread::spawn(move || {
+                let p = HERO.get_file(format!("hero{n}.jpg")).and_then(|f| unpack(f.contents())).map(Arc::new);
+                if let Some(l) = HAVE.lock().unwrap().as_mut() { l[n] = p }
+                if let Some(w) = crate::views::terminal::WAKE.get() { w() }
+            });
+        }
+        vec![None; HEROES.len()]
+    });
+    if l[n].is_none() { ui.m.blink = true; ui.m.pace = ui.m.pace.min(0.03) }
+    l[n].clone()
+}
+fn unpack(b: &[u8]) -> Option<Pixmap> {
+    let i = image::load_from_memory(b).ok()?.to_rgba8();
+    Pixmap::from_vec(i.as_raw().clone(), tiny_skia::IntSize::from_wh(i.width(), i.height())?)
+}
+/// Paints them, for `preview heroes`.
+pub fn hero_art(ui: &mut Ui, n: usize, w: u32, h: u32) -> Pixmap {
     let (fw, fh) = (w as f32, h as f32);
     let (_, _, _, _, a, b) = HEROES[n];
-    let mut o = back(w, h, rgb(a).mix(rgb(b), 0.25), rgb(b), [(0.62, 0.35, rgb(0xffa24c)), (0.5, 0.3, rgb(0xff6ac8)), (0.7, 0.2, rgb(0x5ff0e0))][n]);
+    let mut o = back(w, h, rgb(a).mix(rgb(b), 0.25), rgb(b), [(0.62, 0.35, rgb(0xffa24c)), (0.5, 0.3, rgb(0xff6ac8)), (0.7, 0.2, rgb(0x5ff0e0)), (0.4, 0.3, rgb(0xff7ad0)), (0.7, 0.3, rgb(0xd8f07a)), (0.7, 0.2, rgb(0x5ff0e0))][n]);
     match n {
-        0 | 1 => {
+        0..=4 => {
             // the app itself, leaning, with its picture before it
-            let app = app(["cut", "design"][n]).unwrap();
+            let app = app(SHOWN[n]).unwrap();
             let pw = 1100u32.min(w * 2);
             let shot = look_at(ui, app, pw, (pw as f32 * app.size.1 / app.size.0) as u32, "");
             let mut c = Canvas::new(shot.width(), shot.height(), 1.);
             c.image_rr(&Arc::new(shot), r(0., 0., c.px.width() as f32, c.px.height() as f32), 26., 1.);
-            lay(&mut o, &c.px, fw * 0.60, fh * 0.66, fw * 0.98, if n == 0 { -7. } else { 6. }, 1.);
+            lay(&mut o, &c.px, fw * 0.60, fh * 0.66, fw * (0.98 * (app.size.0 / app.size.1 / 1.55).min(1.)), if n % 2 == 0 { -7. } else { 6. }, 1.);
             let t = tile(ui, app.key, 256);
-            lay(&mut o, &t, fw * 0.17, fh * 0.34, fh * 0.40, if n == 0 { -10. } else { 9. }, 1.)
+            lay(&mut o, &t, fw * 0.17, fh * 0.34, fh * 0.40, if n % 2 == 0 { -10. } else { 9. }, 1.)
         }
         _ => {
             // a floor of tiles

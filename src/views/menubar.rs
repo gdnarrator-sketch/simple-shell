@@ -9,6 +9,12 @@ pub struct MenuBar {
     pub open: Option<String>,
     pub slots: Vec<(String, R)>,
     corner: bool,
+    /// How long the pointer has been away from a bar that hides
+    away: f32,
+    /// It has just come back and wants to lie over everything
+    pub up: bool,
+    /// On another screen than the main one: whether a window lies in its place there, and whether one fills that screen
+    pub over: Option<(bool, bool)>,
 }
 fn alert(t: &str, b: &str, ok: &str, c: Cmd) -> Cmd {
     Cmd::Show(Popup::Alert(t.into(), b.into(), ok.into(), Box::new(c)))
@@ -58,6 +64,8 @@ pub fn logo_menu(cx: &Cx) -> Vec<Item> {
         kept(Item::new(if cx.th.liquid || cx.th.look == crate::config::Look::Sequoia { "App Store" } else { "App Store…" }, Cmd::App("store".into(), String::new())), "shopping-bag"),
         Item::sep(),
         ic(Item::sub("Recent Items", recent(cx)), "clock-3"),
+        ic(Item::new("Time Ribbon", Cmd::App("ribbon".into(), String::new())), "history"),
+        ic(Item::new("What Is This?", Cmd::App("what".into(), String::new())), "circle-help"),
         Item::sep(),
         ic(Item::new("Force Quit…", Cmd::SysMon).k("⌥⌘⎋"), "circle-x"),
         ic(Item::new("Run Diagnostics…", Cmd::Diagnose), "stethoscope"),
@@ -70,6 +78,7 @@ pub fn logo_menu(cx: &Cx) -> Vec<Item> {
     ];
     let mut lo = ic(n().k("⇧⌘Q"), "log-out");
     lo.label = format!("Log Out {u}…");
+    if crate::plat::mac() { v.retain(|i| i.label != "Time Ribbon" && i.label != "What Is This?") } else if !cx.cfg.what { v.retain(|i| i.label != "What Is This?") }
     if cx.th.aqua() {
         // Mavericks kept its updates here
         v.insert(1, Item::new("Software Update…", Cmd::Settings("Software Update".into())));
@@ -271,7 +280,27 @@ pub fn app_menus(cx: &Cx) -> Vec<(String, Vec<Item>)> {
 }
 
 impl MenuBar {
+    /// The one on another screen than the main one.
+    pub fn other() -> MenuBar { MenuBar { over: Some((false, false)), ..Default::default() } }
     pub fn draw(&mut self, ui: &mut Ui, w: f32) {
+        let gone = match ui.cx.cfg.bar_hide { 0 => false, 1 => self.over.map_or(ui.cx.sys.under_bar, |o| o.0), _ => true };
+        // it stays while it is used
+        if self.away > 0.35 && (ui.i.inside || self.open.is_some()) && gone { self.up = true }
+        self.away = if ui.i.inside || self.open.is_some() { 0. } else { self.away + ui.dt };
+        if gone && self.away > 0. && self.away < 0.4 { ui.m.animating = true }
+        let k = ui.anim(hid("barhide", 0), if gone && self.away > 0.35 { 1. } else { 0. }, 15.);
+        if k > 0.995 {
+            // a line that wakes it
+            self.slots.clear();
+            (ui.m.shift.1, ui.m.ghost) = (0., 0.);
+            return ui.c.rect(r(0., 0., w, 1.6), Col(0, 0, 0, 1))
+        }
+        let h = ui.cx.th.bar_h;
+        self.shown(ui, w);
+        // the finished picture slides away, and fades: there may be another screen above this one
+        (ui.m.shift.1, ui.m.ghost) = (-k * h, k * k)
+    }
+    fn shown(&mut self, ui: &mut Ui, w: f32) {
         if ui.i.inside {
             ui.cx.scroll_volume(ui.i.wheel)
         }
@@ -286,7 +315,18 @@ impl MenuBar {
         let bd = ui.bd.clone();
         let q = r(0., 0., w, h);
         let mut l = bd.luma(0., 0., w * ui.c.s, h * ui.c.s);
-        if !th.liquid || ui.cx.cfg.menubar_background {
+        let (under, covered) = self.over.unwrap_or((ui.cx.sys.under_bar, ui.cx.sys.covered));
+        if covered {
+            // over an app in full screen, white words need something of their own to stand on
+            ui.c.rect(q, Col(26, 26, 28, 240));
+            l = 0.1
+        } else if under && ui.cx.cfg.bar_hide > 0 {
+            // it comes over a window, not over the wallpaper
+            let c = if th.dark { Col(34, 34, 38, 238) } else { Col(247, 247, 250, 238) };
+            ui.c.rect(q, c);
+            ui.c.rect(r(0., h - 0.6, w, 0.6), th.sep);
+            l = c.luma()
+        } else if !th.liquid || ui.cx.cfg.menubar_background {
             let g = if th.liquid { Glass { tint: th.glass_menu.tint, ..th.glass_bar } } else { th.glass_bar };
             ui.c.glass(q, 0., &bd, g);
             let a = g.tint.3 as f32 / 255.;
@@ -456,6 +496,12 @@ impl MenuBar {
                 show = Some(Cmd::Show(Popup::Menu("s:focus".into(), focus_menu(&ui.cx.cfg), (q.x * ui.c.s, h * ui.c.s, false))))
             }
         }
+        if c.show_ears && th.liquid && crate::views::airs::SHOWS && ui.cx.sys.gear.iter().any(|g| g.on && g.kind.worn()) {
+            x -= 30.;
+            let (go, q) = slot(ui, &mut self.slots, "s:ears", x, 30.);
+            ui.c.sym_w("headphones", q.cx(), h / 2., 15.5, ink, 2.4);
+            if go { show = Some(Cmd::Show(Popup::Ears(q.right()))) }
+        }
         if c.show_wifi {
             if let Some(wf) = ui.cx.sys.wifi.clone() {
                 x -= 31.;
@@ -544,6 +590,7 @@ impl MenuBar {
                 Popup::Control => "p:cc".into(),
                 Popup::Notifications => "p:nc".into(),
                 Popup::Networks(_) => "s:wifi".into(),
+                Popup::Ears(_) => "s:ears".into(),
                 _ => "p:spot".into(),
             });
             ui.cx.send(Cmd::Show(p));
@@ -701,6 +748,7 @@ pub fn sets(cx: &Cx) -> Item {
         l.push(Item::sep())
     }
     l.push(Item::new("Save Open Windows as a Set", Cmd::SetSave(String::new())).dis(cx.sys.windows.iter().all(|w| w.min)));
+    l.push(Item::new("Pack This Desktop…", Cmd::App("pack".into(), String::new())).dis(cx.sys.windows.iter().all(|w| w.min)));
     l.push(Item::new("Edit Sets…", Cmd::Settings("Windows & Hot Corners".into())));
     Item::sub("Window Sets", l)
 }

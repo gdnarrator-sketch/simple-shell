@@ -797,6 +797,17 @@ fn owned(b: CRYPT_INTEGER_BLOB) -> Vec<u8> {
         v
     }
 }
+/// Locks something to this Windows account, and opens it again.
+pub fn lock(d: &[u8]) -> Option<Vec<u8>> {
+    let mut o = CRYPT_INTEGER_BLOB::default();
+    unsafe { CryptProtectData(&blob(d), None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut o).ok()? };
+    Some(owned(o))
+}
+pub fn unlock(d: &[u8]) -> Option<Vec<u8>> {
+    let mut o = CRYPT_INTEGER_BLOB::default();
+    unsafe { CryptUnprotectData(&blob(d), None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut o).ok()? };
+    Some(owned(o))
+}
 /// Kept locked to this Windows account.
 fn set_key(k: &str) -> bool {
     let k = k.trim();

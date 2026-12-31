@@ -38,6 +38,11 @@ impl Hub {
 fn open(s: &Setup) -> Option<Drive> {
     let key = crate::vault::get(KEY)?.try_into().ok()?;
     let word = crate::vault::get(WORD).map(|w| String::from_utf8_lossy(&w).into_owned()).unwrap_or_default();
+    if s.kind == "peer" {
+        let (root, memory) = (PathBuf::from(&s.root), crate::config::dir().join("drive.json"));
+        let store = crate::peers::Peers::open(key, root.clone(), memory.clone(), crate::config::dir().join("drive-peers")).ok()?;
+        return Some(Drive { root, memory, pc: std::env::var("COMPUTERNAME").unwrap_or("PC".into()), key, store: Box::new(store) })
+    }
     Some(Drive { root: PathBuf::from(&s.root), memory: crate::config::dir().join("drive.json"), pc: std::env::var("COMPUTERNAME").unwrap_or("PC".into()), key, store: s.store(&word, super::update::talk) })
 }
 fn run(up: Tx, rx: mpsc::Receiver<Do>, end: Arc<AtomicBool>) {
@@ -93,6 +98,7 @@ fn run(up: Tx, rx: mpsc::Receiver<Do>, end: Arc<AtomicBool>) {
                 calm = if t.up + t.down + t.gone > 0 { 0 } else { calm + 1 };
                 // nothing happened for ten minutes: every two is enough
                 if calm > 20 { wait = Duration::from_secs(120) }
+                st.alone = t.met == Some(0);
                 st.both.extend(t.both);
                 let n = st.both.len().saturating_sub(20);
                 st.both.drain(..n);

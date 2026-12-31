@@ -81,8 +81,11 @@ impl Settings {
             k += 1
         }
         if apple {
-            if act(ui, g[k], "SF Pro", "From Apple's own page, under its terms. The Mac looks use it", "Open Page") {
-                ui.cx.send(Cmd::Uri(fonts::APPLE.into()))
+            let got = fonts::has(fonts::SF);
+            let now = busy.as_deref().and_then(|b| b.strip_prefix(fonts::SF)).map(|n| match n.trim() { "" => "Getting it…".to_string(), "open" => "Opening it…".into(), m => format!("{m} MB…") });
+            let b = match &now { Some(t) => t.clone(), None if got && c.sf < 2 => "Use Inter".into(), None if got => "Use SF Pro".into(), None => "Get".into() };
+            if act(ui, g[k], "SF Pro", if got { "Apple's own font, from Apple. The Mac looks use it" } else { "From Apple, free. Meant for designing apps for its own systems" }, &b) && now.is_none() {
+                if got { c.sf = if c.sf < 2 { 2 } else { 1 } } else { c.sf = 1; ui.cx.send(Cmd::FontGet(fonts::SF.into())) }
             }
             k += 1
         }

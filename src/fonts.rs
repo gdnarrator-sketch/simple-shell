@@ -1,5 +1,6 @@
 //! Typefaces that go with a look. The ones here are free and come from Google's font collection when somebody asks for
-//! them, checked against a fingerprint; they are used inside SimpleOS only and not installed anywhere.
+//! them, checked against a fingerprint; they are used inside SimpleOS only and not installed anywhere. SF Pro is Apple's:
+//! every PC gets it from Apple itself, and SimpleOS never carries a copy.
 use crate::config::{dir, Config, Look};
 use sha2::Digest;
 use std::path::PathBuf;
@@ -20,6 +21,49 @@ pub const FREE: &[Free] = &[
 ];
 /// Where Apple gives out its own typeface.
 pub const APPLE: &str = "https://developer.apple.com/fonts/";
+/// The file behind the button on that page: a disk image with an installer in it.
+#[cfg(not(target_arch = "wasm32"))]
+const SF_AT: &str = "https://devimages-cdn.apple.com/design/resources/download/SF-Pro.dmg";
+pub const SF: &str = "sfpro";
+/// What people are told before it is fetched.
+pub const SF_SAYS: &str = "Straight from Apple, free, under Apple's terms. Apple means it for designing apps for its own systems.";
+fn sf_path() -> PathBuf { dir().join("fonts").join("SF-Pro.ttf") }
+/// Whether this look is written in SF Pro.
+pub fn sf_suits(l: Look) -> bool { l.fam() == crate::config::Fam::Mac && suits(l).is_none() && !crate::plat::mac() }
+/// Gets the image from Apple, takes the typeface out, and clears the rest away. Nothing in it is run.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn sf_get(say: &dyn Fn(String)) -> Result<(), String> {
+    if has(SF) { return Ok(()) }
+    #[cfg(windows)]
+    let b = {
+        let mut told = usize::MAX;
+        crate::win::update::get(SF_AT, 700 << 20, &mut |n| { let m = n >> 20; if m != told { told = m; say(format!("{SF} {m}")) } }).map_err(|_| "Apple's server couldn't be reached. Check your internet connection and try again.".to_string())?
+    };
+    #[cfg(not(windows))]
+    let b = crate::plat::ask(SF_AT, 700 << 20).ok_or("Apple's server couldn't be reached. Check your internet connection and try again.")?;
+    say(format!("{SF} open"));
+    sf_from(&b)
+}
+/// The same from an image that somebody already has.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn sf_from(b: &[u8]) -> Result<(), String> {
+    let d = dir().join("fonts");
+    let _ = std::fs::create_dir_all(&d);
+    let tmp = d.join("sf.disk");
+    let r = (|| {
+        let e = |e: std::io::Error| format!("The font couldn't be saved: {e}");
+        let mut f = std::fs::File::options().read(true).write(true).create(true).truncate(true).open(&tmp).map_err(e)?;
+        crate::dmg::unpack(b, &mut f)?;
+        // SAFETY: the file is ours alone and is only read from here on
+        let m = unsafe { memmap2::Mmap::map(&f) }.map_err(e)?;
+        let l = crate::dmg::from_packages(&m, &|n| n == "SF-Pro.ttf", 64 << 20)?;
+        let (_, t) = l.into_iter().find(|f| rustybuzz::Face::from_slice(&f.1, 0).is_some()).ok_or("The font wasn't in the file that Apple sent.")?;
+        let new = d.join("SF-Pro.new");
+        std::fs::write(&new, t).and_then(|_| std::fs::rename(&new, sf_path())).map_err(e)
+    })();
+    let _ = std::fs::remove_file(&tmp);
+    r
+}
 
 /// The one that is being fetched right now.
 pub static BUSY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -40,7 +84,7 @@ pub fn has(id: &str) -> bool {
     #[cfg(target_arch = "wasm32")]
     return crate::guest::ask("font", id).is_some();
     #[cfg(not(target_arch = "wasm32"))]
-    free(id).is_some_and(|f| std::fs::metadata(path(f)).is_ok_and(|m| m.len() == f.size as u64))
+    if id == SF { std::fs::metadata(sf_path()).is_ok_and(|m| m.len() > 100_000) } else { free(id).is_some_and(|f| std::fs::metadata(path(f)).is_ok_and(|m| m.len() == f.size as u64)) }
 }
 /// The free one that belongs to a look. The others have theirs in the system or built in.
 pub fn suits(l: Look) -> Option<&'static str> {
@@ -52,6 +96,8 @@ pub fn suits(l: Look) -> Option<&'static str> {
 }
 /// Fetches one and keeps it only if it is exactly the file it should be.
 pub fn get(id: &str) -> Result<(), String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if id == SF { return sf_get(&|s| *BUSY.lock().unwrap() = Some(s)) }
     let f = free(id).ok_or("There is no such font.")?;
     if has(id) {
         return Ok(());
@@ -67,6 +113,7 @@ pub fn get(id: &str) -> Result<(), String> {
 }
 /// The file to write with, or None for the look's own ways: Segoe UI, SF Pro if it's installed, or Inter.
 pub fn wanted(c: &Config) -> Option<PathBuf> {
+    if c.font.is_empty() && c.sf < 2 && sf_suits(c.look) && has(SF) { return Some(sf_path()) }
     let id = if c.font.is_empty() { suits(c.look)? } else { c.font.as_str() };
     has(id).then(|| path(free(id).unwrap()))
 }

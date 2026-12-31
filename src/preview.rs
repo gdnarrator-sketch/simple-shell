@@ -23,6 +23,15 @@ pub fn sample(cfg: Config, w: f32, h: f32, s: f32) -> (Cx, Pixmap) {
     sys.wifi = Some(Wifi { on: true, ssid: "Home".into(), bars: 3, nets: vec![Net { ssid: "Home".into(), bars: 3, secure: true, connected: true, ..Default::default() }, Net { ssid: "Cafe Guest".into(), bars: 2, secure: false, connected: false, ..Default::default() }], ..Default::default() });
     sys.media = Some(Media { title: "Evening Tides".into(), artist: "The Lanterns".into(), playing: true, pos: 83., len: 214., seek: true, ..Default::default() });
     sys.outputs = vec![("a".into(), "Speakers (Realtek Audio)".into(), true), ("b".into(), "Headphones".into(), false)];
+    {
+        use simple_shell::ears::{Gear, Kind, Pair};
+        let one = |id: &str, name: &str, kind, on, level| Gear { id: id.into(), name: name.into(), kind, on, level, pair: None };
+        let mut b = one("1", "Studio Buds", Kind::Buds, true, Some(80));
+        if std::env::var("SS_WHAT").as_deref() == Ok("over") { b = one("1", "Studio Over-Ear", Kind::Over, true, Some(35)) } else { b.pair = Some(Pair { left: Some((90, false)), right: Some((80, false)), case: Some((100, true)), worn: (true, false) }) }
+        sys.gear = vec![b, one("2", "Quiet Mouse", Kind::Mouse, true, Some(64)), one("3", "Living Room", Kind::Speaker, false, None)];
+        sys.outputs.push(("c".into(), "Headphones (Studio Buds)".into(), false));
+        if !matches!(std::env::var("SS_WHAT").as_deref(), Ok("over" | "buds")) && std::env::var("SS_PAGE").as_deref() != Ok("Bluetooth") { sys.gear.clear(); sys.outputs.pop(); }
+    }
     sys.drives = simple_shell::plat::drives();
     if std::env::var("SS_PAGE").is_ok_and(|p| p == "Storage") {
         sys.drives = vec![simple_shell::sys::Drive { root: "C:\\".into(), name: "Windows".into(), total: 994_660_000_000, free: 463_660_000_000, ..Default::default() }, simple_shell::sys::Drive { root: "E:\\".into(), name: "Camera Card".into(), total: 128_000_000_000, free: 61_000_000_000, out: true }];
@@ -211,6 +220,67 @@ fn bench(pw: f32, ph: f32, s: f32) {
         run(&mut cx, "settings", r(100., 60., 888., 768.), true, &mut |u| { v.draw(u, 888., 768.); });
         let mut v = sysmon::Sysmon::default();
         run(&mut cx, "monitor", r(100., 60., 948., 688.), true, &mut |u| { v.draw(u, 948., 688.); });
+    }
+}
+/// What people feel: a panel that opens, twice, and a page that scrolls. Milliseconds for every frame.
+fn feel(pw: f32, ph: f32, s: f32) {
+    let (w, h) = (pw / s, ph / s);
+    let (mut cx, _) = sample(Config { look: Look::GoldenGate, mode: Mode::Light, ..Default::default() }, w, h, s);
+    if std::env::var_os("SS_WARM").is_some() { let t = std::time::Instant::now(); let mut n = 0; while simple_shell::views::warm(&mut cx, n) { n += 1 } println!("warmed in {n} steps, {:?}", t.elapsed()) }
+    let run = |cx: &mut Cx, name: &str, b: R, own: bool, win: bool, wheel: f32, f: &mut dyn FnMut(&mut Ui, f32)| {
+        if std::env::var("SS_FEEL").is_ok_and(|k| !name.contains(&k)) { return }
+        let (dw, dh) = ((b.w * s).ceil() as u32, (b.h * s).ceil() as u32);
+        let mut c = Canvas::recording(dw, dh, s);
+        let mut dib = vec![0u32; (dw * dh) as usize];
+        let mut m = Mem::default();
+        let bd = cx.wall.clone();
+        if win { c.screen = (b.x * s, b.y * s) } else { c.origin(b.x, b.y) }
+        let mut t = vec![];
+        simple_shell::record::PROF.with(|p| *p.borrow_mut() = Some(Default::default()));
+        for n in 0..14 {
+            let k = if wheel != 0. || win { 1. } else { ((n + 1) as f32 * 0.0167 / 0.14).min(1.) };
+            let i = Input { inside: true, focused: true, mouse: if win { (b.w * 0.6, b.h * 0.5) } else { (b.x + b.w * 0.5, b.y + b.h * 0.5) }, wheel: if n % 3 == 0 && n > 0 { wheel } else { 0. }, ..Default::default() };
+            let t0 = std::time::Instant::now();
+            c.clear();
+            let mut u = Ui::new(&mut c, &i, &mut m, cx, 0.0167, bd.clone());
+            let k = 1. - (1. - k).powi(2);
+            if own { f(&mut u, k) } else { let a = r(b.x, b.y, b.w, b.h); u.melt(k, false, a, &mut |u| f(u, 1.)) }
+            u.finish();
+            let d = c.flush();
+            for b in &d { c.bgra_in(&mut dib, b) }
+            t.push(t0.elapsed().as_secs_f32() * 1000.);
+            cx.icons.pump();
+            cx.cmds.clear();
+        }
+        let l: Vec<String> = t.iter().map(|t| format!("{t:.0}")).collect();
+        let mut pr: Vec<_> = simple_shell::record::PROF.with(|p| p.borrow_mut().take()).unwrap().into_iter().filter(|p| p.1 > 3.).collect();
+        pr.sort_by(|a, b| b.1.total_cmp(&a.1));
+        println!("  {name:<18} {dw:>4}x{dh:<4} {}   {pr:.0?}", l.join(" "));
+    };
+    println!("{pw}x{ph} at {s}");
+    for turn in ["first", "again"] {
+        let mut v = control::Control::open(); let b = v.bounds(&cx);
+        run(&mut cx, &format!("control {turn}"), b, true, false, 0., &mut |u, k| { (v.k, v.leave) = (k, false); v.draw(u) });
+        let it = menubar::app_menus(&cx)[1].1.clone(); let mut v = menu::Menu::new("m:1", it, (120. * s, 30. * s, false), &cx); let b = v.bounds();
+        run(&mut cx, &format!("menu {turn}"), b, false, false, 0., &mut |u, _| v.draw(u));
+        let mut v = spotlight::Spotlight::new(Default::default()); let b = v.bounds(&cx);
+        run(&mut cx, &format!("spotlight {turn}"), b, false, false, 0., &mut |u, _| v.draw(u));
+        let mut v = notify::Notify::default(); let b = v.bounds(&cx);
+        run(&mut cx, &format!("notify {turn}"), b, false, false, 0., &mut |u, _| v.draw(u));
+        let mut v = dock::Dock::default(); let b = dock::Dock::bounds(&cx);
+        run(&mut cx, &format!("dock {turn}"), b, true, false, 0., &mut |u, _| v.draw(u));
+        let mut v = finder::Finder::new("");
+        run(&mut cx, &format!("finder {turn}"), r(100., 90., 1060., 700.), true, true, 0., &mut |u, _| { v.draw(u, 1060., 700.); });
+        let mut v = settings::Settings::new("Appearance");
+        run(&mut cx, &format!("settings {turn}"), r(100., 60., 888., 768.), true, true, 0., &mut |u, _| { v.draw(u, 888., 768.); });
+        run(&mut cx, &format!("  scrolling {turn}"), r(100., 60., 888., 768.), true, true, -1., &mut |u, _| { v.draw(u, 888., 768.); });
+        let few = ["store", "notes"]; let all = ["notes", "reminders", "calendar", "contacts", "weather", "music", "photos", "text", "reader", "voice", "camera", "passwords", "games", "tips", "design", "cut", "video", "drop", "shortcuts", "store"];
+        for k in if std::env::var_os("SS_ALL").is_some() { &all[..] } else { &few[..] }.iter().copied() {
+            let t = std::time::Instant::now(); let Some(mut v) = suite::Suite::new(&mut cx, k, "") else { println!("  no {k}"); continue }; let (x, y) = v.app.size;
+            if t.elapsed().as_millis() > 15 { println!("  {k} takes {:?} to begin", t.elapsed()) }
+            run(&mut cx, &format!("{k} {turn}"), r(100., 60., x, y), true, true, 0., &mut |u, _| { v.draw(u, x, y); });
+            run(&mut cx, "  scrolling", r(100., 60., x, y), true, true, -1., &mut |u, _| { v.draw(u, x, y); });
+        }
     }
 }
 /// Invented networks, so that no real ones end up in a picture
@@ -457,6 +527,23 @@ fn main() {
         let g = |i: usize, d: f32| a.get(i).and_then(|x| x.parse().ok()).unwrap_or(d);
         return bench(g(2, 2560.), g(3, 1440.), g(4, 1.));
     }
+    if a.get(1).map_or(false, |x| x == "feel") {
+        let g = |i: usize, d: f32| a.get(i).and_then(|x| x.parse().ok()).unwrap_or(d);
+        return feel(g(2, 2560.), g(3, 1440.), g(4, 1.));
+    }
+    if a.get(1).map_or(false, |x| x == "heroes") {
+        let (mut cx, _) = sample(Config { look: Look::GoldenGate, ..Default::default() }, 1440., 900., 1.);
+        for n in 0..6 {
+            let (i, mut m, bd) = (Input::default(), Mem::default(), cx.wall.clone());
+            let mut c = Canvas::new(8, 8, 1.);
+            let mut u = Ui::new(&mut c, &i, &mut m, &mut cx, 0.016, bd);
+            let p = suite::store::hero_art(&mut u, n, 1360, 720);
+            let rgb: Vec<u8> = p.data().chunks_exact(4).flat_map(|c| [c[0], c[1], c[2]]).collect();
+            let f = std::fs::File::create(format!("assets/store/hero{n}.jpg")).unwrap();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(f), 86).encode(&rgb, 1360, 720, image::ExtendedColorType::Rgb8).unwrap();
+        }
+        return;
+    }
     if a.get(1).map_or(false, |x| x == "art") {
         return art(a.get(2).map_or("art", |s| s));
     }
@@ -470,8 +557,8 @@ fn main() {
     let (w, h) = (1440., 900.);
     for look in Look::ALL.iter().copied() {
         for mode in [Mode::Light, Mode::Dark] {
-            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "setup12", "setup13", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg", "calc", "calc2", "stranger", "install", "cc", "desk", "store", "clips", "folder", "stage", "zones", "shot", "markup", "press", "press2", "paint", "paint0", "clock1", "clock2", "clock3", "clock4", "clock5", "clock6", "clock7", "clock8", "clock9", "mail1", "mail2", "mail3", "under", "hold", "app", "airs", "spot", "join", "peek", "melt"] {
-                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg" | "calc" | "calc2" | "stranger" | "install" | "cc" | "desk" | "store" | "clips" | "folder" | "stage" | "zones" | "shot" | "markup" | "press" | "press2" | "paint" | "paint0" | "clock1" | "clock2" | "clock3" | "clock4" | "clock5" | "clock6" | "clock7" | "clock8" | "clock9" | "mail1" | "mail2" | "mail3" | "app" | "airs" | "spot" | "join" | "peek" | "melt") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
+            for scene in ["finder", "panels", "settings", "apps", "misc", "monitor", "plugins", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "setup7", "setup0", "icons", "boot0", "boot1", "boot2", "boot3", "boot5", "docs", "custom", "mods", "neon", "orbit", "ask", "perf", "wayf", "live", "hud", "quit", "boot4", "setup8", "setup9", "setup11", "setup12", "setup13", "solo", "guard", "guard2", "warn", "term", "maps", "maps2", "maps3", "page", "news", "diag", "diag2", "convert", "maker", "island", "notch", "space", "clean", "big", "msg", "calc", "calc2", "stranger", "install", "cc", "desk", "store", "clips", "folder", "stage", "zones", "shot", "markup", "press", "press2", "paint", "paint0", "clock1", "clock2", "clock3", "clock4", "clock5", "clock6", "clock7", "clock8", "clock9", "mail1", "mail2", "mail3", "under", "hold", "app", "airs", "ears", "spot", "join", "peek", "melt", "what", "point", "ribbon", "pack", "sky", "dusty"] {
+                if (matches!(scene, "perf" | "wayf" | "live" | "hud" | "quit" | "solo" | "guard" | "guard2" | "warn" | "term" | "maps" | "maps2" | "maps3" | "page" | "news" | "diag" | "diag2" | "convert" | "maker" | "island" | "notch" | "space" | "clean" | "big" | "msg" | "calc" | "calc2" | "stranger" | "install" | "cc" | "desk" | "store" | "clips" | "folder" | "stage" | "zones" | "shot" | "markup" | "press" | "press2" | "paint" | "paint0" | "clock1" | "clock2" | "clock3" | "clock4" | "clock5" | "clock6" | "clock7" | "clock8" | "clock9" | "mail1" | "mail2" | "mail3" | "app" | "airs" | "ears" | "spot" | "join" | "peek" | "melt") || scene.starts_with("setup") || scene.starts_with("boot") || scene == "icons") && only.is_empty() {
                     continue;
                 }
                 let name = format!("{:?}-{:?}-{scene}", look, mode).to_lowercase();
@@ -536,7 +623,7 @@ fn main() {
                         if n != "0" {
                             cx.cfg.drive.on = true;
                             cx.cfg.drive.at = "s3.us-west-004.backblazeb2.com".into();
-                            cx.sys.drive = Stand { phase: if n == "2" { Phase::Asks(212, 460) } else { Phase::Fine }, files: 460, bytes: 7 << 30, pcs: vec!["LAPTOP".into(), "LIVING-ROOM".into()], at: simple_shell::clock::millis() / 1000 - 40, both: vec!["Trip/Plan (from LAPTOP).txt".into()], binned: 12 };
+                            cx.sys.drive = Stand { phase: if n == "2" { Phase::Asks(212, 460) } else { Phase::Fine }, files: 460, bytes: 7 << 30, pcs: vec!["LAPTOP".into(), "LIVING-ROOM".into()], at: simple_shell::clock::millis() / 1000 - 40, both: vec!["Trip/Plan (from LAPTOP).txt".into()], binned: 12, ..Default::default() };
                         }
                     }
                     cx.cfg.res_list = std::env::var_os("SS_LIST").is_some();
@@ -683,11 +770,14 @@ fn main() {
                     let mut f = finder::Finder::new("");
                     win(&mut cx, &mut d, 60., 330., 760., 640., &mut |u| { f.draw(u, 760., 640.); });
                     let mut v = settings::Settings::new("Appearance");
-                    win(&mut cx, &mut d, 640., 180., 807., 892., &mut |u| { v.draw(u, 807., 892.); });
+                    let low = std::env::var("SS_LOW").ok().and_then(|v| v.parse().ok()).unwrap_or(180.);
+                    win(&mut cx, &mut d, 640., low, 807., 892., &mut |u| { v.draw(u, 807., 892.); });
                     let b = dock::Dock::bounds(&cx);
                     let was = std::mem::replace(&mut cx.wall, Backdrop::new(&std::sync::Arc::new(d.clone()), 0., 0., cx.th.blur * s));
                     let mut k = dock::Dock::default();
-                    let p = frames(&mut cx, b, None, &mut Input::default(), |u| k.draw(u));
+                    let over = std::env::var("SS_OVER").ok().and_then(|v| v.parse::<f32>().ok());
+                    let mut at = Input { inside: over.is_some(), mouse: (over.unwrap_or(0.), h - 40.), ..Default::default() };
+                    let p = frames(&mut cx, b, None, &mut at, |u| k.draw(u));
                     put(&mut d, &p, (b.x * s).round(), (b.y * s).round());
                     cx.wall = was;
                     d.save_png(format!("{out}/{name}.png")).unwrap();
@@ -970,6 +1060,68 @@ fn main() {
                         let mut v = desktop::Desktop::default();
                         pop(&mut cx, &mut d, r(0., 0., w, h), &mut idle, &mut |u| v.draw(u));
                     }
+                    "sky" | "dusty" => {
+                        if scene == "dusty" { for (i, p) in cx.cfg.dock_pins.iter().enumerate() { if i % 3 == 1 { cx.sys.unused.insert(p.key.clone(), 70 + i as u16 * 30); } } cx.sys.windows.clear() }
+                        let mut k = dock::Dock::default();
+                        let b = dock::Dock::bounds(&cx);
+                        pop(&mut cx, &mut d.clone(), b, &mut idle, &mut |u| k.draw(u));
+                        // some time goes by first
+                        if scene == "sky" { let mut c = Canvas::new(8, 8, s); for _ in 0..(std::env::var("SS_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(26) * 20) { c.clear(); let bd = cx.wall.clone(); let mut m = Mem::default(); let i = Input::default(); let mut u = Ui::new(&mut c, &i, &mut m, &mut cx, 0.05, bd); k.pass(&mut u, 0.05); } }
+                        let was = std::mem::replace(&mut cx.wall, Backdrop::new(&std::sync::Arc::new(d.clone()), 0., 0., cx.th.blur * s));
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| k.draw(u));
+                        cx.wall = was;
+                    }
+                    "what" => {
+                        use simple_shell::what::Facts;
+                        for (i, f) in [
+                            Facts { id: 1, pid: 4, key: "x".into(), app: "Paper Studio".into(), exe: "C:\\Program Files\\Paper\\paper.exe".into(), title: "Poster.paper – Paper Studio".into(), about: "Paper Studio layout program".into(), maker: Some(Some("Paper Works GmbH".into())), mem: 412 << 20, parts: 3, age: Some(8000), size: Some(1300 << 20), ..Default::default() },
+                            Facts { id: 2, pid: 4, key: "y".into(), app: "Runtime Broker".into(), exe: "C:\\Windows\\System32\\RuntimeBroker.exe".into(), maker: Some(Some("Microsoft Windows".into())), mem: 32 << 20, parts: 5, age: Some(90_000), ..Default::default() },
+                            Facts { id: 3, pid: 4, key: "z".into(), app: "svchost".into(), exe: "C:\\Users\\Alex\\AppData\\Roaming\\svchost.exe".into(), maker: Some(None), mem: 88 << 20, parts: 1, age: Some(300), ..Default::default() },
+                        ].into_iter().enumerate() {
+                            let mut v = simple_shell::views::what::What::new(f, (120. + i as f32 * 420., 200. + i as f32 * 60.));
+                            let b = v.bounds(&cx);
+                            pop(&mut cx, &mut d, b, &mut idle, &mut |u| v.draw(u));
+                        }
+                    }
+                    "point" => {
+                        let mut f = finder::Finder::new("");
+                        win(&mut cx, &mut d, 160., 130., 760., 540., &mut |u| { f.draw(u, 760., 540.); });
+                        let mut v = simple_shell::views::what::Point::new(vec![(1, r(160. + 26., 130. + 26., 708., 488.), "finder".into(), "Finder".into(), String::new())]);
+                        let mut at = Input { inside: true, mouse: (520., 400.), ..Default::default() };
+                        pop(&mut cx, &mut d, r(0., 0., w, h), &mut at, &mut |u| v.draw(u));
+                    }
+                    "ribbon" => {
+                        use simple_shell::ribbon::{Book, Span};
+                        cx.cfg.ribbon = std::env::var("SS_OFF").is_err();
+                        let mut b = Book::default();
+                        let day = simple_shell::views::ribbon::now().div_euclid(86_400) * 86_400;
+                        let l: Vec<(String, String, String)> = cx.cfg.dock_pins.iter().filter(|p| p.key != "settings").map(|p| (p.key.clone(), p.name.clone(), p.path.clone())).collect();
+                        let names = [("", "Trip to the lake – Wayfarer"), ("C:\\Users\\Alex\\Documents\\Budget.xlsx", "Budget.xlsx"), ("", "Inbox"), ("C:\\Users\\Alex\\Documents\\Essay on tea.docx", "Essay on tea"), ("", "Notes"), ("", "Weather")];
+                        let mut t = day - 86_400 + 8 * 3600 + 700;
+                        for i in 0..46usize {
+                            let long = [900, 240, 1500, 420, 2300, 160, 700][i * 5 % 7];
+                            let (k, n, e) = &l[(i * i + i / 3) % l.len().min(6)];
+                            let (file, title) = names[(i * i + i / 3) % l.len().min(6)];
+                            b.spans.push(Span { from: t, to: t + long, key: k.clone(), app: n.clone(), exe: e.clone(), title: title.into(), file: file.into() });
+                            t += long + if i % 11 == 9 { 2600 } else { 20 };
+                            if t > day - 1800 { break }
+                        }
+                        let mut v = simple_shell::views::ribbon::Ribbon::new(std::sync::Arc::new(b), Some(day - 86_400 + 13 * 3600));
+                        let q = simple_shell::views::ribbon::Ribbon::bounds(&cx);
+                        pop(&mut cx, &mut d, q, &mut idle, &mut |u| v.draw(u));
+                    }
+                    "pack" => {
+                        use simple_shell::{deskpack::{Desk, Doc}, zones::Seat, views::packing::Packing};
+                        let l: Vec<_> = cx.cfg.dock_pins.iter().take(5).cloned().collect();
+                        let q = [[0., 0., 0.6, 1.], [0.6, 0., 0.4, 0.5], [0.6, 0.5, 0.4, 0.5]];
+                        let seats = q.iter().enumerate().map(|(i, q)| { let p = &l[(i + 1) % l.len()]; Seat { key: p.key.clone(), name: p.name.clone(), path: String::new(), q: *q, full: false } }).collect();
+                        let doc = |n: &str, s: u64| Doc { name: n.into(), size: s, ..Default::default() };
+                        let d1 = Desk { name: "Biology Homework".into(), seats, docs: vec![doc("Cells and how they work.docx", 482_000), doc("Worksheet 4.pdf", 2_300_000), Doc { name: "Biology".into(), folder: true, ..Default::default() }], wall: "wall.jpg".into(), ..Default::default() };
+                        let mut a = Packing::pack(d1.clone(), Some("w.jpg".into()));
+                        let mut b = Packing::open(d1, "x.simpledesk".into(), false);
+                        win(&mut cx, &mut d, 80., 120., Packing::W + 52., Packing::H + 52., &mut |u| { a.draw(u, Packing::W + 52., Packing::H + 52.); });
+                        win(&mut cx, &mut d, 680., 160., Packing::W + 52., Packing::H + 52., &mut |u| { b.draw(u, Packing::W + 52., Packing::H + 52.); });
+                    }
                     "clips" => {
                         use simple_shell::clips as cl;
                         cx.cfg.clips = true;
@@ -1058,6 +1210,11 @@ fn main() {
                         let b = v.bounds(&cx);
                         pop(&mut cx, &mut d, b, &mut idle, &mut |u| v.draw(u));
                     }
+                    "ears" => {
+                        let mut v = ears::Ears::new(w - 200.);
+                        let b = v.bounds(&cx);
+                        pop(&mut cx, &mut d, b, &mut idle, &mut |u| v.draw(u));
+                    }
                     "peek" => {
                         let mut l = vec![];
                         for (i, (a, b)) in [(0xf5f6f8, 0x3478f6), (0x1f2430, 0x7ad0ff), (0xfff4dc, 0xe08a1e)].into_iter().enumerate() {
@@ -1068,6 +1225,7 @@ fn main() {
                             for n in 0..3 { c.circle(14. + n as f32 * 13., 15., 4.5, [rgb(0xff5f57), rgb(0xfebc2e), rgb(0x28c840)][n]) }
                             l.push((i as isize + 1, ["Plans for the garden", "Notes from Tuesday", "Shopping"][i].to_string(), Some(std::sync::Arc::new(c.px))))
                         }
+                        cx.cfg.dock_fan = std::env::var("SS_WHAT").as_deref() == Ok("fan");
                         *peek::OVER.lock().unwrap() = "x".into();
                         let mut v = peek::Peek::new(&cx, "x", (w * 0.47, h - 96.), l);
                         let b = v.bounds(&cx);
@@ -1278,6 +1436,7 @@ fn main() {
                     mb.open = Some("m:1".into())
                 }
                 if scene == "airs" { mb.open = Some("s:wifi".into()) }
+                if scene == "ears" { mb.open = Some("s:ears".into()) }
                 pop(&mut cx, &mut d, bar, &mut idle, &mut |u| mb.draw(u, w));
                 if matches!(scene, "island" | "notch") {
                     islands(&mut cx, &mut d, scene == "notch", &pop)
@@ -1289,7 +1448,7 @@ fn main() {
                 let mut dk = dock::Dock::default();
                 let b = dock::Dock::bounds(&cx);
                 let mut i = Input { inside: scene != "apps", mouse: (w * 0.47, h - 30.), ..Default::default() };
-                pop(&mut cx, &mut d, b, &mut i, &mut |u| dk.draw(u));
+                if !matches!(scene, "sky" | "dusty") { pop(&mut cx, &mut d, b, &mut i, &mut |u| dk.draw(u)); }
                 d.save_png(format!("{out}/{name}.png")).unwrap();
                 println!("{name}");
             }

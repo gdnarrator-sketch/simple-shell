@@ -394,3 +394,38 @@ mod parts {
         assert!(super::eject("C:\\").is_err(), "the system's own drive stays")
     }
 }
+/// The documents an app has opened lately, as Windows keeps them for it: name and place.
+pub fn docs_of(path: &str, key: &str) -> Vec<(String, String)> {
+    com();
+    // Windows knows apps by the name they have in its own list
+    let id = path.strip_prefix("shell:AppsFolder\\").unwrap_or(key);
+    if id.is_empty() { return vec![] }
+    let read = |kind| -> Result<Vec<(String, String)>> {
+        unsafe {
+            let l: IApplicationDocumentLists = CoCreateInstance(&ApplicationDocumentLists, None, CLSCTX_INPROC_SERVER)?;
+            l.SetAppID(&hs(id))?;
+            let a: Common::IObjectArray = l.GetList(kind, 12)?;
+            let mut v = vec![];
+            for i in 0..a.GetCount()? {
+                let Ok(x) = a.GetAt::<IShellItem>(i) else { continue };
+                let get = |n| x.GetDisplayName(n).ok().map(|p| { let s = p.to_string().unwrap_or_default(); CoTaskMemFree(Some(p.0 as *const _)); s });
+                let (Some(name), Some(at)) = (get(SIGDN_NORMALDISPLAY), get(SIGDN_FILESYSPATH)) else { continue };
+                // one on a drive that sleeps or a server that is gone isn't asked for: that could take long
+                if !at.starts_with("\\\\") && !std::path::Path::new(&at).exists() { continue }
+                v.push((name, at))
+            }
+            Ok(v)
+        }
+    };
+    let mut l = read(ADLT_RECENT).unwrap_or_default();
+    if l.is_empty() { l = read(ADLT_FREQUENT).unwrap_or_default() }
+    l
+}
+/// Opens a document with one program.
+pub fn open_with(exe: &str, doc: &str) {
+    com();
+    let arg = hs(&format!("\"{}\"", doc.replace('"', "")));
+    let r = unsafe { ShellExecuteW(None, w!("open"), &hs(exe), &arg, None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL) };
+    // the program may have moved: whatever opens such files does it then
+    if r.0 as isize <= 32 { let _ = unsafe { ShellExecuteW(None, w!("open"), &hs(doc), None, None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL) }; }
+}

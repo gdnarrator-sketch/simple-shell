@@ -2,7 +2,7 @@
 use super::{apps, Upd};
 use crate::sys::*;
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering::*};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicIsize, AtomicU32, AtomicU64, Ordering::*};
 use std::sync::{Arc, Mutex, OnceLock};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -32,6 +32,8 @@ pub static GRABS: AtomicBool = AtomicBool::new(false);
 pub static MISSION: AtomicBool = AtomicBool::new(false);
 /// Print Screen is ours
 pub static SHOTS: AtomicBool = AtomicBool::new(false);
+/// The Windows key and the question mark are ours
+pub static WHAT: AtomicBool = AtomicBool::new(false);
 pub static OSD: AtomicBool = AtomicBool::new(true);
 static SWITCHING: AtomicBool = AtomicBool::new(false);
 static TX: OnceLock<super::Tx> = OnceLock::new();
@@ -75,6 +77,9 @@ pub enum Combo {
     Desktop,
     Snap(u8),
     Clips,
+    /// What is under the pointer?
+    What,
+    Ribbon,
     Shot,
     /// The desktop beside this one, a new one, and away with this one
     Desk(i8),
@@ -171,6 +176,14 @@ fn refresh() {
             s.last = Some(n)
         }
     })
+}
+/// The key that types a question mark.
+fn questions() -> u8 {
+    static K: AtomicU8 = AtomicU8::new(0);
+    match K.load(Relaxed) {
+        0 => { let k = match unsafe { VkKeyScanW(b'?' as u16) } { -1 => 0xBF, k => k as u8 }; K.store(k, Relaxed); k }
+        k => k,
+    }
 }
 unsafe extern "system" fn on_event(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, _: i32, _: u32, _: u32) {
     if obj != 0 || h.is_invalid() {
@@ -414,8 +427,14 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         hot(Hot::SwitchEnd);
         return pass();
     }
-    if !KEYS_ON.load(Relaxed) || GAME.load(Relaxed) {
+    if !KEYS_ON.load(Relaxed) {
         WIN.store(false, Relaxed);
+        return pass();
+    }
+    // in full screen every key belongs to the app, but for the Windows key by itself. Were it left to Windows too, its
+    // Start would come up, take the app out of full screen, be shut again by us, and so on
+    if GAME.load(Relaxed) && !matches!(vk, VK_LWIN | VK_RWIN) {
+        if down { ALONE.store(false, Relaxed) }
         return pass();
     }
     // once for each press: holding the keys mustn't close everything that is open
@@ -480,6 +499,11 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                 return eat;
             }
         }
+        // the question mark needs Shift on most keyboards, so it counts with and without
+        if COMBOS.load(Relaxed) && WHAT.load(Relaxed) && !ctrl && k.flags.0 & LLKHF_ALTDOWN.0 == 0 && k.vkCode as u8 == questions() {
+            if down { mask(); hot(Hot::Combo(Combo::What)) }
+            return eat
+        }
         let free = !ctrl && unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) } >= 0 && k.flags.0 & LLKHF_ALTDOWN.0 == 0;
         if COMBOS.load(Relaxed) && free {
             let c = match k.vkCode as u8 {
@@ -490,6 +514,7 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                 b'I' => Some(Combo::Settings),
                 b'X' => Some(Combo::Power),
                 b'V' => Some(Combo::Clips),
+                b'J' => Some(Combo::Ribbon),
                 b'D' | b'M' => Some(Combo::Desktop),
                 0x25..=0x28 => Some(Combo::Snap(k.vkCode as u8 - 0x25)),
                 _ => None,
@@ -557,6 +582,16 @@ pub fn listen_again() {
     keyboard()
 }
 /// Whether the app in front fills the screen for real, asked right now.
+/// Whether this window fills the whole screen without a frame.
+pub fn fills(h: HWND) -> bool { full(h, &apps::class(h)) && !unsafe { IsIconic(h) }.as_bool() }
+/// Whether it covers all of the screen it is on, whichever that is.
+pub fn covers_monitor(h: HWND) -> bool {
+    unsafe {
+        let mut i = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let mut r = RECT::default();
+        GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() && GetWindowRect(h, &mut r).is_ok() && covers(rect(r), rect(i.rcMonitor)) && !IsZoomed(h).as_bool() && IsWindowVisible(h).as_bool()
+    }
+}
 pub fn full_now() -> bool {
     let h = unsafe { GetForegroundWindow() };
     full(h, &apps::class(h))

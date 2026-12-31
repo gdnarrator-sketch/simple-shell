@@ -397,6 +397,7 @@ impl Canvas {
         c.ox = self.ox + a[0] as f32;
         c.oy = self.oy + a[1] as f32;
         c.screen = self.screen;
+        c.quick = self.quick;
         let mut i = self.first(ops, a);
         // end of the innermost layer that must be drawn whole
         let mut whole = 0;

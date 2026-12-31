@@ -146,6 +146,8 @@ pub struct Sys {
     pub brightness: Option<f32>,
     pub wifi: Option<Wifi>,
     pub bluetooth: Option<bool>,
+    /// What belongs to this PC over Bluetooth
+    pub gear: Vec<crate::ears::Gear>,
     pub battery: Option<(u8, bool)>,
     pub online: bool,
     pub media: Option<Media>,
@@ -170,6 +172,12 @@ pub struct Sys {
     pub active_app: String,
     #[serde(skip)]
     pub active_menu: Vec<Item>,
+    /// Days since an app in the Dock was last opened
+    pub unused: std::collections::HashMap<String, u16>,
+    /// An app in full screen lies behind the bar, not the wallpaper
+    pub covered: bool,
+    /// A window lies where the bar is
+    pub under_bar: bool,
     pub cpu: f32,
     pub mem: f32,
     pub drives: Vec<Drive>,
@@ -437,6 +445,8 @@ pub enum Popup {
     Clips,
     /// The networks around here, under the sign in the bar that ends there
     Networks(f32),
+    /// Headphones, under their sign in the bar
+    Ears(f32),
     /// A folder in the Dock, above this point
     Folder(String, (f32, f32)),
 }
@@ -448,6 +458,8 @@ pub enum Cmd {
     Brightness(f32),
     Wifi(bool),
     Bluetooth(bool),
+    /// Connects one of the PC's Bluetooth things, or lets it go
+    Gear(String, bool),
     PlayPause,
     /// Goes to a second of the song
     Seek(f32),
@@ -722,10 +734,10 @@ pub struct StartApp {
 }
 /// The apps that come with SimpleOS, besides the file manager, Settings and System Monitor.
 /// What comes with SimpleOS and is always as new as SimpleOS itself.
-pub const CORE: &[&str] = &["finder", "settings", "isender", "maps", "terminal", "sysmon", "space", "maker", "docs", "calc", "clock", "mail", "press", "paint", "themestore", "notes", "reminders", "calendar", "contacts", "weather", "text", "shortcuts", "music", "photos", "reader", "passwords", "voice", "camera", "games", "tips", "design", "cut", "store", "video"];
+pub const CORE: &[&str] = &["finder", "settings", "isender", "maps", "terminal", "sysmon", "space", "maker", "docs", "calc", "clock", "mail", "press", "paint", "themestore", "notes", "reminders", "calendar", "contacts", "weather", "text", "shortcuts", "music", "photos", "reader", "passwords", "voice", "camera", "games", "tips", "design", "cut", "store", "video", "drop"];
 /// Ours that are only there once somebody got them from the App Store.
 pub const EXTRAS: &[&str] = &["design", "cut"];
-pub const APPS: &[(&str, &str)] = &[("terminal", "Terminal"), ("maps", "Maps"), ("space", "Disk Map"), ("clock", "Clock"), ("mail", "Mail"), ("press", "News"), ("paint", "Simple Paint"), ("isender", "iSender"), ("calc", "Calculator"), ("shortcuts", "Shortcuts"), ("notes", "Notes"), ("reminders", "Reminders"), ("calendar", "Calendar"), ("contacts", "Contacts"), ("weather", "Weather"), ("text", "Text Editor"), ("music", "Music"), ("photos", "Photos"), ("reader", "Reader"), ("passwords", "Passwords"), ("voice", "Recorder"), ("camera", "Camera"), ("games", "Games"), ("tips", "Tips"), ("design", "Simple Design"), ("cut", "Simple Cut Professional"), ("store", "App Store"), ("video", "Simple Player"), ("themestore", "Theme Store")];
+pub const APPS: &[(&str, &str)] = &[("terminal", "Terminal"), ("maps", "Maps"), ("space", "Disk Map"), ("clock", "Clock"), ("mail", "Mail"), ("press", "News"), ("paint", "Simple Paint"), ("isender", "iSender"), ("calc", "Calculator"), ("shortcuts", "Shortcuts"), ("notes", "Notes"), ("reminders", "Reminders"), ("calendar", "Calendar"), ("contacts", "Contacts"), ("weather", "Weather"), ("text", "Text Editor"), ("music", "Music"), ("photos", "Photos"), ("reader", "Reader"), ("passwords", "Passwords"), ("voice", "Recorder"), ("camera", "Camera"), ("games", "Games"), ("tips", "Tips"), ("design", "Simple Design"), ("cut", "Simple Cut Professional"), ("store", "App Store"), ("video", "Simple Player"), ("drop", "Simple Drop"), ("themestore", "Theme Store")];
 /// The serial number in what a computer's firmware says about it (SMBIOS): the fourth text of the block about the system.
 pub fn serial(mut b: &[u8]) -> Option<String> {
     while b.len() > 4 {

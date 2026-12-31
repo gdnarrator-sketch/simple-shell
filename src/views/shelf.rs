@@ -227,6 +227,8 @@ impl Finder {
         let l: Vec<String> = self.picked().into_iter().filter(|e| !e.dir).map(|e| e.path).collect();
         let mut v = vec![];
         if let Some(p) = l.first() { v.push(Item::new("Mail…", Cmd::App("mail-with".into(), p.clone())).i("mail")) }
+        let all: Vec<String> = self.picked().into_iter().map(|e| e.path).collect();
+        if !all.is_empty() { v.push(Item::new("Simple Drop…", Cmd::App("drop".into(), format!("files:{}", all.join("|")))).i("send")) }
         v.push(Item::new("Copy", Cmd::FinderAct("copy".into())).i("copy"));
         v.push(Item::new("Copy as Pathname", Cmd::FinderAct("copypath".into())).i("clipboard"));
         v.push(Item::new("Compress", Cmd::FinderAct("compress".into())).i("package"));

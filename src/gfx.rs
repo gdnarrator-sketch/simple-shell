@@ -264,6 +264,8 @@ fn elder(kin: u8, w: u16) -> Option<Face> {
     Face::load(d, i, None)
 }
 /// A system-installed SF Pro is used when somebody has one; otherwise the bundled Inter.
+/// Whether SF Pro is in the system itself.
+pub fn has_sf() -> bool { !std::ptr::eq(own_main(), INTER) }
 fn own_main() -> &'static [u8] {
     static M: std::sync::OnceLock<&'static [u8]> = std::sync::OnceLock::new();
     M.get_or_init(|| sf_candidates().iter().find_map(|p| map_font(p).filter(|d| rustybuzz::Face::from_slice(d, 0).is_some())).unwrap_or(INTER))
@@ -708,6 +710,31 @@ impl Backdrop {
         }
         o
     }
+    /// Only red, green or blue of it.
+    #[inline]
+    fn one(&self, px: &[[f32; 3]], sx: f32, sy: f32, c: usize) -> f32 {
+        let fx = ((sx - self.x) / self.ds - 0.5).clamp(0., self.w as f32 - 1.001);
+        let fy = ((sy - self.y) / self.ds - 0.5).clamp(0., self.h as f32 - 1.001);
+        let (x, y) = (fx as usize, fy as usize);
+        let (u, v) = (fx - x as f32, fy - y as f32);
+        let (x1, a, b) = ((x + 1).min(self.w - 1), &px[y * self.w..], &px[(y + 1).min(self.h - 1) * self.w..]);
+        let (t, l) = (a[x][c] + (a[x1][c] - a[x][c]) * u, b[x][c] + (b[x1][c] - b[x][c]) * u);
+        t + (l - t) * v
+    }
+    #[inline]
+    fn clear_one(&self, sx: f32, sy: f32, c: usize) -> f32 {
+        let Some((p, k)) = &self.full else { return self.one(&self.px, sx, sy, c) };
+        let (w, h) = (p.width() as usize, p.height() as usize);
+        let fx = ((sx - self.x) / k - 0.5).clamp(0., w as f32 - 1.001);
+        let fy = ((sy - self.y) / k - 0.5).clamp(0., h as f32 - 1.001);
+        let (x, y) = (fx as usize, fy as usize);
+        let (u, v) = (fx - x as f32, fy - y as f32);
+        let (x1, d) = ((x + 1).min(w - 1), p.data());
+        let (a, b) = (y * w, (y + 1).min(h - 1) * w);
+        let at = |i: usize| d[i * 4 + c] as f32;
+        let (t, l) = (at(a + x) + (at(a + x1) - at(a + x)) * u, at(b + x) + (at(b + x1) - at(b + x)) * u);
+        t + (l - t) * v
+    }
     /// Mean luminance (0..1) under a screen rectangle; used to pick legible menu bar text.
     pub fn luma(&self, x: f32, y: f32, w: f32, h: f32) -> f32 {
         let mut s = 0.;
@@ -911,7 +938,12 @@ impl Lens {
         let far = q * 0.085 * self.side;
         if far > 0.6 {
             let (a, z) = (q - far, q + far);
-            let pick = |q: f32, i: usize| { let p = (sx - nx * q, sy - ny * q); let (n, f) = (bd.near(p.0, p.1)[i], if b.w < 0.5 { bd.clear(p.0, p.1)[i] } else { bd.sample(p.0, p.1)[i] }); if b.w < 0.5 { f + (n - f) * (b.w * 2.) } else { n + (f - n) * (b.w * 2. - 1.).min(1.) } };
+            let (mid, w) = (if bd.mid.is_empty() { &bd.px } else { &bd.mid }, b.w);
+            let pick = |q: f32, i: usize| {
+                let p = (sx - nx * q, sy - ny * q);
+                let n = bd.one(mid, p.0, p.1, i);
+                if w < 0.5 { let c = bd.clear_one(p.0, p.1, i); c + (n - c) * (w * 2.) } else { n + (bd.one(&bd.px, p.0, p.1, i) - n) * (w * 2. - 1.).min(1.) }
+            };
             (c[0], c[2]) = (pick(a, 0), pick(z, 2))
         }
         let l = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
@@ -940,6 +972,121 @@ impl Lens {
         c
     }
 }
+/// One color of a row, spread out so that several pixels are worked on at once.
+#[derive(Default)]
+struct Row { a: [Vec<f32>; 3], b: [Vec<f32>; 3], g: [Vec<f32>; 3], t: Vec<f32>, i: Vec<u32> }
+thread_local!(static ROW: RefCell<Row> = RefCell::new(Row::default()));
+impl Backdrop {
+    /// `clear` for a whole row, from the canvas pixel whose screen place is (`sx`, `sy`) on.
+    fn clear_row(&self, sx: f32, sy: f32, n: usize, only: usize, out: &mut [Vec<f32>; 3], t: &mut Vec<f32>, at: &mut Vec<u32>) {
+        let Some((p, k)) = &self.full else { return self.small_row(&self.px, sx, sy, n, only, out, t, at) };
+        let (w, h) = (p.width() as usize, p.height() as usize);
+        let d = p.data();
+        let fx = (sx - self.x) / k - 0.5;
+        let fy = ((sy - self.y) / k - 0.5).clamp(0., h as f32 - 1.001);
+        for (c, o) in out.iter_mut().enumerate() { if only > 2 || only == c { o.resize(n, 0.) } }
+        let y = fy as usize;
+        let v = fy - y as f32;
+        let (l0, l1) = (&d[y * w * 4..][..w * 4], &d[(y + 1).min(h - 1) * w * 4..][..w * 4]);
+        // nearly always the picture is as large as the screen, and pixels lie on pixels
+        let straight = *k == 1. && fx > -1e-3 && (fx - fx.round()).abs() < 1e-3 && fx.round() as usize + n < w;
+        for (c, out) in out.iter_mut().enumerate() {
+            if only < 3 && only != c { continue }
+            if straight {
+                let x = fx.round() as usize * 4;
+                let (a, b) = (&l0[x..x + n * 4], &l1[x..x + n * 4]);
+                if v < 1e-3 { for (o, a) in out[..n].iter_mut().zip(a.chunks_exact(4)) { *o = a[c] as f32 } }
+                else { for ((o, a), b) in out[..n].iter_mut().zip(a.chunks_exact(4)).zip(b.chunks_exact(4)) { *o = a[c] as f32 + (b[c] as f32 - a[c] as f32) * v } }
+                continue
+            }
+            for (i, o) in out[..n].iter_mut().enumerate() {
+                let f = (fx + i as f32 / k).clamp(0., w as f32 - 1.001);
+                let x = f as usize;
+                let (u, x1) = (f - x as f32, (x + 1).min(w - 1));
+                let a = l0[x * 4 + c] as f32 * (1. - u) + l0[x1 * 4 + c] as f32 * u;
+                let b = l1[x * 4 + c] as f32 * (1. - u) + l1[x1 * 4 + c] as f32 * u;
+                *o = a + (b - a) * v
+            }
+        }
+    }
+    /// `sample` or `near` for a whole row.
+    fn small_row(&self, px: &[[f32; 3]], sx: f32, sy: f32, n: usize, only: usize, out: &mut [Vec<f32>; 3], t: &mut Vec<f32>, at: &mut Vec<u32>) {
+        let fy = ((sy - self.y) / self.ds - 0.5).clamp(0., self.h as f32 - 1.001);
+        let y = fy as usize;
+        let v = fy - y as f32;
+        let (l0, l1) = (&px[y * self.w..][..self.w], &px[(y + 1).min(self.h - 1) * self.w..][..self.w]);
+        t.clear();
+        at.clear();
+        let (x0, step, top) = ((sx - self.x) / self.ds - 0.5, 1. / self.ds, self.w as f32 - 1.001);
+        for i in 0..n { let f = (x0 + i as f32 * step).clamp(0., top); at.push(f as u32); t.push(f - (f as u32) as f32) }
+        for (c, o) in out.iter_mut().enumerate() {
+            if only < 3 && only != c { continue }
+            o.clear();
+            // two neighbors serve several pixels
+            let mut had = u32::MAX;
+            let (mut a, mut b) = (0., 0.);
+            o.extend(at.iter().zip(t.iter()).map(|(x, u)| {
+                if *x != had {
+                    had = *x;
+                    let (i, j) = (*x as usize, (*x as usize + 1).min(l0.len() - 1));
+                    (a, b) = (l0[i][c] + (l1[i][c] - l0[i][c]) * v, l0[j][c] + (l1[j][c] - l0[j][c]) * v)
+                }
+                a + (b - a) * u
+            }))
+        }
+    }
+}
+impl Lens {
+    /// `mix` for a row between the rounded corners, where every pixel bends straight up or down by as much.
+    fn row(&self, bd: &Backdrop, bend: &Bend, x: f32, y: f32, out: &mut [PremultipliedColorU8]) {
+        let (sx, sy, n, w) = (x + self.off.0, y + self.off.1, out.len(), bend.w);
+        let mid = if bd.mid.is_empty() { &bd.px } else { &bd.mid };
+        ROW.with(|s| {
+            let Row { a, b, g: glow, t, i } = &mut *s.borrow_mut();
+            // what is seen `q` further in, all colors or one
+            let mut see = |q: f32, only: usize| {
+                let y = sy - bend.n.1 * q;
+                if w >= 0.5 { bd.small_row(mid, sx, y, n, only, a, t, i) } else { bd.clear_row(sx, y, n, only, a, t, i) }
+                if w > 0.002 {
+                    let k = if w < 0.5 { bd.small_row(mid, sx, y, n, only, b, t, i); w * 2. } else { bd.small_row(&bd.px, sx, y, n, only, b, t, i); w * 2. - 1. }.min(1.);
+                    for (c, (a, b)) in a.iter_mut().zip(b.iter()).enumerate() { if only > 2 || only == c { for (a, b) in a[..n].iter_mut().zip(b) { *a += (*b - *a) * k } } }
+                }
+            };
+            let far = bend.q * 0.085 * self.side;
+            if far > 0.6 { see(bend.q - far, 0); see(bend.q, 1); see(bend.q + far, 2) } else { see(bend.q, 3) }
+            let lit = bend.add > 0.003;
+            if lit { bd.small_row(mid, sx, sy + bend.n.1 * 9. * self.k, n, 3, glow, t, i) }
+            let [r, g, b] = a;
+            let (r, g, b) = (&r[..n], &g[..n], &b[..n]);
+            let bright = self.tint[0] * 0.299 + self.tint[1] * 0.587 + self.tint[2] * 0.114 > 127.5;
+            let (up, base) = if self.rim > 0. && self.minds { if bright { (-1. / 255., 1.) } else { (1. / 255., 0.) } } else { (0., -9.) };
+            let (sat, tint, tk0, dim, add) = (self.sat, self.tint, bend.tk, 1. - bend.shade, bend.add);
+            let (gs, ga) = (self.side, 0.46 + 0.24 * self.side);
+            // in small pieces, which the processor does several of at a time
+            let mut buf = [[0f32; 3]; 64];
+            for (p, out) in out.chunks_mut(64).enumerate() {
+                let o = p * 64;
+                let m = out.len();
+                let (r, g, b) = (&r[o..o + m], &g[o..o + m], &b[o..o + m]);
+                for j in 0..m {
+                    let l = r[j] * 0.299 + g[j] * 0.587 + b[j] * 0.114;
+                    let tk = (tk0 + (1. - tk0) * 0.42 * (base + l * up - 0.45).max(0.)).min(1.);
+                    let f = |v: f32, t: f32| { let v = l + (v - l) * sat; (v + (t - v) * tk) * dim };
+                    buf[j] = [f(r[j], tint[0]), f(g[j], tint[1]), f(b[j], tint[2])]
+                }
+                if lit {
+                    let (r, g, b) = (&glow[0][o..o + m], &glow[1][o..o + m], &glow[2][o..o + m]);
+                    for j in 0..m {
+                        let k = 1. + (255. / r[j].max(g[j]).max(b[j]).max(30.) - 1.) * gs;
+                        let f = |v: f32| (255. + (v * k - 255.) * ga) * add;
+                        buf[j] = [buf[j][0] + f(r[j]), buf[j][1] + f(g[j]), buf[j][2] + f(b[j])]
+                    }
+                }
+                for (o, v) in out.iter_mut().zip(&buf) { *o = solid([(v[0].clamp(0., 255.) + 0.5) as u8, (v[1].clamp(0., 255.) + 0.5) as u8, (v[2].clamp(0., 255.) + 0.5) as u8, 255]) }
+            }
+        })
+    }
+}
 /// What the glass does at one distance from its edge.
 #[derive(Clone, Copy)]
 struct Bend {
@@ -956,6 +1103,8 @@ struct Bend {
 pub struct Canvas {
     /// Set while glass comes up
     pub melt: Option<Melt>,
+    /// Something is on its way and will be drawn again at once, so every second row of glass is enough
+    pub quick: bool,
     pub px: Pixmap,
     pub s: f32,
     /// Device-pixel position of this surface on the screen (for backdrops).
@@ -1044,7 +1193,7 @@ fn rnd(v: f32) -> f32 {
 }
 impl Canvas {
     pub fn new(w: u32, h: u32, s: f32) -> Canvas {
-        Canvas { px: Pixmap::new(w.max(1), h.max(1)).unwrap(), s, screen: (0., 0.), ox: 0., oy: 0., rec: None, melt: None, lean: None, stack: vec![] }
+        Canvas { px: Pixmap::new(w.max(1), h.max(1)).unwrap(), s, screen: (0., 0.), ox: 0., oy: 0., rec: None, melt: None, quick: false, lean: None, stack: vec![] }
     }
     /// Copies the picture out as BGRA.
     pub fn bgra(&self, dst: &mut [u32]) {
@@ -1060,6 +1209,7 @@ impl Canvas {
         }
     }
     pub fn clear(&mut self) {
+        self.quick = false;
         if self.rec.is_some() {
             return self.begin();
         }
@@ -1379,6 +1529,54 @@ impl Canvas {
         l.len() as f32 * lh
     }
 
+    /// How dark a shadow is around `o`, row by row; nothing below the shape itself.
+    fn shade(&self, o: R, rad: f32, srad: f32, sg: f32, ext: f32, dy: f32, lut: &[f32]) -> Vec<(u16, u16, Vec<u8>)> {
+        let _ = ext;
+        let (w, h) = (self.px.width() as usize, self.px.height() as usize);
+        let (hw, hh) = (o.w / 2., o.h / 2.);
+        let (cx, cy) = (o.x + hw - self.ox, o.y + hh - self.oy);
+        let mut all: Vec<(u16, u16, Vec<u8>)> = vec![(0, 0, vec![]); h];
+        bands(&mut all, 1, w / 2, |y, out| {
+            let py = y as f32 + 0.5 - cy;
+            // columns that lie well inside the shape, which casts nothing on itself
+            let deep = hh - py.abs();
+            let gap = if deep > rad.max(1.) { hw - 1. } else if deep > rad.max(2.) * 0.35 { hw - rad.max(1.) } else { -1. };
+            let (ga, gb) = if gap > 1. { ((cx - gap).ceil() as usize + 1, ((cx + gap) as usize).saturating_sub(1)) } else { (w, w) };
+            let mut v = Vec::with_capacity(w - (gb.max(ga) - ga).min(w));
+            for x in (0..ga.min(w)).chain(gb.max(ga).min(w)..w) {
+                let px = x as f32 + 0.5 - cx;
+                let inside = (-sdf(px, py, hw, hh, rad) + 0.5).clamp(0., 1.);
+                v.push(if inside < 1. {
+                    let t = ((sdf(px, py - dy, hw, hh, srad) / sg / 2.6 + 1.) * 128.).clamp(0., 256.);
+                    (lut[t as usize] * (1. - inside) * 255. + 0.5) as u8
+                } else { 0 })
+            }
+            out[0] = (ga.min(w) as u16, gb.max(ga).min(w) as u16, v)
+        });
+        all
+    }
+    fn lay_shade(&mut self, m: &[(u16, u16, Vec<u8>)], w: usize, h: usize, x: i32, y: i32, col: Col) {
+        let (pw, ph) = (self.px.width() as i32, self.px.height() as i32);
+        let (y0, y1) = (y.max(0), (y + h as i32).min(ph));
+        if y0 >= y1 || x >= pw || x + w as i32 <= 0 { return }
+        let (ca, c) = (col.3 as u32, [col.0 as u32, col.1 as u32, col.2 as u32]);
+        let data: &mut [[u8; 4]] = self.px.data_mut().as_chunks_mut().0;
+        bands(&mut data[(y0 * pw) as usize..(y1 * pw) as usize], pw as usize, w / 6, |row, d| {
+            let (a, b, v) = &m[(y0 - y) as usize + row];
+            for (from, v) in [(0, &v[..*a as usize]), (*b as i32, &v[*a as usize..])] {
+                let x0 = x + from;
+                let (i, e) = ((-x0).max(0), (pw - x0).min(v.len() as i32));
+                if i >= e { continue }
+                for (d, v) in d[(x0 + i) as usize..(x0 + e) as usize].iter_mut().zip(&v[i as usize..e as usize]) {
+                    let a = (*v as u32 * ca + 127) / 255;
+                    if a == 0 { continue }
+                    let k = 255 - a;
+                    for (d, c) in d[..3].iter_mut().zip(c) { *d = ((c * a + *d as u32 * k + 127) / 255) as u8 }
+                    d[3] = (a + (d[3] as u32 * k + 127) / 255) as u8
+                }
+            }
+        })
+    }
     /// Soft drop shadow drawn only outside the shape, so translucent shapes stay clean.
     pub fn shadow(&mut self, q: R, rad: f32, blur: f32, dy: f32, col: Col) {
         if self.rec.is_some() {
@@ -1405,6 +1603,20 @@ impl Canvas {
         let safe = rad.max(2.) * 0.35;
         if x1 <= x0 || y1 <= y0 {
             return;
+        }
+        // a large one is the same in every frame while its panel comes up, so its shape is kept
+        if (o.w * o.h) > 5_000. && o.w * o.h < 6e6 && !SLOW.load(std::sync::atomic::Ordering::Relaxed) {
+            let (fx, fy) = ((o.x - ext).floor(), (o.y - ext + dy).floor());
+            let key = [o.w, o.h, rad, sg, dy, o.x - fx, o.y - fy].map(f32::to_bits);
+            let map = SHADES.with(|s| s.borrow().iter().find(|m| m.0 == key).cloned()).unwrap_or_else(|| {
+                let (w, h) = ((o.w + 2. * ext) as usize + 3, (o.h + 2. * ext + dy.abs()) as usize + 3);
+                let mut c = Canvas::new(w as u32, h as u32, 1.);
+                (c.ox, c.oy) = (fx, fy);
+                let m = (key, w, h, Arc::new(c.shade(o, rad, srad, sg, ext, dy, &lut)));
+                SHADES.with(|s| { let mut s = s.borrow_mut(); if s.len() > 39 { s.remove(0); } s.push(m.clone()) });
+                m
+            });
+            return self.lay_shade(&map.3, map.1, map.2, fx as i32, fy as i32, col)
         }
         let data = self.px.pixels_mut();
         bands(&mut data[(y0 * pw) as usize..(y1 * pw) as usize], pw as usize, (x1 - x0) as usize / 3, |row, data| {
@@ -1511,41 +1723,56 @@ impl Canvas {
         #[cfg(windows)]
         let t0 = (gpu.is_none() && p.lens > 0.).then(std::time::Instant::now);
         let data = self.px.pixels_mut();
-        bands(&mut data[(by0 * pw) as usize..(by1 * pw) as usize], pw as usize, mw as usize, |row, data| {
-            let y = (by0 + row as i32) as f32 + 0.5;
-            // along the straight part of an edge every pixel of a row bends the same way
-            let span = p.straight();
-            let ready = strip.map(|s| &s.px[row * (s.room.1 - s.room.0) as usize..][..(s.room.1 - s.room.0) as usize]);
-            let same = (gpu.is_none() && ready.is_none() && span > 0.).then(|| p.at(p.cx, y));
-            for i in 0..mw as usize {
-                let at = row * mw as usize + i;
-                let cov = md[at];
-                if cov == 0 {
-                    continue;
-                }
-                let x = bx0 as usize + i;
-                if let Some(s) = ready.filter(|_| x as i32 >= sa && (x as i32) < sb) {
-                    let v = s[(x as i32 + to - strip.unwrap().room.0) as usize];
-                    data[x] = if cov == 255 { PremultipliedColorU8::from_rgba(v[0], v[1], v[2], 255).unwrap() } else { over(data[x], Col(v[0], v[1], v[2], 255), cov as f32 / 255.) };
-                    continue;
-                }
-                let c = match gpu {
-                    Some(g) => {
-                        let v = g[at].to_le_bytes();
-                        Col(v[0], v[1], v[2], 255)
+        let (quick, mw) = (self.quick && gpu.is_none(), mw as usize);
+        let left = bx0 as usize;
+        thread_local!(static LINE: RefCell<(usize, Vec<PremultipliedColorU8>)> = const { RefCell::new((usize::MAX, vec![])) });
+        let turn = TURN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) << 20;
+        bands(&mut data[(by0 * pw) as usize..(by1 * pw) as usize], pw as usize, mw, |row, data| {
+            let cov = &md[row * mw..][..mw];
+            let data = &mut data[left..left + mw];
+            LINE.with(|l| {
+                let (had, line) = &mut *l.borrow_mut();
+                // while it swells up, two rows share their colors: nobody can see that in a tenth of a second
+                if !(quick && row % 2 == 1 && *had == turn + row - 1) {
+                    let next = if quick && row + 1 < mh as usize { &md[(row + 1) * mw..][..mw] } else { cov };
+                    line.resize(mw.max(line.len()), PremultipliedColorU8::TRANSPARENT);
+                    *had = turn + row;
+                    let line = &mut line[..mw];
+                    let y = (by0 + row as i32) as f32 + 0.5;
+                    // along the straight part of an edge every pixel of a row bends the same way
+                    let span = p.straight();
+                    let ready = strip.map(|s| &s.px[row * (s.room.1 - s.room.0) as usize..][..(s.room.1 - s.room.0) as usize]);
+                    let same = (gpu.is_none() && ready.is_none() && span > 0.).then(|| p.at(p.cx, y));
+                    let (mut ca, mut cb) = (0, 0);
+                    if let Some(b) = same.as_ref().filter(|_| span > 12.) {
+                        (ca, cb) = ((((p.cx - span).ceil() as i32 + 1).max(bx0) - bx0) as usize, ((p.cx + span).floor() as i32 - 1).min(bx1).max(bx0) as usize - left);
+                        if cb <= ca { (ca, cb) = (0, 0) } else { p.row(bd, b, (left + ca) as f32 + 0.5, y, &mut line[ca..cb]) }
                     }
-                    None => {
-                        let x = x as f32 + 0.5;
-                        let b = match &same {
-                            Some(b) if (x - p.cx).abs() < span => *b,
-                            _ => p.at(x, y),
-                        };
-                        let c = p.mix(bd, &b, x, y);
-                        Col((c[0] + 0.5) as u8, (c[1] + 0.5) as u8, (c[2] + 0.5) as u8, 255)
+                    let mut i = 0;
+                    while i < mw {
+                        if i == ca && cb > ca { i = cb; continue }
+                        let at = i;
+                        i += 1;
+                        if cov[at] == 0 && next[at] == 0 { continue }
+                        let x = left + at;
+                        line[at] = if let Some(s) = ready.filter(|_| x as i32 >= sa && (x as i32) < sb) {
+                            let v = s[(x as i32 + to - strip.unwrap().room.0) as usize];
+                            solid([v[0], v[1], v[2], 255])
+                        } else if let Some(g) = gpu {
+                            let v = g[row * mw + at].to_le_bytes();
+                            solid([v[0], v[1], v[2], 255])
+                        } else {
+                            let x = x as f32 + 0.5;
+                            let b = match &same { Some(b) if (x - p.cx).abs() < span => *b, _ => p.at(x, y) };
+                            let c = p.mix(bd, &b, x, y);
+                            solid([(c[0] + 0.5) as u8, (c[1] + 0.5) as u8, (c[2] + 0.5) as u8, 255])
+                        }
                     }
-                };
-                data[x] = over(data[x], c, cov as f32 / 255.);
-            }
+                }
+                for ((d, c), l) in data.iter_mut().zip(cov).zip(&line[..mw]) {
+                    if *c == 255 { *d = *l } else if *c > 0 { *d = over(*d, Col(l.red(), l.green(), l.blue(), 255), *c as f32 / 255.) }
+                }
+            })
         });
         STRIPS.with(|s| s.replace(strips));
         #[cfg(windows)]
@@ -1653,10 +1880,12 @@ impl Canvas {
                 let tint = [g.tint.0 as f32, g.tint.1 as f32, g.tint.2 as f32];
                 // a bright line one point wide, and light from above fading into the label
                 let rim = glossy * (0.95 * (1.3 - e).clamp(0., 1.) * if ta > 0.5 && g.tint.luma() < 0.5 { 0.34 } else { 1. } + (0.34 * (-e / 3.5).exp()) * (0.35 - 0.65 * n.1).max(0.15));
+                // the light on the rim has a touch of the color beside the label
+                let glow = if e < 3. && g.rim > 0. { let o = bd.near(x + sx + n.0 * 9. * k, y + sy + n.1 * 9. * k); let m = o[0].max(o[1]).max(o[2]).max(24.); let gray = o[0].min(o[1]).min(o[2]); let s = ((m - gray) / m * 0.55).min(0.45); [0, 1, 2].map(|i| 255. * (1. - s) + o[i] / m * 255. * s) } else { [255.; 3] };
                 let v: [u8; 3] = std::array::from_fn(|i| {
                     let v = l + (c[i] - l) * g.sat;
                     let v = v + (tint[i] - v) * ta;
-                    (v + (255. - v) * rim.min(1.) + 0.5).clamp(0., 255.) as u8
+                    (v + (glow[i] - v) * rim.min(1.) + 0.5).clamp(0., 255.) as u8
                 });
                 *at = over(*at, Col(v[0], v[1], v[2], 255), cov)
             }
@@ -1706,7 +1935,7 @@ impl Canvas {
             x1 = x1.min(self.px.width() as i32);
             y1 = y1.min(self.px.height() as i32);
         }
-        let np = Pixmap::new((x1 - x).clamp(1, 8192) as u32, (y1 - y).clamp(1, 8192) as u32).unwrap();
+        let np = pooled((x1 - x).clamp(1, 8192) as u32, (y1 - y).clamp(1, 8192) as u32);
         let old = std::mem::replace(&mut self.px, np);
         self.stack.push((old, self.ox, self.oy, x, y, alpha));
         self.ox += x as f32;
@@ -1720,8 +1949,8 @@ impl Canvas {
             let l = std::mem::replace(&mut self.px, old);
             self.ox = ox;
             self.oy = oy;
-            let pp = PixmapPaint { opacity: a.clamp(0., 1.), ..Default::default() };
-            self.px.draw_pixmap(x, y, l.as_ref(), &pp, Transform::identity(), None);
+            lay_over(&mut self.px, &l, x, y, a.clamp(0., 1.));
+            pool_back(l)
         }
     }
     /// Pops a layer and composites it scaled about a logical point.
@@ -1752,6 +1981,54 @@ impl Canvas {
     }
 }
 
+/// Every piece of glass has a number of its own, so that nobody takes the row of another one.
+static TURN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+#[inline(always)]
+fn solid(c: [u8; 4]) -> PremultipliedColorU8 {
+    // SAFETY: it is these four bytes and nothing else, and with an alpha of 255 every color is allowed
+    unsafe { std::mem::transmute::<[u8; 4], PremultipliedColorU8>(c) }
+}
+type Shade = ([u32; 7], usize, usize, Arc<Vec<(u16, u16, Vec<u8>)>>);
+thread_local!(static SHADES: RefCell<Vec<Shade>> = const { RefCell::new(vec![]) });
+thread_local!(static POOL: RefCell<Vec<Vec<u8>>> = const { RefCell::new(vec![]) });
+/// An empty picture, in memory that was used a moment ago. Asking Windows for new memory costs more than drawing.
+fn pooled(w: u32, h: u32) -> Pixmap {
+    let n = w as usize * h as usize * 4;
+    let v = POOL.with(|p| { let mut p = p.borrow_mut(); p.iter().position(|v| v.capacity() >= n && v.capacity() < n * 3 + 65_536).map(|i| p.swap_remove(i)) });
+    match v {
+        Some(mut v) => { v.clear(); v.resize(n, 0); Pixmap::from_vec(v, tiny_skia::IntSize::from_wh(w, h).unwrap()).unwrap() }
+        None => Pixmap::new(w, h).unwrap(),
+    }
+}
+fn pool_back(p: Pixmap) {
+    let v = p.take();
+    if v.capacity() > 4096 && v.capacity() < 40 << 20 { POOL.with(|p| { let mut p = p.borrow_mut(); if p.len() > 5 { p.remove(0); } p.push(v) }) }
+}
+/// Lays `top` over `o` from the pixel (`x`, `y`) on, this strong.
+fn lay_over(o: &mut Pixmap, top: &Pixmap, x: i32, y: i32, a: f32) {
+    let (pw, ph, w, h) = (o.width() as i32, o.height() as i32, top.width() as i32, top.height() as i32);
+    let (x0, x1, y0, y1) = (x.max(0), (x + w).min(pw), y.max(0), (y + h).min(ph));
+    let k = (a * 256. + 0.5) as u32;
+    if x0 >= x1 || y0 >= y1 || k == 0 { return }
+    let src: &[[u8; 4]] = top.data().as_chunks().0;
+    let dst: &mut [[u8; 4]] = o.data_mut().as_chunks_mut().0;
+    let n = (x1 - x0) as usize;
+    bands(&mut dst[(y0 * pw) as usize..(y1 * pw) as usize], pw as usize, n / 2, |row, d| {
+        let s = &src[((y0 - y + row as i32) * w + x0 - x) as usize..][..n];
+        for (d, s) in d[x0 as usize..x1 as usize].iter_mut().zip(s) {
+            let s = u32::from_le_bytes(*s);
+            if s == 0 { continue }
+            if s >> 24 == 255 && k == 256 { *d = s.to_le_bytes(); continue }
+            // two colors at once
+            let (rb, ga) = (((s & 0x00ff00ff) * k >> 8) & 0x00ff00ff, ((s >> 8 & 0x00ff00ff) * k) & 0xff00ff00);
+            let s = rb | ga;
+            let i = 255 - (s >> 24);
+            let e = u32::from_le_bytes(*d);
+            let half = |v: u32| { let t = v * i + 0x00800080; (t + (t >> 8 & 0x00ff00ff)) >> 8 & 0x00ff00ff };
+            *d = (s + (half(e & 0x00ff00ff) | half(e >> 8 & 0x00ff00ff) << 8)).to_le_bytes()
+        }
+    })
+}
 /// Runs `f(row, pixels)` for every row, on several cores when there is enough to do.
 fn bands<T: Send>(data: &mut [T], stride: usize, w: usize, f: impl Fn(usize, &mut [T]) + Sync) {
     use std::sync::OnceLock;
@@ -1773,12 +2050,73 @@ fn bands<T: Send>(data: &mut [T], stride: usize, w: usize, f: impl Fn(usize, &mu
             f(i * step + y, r)
         }
     };
-    std::thread::scope(|s| {
-        for _ in 1..n {
-            s.spawn(work);
+    crew::all(n - 1, &work)
+}
+/// `bands` for other pictures of ours.
+pub fn rows<T: Send>(data: &mut [T], stride: usize, f: impl Fn(usize, &mut [T]) + Sync) { bands(data, stride, stride, f) }
+/// Threads that stay and wait for work. Starting one takes Windows longer than drawing a button.
+mod crew {
+    use std::sync::{Condvar, Mutex, OnceLock};
+    type Job = &'static (dyn Fn() + Sync);
+    #[derive(Default)]
+    struct Now { job: Option<Job>, turn: u64, want: usize, busy: usize }
+    struct Crew { now: Mutex<Now>, go: Condvar, done: Condvar, size: usize }
+    static CREW: OnceLock<Crew> = OnceLock::new();
+    /// One at a time: whoever comes while the crew is busy does it alone.
+    static TAKEN: Mutex<()> = Mutex::new(());
+    fn crew() -> &'static Crew {
+        static BORN: std::sync::Once = std::sync::Once::new();
+        let c = CREW.get_or_init(|| Crew { now: Mutex::new(Now::default()), go: Condvar::new(), done: Condvar::new(), size: std::thread::available_parallelism().map_or(1, |n| n.get().min(8)) - 1 });
+        BORN.call_once(|| for _ in 0..c.size { let _ = std::thread::Builder::new().name("paint".into()).spawn(move || {
+            #[cfg(windows)]
+            unsafe { use windows::Win32::System::Threading::*; let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL); }
+            let mut had = 0;
+            loop {
+                let job = {
+                    let mut n = c.now.lock().unwrap_or_else(|e| e.into_inner());
+                    while n.turn == had || n.want == 0 { n = c.go.wait(n).unwrap_or_else(|e| e.into_inner()) }
+                    had = n.turn;
+                    n.want -= 1;
+                    n.busy += 1;
+                    n.job
+                };
+                /// Says so even if drawing fails, or everybody would wait for ever.
+                struct Done(&'static Crew);
+                impl Drop for Done { fn drop(&mut self) { let mut n = self.0.now.lock().unwrap_or_else(|e| e.into_inner()); n.busy -= 1; if n.busy == 0 { self.0.done.notify_all() } } }
+                let _done = Done(c);
+                if let Some(j) = job { let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(j)); }
+            }
+        }); });
+        c
+    }
+    /// Runs `f` here and on up to `more` others, and comes back when all of them are done.
+    pub fn all(more: usize, f: &(dyn Fn() + Sync)) {
+        let Ok(_one) = TAKEN.try_lock() else { return f() };
+        let c = crew();
+        let more = more.min(c.size);
+        if more > 0 {
+            let mut n = c.now.lock().unwrap_or_else(|e| e.into_inner());
+            // SAFETY: nobody holds on to it once `busy` is back at nothing and `want` is, which is waited for below
+            n.job = Some(unsafe { std::mem::transmute::<&(dyn Fn() + Sync), Job>(f) });
+            n.turn += 1;
+            n.want = more;
+            drop(n);
+            if more == 1 { c.go.notify_one() } else { c.go.notify_all() }
         }
-        work()
-    });
+        /// Waits also when `f` fails here, because the others still use what belongs to this function.
+        struct Wait(&'static Crew);
+        impl Drop for Wait {
+            fn drop(&mut self) {
+                let mut n = self.0.now.lock().unwrap_or_else(|e| e.into_inner());
+                // who hasn't come by now isn't needed any more
+                n.want = 0;
+                while n.busy > 0 { n = self.0.done.wait(n).unwrap_or_else(|e| e.into_inner()) }
+                n.job = None
+            }
+        }
+        let _wait = Wait(c);
+        f()
+    }
 }
 /// `over` for many pixels in a row.
 fn fill_over(row: &mut [PremultipliedColorU8], c: Col, a: f32) {

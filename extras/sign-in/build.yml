@@ -1,0 +1,108 @@
+# Builds AuthUX, a free sign-in screen, from its makers' source, tries the switch and the guard on PCs that are thrown
+# away afterwards, and puts everything into a draft release that only the owner of this repository sees.
+name: Sign-in screen test
+on:
+  push:
+    branches: [test-27]
+    paths: [".github/workflows/lock.yml"]
+permissions:
+  contents: write
+env: { AX: 9e15ddd }
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          git clone -q --recurse-submodules https://github.com/world-windows-federation/AuthUX ax; cd ax; git checkout -q $env:AX; git submodule update --init --recursive; git log -1 --format='%H %ad %s'
+          cd ..; Remove-Item -Recurse -Force ax/.git; Compress-Archive ax AuthUX-source.zip
+      - uses: microsoft/setup-msbuild@v2
+      - shell: pwsh
+        run: |
+          cd ax; nuget restore AuthUX.sln 2>&1 | Select-Object -Last 2
+          New-Item -ItemType Directory ../out | Out-Null
+          foreach ($k in "VB", "CO", "NI", "GE") {
+            msbuild AuthUX.sln /m /p:Configuration=Release.$k /p:Platform=x64 /v:q /nologo 2>&1 | Select-String "error" | Select-Object -First 8
+            $d = Get-ChildItem -Recurse -Filter AuthUX.dll | Where-Object FullName -match "Release\.$k" | Select-Object -First 1
+            if ($d) { Copy-Item $d.FullName ../out/AuthUX-$k.dll; "$k $($d.Length)" } else { "$k failed" }
+          }
+          Copy-Item LICENSE "../out/AuthUX license (GPL 3).txt"
+          if (!(Test-Path ../out/AuthUX-GE.dll)) { exit 1 }
+      - uses: actions/checkout@v4
+        with: { path: over, ref: test-27 }
+      - shell: pwsh
+        run: Expand-Archive over/sign-in.zip sw; Copy-Item sw/* out; Get-ChildItem out | ForEach-Object { "$($_.Name) $($_.Length)" }
+      - uses: actions/upload-artifact@v4
+        with: { name: out, path: out }
+      - uses: actions/upload-artifact@v4
+        with: { name: source, path: AuthUX-source.zip }
+  guard:
+    needs: build
+    strategy: { fail-fast: false, matrix: { way: [try, start] } }
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: out }
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory shots | Out-Null
+          $o = "$PWD/shots"; $p = "$PWD"
+          & { try {
+          "Windows $([Environment]::OSVersion.Version)"
+          Invoke-WebRequest https://live.sysinternals.com/PsExec64.exe -OutFile ps.exe
+          @'
+          param($n)
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+          [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+          $i.Save($n, [Drawing.Imaging.ImageFormat]::Jpeg)
+          '@ | Set-Content shot.ps1
+          Add-Type -Namespace T -Name C -MemberDefinition '[DllImport("kernel32")] public static extern int WTSGetActiveConsoleSessionId();'
+          function Secure($n) { $s = [T.C]::WTSGetActiveConsoleSessionId(); & ./ps.exe -accepteula -nobanner -s -x -i $s powershell -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File "$p\shot.ps1" "$o\$n.jpg" 2>&1 | Out-Null }
+          function S($a) { "> $a"; & powershell -NoProfile -ExecutionPolicy Bypass -Command "& '$p\out\sign-in.ps1' $a" 2>&1 | ForEach-Object { "  $_" } }
+          $k = "HKLM\SOFTWARE\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Internal.UI.Logon.Controller."
+          function Keys { foreach ($n in "LogonUX", "LockScreenHost") { "  $n = $((reg query "$k$n" /v DllPath | Select-String DllPath) -replace '\s+', ' ')"; $a = (Get-Acl "Registry::$k$n"); "    owner $($a.Owner), rights $(($a.Sddl).GetHashCode())" } }
+          function Ui { Get-Process LogonUI -ErrorAction SilentlyContinue | ForEach-Object { "  LogonUI $($_.Id) in session $($_.SessionId) with $(($_.Modules | Where-Object ModuleName -match 'AuthUX|UI.Logon').ModuleName -join ', ')" } }
+          "before"; "  session $((Get-Process -Id $PID).SessionId), console $([T.C]::WTSGetActiveConsoleSessionId())"; Keys; S "state"
+          S "on -yes -wait 40"; "turned on"; Keys; S "state"
+          Get-ScheduledTask "SimpleOS*" | ForEach-Object { "  task $($_.TaskName) as $($_.Principal.UserId)" }
+          if ("${{ matrix.way }}" -eq "try") {
+            # this PC signs itself in; a normal one doesn't
+            $w = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"; Get-ItemProperty $w | Select-Object AutoAdminLogon, ForceAutoLogon, AutoLogonCount | Out-String
+            Set-ItemProperty $w AutoAdminLogon "0"; Remove-ItemProperty $w ForceAutoLogon -ErrorAction SilentlyContinue
+            Start-ScheduledTask "SimpleOS sign-in try"; rundll32.exe user32.dll,LockWorkStation
+            Start-Sleep 15; "15 s after locking"; Ui; Secure "1-authux"
+            Start-Sleep 60; "75 s after locking"; Ui; quser; "  console $([T.C]::WTSGetActiveConsoleSessionId())"; (Get-ItemProperty HKLM:\SOFTWARE\SimpleOS\SignIn).new; "explorer still there: $([bool](Get-Process explorer))"; Keys; S "state"; Secure "2-back"
+          } else {
+            # as if Windows started twice and nobody got in
+            Set-ItemProperty HKLM:\SOFTWARE\SimpleOS\SignIn still 1
+            Set-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" AutoRestartShell 0
+            Get-Process explorer | Stop-Process -Force; Start-Sleep 3; "explorer: $([bool](Get-Process explorer -ErrorAction SilentlyContinue))"
+            Start-ScheduledTask "SimpleOS sign-in guard"; Start-Sleep 12; "first start"; S "state"
+            Stop-ScheduledTask "SimpleOS sign-in guard"; Start-Sleep 2
+            Start-ScheduledTask "SimpleOS sign-in guard"; Start-Sleep 12; "second start"; (Get-ItemProperty HKLM:\SOFTWARE\SimpleOS\SignIn).new; Keys; S "state"
+            S "on -yes"; S "off"; "turned off"; Keys; "file left: $(Test-Path "$env:SystemRoot\System32\AuthUX.dll"), tasks left: $(@(Get-ScheduledTask 'SimpleOS*' -ErrorAction SilentlyContinue).Count)"
+          }
+          } catch { "$_ $($_.ScriptStackTrace)" } } *>&1 | Tee-Object shots/log.txt
+      - if: always()
+        shell: bash
+        run: |
+          cd shots; git init -q -b try27-guard-${{ matrix.way }}; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm guard
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-guard-${{ matrix.way }}
+  # a draft: only the owner of this repository sees it, and nothing is published
+  draft:
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: source, path: . }
+      - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          (cd out && ls -la && zip -q ../AuthUX-test-for-SimpleOS.zip *)
+          printf '%s\n' "A test of [AuthUX](https://github.com/world-windows-federation/AuthUX) (GPL 3), built from its source at $AX, with a switch and a guard from SimpleOS." "" "Unpack AuthUX-test-for-SimpleOS.zip and read \"Read me first\". On our test PC the screen stayed black, and Windows' own came back by itself." > notes.md
+          gh release create authux-test --draft --prerelease --target test-27 --title "AuthUX test (not part of SimpleOS yet)" --notes-file notes.md AuthUX-test-for-SimpleOS.zip AuthUX-source.zip
+# round 6

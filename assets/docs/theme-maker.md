@@ -170,7 +170,7 @@ These come along with a theme and go away with it. When someone turns the theme 
 | `panel_pos`, `panel_at`, `panel_hide` | Where the taskbar or panel is, and when it hides |
 | `finder_bar` | The bar with menus along the top, in any look |
 | `island`, `island_notch` | The Dynamic Island, floating or as a notch |
-| `menubar_background`, `menubar_autohide` | A backing for the top bar, and whether it hides |
+| `menubar_background`, `bar_hide` | A backing for the top bar, and whether it hides: 0 never, 1 under windows, 2 always |
 | `battery_percent`, `clock_seconds`, `clock_date` | What the bar shows |
 | `plasma_floating`, `plasma_opacity`, `plasma_labels`, `plasma_height` | The Plasma panel |
 | `gnome_dash`, `gnome_buttons`, `gnome_hot_corner`, `gnome_center_clock` | The GNOME top bar and windows |

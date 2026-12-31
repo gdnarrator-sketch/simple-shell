@@ -189,6 +189,11 @@ fn number(g: &GUID) -> String {
     }
 }
 fn wifi() -> Option<Wifi> {
+    // for trying the menus where there is no adapter
+    if std::env::var_os("SS_TEST_WIFI").is_some() {
+        let n = |s: &str, bars, c| Net { ssid: s.into(), bars, secure: true, connected: c, known: c, ..Default::default() };
+        return Some(Wifi { on: true, ssid: "Home".into(), bars: 3, nets: vec![n("Home", 3, true), n("Upstairs", 2, false), n("Garden", 1, false)], ..Default::default() })
+    }
     wlan(|h, i| unsafe {
         let on = i.isState != wlan_interface_state_not_ready;
         let mut w = Wifi { on, hotspot: hotspot(), known: saved(h, &i.InterfaceGuid), mac: number(&i.InterfaceGuid), ..Default::default() };
@@ -752,6 +757,9 @@ fn run(c: Cmd) {
             }
             Cmd::Bluetooth(on) => {
                 let _ = set_radio(RadioKind::Bluetooth, on);
+            }
+            Cmd::Gear(id, on) => {
+                if !super::ears::connect(&id, on) { sh("ms-settings:bluetooth", "", "", "open") }
             }
             Cmd::PlayPause => {
                 let _ = session().and_then(|s| s.TryTogglePlayPauseAsync()).and_then(|a| a.join());

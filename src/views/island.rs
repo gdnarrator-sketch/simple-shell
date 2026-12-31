@@ -25,6 +25,9 @@ pub struct Island {
     /// The song it last knew, and how long its name still shows
     song: String,
     fresh: f32,
+    /// What was connected a moment ago, and what has said that it is nearly empty
+    gear: Option<Vec<String>>,
+    low: Vec<String>,
 }
 const W: f32 = 400.;
 const H: f32 = 190.;
@@ -75,6 +78,16 @@ impl Island {
             if let Some((s, t, c)) = say {
                 self.say = Some((s, t, c, 2.4))
             }
+        }
+        let on: Vec<crate::ears::Gear> = ui.cx.sys.gear.iter().filter(|g| g.on && g.kind.worn()).cloned().collect();
+        if let Some(old) = self.gear.replace(on.iter().map(|g| g.id.clone()).collect()) {
+            if let Some(g) = on.iter().find(|g| !old.contains(&g.id)) {
+                self.say = Some(("headphones", g.least().map_or("Connected".into(), |v| format!("{v}%")), rgb(0x34d058), 3.));
+            } else if let Some(g) = on.iter().find(|g| g.least().is_some_and(|v| v <= 10) && !self.low.contains(&g.id)) {
+                self.low.push(g.id.clone());
+                self.say = Some(("headphones", format!("{}%", g.least().unwrap_or(0)), rgb(0xff5a52), 3.));
+            }
+            self.low.retain(|i| on.iter().any(|g| &g.id == i && g.least().is_none_or(|v| v <= 20)))
         }
         if let Some(s) = &mut self.say {
             s.3 -= ui.dt;

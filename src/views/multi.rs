@@ -41,6 +41,12 @@ impl Settings {
                 if resp.clicked { c.snap_layout = i as u8 }
             }
         }
+        f.head(ui, "Going Back and Finding Out");
+        let g = f.group(ui, &[46., 46., 46.]);
+        let on = sw(ui, g[0], "Time Ribbon", "Windows key and J. Go back to a moment and open again what was open. Names only, kept on this PC", c.ribbon);
+        if on != c.ribbon { ui.cx.send(Cmd::App(if on { "ribbon-on" } else { "ribbon-off" }.into(), String::new())) }
+        c.what = sw(ui, g[1], "What Is This?", "Windows key and the question mark. Says what the window under the pointer is", c.what);
+        if act(ui, g[2], "Pack this desktop", "The open windows, their documents and the wallpaper in one file", "Pack…") { ui.cx.send(Cmd::App("pack".into(), String::new())) }
         f.head(ui, "Window Sets");
         let n = c.sets.len();
         let mut hs = vec![46.];

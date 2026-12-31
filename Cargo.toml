@@ -1,6 +1,6 @@
 [package]
 name = "simple-shell"
-version = "0.8.0-beta.1"
+version = "0.8.0-beta.2"
 edition = "2021"
 description = "A desktop shell for Windows and macOS with the looks of twenty-two systems, written entirely in Rust"
 license = "MIT"
@@ -43,6 +43,8 @@ flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 tar = { version = "0.4", default-features = false }
 lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "xz", "optimization", "encoder"] }
 bzip2 = "0.6"
+lzfse_rust = "0.2"
+roxmltree = "0.20"
 ruzstd = "0.9"
 vte = "0.15"
 sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "deflate", "compress"] }
@@ -51,6 +53,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 
 [target.'cfg(windows)'.dependencies]
 windows-future = "0.3"
+windows-collections = "0.3"
 windows = { version = "0.62", features = [
   "Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Input_KeyboardAndMouse", "Win32_Media_Speech", "Win32_UI_Magnification", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_Shell_Common",
@@ -61,7 +64,7 @@ windows = { version = "0.62", features = [
   "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_Globalization", "Win32_System_SystemServices",
   "Win32_System_WindowsProgramming", "Win32_System_Ole", "Win32_System_DataExchange", "Win32_System_Memory",
   "Win32_Media_Audio", "Win32_Media_MediaFoundation", "Win32_Media_Audio_Endpoints", "Win32_NetworkManagement_WiFi", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis",
-  "Win32_Devices_Display", "Win32_Devices_FunctionDiscovery", "Win32_Networking_NetworkListManager", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_System_Console", "Win32_System_Pipes", "Win32_System_TaskScheduler",
+  "Win32_Devices_Display", "Win32_Devices_FunctionDiscovery", "Win32_Networking_NetworkListManager", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_System_Console", "Win32_System_Pipes", "Win32_System_TaskScheduler", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_Media_KernelStreaming", "Devices_Bluetooth_Advertisement", "Devices_Enumeration",
   "Media_Control", "Data_Pdf", "Security_Credentials_UI", "Win32_System_WinRT", "Media_Capture", "Media_Ocr", "Media_SpeechRecognition", "Graphics_Imaging", "Globalization", "Media_Transcoding", "Media_MediaProperties", "Media_Core", "Devices_Radios", "Networking_Connectivity", "Networking_NetworkOperators", "Devices_Sensors", "Win32_UI_ColorSystem", "Foundation", "Foundation_Collections", "Storage_Streams",
   "Win32_Networking_WinHttp", "Win32_System_UpdateAgent", "System_UserProfile", "Storage", "Storage_Search", "Storage_FileProperties", "UI_Notifications", "UI_Notifications_Management", "ApplicationModel",
 ] }
@@ -69,6 +72,7 @@ windows-core = "0.62"
 
 # the engine for .sse apps, and what the parts of ours that are .sse apps themselves use in its place
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+qrcodegen = "1.8"
 wasmtime = { version = "44", default-features = false, features = ["cranelift", "runtime", "std"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

@@ -1,0 +1,31 @@
+AuthUX for SimpleOS - a test
+============================
+
+AuthUX replaces the screen where you sign in to Windows. It is made by the AuthUX contributors
+(github.com/world-windows-federation/AuthUX) and is free software under the GPL 3; its source is in the same release.
+SimpleOS only adds the switch and the guard. It isn't part of SimpleOS yet.
+
+HOW TO TRY IT
+1. Unpack the whole ZIP.
+2. Double-click "Turn on". Your PC is locked to try it. Sign in within 90 seconds.
+3. It asks whether to keep it.
+
+IF THE SCREEN STAYS BLACK
+Do nothing for two minutes. Windows' own screen comes back by itself, as after "Switch user": sign in, and everything
+you had open is still there. On our test PC it did stay black, so this may well happen to you.
+If it's still black after that, hold the power button until the PC is off and start it again.
+
+IF YOU CAN'T GET IN LATER
+Start the PC and wait four minutes: while you haven't confirmed that it works, it goes back and restarts by itself.
+Later on, hold the power button until the PC is off, and start it. Do that up to three times: after a start at which
+nobody got in, the next one brings Windows' own screen back.
+
+TO BE SAFE
+- Save your work first.
+- If your drive is encrypted (BitLocker or "Device encryption"), have your recovery key at hand:
+  account.microsoft.com/devices/recoverykey
+- Its makers advise having a USB stick with the Windows installer ready.
+- The screen where you type your password is AuthUX's then. SimpleOS never sees it.
+
+It is for Windows 10 (2004 to 22H2) and Windows 11 (21H2 to 25H2) with an Intel or AMD processor.
+"Turn off" removes it.

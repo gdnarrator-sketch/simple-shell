@@ -62,6 +62,8 @@ impl Input {
 #[derive(Default)]
 pub struct Mem {
     pub anim: HashMap<u64, f32>,
+    /// How fast each of them moves right now
+    pub speed: HashMap<u64, f32>,
     pub scroll: HashMap<u64, (f32, f32, f32)>,
     pub active: u64,
     pub focus: u64,
@@ -175,6 +177,15 @@ pub fn ease_out(t: f32) -> f32 {
     1. - (1. - t.clamp(0., 1.)).powi(3)
 }
 
+/// Moves `v` towards `to` like a weight on a spring that is damped just enough not to swing. `w` is how stiff it is.
+/// Worked out exactly, so it takes the same way however long a picture takes.
+pub fn spring(v: &mut f32, speed: &mut f32, to: f32, w: f32, dt: f32) {
+    let x = *v - to;
+    let e = (-w * dt).exp();
+    let t = (*speed + w * x) * dt;
+    *v = to + (x + t) * e;
+    *speed = (*speed - w * t) * e
+}
 impl<'a> Ui<'a> {
     /// Dresses the theme for clear glass at `q`, and gives back the one to return to.
     pub fn over_glass(&mut self, q: R) -> crate::theme::Theme {
@@ -228,13 +239,18 @@ impl<'a> Ui<'a> {
     pub fn anim(&mut self, id: u64, to: f32, rate: f32) -> f32 {
         let motion = !self.cx.cfg.calm();
         let v = self.m.anim.entry(id).or_insert(to);
+        if *v == to { return to }
         if !motion {
             *v = to;
+            self.m.speed.remove(&id);
+            return to
         }
-        let k = 1. - (-rate * self.dt).exp();
-        *v += (to - *v) * k;
-        if (to - *v).abs() < 0.002 {
-            *v = to
+        // a spring that never swings over: it sets off softly, and when it is sent elsewhere it keeps its speed
+        let s = self.m.speed.entry(id).or_insert(0.);
+        spring(v, s, to, rate * 1.7, self.dt);
+        if (to - *v).abs() < 0.002 && s.abs() < 0.05 {
+            *v = to;
+            self.m.speed.remove(&id);
         } else {
             self.m.animating = true
         }
@@ -253,6 +269,7 @@ impl<'a> Ui<'a> {
         let (i, dt) = (self.i, self.dt);
         // the first round only lays the glass, so nothing may be clicked and no time may pass in it
         (self.i, self.dt) = (NOBODY.get_or_init(Input::default), 0.);
+        self.c.quick = true;
         self.c.melt = Some(Melt::Glass(k, soft));
         draw(self);
         (self.i, self.dt) = (i, dt);
@@ -307,9 +324,12 @@ impl<'a> Ui<'a> {
         }
         e.1 = e.1.clamp(0., max);
         e.0 = e.0.min(max + 40.);
-        e.0 += (e.1 - e.0) * (1. - (-22. * self.dt).exp());
-        if (e.1 - e.0).abs() < 0.25 {
-            e.0 = e.1
+        // the page glides, and turning the wheel again while it does only makes it faster
+        let s = self.m.speed.entry(id).or_insert(0.);
+        spring(&mut e.0, s, e.1, if self.m.pad { 60. } else { 26. }, self.dt);
+        if (e.1 - e.0).abs() < 0.25 && s.abs() < 12. {
+            e.0 = e.1;
+            *s = 0.
         } else {
             self.m.animating = true
         }

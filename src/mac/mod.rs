@@ -663,7 +663,7 @@ impl Shell {
             Popup::Stranger(s) => V::Stranger(stranger::Asks::new(*s)),
             Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: Some((t, *c)) }),
             Popup::MissionControl | Popup::Clips => return,
-            Popup::Networks(_) => return,
+            Popup::Networks(_) | Popup::Ears(_) => return,
             Popup::Folder(k, at) => {
                 let at = if at == (0., 0.) {
                     let (c, s) = (cursor(self.cx.scale), self.cx.scale);
@@ -1035,14 +1035,18 @@ impl Shell {
                 crate::sync::choose(&mut self.cx.cfg, theirs);
                 self.dirty(|_| true)
             }
+            Cmd::FontGet(_) if crate::fonts::BUSY.lock().unwrap().is_some() => {}
             Cmd::FontGet(id) => {
+                // one with a question mark comes by itself, and keeps quiet when it can't
+                let (id, quiet) = match id.strip_suffix('?') { Some(i) => (i.to_string(), true), None => (id, false) };
+                if id == crate::fonts::SF { self.cx.cfg.sf = 1 }
                 let tx = self.tx.clone();
                 *crate::fonts::BUSY.lock().unwrap() = Some(id.clone());
                 std::thread::spawn(move || {
                     let r = crate::fonts::get(&id);
                     *crate::fonts::BUSY.lock().unwrap() = None;
                     tx.send(Upd::Fonts);
-                    if let Err(e) = r {
+                    if let (Err(e), false) = (r, quiet) {
                         tx.send(Upd::Tell("The font wasn't added".into(), e))
                     }
                 });
@@ -1303,7 +1307,7 @@ impl Shell {
             }
             // these belong to Windows
             Cmd::ConfigChanged => self.dirty(|v| matches!(v, V::Settings(_))),
-            Cmd::WinUpdCheck | Cmd::WinUpdInstall | Cmd::LockImage(_) | Cmd::EarlyStart(_) | Cmd::ClassicMenus(_) | Cmd::Bluetooth(_) | Cmd::DismissNote(_) | Cmd::ClearNotes => {
+            Cmd::WinUpdCheck | Cmd::WinUpdInstall | Cmd::LockImage(_) | Cmd::EarlyStart(_) | Cmd::ClassicMenus(_) | Cmd::Bluetooth(_) | Cmd::Gear(..) | Cmd::DismissNote(_) | Cmd::ClearNotes => {
                 if matches!(c, Cmd::ClearNotes) {
                     self.local.clear()
                 }

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 pub type Res<T> = Result<T, String>;
-type Key = [u8; 32];
+pub type Key = [u8; 32];
 /// Files travel in parts of this size.
 const PART: usize = 4 << 20;
 /// Our own things inside of the folder: the bin, and what isn't finished yet.
@@ -83,6 +83,25 @@ pub fn uncode(s: &str) -> Option<Key> {
 pub fn new_key() -> Key {
     random()
 }
+// ---- for PCs that bring each other up to date by themselves
+pub fn prove(k: &Key, parts: &[&[u8]]) -> Key { mac(&mac(k, &[b"peers"]), parts) }
+/// The number this PC goes by in the drive.
+pub fn who(memory: &Path) -> Option<String> { Some(serde_json::from_slice::<Past>(&std::fs::read(memory).ok()?).ok()?.id).filter(|i| i.len() == 16) }
+/// Which pieces are in which files here, and the how-manieth they are.
+pub fn holds(memory: &Path) -> HashMap<String, (String, usize)> {
+    let p: Past = std::fs::read(memory).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    p.files.into_iter().flat_map(|(n, f)| f.parts.unwrap_or_default().into_iter().enumerate().map(move |(i, x)| (x, (n.clone(), i)))).collect()
+}
+/// One piece out of a file, if the file is still what it was.
+pub fn read_piece(k: &Key, p: &Path, i: usize, n: &str) -> Option<Vec<u8>> {
+    use std::io::Seek;
+    let mut f = std::fs::File::open(p).ok()?;
+    f.seek(std::io::SeekFrom::Start(i as u64 * PART as u64)).ok()?;
+    let mut b = vec![];
+    f.take(PART as u64).read_to_end(&mut b).ok()?;
+    (hex(&mac(k, &[b"name", &Sha256::digest(&b)])) == n).then_some(b)
+}
+pub fn lock_piece(k: &Key, b: &[u8]) -> Vec<u8> { lock(k, &mac(k, &[b"name", &Sha256::digest(b)]), b) }
 
 // ---------------------------------------------------------------- where it is kept
 
@@ -92,6 +111,8 @@ pub trait Store: Send {
     fn get(&self, name: &str) -> Res<Option<Vec<u8>>>;
     fn put(&self, name: &str, b: &[u8]) -> Res<()>;
     fn del(&self, name: &str) -> Res<()>;
+    /// How many other PCs were there just now, where that matters
+    fn met(&self) -> Option<usize> { None }
 }
 /// A folder: a disk that travels along, or a drive in the network.
 pub struct Folder(pub PathBuf);
@@ -256,7 +277,7 @@ pub struct Setup {
     pub paused: bool,
     /// The folder on this PC
     pub root: String,
-    /// "folder", "dav" or "s3"
+    /// "peer", "folder", "dav" or "s3"
     pub kind: String,
     /// The folder that keeps it, the address, or the host
     pub at: String,
@@ -288,6 +309,8 @@ pub struct Stand {
     pub at: i64,
     pub both: Vec<String>,
     pub binned: usize,
+    /// None of the others is on, where they need each other
+    pub alone: bool,
 }
 impl Setup {
     /// What is missing before it can be switched on, in words.
@@ -299,7 +322,7 @@ impl Setup {
             "dav" if self.user.is_empty() || word.is_empty() => Some("Name and password are missing."),
             "s3" if at.is_empty() || at.contains('/') || !at.contains('.') => Some("Enter the endpoint, such as s3.us-west-004.backblazeb2.com"),
             "s3" if self.bucket.is_empty() || self.user.is_empty() || word.is_empty() => Some("Bucket, key ID and key are missing."),
-            "dav" | "s3" => None,
+            "dav" | "s3" | "peer" => None,
             _ if at.is_empty() => Some("Choose the disk or network folder that keeps the files."),
             // in itself it would copy forever
             _ if Path::new(at).starts_with(&self.root) || Path::new(&self.root).starts_with(at) => Some("The two folders can't be inside of each other."),
@@ -366,6 +389,7 @@ pub struct Told {
     pub files: usize,
     pub bytes: u64,
     pub pcs: Vec<String>,
+    pub met: Option<usize>,
 }
 #[derive(Clone, PartialEq, Debug)]
 pub enum Stop {
@@ -630,6 +654,7 @@ impl Drive {
         if !come.is_empty() { publish(&past)? }
         self.sweep(&mut past, &all, now)?;
         self.remember(&past)?;
+        told.met = self.store.met();
         told.files = past.files.values().filter(|f| f.parts.is_some()).count();
         told.bytes = past.files.values().map(|f| f.size).sum();
         match wrong { Some(e) => Err(Stop::Other(e)), None => Ok(told) }

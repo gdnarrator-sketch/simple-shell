@@ -1187,15 +1187,24 @@ impl Settings {
         ]);
         lab(ui, g[1], if th.liquid { "Minimized window animation" } else { "Minimize windows using" }, "");
         how(ui, g[1]);
+        let over = th.liquid && th.fam == Fam::Mac && !crate::plat::mac();
+        if over { let g = f.group(ui, &[46.]); c.dock_over = sw(ui, g[0], "Windows go under the Dock", "When they fill the screen. Its glass bends what is there", c.dock_over) }
         let g = f.group(ui, &[38.; 4]);
         c.dock_autohide = sw(ui, g[0], "Automatically hide and show the Dock", "", c.dock_autohide);
         c.dock_bounce = sw(ui, g[1], "Animate opening applications", "", c.dock_bounce);
         c.dock_indicators = sw(ui, g[2], "Show indicators for open applications", "", c.dock_indicators);
         c.dock_recents = sw(ui, g[3], "Show suggested and recent apps in Dock", "", c.dock_recents);
         if !crate::plat::mac() {
-            let g = f.group(ui, &[46., 46.]);
+            let g = f.group(ui, &[46., 46., 46., 46.]);
+            c.dock_docs = sw(ui, g[3], "Recent documents in an app's menu", "A right click on its icon lists what it had open lately", c.dock_docs);
             c.dock_peek = sw(ui, g[0], "Show pictures of an app's windows", "While the pointer rests on its icon. A click on the app in front shows them too", c.dock_peek);
-            c.dock_wheel = sw(ui, g[1], "Change an app's volume with the wheel", "Over its icon, for this app only", c.dock_wheel);
+            c.dock_fan = sw(ui, g[1], "Fan the pictures out", "One above the other, like cards in a hand, with their names beside them", c.dock_fan);
+            c.dock_wheel = sw(ui, g[2], "Change an app's volume with the wheel", "Over its icon, for this app only", c.dock_wheel);
+        }
+        if th.liquid {
+            let g = f.group(ui, &[46., 46.]);
+            c.rain = sw(ui, g[0], "Rain and snow on the glass", "When it rains or snows outside. Not on battery or while a game runs", c.rain);
+            c.dust = sw(ui, g[1], "Dust on forgotten apps", "After two months without being opened. Rub over an icon to clean it", c.dust)
         }
     }
     fn page(&mut self, ui: &mut Ui, f: &mut Form) {
@@ -1386,6 +1395,14 @@ impl Settings {
                     }
                 }
                 f.head(ui, if mac { "Menu Bar" } else { "Icons" });
+                if th.bar_h > 0. && !crate::plat::mac() {
+                    let g = f.group(ui, &[46., 38.]);
+                    c.bar_all = sw(ui, g[1], "Show the bar on every screen", "", c.bar_all);
+                    let now = c.bar_hide;
+                    let l = ["Never", "Under windows", "Always"];
+                    lab(ui, g[0], "Hide the bar at the top", "Windows get its place. It comes back when the pointer touches the top edge");
+                    ui.picker(hid("barhide", 1), g[0].right(), g[0].cy(), l[now.min(2) as usize], || vec![Item::set(l[0], |c| c.bar_hide = 0).on(now == 0), Item::set(l[1], |c| c.bar_hide = 1).on(now == 1), Item::set(l[2], |c| c.bar_hide = 2).on(now == 2)]);
+                }
                 let g = f.group(ui, if mac { &[38., 38., 38., 38., 46.] } else { &[38.; 4] });
                 c.show_wifi = sw(ui, g[0], "Wi-Fi and network", "", c.show_wifi);
                 c.show_sound = sw(ui, g[1], "Sound", "", c.show_sound);
@@ -1453,7 +1470,29 @@ impl Settings {
                     }
                     None => lab(ui, g[0], "No Bluetooth hardware was found", ""),
                 }
-                win_link(ui, g[1], "Devices", "", "ms-settings:bluetooth");
+                win_link(ui, g[1], "Add a device", "", "ms-settings:bluetooth");
+                let l = ui.cx.sys.gear.clone();
+                if !l.is_empty() {
+                    f.head(ui, "My Devices");
+                    let g = f.group(ui, &vec![50.; l.len()]);
+                    for (i, (d, q)) in l.iter().zip(g).enumerate() {
+                        ui.c.circle(q.x + 15., q.cy(), 15., th.text.a(0.08));
+                        ui.c.sym_w(d.kind.sym(), q.x + 15., q.cy(), 17., th.text.a(if d.on { 0.95 } else { 0.5 }), 2.);
+                        ui.c.text(r(q.x + 42., q.y + 7., q.w - 190., 20.), &fit(&d.name, F(13., REG), q.w - 190., false), F(13., REG), th.text, Al::L);
+                        let how = if !d.on { "Not Connected".to_string() } else if let Some(p) = d.pair {
+                            let c = |n: &str, c: crate::ears::Cell| c.map(|c| format!("{n} {}%", c.0));
+                            [c("Left", p.left), c("Right", p.right), c("Case", p.case)].into_iter().flatten().collect::<Vec<_>>().join("  ")
+                        } else { d.level.map_or("Connected".into(), |v| format!("Connected, {v}%")) };
+                        ui.c.text(r(q.x + 42., q.y + 24., q.w - 190., 18.), &how, F(11.5, REG), th.text2, Al::L);
+                        if d.kind.plays() && ui.button(hid("gear", i), r(q.right() - 96., q.cy() - 12., 96., 24.), if d.on { "Disconnect" } else { "Connect" }, false) {
+                            ui.cx.send(Cmd::Gear(d.id.clone(), !d.on))
+                        }
+                    }
+                }
+                f.head(ui, "Headphones");
+                let g = f.group(ui, &[46., 46.]);
+                c.show_ears = sw(ui, g[0], "Show in the menu bar", "Their sign is there while they are connected", c.show_ears);
+                c.ear_pause = sw(ui, g[1], "Pause when taken out", "For AirPods and some Beats: music waits until it is back in", c.ear_pause);
             }
             "Network" => {
                 self.hero(ui, f, "See connection status and manage network services.");

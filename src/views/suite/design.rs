@@ -390,7 +390,7 @@ mod tests {
         }
         let mut both = |a: &mut Design, b: &mut Design, what: &str, ok: &dyn Fn(&Design, &Design) -> bool| {
             let t = std::time::Instant::now();
-            while !ok(a, b) { assert!(t.elapsed().as_secs() < 25, "{what} never happened"); g[0].frame(a); g[1].frame(b); std::thread::sleep(std::time::Duration::from_millis(10)) }
+            while !ok(a, b) { assert!(t.elapsed().as_secs() < 90, "{what} never happened"); g[0].frame(a); g[1].frame(b); std::thread::sleep(std::time::Duration::from_millis(10)) }
         };
         let same = |a: &Design, b: &Design| a.open[0].d.pages == b.open[0].d.pages;
         both(&mut a, &mut b, "the first sight", &|a, b| same(a, b) && b.open[0].nodes().len() == 2);

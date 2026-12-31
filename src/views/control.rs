@@ -35,6 +35,8 @@ const EXTRAS: &[Extra] = &[
     Extra("dictate", "mic", "Dictation", true),
     Extra("emoji", "smile", "Emoji", true),
     Extra("clips", "clipboard", "Clipboard", true),
+    Extra("ribbon", "history", "Time Ribbon", true),
+    Extra("what", "circle-help", "What’s This?", true),
     Extra("record", "video", "Record", true),
     Extra("access", "accessibility", "Accessibility", true),
     Extra("trash", "trash-2", "Empty Trash", false),

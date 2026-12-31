@@ -335,16 +335,19 @@ pub fn autostart(on: bool) {
 
 struct Keep {
     area: Option<RECT>,
+    /// Strips on other screens where our bars are
+    more: Vec<Box4>,
     hide: bool,
     stop: bool,
 }
-static KEEP: std::sync::Mutex<Keep> = std::sync::Mutex::new(Keep { area: None, hide: true, stop: false });
+static KEEP: std::sync::Mutex<Keep> = std::sync::Mutex::new(Keep { area: None, more: vec![], hide: true, stop: false });
 /// What the desktop should stay like: taskbar hidden and this area free for windows. `None` lets go.
 pub fn keep(area: Option<RECT>) {
     let mut k = KEEP.lock().unwrap();
     k.hide = area.is_some();
     k.area = area;
 }
+pub fn keep_more(l: Vec<Box4>) { KEEP.lock().unwrap().more = l }
 /// Whether windows really leave the room we ask for. None when we don't ask for any.
 pub fn room() -> Option<bool> {
     let a = KEEP.lock().unwrap().area?;
@@ -417,7 +420,9 @@ pub fn keeper_stop() {
     KEEP.lock().unwrap().stop = true;
     // the thread holds this while it works, so once we have it nothing is in flight
     let _b = BUSY.lock();
-    EDGES.lock().unwrap().set(None)
+    let mut e = EDGES.lock().unwrap();
+    e.set(None);
+    e.others(&[])
 }
 /// Our bars, told to Explorer the way Windows means it: it then keeps their room free by itself. Setting the free
 /// area behind its back works too, but Explorer takes it back whenever it counts again.
@@ -425,24 +430,46 @@ struct Edges {
     /// One unseen window for each side: left, top, right, bottom
     h: [isize; 4],
     at: [Option<(i32, i32, i32, i32)>; 4],
+    /// The same for bars on other screens
+    far: [(isize, Option<(i32, i32, i32, i32)>); 5],
     /// The Explorer that knows about them
     tray: isize,
 }
-static EDGES: std::sync::Mutex<Edges> = std::sync::Mutex::new(Edges { h: [0; 4], at: [None; 4], tray: 0 });
+static EDGES: std::sync::Mutex<Edges> = std::sync::Mutex::new(Edges { h: [0; 4], at: [None; 4], far: [(0, None); 5], tray: 0 });
 impl Edges {
     /// Has to run on the thread that reads the windows' messages.
     fn make(&mut self) {
-        for h in &mut self.h {
+        for h in self.h.iter_mut().chain(self.far.iter_mut().map(|f| &mut f.0)) {
             if *h == 0 {
                 *h = unsafe { CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Static"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, None, None) }.map_or(0, |h| h.0 as isize)
             }
+        }
+    }
+    fn others(&mut self, l: &[Box4]) {
+        if self.tray == 0 { return }
+        for (i, f) in self.far.iter_mut().enumerate() {
+            let want = l.get(i).copied();
+            if want == f.1 || f.0 == 0 { continue }
+            unsafe {
+                let mut d = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, hWnd: HWND(f.0 as *mut _), uCallbackMessage: WM_APP + 77, uEdge: ABE_TOP, ..Default::default() };
+                match want {
+                    Some(q) => {
+                        if f.1.is_none() { SHAppBarMessage(ABM_NEW, &mut d); }
+                        d.rc = RECT { left: q.0, top: q.1, right: q.2, bottom: q.3 };
+                        SHAppBarMessage(ABM_SETPOS, &mut d);
+                    }
+                    None => drop(SHAppBarMessage(ABM_REMOVE, &mut d)),
+                }
+            }
+            f.1 = want
         }
     }
     fn set(&mut self, area: Option<RECT>) {
         let tray = super::tray::real().map_or(0, |h| h.0 as isize);
         if tray != self.tray {
             // a new Explorer has never heard of them
-            (self.tray, self.at) = (tray, [None; 4])
+            (self.tray, self.at) = (tray, [None; 4]);
+            self.far.iter_mut().for_each(|f| f.1 = None)
         }
         if tray == 0 {
             return;
@@ -500,17 +527,17 @@ pub fn keeper_start() {
             }
             {
                 let _b = BUSY.lock().unwrap();
-                let (area, hide) = {
+                let (area, hide, more) = {
                     let k = KEEP.lock().unwrap();
                     if k.stop {
                         return;
                     }
-                    (k.area, k.hide)
+                    (k.area, k.hide, if k.area.is_some() { k.more.clone() } else { vec![] })
                 };
                 if hide && !taskbar_hidden() {
                     hide_taskbar()
                 }
-                EDGES.lock().unwrap().set(area);
+                { let mut e = EDGES.lock().unwrap(); e.set(area); e.others(&more) }
                 if calm.elapsed() > Duration::from_secs(90) {
                     wait = 1
                 }

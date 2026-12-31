@@ -21,6 +21,9 @@ pub struct Surface {
     dw: i32,
     dh: i32,
     pub alpha: f32,
+    /// Below 1 the picture is shown smaller, around its middle, while a window opens or closes
+    pub zoom: f32,
+    small: Option<Small>,
     pub opaque: bool,
     pub dirty: bool,
     pub visible: bool,
@@ -30,6 +33,23 @@ pub struct Surface {
     shown: Option<(i32, i32, i32, i32, f32)>,
     /// When the window came up, until its picture has been handed over once more
     fresh: Option<std::time::Instant>,
+}
+/// A second picture for the time a window grows.
+struct Small { dc: HDC, bmp: HBITMAP, old: HGDIOBJ, bits: *mut u8, w: i32, h: i32 }
+impl Small {
+    fn new(w: i32, h: i32) -> Option<Small> {
+        unsafe {
+            let bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: 40, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+            let mut bits = std::ptr::null_mut();
+            let dc = CreateCompatibleDC(None);
+            let Ok(bmp) = CreateDIBSection(Some(dc), &bi, DIB_RGB_COLORS, &mut bits, None, 0) else { let _ = DeleteDC(dc); return None };
+            let old = SelectObject(dc, bmp.into());
+            Some(Small { dc, bmp, old, bits: bits as *mut u8, w, h })
+        }
+    }
+}
+impl Drop for Small {
+    fn drop(&mut self) { unsafe { SelectObject(self.dc, self.old); let _ = DeleteObject(self.bmp.into()); let _ = DeleteDC(self.dc); } }
 }
 impl Surface {
     pub fn new(class: PCWSTR, title: &str, x: i32, y: i32, w: i32, h: i32, s: f32, ex: WINDOW_EX_STYLE, opaque: bool) -> Result<Surface> {
@@ -50,6 +70,8 @@ impl Surface {
                 dw: 0,
                 dh: 0,
                 alpha: 1.,
+                zoom: 1.,
+                small: None,
                 opaque,
                 dirty: true,
                 visible: false,
@@ -197,6 +219,10 @@ impl Surface {
     fn show(&mut self, area: Option<[i32; 4]>) {
         let s = self.c.s;
         let at = (self.x + (self.m.shift.0 * s).round() as i32, self.y + (self.m.shift.1 * s).round() as i32);
+        let zooms = self.zoom < 0.9995 && !self.opaque && !self.bits.is_null();
+        if zooms {
+            if self.small.as_ref().is_none_or(|s| (s.w, s.h) != (self.dw, self.dh)) { self.small = Small::new(self.dw, self.dh) }
+        } else if self.small.take().is_some() { self.shown = None }
         let state = (at.0, at.1, self.dw, self.dh, (self.alpha * (1. - self.m.ghost)).clamp(0., 1.));
         // the first picture can get lost while Windows is still busy with a new window
         if self.fresh.is_some_and(|t| t.elapsed().as_millis() > 300) {
@@ -205,7 +231,7 @@ impl Surface {
                 self.shown = None
             }
         }
-        if area.is_none() && self.visible && self.shown == Some(state) {
+        if area.is_none() && self.visible && self.shown == Some(state) && !zooms {
             return; // nothing on screen would change
         }
         unsafe {
@@ -220,7 +246,13 @@ impl Surface {
                 let b = BLENDFUNCTION { BlendOp: 0, BlendFlags: 0, SourceConstantAlpha: (state.4 * 255.) as u8, AlphaFormat: 1 };
                 let resized = self.shown.map_or(true, |o| (o.2, o.3) != (self.dw, self.dh));
                 // only the changed part has to travel to the compositor, once the window is up
-                let full = resized || !self.visible || self.shown.map_or(true, |o| o.4 != state.4);
+                let mut from = self.dc;
+                if let Some(s) = self.small.as_ref().filter(|_| zooms) {
+                    let n = (self.dw * self.dh) as usize;
+                    shrink(std::slice::from_raw_parts(self.bits as *const u32, n), std::slice::from_raw_parts_mut(s.bits as *mut u32, n), self.dw as usize, self.dh as usize, self.zoom);
+                    from = s.dc
+                }
+                let full = zooms || resized || !self.visible || self.shown.map_or(true, |o| o.4 != state.4);
                 let d = area.map(|a| RECT { left: a[0], top: a[1], right: a[2], bottom: a[3] });
                 let moved = area.is_none() && !full;
                 let i = UPDATELAYEREDWINDOWINFO {
@@ -228,7 +260,7 @@ impl Surface {
                     hdcDst: HDC::default(),
                     pptDst: &p,
                     psize: if moved { std::ptr::null() } else { &z },
-                    hdcSrc: if moved { HDC::default() } else { self.dc },
+                    hdcSrc: if moved { HDC::default() } else { from },
                     pptSrc: if moved { std::ptr::null() } else { &o },
                     crKey: COLORREF(0),
                     pblend: &b,
@@ -239,7 +271,7 @@ impl Surface {
                     },
                 };
                 if !UpdateLayeredWindowIndirect(self.hwnd, &i).as_bool() {
-                    let _ = UpdateLayeredWindow(self.hwnd, None, Some(&p), Some(&z), Some(self.dc), Some(&o), COLORREF(0), Some(&b), ULW_ALPHA);
+                    let _ = UpdateLayeredWindow(self.hwnd, None, Some(&p), Some(&z), Some(from), Some(&o), COLORREF(0), Some(&b), ULW_ALPHA);
                 }
             }
             self.shown = Some(state);
@@ -293,6 +325,33 @@ impl Drop for Surface {
     }
 }
 
+/// The same picture, `k` times as large around its middle.
+fn shrink(src: &[u32], dst: &mut [u32], w: usize, h: usize, k: f32) {
+    let (cx, cy, step) = (w as f32 / 2., h as f32 / 2., (65536. / k) as i64);
+    let begin = |c: f32| ((c - (c - 0.5) / k - 0.5) * 65536.) as i64;
+    let (x0, y0) = (begin(cx), begin(cy));
+    crate::gfx::rows(dst, w, |y, row| {
+        let fy = y0 + y as i64 * step;
+        let (sy, v) = (fy >> 16, (fy >> 8 & 255) as u32);
+        if fy < 0 || sy + 1 >= h as i64 { return row.fill(0) }
+        let (a, b) = (&src[sy as usize * w..][..w], &src[(sy as usize + 1) * w..][..w]);
+        // two colors at once, four neighbors for each
+        let mix = |a: u32, b: u32, t: u32| {
+            let lo = ((a & 0xff00ff) * (256 - t) + (b & 0xff00ff) * t) >> 8 & 0xff00ff;
+            let hi = ((a >> 8 & 0xff00ff) * (256 - t) + (b >> 8 & 0xff00ff) * t) & 0xff00ff00;
+            lo | hi
+        };
+        let mut fx = x0;
+        for d in row.iter_mut() {
+            let sx = fx >> 16;
+            *d = if fx < 0 || sx + 1 >= w as i64 { 0 } else {
+                let (i, u) = (sx as usize, (fx >> 8 & 255) as u32);
+                mix(mix(a[i], a[i + 1], u), mix(b[i], b[i + 1], u), v)
+            };
+            fx += step
+        }
+    })
+}
 fn bgra(src: &[u8], dst: &mut [u32]) {
     for (d, s) in dst.iter_mut().zip(src.chunks_exact(4)) {
         *d = u32::from_le_bytes([s[2], s[1], s[0], s[3]])

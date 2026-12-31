@@ -73,6 +73,10 @@ pub struct Config {
     pub login: Vec<String>,
     /// Say so when there are Wi-Fi networks but none this PC knows
     pub wifi_ask: bool,
+    /// Headphones: music stops when one side is taken out
+    pub ear_pause: bool,
+    /// Their sign in the bar while they are connected
+    pub show_ears: bool,
     /// This version goes in during the night
     pub tonight: String,
     /// Every app keeps a color of its own, as long as none is chosen
@@ -137,8 +141,22 @@ pub struct Config {
     pub dock_autohide: bool,
     /// The wheel over an icon changes how loud that app is
     pub dock_wheel: bool,
+    /// An app's menu in the Dock begins with the documents it had open lately
+    pub dock_docs: bool,
+    /// Rain and snow on the Dock when it rains or snows outside
+    pub rain: bool,
+    /// Dust on apps nobody has opened for months
+    pub dust: bool,
+    /// The Time Ribbon writes down which apps and files are open. Only when somebody has said yes
+    pub ribbon: bool,
+    /// The Windows key and the question mark say what is under the pointer
+    pub what: bool,
     /// Pictures of an app's windows while the pointer rests on its icon
+    /// Windows that fill the screen go on under the Dock
+    pub dock_over: bool,
     pub dock_peek: bool,
+    /// They stand above the icon like a fan of cards
+    pub dock_fan: bool,
     pub dock_indicators: bool,
     pub dock_recents: bool,
     pub dock_bounce: bool,
@@ -147,7 +165,10 @@ pub struct Config {
     pub pins_seeded: bool,
     /// Our own apps have been put into the Dock once. Whoever takes them out again keeps them out
     pub pins_core: bool,
-    pub menubar_autohide: bool,
+    /// The bar goes away: 0 never, 1 when a window lies over its place, 2 always
+    pub bar_hide: u8,
+    /// The bar is on every screen
+    pub bar_all: bool,
     pub menubar_background: bool,
     pub battery_percent: bool,
     pub show_wifi: bool,
@@ -186,6 +207,8 @@ pub struct Config {
     pub scroll_volume: bool,
     /// "" goes with the look, "inter" is the built-in one, or one of `fonts::FREE`
     pub font: String,
+    /// SF Pro from Apple: 0 nobody asked yet, 1 yes, 2 Inter is fine
+    pub sf: u8,
     pub emoji_font: bool,
     /// Simple account: the same settings on every PC
     pub sync: bool,
@@ -408,6 +431,8 @@ impl Default for Config {
             icon_tint: 0,
             login: vec![],
             wifi_ask: true,
+            ear_pause: true,
+            show_ears: true,
             tonight: String::new(),
             multi: true,
             mark: 0,
@@ -429,7 +454,14 @@ impl Default for Config {
             dock_pos: DockPos::Bottom,
             dock_autohide: false,
             dock_wheel: true,
+            dock_docs: true,
+            rain: true,
+            dust: true,
+            ribbon: false,
+            what: true,
+            dock_over: true,
             dock_peek: false,
+            dock_fan: false,
             dock_indicators: true,
             dock_recents: true,
             dock_bounce: true,
@@ -437,7 +469,8 @@ impl Default for Config {
             dock_pins: vec![],
             pins_seeded: false,
             pins_core: false,
-            menubar_autohide: false,
+            bar_hide: 0,
+            bar_all: true,
             menubar_background: false,
             battery_percent: true,
             show_wifi: true,
@@ -465,6 +498,7 @@ impl Default for Config {
             breaks: 0,
             scroll_volume: true,
             font: String::new(),
+            sf: 0,
             emoji_font: false,
             sync: false,
             pcs: vec![],

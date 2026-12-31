@@ -12,7 +12,8 @@ pub struct Form2 {
     /// It runs on another PC already
     joins: bool,
 }
-const KINDS: [(&str, &str, &str); 3] = [
+const KINDS: [(&str, &str, &str); 4] = [
+    ("peer", "Directly between your PCs", "Free, and nothing in between. They bring each other up to date whenever two of them are on in the same network."),
     ("folder", "A disk or network folder", "A USB disk you carry along, or a drive in your home network. Free, and nothing leaves the house."),
     ("dav", "Nextcloud or WebDAV", "Your own cloud, or one of the many providers that offer WebDAV."),
     ("s3", "Online storage (S3)", "Backblaze B2, Cloudflare R2, Hetzner, Wasabi and others. You pay them for what you use; several have some space for free."),
@@ -35,10 +36,10 @@ impl Settings {
         for (a, b) in [(&mut self.dr.set.root, &c.drive.root), (&mut self.dr.set.at, &c.drive.at)] { if a.is_empty() && !b.is_empty() { *a = b.clone() } }
         self.dr.set.root = c.drive.root.clone();
         let d = &mut self.dr;
-        if d.set.kind.is_empty() { d.set.kind = "folder".into() }
+        if d.set.kind.is_empty() { d.set.kind = "peer".into() }
         if d.set.kind == "folder" { d.set.at = c.drive.at.clone() }
         f.head(ui, "Where Your Files Are Kept");
-        let g = f.group(ui, &[58.; 3]);
+        let g = f.group(ui, &[58.; 4]);
         for (q, (k, n, t)) in g.iter().zip(KINDS) {
             let on = d.set.kind == k;
             let p = ui.click(hid(k, 1401), *q);
@@ -71,6 +72,7 @@ impl Settings {
             }
         };
         match d.set.kind.as_str() {
+            "peer" => {}
             "dav" => {
                 let g = f.group(ui, &[40.; 3]);
                 line(ui, g[0], "Address", &mut d.set.at, "https://cloud.example/remote.php/dav/files/me/Drive");
@@ -99,7 +101,7 @@ impl Settings {
         if let (true, Some(q)) = (d.joins, g.get(2)) { line(ui, *q, "Code", &mut d.code, "ABCDE-FGHJK-…") }
         f.y += 6.;
         let w = 130.;
-        let word = if d.set.kind == "folder" { String::new() } else { d.word.clone() };
+        let word = if matches!(d.set.kind.as_str(), "folder" | "peer") { String::new() } else { d.word.clone() };
         let lacks = d.set.lacks(&word).or((d.joins && crate::drive::uncode(&d.code).is_none()).then_some("Enter the code from your other PC."));
         if let Some(t) = lacks { ui.c.text(r(f.x, f.y, f.w - w - 14., 28.), t, F(12., REG), th.text2, Al::Rt); }
         if ui.button(hid("drv-on", 0), r(f.x + f.w - w, f.y, w, 28.), "Turn On", lacks.is_none()) && lacks.is_none() {
@@ -115,6 +117,7 @@ impl Settings {
         let now = crate::clock::millis() / 1000;
         let ago = |t: i64| match now - t { ..60 => "just now".to_string(), n @ ..3600 => format!("{} min ago", n / 60), n @ ..86400 => format!("{} h ago", n / 3600), n => format!("{} days ago", n / 86400) };
         let (sym, col, t, d) = match &s.phase {
+            Phase::Fine if s.alone => ("monitor", th.text2, "Waiting for your other PCs".to_string(), format!("They aren't on, or not in this network. {} files, {} are ready here", s.files, size_str(s.bytes))),
             Phase::Fine => ("circle-check", rgb(0x28a745), "Everything is the same everywhere".to_string(), format!("{} files, {}. Checked {}", s.files, size_str(s.bytes), ago(s.at))),
             Phase::Busy(i, n, p) => ("refresh-cw", th.accent, format!("{} of {}", (i + 1).min(*n), n), p.clone()),
             Phase::Paused => ("pause", th.text2, "Paused".into(), "Nothing is sent or fetched. Your files stay as they are.".into()),
@@ -136,7 +139,7 @@ impl Settings {
         if act(ui, g[0], "Folder", &fit(&c.drive.root, F(11.5, REG), 300., true), "Open") { ask(ui, "open") }
         if act(ui, g[1], "Bin", &match s.binned { 0 => "Empty. Deleted files wait here for 30 days".to_string(), 1 => "One file, kept for 30 days".into(), n => format!("{n} files, kept for 30 days") }, "Open") { ask(ui, "bin") }
         lab(ui, g[2], "Kept on", "");
-        val(ui, g[2], &fit(&c.drive.at, F(13., REG), g[2].w * 0.6, true));
+        val(ui, g[2], &fit(if c.drive.kind == "peer" { "Your PCs, nothing in between" } else { &c.drive.at }, F(13., REG), g[2].w * 0.6, true));
         if !s.both.is_empty() {
             f.head(ui, "Changed in Two Places");
             let l: Vec<_> = s.both.iter().rev().take(5).collect();
@@ -151,7 +154,7 @@ impl Settings {
             ui.c.sym_w("monitor", q.x + 9., q.cy(), 15., th.text2, 2.);
             ui.c.text(r(q.x + 26., q.y, q.w - 30., q.h), p, F(13., REG), th.text, Al::L);
         }
-        if act(ui, *g.last().unwrap(), "Add another PC", "It needs the same storage, and this code", "Show Code…") { ask(ui, "code") }
+        if act(ui, *g.last().unwrap(), "Add another PC", if c.drive.kind == "peer" { "Choose the same there, and enter this code" } else { "It needs the same storage, and this code" }, "Show Code…") { ask(ui, "code") }
         let g = f.group(ui, &[46., 46.]);
         let p = sw(ui, g[0], "Pause", "Nothing is sent or fetched", c.drive.paused);
         if p != c.drive.paused { ask(ui, "pause") }

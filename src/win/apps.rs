@@ -120,7 +120,7 @@ fn aumid(h: HWND) -> Option<String> {
         (!t.is_empty()).then_some(t)
     }
 }
-fn describe(exe: &str) -> Option<String> {
+pub fn describe(exe: &str) -> Option<String> {
     unsafe {
         let h = hs(exe);
         let n = GetFileVersionInfoSizeW(&h, None);
@@ -162,11 +162,13 @@ impl Ident {
         let hit = id
             .as_ref()
             .and_then(|i| apps.iter().find(|a| &a.key == i))
-            .or_else(|| apps.iter().find(|a| !low.is_empty() && a.exe == low))
+            // Explorer opens every folder, so a shortcut to one doesn't make its windows that shortcut's
+            .or_else(|| low.ends_with("\\explorer.exe").then(|| apps.iter().find(|a| a.key == "microsoft.windows.explorer")).flatten())
+            .or_else(|| apps.iter().find(|a| !low.is_empty() && !low.ends_with("\\explorer.exe") && a.exe == low))
             .or_else(|| {
                 // launcher stubs (Discord, Spotify…): same file name inside the same app folder
                 let f = low.rsplit('\\').next().unwrap_or("");
-                apps.iter().find(|a| !f.is_empty() && f != "update.exe" && a.exe.rsplit('\\').next() == Some(f))
+                apps.iter().find(|a| !f.is_empty() && f != "update.exe" && f != "explorer.exe" && a.exe.rsplit('\\').next() == Some(f))
             });
         let v = match hit {
             Some(a) => (a.key.clone(), a.path.clone(), a.name.clone()),
@@ -234,7 +236,7 @@ pub fn windows(id: &mut Ident, apps: &[App], margin: i32) -> Vec<Win> {
                 continue;
             }
             // the small box after an update counts as the About window: neither has a place in the Dock
-            let k = if matches!(k, "news" | "diag") { "about" } else { k };
+            let k = if matches!(k, "news" | "diag" | "join" | "packing") { "about" } else { k };
             r = RECT { left: r.left + margin, top: r.top + margin, right: r.right - margin, bottom: r.bottom - margin };
             let one = if k == "sse" { crate::sse::OPEN.lock().unwrap().get(&(h.0 as isize)).cloned() } else { None };
             if let Some((k, n)) = one { (k, String::new(), n) } else { (k.to_string(), String::new(), match k { "finder" => "Finder", "settings" => "System Settings", "sysmon" => "System Monitor", "docs" => "Documentation", "maker" => "Theme Maker", "markup" => "Screenshot", "movie" => "Movie", k => crate::sys::APPS.iter().find(|a| a.0 == k).map_or("SimpleOS", |a| a.1) }.to_string()) }

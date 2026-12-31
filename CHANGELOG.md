@@ -1,5 +1,39 @@
 # What's new
 
+## 27 Beta 2
+
+The beta that feels faster. It starts softly where it used to jump, and it brings five new ideas of our own. This is still a beta: headphones, sharing with a phone or a second PC, and the bar on several screens have met few real devices so far, so please tell us how they do on yours.
+
+SimpleOS stuck, or not for you? **Ctrl+Alt+Shift+F12** brings Windows back right away.
+
+- **Headphones**: how full the left one, the right one and the case are, under their own sign in the bar. AirPods and some Beats can also pause the music when you take one out
+- **Bluetooth** in Settings lists what belongs to this PC, how full it is, and connects headphones and speakers with one click
+- **Simple Drop**: hand files or folders to another PC nearby. Both screens show the same number, nothing is taken in before somebody says yes, and nobody sees your PC until you allow it
+- **Your phone too**: point its camera at a code, and send photos to the PC or get files from it. No app needed. Text and links go both ways too
+- **Simple Drive without any storage**: your PCs bring each other up to date directly, whenever two of them are on in the same network. Nothing in between, and nothing to pay
+- **An app's windows fanned out** above its icon in the Dock like cards, if you turn that on
+- **The Dock's glass bends whatever is under it**: windows, text and pictures, not only the wallpaper. So do the names above the icons, which have a new look
+- **Windows filled to the screen run on beneath the Dock**. You can turn that off in Desktop & Dock
+- **SF Pro without any work**: setup says where it comes from, and SimpleOS gets it from Apple's own server, opens the disk image and uses it. Rather Inter? One click
+- **The App Store shows our own apps first**, on a page of their own, and beside apps for Windows that do the same
+- **A new lock screen** for the glass looks: the hour is cut from real glass that bends your wallpaper, with the weather, the battery and the song that plays. It lifts off when you come in
+- **A new icon for Settings**
+- **Everything moves more smoothly**: panels, menus and scrolling start softly and never jump, windows grow into their place, and each picture is made for the exact moment your display shows it. The App Store opens at once
+- **More than twenty new switches** in Performance, each with what it changes and a way back
+- **Rain on the Glass**: when it rains where you live (pick your city in Weather), drops gather on the Dock, bend what is behind them and run down. Snow lies on its edge and melts under the pointer
+- **What Is This?** (Windows key and the question mark): who made the window under the pointer, how much memory it uses, and whether you can close it. It also says when something only pretends to be a part of Windows
+- **Pack a Desktop**: the open windows, their documents and the wallpaper in one file, for later or for another PC. Programs never go along
+- **Time Ribbon** (Windows key and J): walk back through your day and open again what was open. Names only, no pictures, on this PC only, and off until you turn it on
+- **Dust** settles on apps in the Dock you haven't opened for two months. Rub it off, or let the app go
+- **The bar on every screen**, with its menus and panels where you click them. One switch turns that off
+- **A bar that makes way**: it can hide when a window lies over its place, or always, and comes back at the top edge
+- **Recent documents in the Dock**: a right click on an app lists what it had open lately
+- A message no longer covers Control Center while that is open
+- Fixed: the Wi-Fi menu closed as soon as it opened
+- Fixed: the window that joins a network by its name didn't open
+- Fixed: the Windows key over an app in full screen opened the Dock and closed it again
+- **Windows open as large as a small screen allows**, and keep their order when you come back to a desktop
+
 ## 27 Beta 1
 
 The first version of **SimpleOS**, which carries on from Simple Shell. This is a beta: a lot in it is new and has met few PCs so far. Inside it is version 0.8. Your settings, themes, plugins and `.sse` apps come along, and so does the look you use.

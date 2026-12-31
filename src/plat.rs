@@ -224,6 +224,10 @@ mod other {
     pub fn trash_items() -> Vec<(String, String)> {
         vec![]
     }
+    pub fn docs_of(_path: &str, key: &str) -> Vec<(String, String)> {
+        // something to look at in pictures
+        if std::env::var("SS_HOME").is_ok() && key.contains("notepad") { vec![("Trip.txt".into(), "/Trip.txt".into()), ("Packing list.txt".into(), "/Packing list.txt".into())] } else { vec![] }
+    }
     pub fn link_name(_p: &str) -> Option<String> {
         None
     }

@@ -37,6 +37,84 @@ pub struct Boot {
     /// A screen saver: which, and whether its scene lies under this window
     pub saver: Option<(String, bool)>,
     shots: Option<(Vec<String>, usize, f32)>,
+    /// The time cut from glass, and what it was cut for
+    cut: Option<(String, std::sync::Arc<Pixmap>)>,
+}
+/// Room around the glass numerals for their shadow.
+const PAD: f32 = 24.;
+/// Averages over a square, three times, which comes close to a real blur.
+fn soften(a: &mut Vec<f32>, w: usize, h: usize, k: usize) {
+    if k == 0 { return }
+    let mut b = vec![0f32; a.len()];
+    let n = (2 * k + 1) as f32;
+    for _ in 0..3 {
+        for (row, out) in a.chunks_exact(w).zip(b.chunks_exact_mut(w)) {
+            let mut s: f32 = row[..k.min(w)].iter().sum();
+            for x in 0..w {
+                if x + k < w { s += row[x + k] }
+                if x > k { s -= row[x - k - 1] }
+                out[x] = s / n
+            }
+        }
+        let mut s = vec![0f32; w];
+        for y in 0..k.min(h) { for x in 0..w { s[x] += b[y * w + x] } }
+        for y in 0..h {
+            for x in 0..w {
+                if y + k < h { s[x] += b[(y + k) * w + x] }
+                if y > k { s[x] -= b[(y - k - 1) * w + x] }
+                a[y * w + x] = s[x] / n
+            }
+        }
+    }
+}
+/// Numerals of clear glass: they bend what lies behind them, and catch the light along their edges.
+fn numerals(t: &str, z: f32, at: (f32, f32), size: (f32, f32), s: f32, wall: &Backdrop) -> Pixmap {
+    let (w, h) = ((size.0 * s) as u32, (size.1 * s) as u32);
+    // drawn as ever, then a little taller than the typeface has them
+    let tall = 1.24;
+    let mut c = Canvas::new(w, (h as f32 / tall) as u32, s);
+    c.text(r(0., 0., size.0, size.1 / tall), t, F(z, BOLD), Col::WHITE, Al::C);
+    let flat = std::sync::Arc::new(c.px);
+    let mut c = Canvas::new(w, h, 1.);
+    c.image(&flat, r(0., 0., w as f32, h as f32), 1.);
+    let mut o = c.px;
+    let (w, h) = (w as usize, h as usize);
+    let a: Vec<f32> = o.data().chunks_exact(4).map(|p| p[3] as f32 / 255.).collect();
+    let u = z * s;
+    let blur = |k: f32| { let mut b = a.clone(); soften(&mut b, w, h, (u * k).round().max(1.) as usize); b };
+    let (dome, edge, shade) = (blur(0.030), blur(0.007), blur(0.045));
+    let low = (u * 0.02) as usize;
+    let d = o.data_mut();
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            let m = a[i];
+            let get = |b: &[f32], x: usize, y: usize| b[y.min(h - 1) * w + x.min(w - 1)];
+            let slope = |b: &[f32]| (get(b, x + 1, y) - get(b, x.saturating_sub(1), y), get(b, x, y + 1) - get(b, x, y.saturating_sub(1)));
+            let sh = if y >= low { shade[i - low * w] * 0.30 } else { 0. };
+            let mut p = [0f32; 3];
+            if m > 0. {
+                let g = slope(&dome);
+                let k = u * u * 0.011;
+                let (bx, by) = (at.0 * s + x as f32 - g.0 * k, at.1 * s + y as f32 - g.1 * k);
+                // a little ground glass in it keeps the hour easy to read
+                let (n, m) = (wall.clear(bx, by), wall.sample(bx, by));
+                let q = [n[0] * 0.4 + m[0] * 0.6, n[1] * 0.4 + m[1] * 0.6, n[2] * 0.4 + m[2] * 0.6];
+                // the light comes from above on the left, and a little of it leaves below on the right
+                let e = slope(&edge);
+                let l = (e.0 * e.0 + e.1 * e.1).sqrt();
+                let face = if l > 1e-4 { (e.0 * 0.5 + e.1 * 0.86) / l } else { 0. };
+                let rim = ((1. - edge[i]) * 2.).clamp(0., 1.).powf(1.4);
+                let hi = rim * (face.max(0.).powi(2) * 0.95 + (-face).max(0.).powi(2) * 0.70 + 0.25);
+                let mist = 0.56 + 0.12 * (1. - y as f32 / h as f32);
+                for c in 0..3 { let v = q[c] * (1. - mist) + 255. * mist; p[c] = v + (255. - v) * hi.min(1.) }
+            }
+            let al = m + sh * (1. - m);
+            for c in 0..3 { d[i * 4 + c] = (p[c] * m).min(255. * al) as u8 }
+            d[i * 4 + 3] = (al * 255.) as u8
+        }
+    }
+    o
 }
 /// Spinner shared by the Windows 10 screens: dots chasing round a circle.
 fn dots(ui: &mut Ui, x: f32, y: f32, k: f32, t: f32, ink: Col) {
@@ -92,7 +170,7 @@ pub(super) fn avatar(ui: &mut Ui, x: f32, y: f32, k: f32, square: bool) {
 
 impl Boot {
     pub fn startup() -> Boot {
-        Boot { phase: Phase::Boot, t: 0., demo: false, seen: 0., rest: None, gone: false, custom: Default::default(), saver: None, shots: None }
+        Boot { phase: Phase::Boot, t: 0., demo: false, seen: 0., rest: None, gone: false, custom: Default::default(), saver: None, shots: None, cut: None }
     }
     pub fn preview() -> Boot {
         Boot { demo: true, ..Self::startup() }
@@ -152,6 +230,17 @@ impl Boot {
                     self.to(Phase::Welcome, ui)
                 }
             }
+            Phase::Welcome if th.liquid => {
+                // the page lifts off, and the desktop is there already
+                let e = ease(self.t / 0.55);
+                ui.c.push(f, 1. - e);
+                self.glass_lock(ui, f, e);
+                ui.c.pop();
+                ui.m.animating = true;
+                // the bar and the Dock come up while it leaves
+                if self.seen == 0. { self.seen = 1.; ui.cx.send(Cmd::BootDone) }
+                if self.t > 0.55 { self.phase = Phase::Done }
+            }
             Phase::Welcome => {
                 self.welcome(ui, f, &th);
                 ui.m.animating = true;
@@ -189,7 +278,7 @@ impl Boot {
                 }
             }
             Phase::Done => {
-                self.welcome(ui, f, &th);
+                if !th.liquid { self.welcome(ui, f, &th) }
                 if self.seen == 0. {
                     self.seen = 1.;
                     ui.cx.send(Cmd::BootDone)
@@ -197,7 +286,7 @@ impl Boot {
             }
         }
         // each new page fades up from the last colour
-        if !matches!(self.phase, Phase::Update | Phase::Aod) && self.t < 0.4 && self.phase != Phase::Done {
+        if !matches!(self.phase, Phase::Update | Phase::Aod) && !(th.liquid && self.phase == Phase::Welcome) && self.t < 0.4 && self.phase != Phase::Done {
             ui.m.animating = true;
             ui.c.rect(f, Col::BLACK.a(1. - ease(self.t / 0.4)))
         }
@@ -259,7 +348,74 @@ impl Boot {
 
     // ---------------------------------------------------------------- lock
 
+    /// The page of the newest looks. `off` goes from 0 to 1 as it leaves.
+    fn glass_lock(&mut self, ui: &mut Ui, f: R, off: f32) {
+        let p = pic(ui);
+        // the picture settles as the page comes
+        let come = if self.phase == Phase::Lock { ease((self.t / 0.9).min(1.)) } else { 1. };
+        if come < 1. { ui.m.animating = true }
+        let k = 1. + 0.05 * (1. - come) + 0.04 * off;
+        ui.c.cover(&p, R::center(f.cx(), f.cy(), f.w * k, f.h * k), 0.);
+        let now = Local::now();
+        let c = ui.cx.cfg.clone();
+        let w = Col::WHITE;
+        let bd = ui.cx.wall.clone();
+        let s = ui.c.s;
+        ui.c.push(f, come * (1. - off));
+        let up = -18. * (1. - come) - 70. * off;
+        let soft = |ui: &mut Ui, q: R, s: &str, f: F, c: Col| { ui.c.text(q.off(0., 1.2), s, f, Col::BLACK.a(0.30), Al::C); ui.c.text(q, s, f, c, Al::C); };
+        // the day, and the time below it
+        let z = (f.h * 0.185).clamp(90., 230.);
+        let top = f.h * 0.075;
+        soft(ui, r(f.x, top + up, f.w, 30.), &now.format("%A, %B %-d").to_string(), F((f.h * 0.024).clamp(18., 27.), SEMI), w.a(0.96));
+        let tm = now.format(if c.clock_24h { "%H:%M" } else { "%-I:%M" }).to_string();
+        let size = (measure(&tm, F(z, BOLD)) + 2. * PAD + z * 0.1, z * 1.24 * 1.12);
+        let at = ((f.cx() - size.0 / 2.).round(), (top + 20.).round());
+        let key = format!("{tm} {z:.1} {s:.2} {}", bd.id);
+        if self.cut.as_ref().is_none_or(|c| c.0 != key) { self.cut = Some((key, std::sync::Arc::new(numerals(&tm, z, at, size, s, &bd)))) }
+        if let Some((_, g)) = &self.cut { let g = g.clone(); ui.c.image(&g, r(at.0, at.1 + up, size.0, size.1), 1.) }
+        // what one wants to know at a glance
+        let mut l: Vec<(String, String)> = vec![];
+        if let Some(n) = crate::weather::now(c.city_at) { let (i, t) = crate::weather::sky(n.code, n.day); l.push((i.to_string(), format!("{:.0}°  {t}", if c.fahrenheit { n.t * 1.8 + 32. } else { n.t }))) }
+        if let Some((b, on)) = ui.cx.sys.battery { l.push((if on { "battery-charging" } else { "battery" }.into(), format!("{b}%"))) }
+        let n = ui.cx.sys.notes.len();
+        if n > 0 && !c.quiet() { l.push(("bell".into(), format!("{n} notification{}", if n == 1 { "" } else { "s" }))) }
+        let fo = F(14.5, SEMI);
+        let ws: Vec<f32> = l.iter().map(|i| measure(&i.1, fo) + 24.).collect();
+        let mut x = f.cx() - (ws.iter().sum::<f32>() + 26. * ws.len().saturating_sub(1) as f32) / 2.;
+        let y = at.1 + size.1 + 14. + up;
+        for ((i, t), iw) in l.iter().zip(&ws) {
+            ui.c.sym_w(i, x + 9., y + 1.2, 17., Col::BLACK.a(0.28), 2.1);
+            ui.c.sym_w(i, x + 9., y, 17., w.a(0.95), 2.1);
+            for (o, c) in [(1.2, Col::BLACK.a(0.30)), (0., w.a(0.95))] { ui.c.text(r(x + 24., y - 11. + o, iw - 18., 22.), t, fo, c, Al::L); }
+            x += iw + 26.
+        }
+        let down = 14. * (1. - come) + 60. * off;
+        let y = f.bottom() - 118. + down;
+        // the song that plays, on a piece of glass
+        if let Some(m) = ui.cx.sys.media.clone().filter(|m| m.playing) {
+            let q = R::center(f.cx(), y - 104., 340., 74.);
+            ui.c.shadow(q, 22., 26., 8., Col::BLACK.a(0.22));
+            ui.c.glass(q, 22., &bd, Glass { tint: Col::BLACK.a(0.16), ..ui.cx.th.glass_menu });
+            let a = r(q.x + 11., q.y + 11., 52., 52.);
+            match &m.art { Some(p) => ui.c.image_rr(p, a, 11., 1.), None => { ui.c.rr_grad(a, 11., rgb(0xfa5a7d), rgb(0xe0284f), false); ui.c.sym_w("music", a.cx(), a.cy(), 23., w, 2.) } }
+            ui.c.text(r(a.right() + 13., q.y + 17., q.w - 122., 20.), &fit(&m.title, F(14.5, SEMI), q.w - 122., false), F(14.5, SEMI), w, Al::L);
+            ui.c.text(r(a.right() + 13., q.y + 37., q.w - 122., 20.), &fit(&m.artist, F(13., REG), q.w - 122., false), F(13., REG), w.a(0.8), Al::L);
+            // bars that move with nothing in particular
+            for i in 0..4 { let t = self.t * (3.1 + i as f32 * 0.7) + i as f32 * 1.7; let h = 7. + 6. * (t.sin() * 0.5 + 0.5) + 4. * ((t * 1.7).sin() * 0.5 + 0.5); ui.c.rr(R::center(q.right() - 36. + i as f32 * 5.6, q.cy(), 3.2, h), 1.6, w.a(0.9)) }
+            ui.m.pace = 0.05
+        } else { ui.m.pace = 0.5 }
+        avatar(ui, f.cx(), y, 30., false);
+        ui.c.ring(f.cx(), y, 30.6, 1.2, w.a(0.45));
+        let user = super::settings::prefs::user(ui.cx);
+        soft(ui, R::center(f.cx(), y + 49., 400., 22.), &user, F(15.5, SEMI), w);
+        // the hint breathes, so that nobody waits for nothing
+        let a = 0.62 + 0.22 * (self.t * 1.6).sin();
+        soft(ui, R::center(f.cx(), y + 73., 400., 20.), "Click or press any key", F(12.8, MED), w.a(a));
+        ui.c.pop()
+    }
     fn lock(&mut self, ui: &mut Ui, f: R, th: &Theme) {
+        if th.liquid { return self.glass_lock(ui, f, 0.) }
         let p = pic(ui);
         ui.c.cover(&p, f, 0.);
         let now = Local::now();

@@ -43,6 +43,8 @@ pub mod player;
 pub mod text;
 #[path = "suite/shortcuts.rs"]
 pub mod shortcuts;
+#[path = "suite/drop.rs"]
+pub mod drop;
 
 pub trait Tool {
     /// Fills the window. `k` has where things are.
@@ -98,6 +100,7 @@ pub const ALL: &[App] = &[
     App { key: "store", name: "App Store", size: (1180., 724.), make: |_, w| Box::new(store::Store::new(w)) },
     App { key: "video", name: "Simple Player", size: (1100., 700.), make: |_, w| Box::new(player::Films::new(w)) },
     App { key: "shortcuts", name: "Shortcuts", size: (940., 640.), make: |_, w| Box::new(shortcuts::Short::new(w)) },
+    App { key: "drop", name: "Simple Drop", size: (680., 600.), make: |_, w| Box::new(drop::Drops::new(w)) },
     App { key: "text", name: "Text Editor", size: (860., 640.), make: |_, w| Box::new(text::Text::new(w)) },
 ];
 /// Which of them is made for a file, going by its ending.

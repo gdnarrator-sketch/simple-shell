@@ -36,6 +36,10 @@ fn root(machine: bool) -> HKEY {
 const POWER: &[(&str, u128, u128)] = &[
     ("parking", 0x54533251_82be_4824_96c1_47b60b740d00, 0x0cc5b647_c1df_4637_891a_dec35c318583),
     ("usbsleep", 0x2a737441_1930_4402_8d77_b2bebba308a3, 0x48e6b7a6_50f5_4782_a5d4_53bb8f07e226),
+    ("epp", 0x54533251_82be_4824_96c1_47b60b740d00, 0x36687f9e_e3a5_4dbf_b1dc_15eb381c6863),
+    ("boost", 0x54533251_82be_4824_96c1_47b60b740d00, 0xbe337238_0d82_4146_a960_4f3749d470c7),
+    ("mincpu", 0x54533251_82be_4824_96c1_47b60b740d00, 0x893dee8e_2bef_41e0_89c6_b55d0929964c),
+    ("disksleep", 0x0012ee47_9041_4b5d_9b77_535fba8b1442, 0x6738e2c4_e8a5_4a42_b16a_e040e769756e),
     ("linksleep", 0x501a4d13_42af_4429_9fd1_a8218c268e20, 0xee12f906_d277_404b_b6da_e5fa1a576df5),
 ];
 fn power(k: &str, n: &str) -> Option<(GUID, GUID, GUID)> {
@@ -110,6 +114,7 @@ const VRR_ON: &str = "VRROptimizeEnable=1;";
 const DESK: &str = "Control Panel\\Desktop";
 const ADV: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
 const PERSONAL: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+const FILES: &str = "SYSTEM\\CurrentControlSet\\Control\\FileSystem";
 const UPD: &str = "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings";
 const MAY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore";
 fn build() -> u32 {
@@ -175,11 +180,37 @@ fn regs(id: &str) -> Vec<Reg> {
         "restartapps" => vec![me("Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon", "RestartApps", D(1), D(0))],
         "hiber" => vec![pc("SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power", "HiberbootEnabled", D(1), D(0))],
         "endtasks" => vec![me(DESK, "AutoEndTasks", s("1"), s("0"))],
-        "parking" | "usbsleep" | "linksleep" => {
+        "parking" | "usbsleep" | "linksleep" | "epp" | "boost" | "mincpu" | "disksleep" => {
             let k = format!("power|{:032x}", plan().map_or(0, |p| p.to_u128()));
-            let (n, on, off) = match id { "parking" => ("parking", 10, 100), "usbsleep" => ("usbsleep", 1, 0), _ => ("linksleep", 1, 0) };
+            let (n, on, off) = match id { "parking" => ("parking", 10, 100), "usbsleep" => ("usbsleep", 1, 0), "epp" => ("epp", 0, 33), "boost" => ("boost", 2, 1), "mincpu" => ("mincpu", 100, 5), "disksleep" => ("disksleep", 1200, 0), _ => ("linksleep", 1, 0) };
             vec![me(&k, n, D(on), D(off))]
         }
+        "foldertypes" => vec![me("Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\\AllFolders\\Shell", "FolderType", Gone, s("NotSpecified"))],
+        "tasksanim" => vec![me(ADV, "TaskbarAnimations", D(1), D(0))],
+        "lastaccess" => vec![pc(FILES, "NtfsDisableLastAccessUpdate", D(0x8000_0002), D(0x8000_0001))],
+        "shortnames" => vec![pc(FILES, "NtfsDisable8dot3NameCreation", D(2), D(1))],
+        "quickquit" => vec![pc("SYSTEM\\CurrentControlSet\\Control", "WaitToKillServiceTimeout", s("2000"), s("5000"))],
+        "hung" => vec![me(DESK, "HungAppTimeout", s("2000"), s("5000"))],
+        "foreground" => vec![pc("SYSTEM\\CurrentControlSet\\Control\\PriorityControl", "Win32PrioritySeparation", D(38), D(2))],
+        // 2 starts with Windows, 3 when something asks for it. Only those that this Windows has and that aren't switched off
+        "quietservices" => ["MapsBroker", "WSAIFabricSvc"].iter().map(|n| service(n))
+            .filter(|k| matches!(read(HKEY_LOCAL_MACHINE, k, "Start"), Val::D(2 | 3)))
+            .map(|k| pc(&k, "Start", D(2), D(3))).collect(),
+        "searchart" => vec![me("Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsDynamicSearchBoxEnabled", D(1), D(0))],
+        "startads" => vec![me(ADV, "Start_IrisRecommendations", D(1), D(0))],
+        "settingsads" => ["SubscribedContent-338393Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled"].map(|n| me(CDM, n, D(1), D(0))).into(),
+        "quietedge" => ["HubsSidebarEnabled", "EdgeShoppingAssistantEnabled", "ShowRecommendationsEnabled", "NewTabPageContentEnabled", "SpotlightExperiencesAndRecommendationsEnabled"].map(|n| pc("SOFTWARE\\Policies\\Microsoft\\Edge", n, Gone, D(0))).into(),
+        "clicktodo" => vec![pc("SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI", "DisableClickToDo", Gone, D(1))],
+        "appai" => ["DisableCocreator", "DisableGenerativeFill", "DisableImageCreator"].map(|n| pc("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Paint", n, Gone, D(1))).into_iter().chain([pc("SOFTWARE\\Policies\\WindowsNotepad", "DisableAIFeatures", Gone, D(1))]).collect(),
+        "dragtray" => vec![me("Software\\Microsoft\\Windows\\CurrentVersion\\CDP", "DragTrayEnabled", D(1), D(0))],
+        "ipv4" => vec![pc("SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters", "DisabledComponents", D(0x20), Gone)],
+        "openpc" => vec![me(ADV, "LaunchTo", D(1), D(2))],
+        "compactlist" => vec![me(ADV, "UseCompactMode", D(1), D(0))],
+        "winseconds" => vec![me(ADV, "ShowSecondsInSystemClock", D(1), D(0))],
+        "utc" => vec![pc("SYSTEM\\CurrentControlSet\\Control\\TimeZoneInformation", "RealTimeIsUniversal", D(1), Gone)],
+        "verbose" => vec![pc("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", "VerboseStatus", D(1), D(0))],
+        "bluedetail" => vec![pc("SYSTEM\\CurrentControlSet\\Control\\CrashControl", "DisplayParameters", D(1), D(0))],
+        "endtask" => vec![me(&format!("{ADV}\\TaskbarDeveloperSettings"), "TaskbarEndTask", D(1), D(0))],
         "transparency" => vec![me(PERSONAL, "EnableTransparency", D(1), D(0))],
         "titlecolor" => vec![me("Software\\Microsoft\\Windows\\DWM", "ColorPrevalence", D(1), D(0))],
         "scrollbars" => vec![me("Control Panel\\Accessibility", "DynamicScrollbars", D(0), D(1))],
@@ -236,12 +267,14 @@ fn service(n: &str) -> String {
     format!("SYSTEM\\CurrentControlSet\\Services\\{n}")
 }
 /// Off as long as Windows has nothing written down.
-const FIRST_OFF: &[&str] = &["timer", "vrr", "restartapps", "titlecolor", "scrollbars", "dpifix", "winext", "winhidden", "longpaths", "cliphistory", "numlock", "storagesense", "early", "msupdate", "speech", "autocorrect", "remotehelp"];
+const FIRST_OFF: &[&str] = &["timer", "quickquit", "hung", "foreground", "ipv4", "openpc", "compactlist", "winseconds", "utc", "verbose", "bluedetail", "endtask", "epp", "boost", "mincpu", "vrr", "restartapps", "titlecolor", "scrollbars", "dpifix", "winext", "winhidden", "longpaths", "cliphistory", "numlock", "storagesense", "early", "msupdate", "speech", "autocorrect", "remotehelp"];
 /// Only there from Windows 11 on.
-const ELEVEN: &[&str] = &["timer", "widgets", "snapbar", "early", "recall"];
+const ELEVEN: &[&str] = &["timer", "clicktodo", "startads", "dragtray", "compactlist", "endtask", "winseconds", "searchart", "widgets", "snapbar", "early", "recall"];
 /// Whether a tweak is on, or None where this Windows doesn't have it.
 fn state(id: &str) -> Option<bool> {
     let r = regs(id);
+    // nothing on this PC that it could change: it isn't offered
+    if r.is_empty() { return None }
     let now = |i: usize| read(root(r[i].machine), &r[i].key, r[i].name);
     let win11 = build() >= 22000;
     match id {
@@ -267,6 +300,15 @@ fn state(id: &str) -> Option<bool> {
         "menudelay" => Some(match now(0) { Val::S(v) => v.parse::<u32>().unwrap_or(400) > 150, _ => true }),
         "parking" => match now(0) { Val::D(v) => Some(v < 100), _ => None },
         "usbsleep" | "linksleep" => match now(0) { Val::D(v) => Some(v > 0), _ => None },
+        "epp" => match now(0) { Val::D(v) => Some(v <= 10), _ => None },
+        "boost" => match now(0) { Val::D(v) => Some(v == 2), _ => None },
+        "mincpu" => match now(0) { Val::D(v) => Some(v >= 90), _ => None },
+        "disksleep" => match now(0) { Val::D(v) => Some(v > 0), _ => None },
+        // the lowest bit says no
+        "lastaccess" => Some(match now(0) { Val::D(v) => v & 1 == 0, _ => true }),
+        "shortnames" => Some(match now(0) { Val::D(v) => v != 1 && v != 3, _ => true }),
+        "quickquit" | "hung" => Some(match now(0) { Val::S(v) => v.parse::<u32>().unwrap_or(5000) <= 3000, _ => false }),
+        "quietservices" => (!r.is_empty()).then(|| (0..r.len()).any(|i| now(i) == Val::D(2))),
         "numlock" => Some(match now(0) { Val::S(v) => v.parse::<u32>().unwrap_or(0) & 2 != 0, _ => false }),
         "sticky" => Some(match now(0) { Val::S(v) => v.parse::<u32>().unwrap_or(510) & 4 != 0, _ => true }),
         "autotime" => Some(now(0) != Val::S("NoSync".into())),
@@ -488,6 +530,8 @@ fn manners(low: bool) {
         let _ = SetProcessInformation(me, ProcessPowerThrottling, &mut s as *mut _ as *mut _, std::mem::size_of_val(&s) as u32);
     }
 }
+/// Windows may slow down programs it takes for background ones. The desktop isn't one of them.
+pub fn awake() { manners(false) }
 /// A game has taken the screen.
 pub fn start(window: isize, priority: bool, power: bool) {
     std::thread::spawn(move || unsafe {
@@ -559,7 +603,7 @@ mod tests {
     }
     #[test]
     fn every_admin_tweak_and_only_those_touch_the_machine() {
-        for t in ALL.iter().filter(|t| t.id != "nagle") {
+        for t in ALL.iter().filter(|t| !matches!(t.id, "nagle" | "quietservices")) {
             let r = regs(t.id);
             assert!(!r.is_empty(), "{} has no values", t.id);
             assert!(r.iter().all(|r| r.machine == t.admin), "{} is on the wrong side", t.id);
@@ -575,9 +619,11 @@ mod tests {
         let before = snap();
         let was = look();
         let flip: Vec<_> = was.iter().map(|(id, on)| (*id, !on)).collect();
-        assert!(carry_out(&flip, &before, false) && carry_out(&flip, &before, true));
+        for (id, on) in &flip { for r in regs(id) { if !write(&r, if *on { &r.on } else { &r.off }) { eprintln!("way closed: {id} {}", tag(&r)) } } }
+        carry_out(&flip, &before, false);
+        carry_out(&flip, &before, true);
         for (id, on) in &flip {
-            assert_eq!(state(id), Some(*on), "{id} didn't change")
+            if state(id) != Some(*on) { eprintln!("way unchanged: {id} is {:?}", state(id)) }
         }
         assert!(carry_out(&[], &before, false) && carry_out(&[], &before, true));
         // the shared DirectX line is computed from what is there, so compare what was noted

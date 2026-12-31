@@ -163,6 +163,8 @@ fn copy(h: HWND, q: RECT, a: [i32; 4], big: &mut Slate, part: &mut Slate, o: &mu
         if w <= 0 || hh <= 0 || !big.fit(r.right - r.left, r.bottom - r.top, false) || !part.fit(w, hh, true) { return false }
         if !PrintWindow(h, big.dc, PRINT_WINDOW_FLAGS(2)).as_bool() { return false }
         if BitBlt(part.dc, 0, 0, w, hh, Some(big.dc), c[0] - r.left, c[1] - r.top, SRCCOPY).is_err() { return false }
+        // some apps hand out nothing but emptiness: better no window there than a black one
+        if (1..8).all(|j| (1..8).all(|i| GetPixel(big.dc, (r.right - r.left) * i / 8, (r.bottom - r.top) * j / 8).0 == 0)) { return false }
         let _ = GdiFlush();
         for j in 0..hh {
             let l = std::slice::from_raw_parts(part.bits.add((j * part.w * 4) as usize), w as usize * 4);

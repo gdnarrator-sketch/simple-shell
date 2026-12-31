@@ -67,6 +67,14 @@ Windows on other desktops are hidden, not closed. If SimpleOS is ever stopped in
 - **Shortcuts** runs its steps from top to bottom: open something, set the volume, start a Focus, say a sentence. One can run by a click, with Ctrl+Alt and a key, at a time, when you sign in, or when an app opens
 - **Settings > Keyboard > Text Replacement**: type the short word and a space. SimpleOS looks only at the last few letters, never saves them, and doesn't look at all while the list is empty
 
+## Simple Drop
+
+Open it from the Apps panel, or choose Share > Simple Drop in Finder. Everybody who has it open and may be seen shows up; click one to hand over your files. Your PC is hidden until you change **Who can see this PC**, and Windows may ask then whether other devices may reach it: allow private networks only.
+
+Between two PCs everything is locked with keys made for that one time, and both show four digits. If the digits differ, press Decline. Files go into Downloads, never replace anything, and are marked as coming from elsewhere, so they are checked before they run.
+
+For a phone, click the phone in the window. The page behind the code is a plain web page in your own network, so use it only in a Wi-Fi you trust. It ends when you close the code.
+
 ## Zoom and colors
 
 Win and + makes the screen larger around the pointer, Win and - smaller, Win and 0 goes back. Color filters, contrast and transparency are in Settings > Accessibility.

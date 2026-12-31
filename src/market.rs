@@ -4,6 +4,21 @@ use std::collections::HashMap;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Shelf { Create, Work, Play, Develop, Tools }
+/// What SimpleOS has itself for the same thing as an app for Windows.
+pub fn own_for(i: &Item) -> Vec<Item> {
+    let k: &[&str] = match i.name {
+        "Blender" | "Inkscape" | "Krita" | "GIMP" | "Paint.NET" => &["design", "paint", "photos"],
+        "Audacity" | "MuseScore" => &["voice", "music", "cut"],
+        "OBS Studio" | "HandBrake" | "Shotcut" | "Kdenlive" => &["cut", "video", "camera"],
+        "darktable" => &["photos", "design", "paint"],
+        "VLC" | "Spotify" | "foobar2000" | "mpv" => &["video", "music", "cut"],
+        "Thunderbird" => &["mail", "calendar", "contacts"],
+        "LibreOffice" | "Obsidian" | "Notion" | "Joplin" => &["notes", "text", "reminders"],
+        "Signal" | "Discord" | "Telegram" | "WhatsApp" | "Element" => &["isender", "mail", "drop"],
+        _ => match i.shelf { Shelf::Create => &["design", "cut", "paint"], Shelf::Work => &["notes", "calendar", "shortcuts"], Shelf::Play => &["games", "video", "music"], Shelf::Develop => &["terminal", "text", "maker"], Shelf::Tools => &["drop", "space", "passwords"] },
+    };
+    k.iter().filter_map(|k| ALL.iter().find(|i| matches!(i.from, From::Ours(x) | From::Extra(x) if x == *k)).copied()).collect()
+}
 pub const SHELVES: [(Shelf, &str, &str, &str); 5] = [
     (Shelf::Create, "Create", "paintbrush", "Pictures, films, music and things that don't exist yet"),
     (Shelf::Work, "Work", "send", "Writing, planning, and talking to each other"),
@@ -43,6 +58,15 @@ pub const ALL: &[Item] = &[
     o("maker", "Theme Maker", "Looks of your own", "Change every color, glass and corner of SimpleOS, and share it.", Develop, 0xbf5af2),
     o("terminal", "Terminal", "For those who type", "PowerShell and everything else that lives behind a prompt.", Develop, 0x30343c),
     o("space", "Disk Map", "What fills your disk", "Shows every folder by its size, and cleans up.", Tools, 0xff9f0a),
+    o("drop", "Simple Drop", "Files to a PC or phone nearby", "Hand over files and folders to a PC in the same network, or to your phone with a code for its camera. Locked between PCs, and nothing is taken in before somebody says yes.", Tools, 0x1f8df5),
+    o("shortcuts", "Shortcuts", "Many steps, one click", "Open an app, start a Focus and set the volume, all at once: by a click, a key, or at a time.", Work, 0x5e5ce6),
+    o("weather", "Weather", "Today, and the days after", "Hour by hour and ten days ahead, without an account.", Tools, 0x2f8ef0),
+    o("maps", "Maps", "Where things are", "Finds places and ways, drawn in the colors of your look.", Tools, 0x34c759),
+    o("reader", "Reader", "PDFs, books and comics", "Remembers your page, and marks what matters.", Work, 0xff7a3c),
+    o("contacts", "Contacts", "Everybody you know", "Names, numbers and birthdays, on this PC only.", Work, 0x9a8f80),
+    o("camera", "Camera", "Pictures and films of you", "Takes photos and films with your PC's camera.", Create, 0x7d8594),
+    o("clock", "Clock", "Alarms, timers, the world", "Alarms, several timers at once and a stopwatch with laps.", Tools, 0xff5a52),
+    o("calc", "Calculator", "Sums, units and more", "From a quick sum to a scientific one.", Tools, 0xff8a3c),
     o("passwords", "Passwords", "Behind one lock", "Keeps your passwords and codes on this PC, locked.", Tools, 0x8e8e93),
     w("BlenderFoundation.Blender", "Blender", "Blender Foundation", "3D worlds, from shapes to films", Create, 0xe87d0d),
     w("GIMP.GIMP.3", "GIMP", "The GIMP Team", "Edits photos down to the last pixel", Create, 0x6b5b4b),

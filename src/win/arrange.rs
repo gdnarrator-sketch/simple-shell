@@ -320,6 +320,23 @@ impl Shell {
             self.exec(if t.path.is_empty() { Cmd::Launch(t.key, String::new()) } else { Cmd::Launch(t.key.clone(), self.cx.sys.apps.iter().find(|a| a.key == t.key).map_or(t.path, |a| a.path.clone())) }, 0)
         }
     }
+    /// A packed desktop: each document opens and its window takes the seat it had; apps without one just start.
+    pub(super) fn set_out(&mut self, seats: Vec<zones::Seat>, docs: Vec<(usize, String)>) {
+        let now = Instant::now();
+        self.places.used = self.cx.sys.windows.iter().map(|w| w.id).collect();
+        // the one that lay in front comes last
+        for (n, s) in seats.iter().enumerate().rev() {
+            let l: Vec<String> = docs.iter().filter(|d| d.0 == n).map(|d| d.1.clone()).collect();
+            let app = self.cx.sys.apps.iter().find(|a| a.key == s.key).cloned();
+            let own = matches!(s.key.as_str(), "finder" | "settings");
+            if l.is_empty() && app.is_none() && !own { continue }
+            self.places.late.push((s.clone(), now + Duration::from_secs(40)));
+            for p in &l { self.exec(if std::path::Path::new(p).is_dir() { Cmd::Finder(p.clone()) } else { Cmd::Open(p.clone()) }, 0) }
+            if l.is_empty() {
+                match app { Some(a) => self.exec(Cmd::Launch(a.key, a.path), 0), None => self.exec(if s.key == "finder" { Cmd::Finder(String::new()) } else { Cmd::Settings(String::new()) }, 0) }
+            }
+        }
+    }
     fn seat(&self, s: &zones::Seat) -> Box4 {
         let a = desk::work_area();
         let (w, h) = ((a.right - a.left) as f32, (a.bottom - a.top) as f32);

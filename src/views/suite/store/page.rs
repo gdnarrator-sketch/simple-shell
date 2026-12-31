@@ -193,7 +193,12 @@ impl Store {
             }
             if n % 2 == 1 { *y += 66. }
         }
-        *y += 10.
+        *y += 10.;
+        // what SimpleOS has itself for the same thing
+        if !ours {
+            self.heading(ui, x, y, w, "From SimpleOS");
+            *y += self.list(ui, x, *y, w, &mk::own_for(i), v, "st-own") + 14.
+        }
     }
     /// Pictures of the app on black, two at a time, and the next one looking in.
     fn shots(&mut self, ui: &mut Ui, x: f32, w: f32, y: &mut f32, a: &'static App, v: R) {
