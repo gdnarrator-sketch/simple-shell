@@ -18,9 +18,9 @@ jobs:
           cat over/b2-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 98f9e4dc2e5a986097102c5ba225c92ecb13ab51"
+          git add -A; echo "tree $(git write-tree), wanted da35a36722da4ee8b7b8208d583dc805aa308cf3"
           git reset -q HEAD .github; git checkout -q -- .github
-          git commit -qm "SimpleOS 27 Beta 2, in the making [skip ci]"; git push -f origin HEAD:beta-2
+          git commit -qm "SimpleOS 27 Beta 2 [skip ci]"; git push -f origin HEAD:beta-2
   tests:
     needs: put
     strategy: { fail-fast: false, matrix: { os: [windows-latest, windows-2022] } }
@@ -141,6 +141,7 @@ jobs:
             Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue; Quit
             # ---- Settings, the App Store, joining a network
             $script:part = "c"; $env:SS_SKY = ""; $env:SS_OPEN = "settings:Performance,store"; Start2 @{} "--shell"; foreach ($k in 1..5) { Shot "12-open-$k" }; Start-Sleep 5; Shot "12-open-z"; Quit
+            $script:part = "g"; $env:SS_OPEN = "join"; Start2 @{} "--shell"; Start-Sleep 10; Shot "19-join"; Quit
             # ---- the lock screen lifts off
             $script:part = "d"; $env:SS_OPEN = "none"; Start2 @{ boot_screen = $true; boot_lock = $true } "--startup"; Start-Sleep 14; Shot "13-lock"; Click 500 400; foreach ($k in 1..10) { Shot "14-off-$k" }; Start-Sleep 3; Shot "14-off-z"; Quit
             Get-Content "$d/slow.log" -ErrorAction SilentlyContinue | Select-Object -Last 60
@@ -151,4 +152,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# beta 2, round 4
+# beta 2, round 5
