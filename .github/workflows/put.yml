@@ -18,7 +18,7 @@ jobs:
           cat over/b3-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 486dab80117d3a7546da1bf3b134af2ae0607a0a"
+          git add -A; echo "tree $(git write-tree), wanted 894763b5b09dc65fdc77c30659dcb191e0ce1294"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 3 [skip ci]"; git push -f origin HEAD:beta-3
   tests:
@@ -70,6 +70,7 @@ jobs:
             [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr h);
             [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, int c);
             [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
             [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int n);
             [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p);
             [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
@@ -123,9 +124,9 @@ jobs:
             foreach ($t in @("beta 2", $keep), @("beta 3", "$PWD/target/release/simple-shell.exe"), @("beta 2", $keep), @("beta 3", "$PWD/target/release/simple-shell.exe")) {
               $env:SS_TRACE = ""; Remove-Item env:SS_TRACE -ErrorAction SilentlyContinue
               @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; boot_lock = $false; lite_auto = $false; lite = $false; wayfarer_asked = $true; seen_version = "x"; sf = 2; screen_time = $false } | ConvertTo-Json | Set-Content "$d/config.json"
-              $t0 = Get-Date; $script:p = Start-Process $t[1] "--shell" -PassThru
-              foreach ($k in 1..400) { if ([U.M]::FindWindow("SimpleShell.panel", "SimpleOS") -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 20 }
-              "$($t[0])  bar after $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
+              $env:SS_TIMES = "$PWD/shots/times.txt"; $t0 = Get-Date; $script:p = Start-Process $t[1] "--shell" -PassThru
+              foreach ($k in 1..900) { $q = [U.M]::FindWindow("SimpleShell.panel", "SimpleOS"); if ($q -ne [IntPtr]::Zero -and [U.M]::IsWindowVisible($q)) { break }; Start-Sleep -Milliseconds 5 }
+              "$($t[0])  bar on the screen after $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
               Start-Sleep 45; Weight $t[0]; Rest "$($t[0]) at rest"
               $g = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 0; $f.WindowState = 2; $f.BackColor = 0; $f.TopMost = $true; $f.ShowDialog()'
               Start-Sleep 8; Shot "20-game-$($t[0])"; Rest "$($t[0]) in a game"; Stop-Process $g -Force; Start-Sleep 3; Shot "21-after-$($t[0])"
@@ -135,6 +136,8 @@ jobs:
             $script:part = "h"; $env:SS_TRACE = "1"; Start2 @{} "--shell"; Start-Sleep 20; Start-Process notepad; Start-Sleep 3; Shot "22-notepad"; Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue; Start-Sleep 1; Shot "23-gone"
             $env:SS_OPEN = "settings:Network"; Quit; Start2 @{} "--shell"; Start-Sleep 12; $h = [U.M]::GetForegroundWindow(); $r = New-Object U.M+R; [U.M]::GetWindowRect($h, [ref]$r) | Out-Null
             Click ($r.r - 131) ($r.t + 442); Start-Sleep 50; Shot "05-done"; At ($r.r - 200) ($r.t + 500); foreach ($k in 1..5) { [U.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 60 }; Start-Sleep 2; Shot "06-more"; Quit
+            $env:SS_OPEN = "settings:Desktop & Dock"; Start2 @{ tongue = "ru" } "--shell"; Start-Sleep 14; Shot "30-russian"; Quit
+            $env:SS_OPEN = "finder:C:\Users"; Start2 @{ tongue = "fr"; clock_24h = $true } "--shell"; Start-Sleep 14; Shot "31-french"; Quit
             Get-Content "$d/line.json" -ErrorAction SilentlyContinue
             Get-Content "$d/slow.log" -ErrorAction SilentlyContinue | Select-Object -Last 60
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
@@ -145,4 +148,4 @@ jobs:
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
 # beta 2, round 5
-# round 3
+# round 4
