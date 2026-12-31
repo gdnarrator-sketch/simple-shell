@@ -18,7 +18,7 @@ jobs:
           cat over/b3-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 6b854d180145336d6981c8b354ac71f328dda073"
+          git add -A; echo "tree $(git write-tree), wanted 486dab80117d3a7546da1bf3b134af2ae0607a0a"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 3 [skip ci]"; git push -f origin HEAD:beta-3
   tests:
@@ -115,20 +115,27 @@ jobs:
               foreach ($k in 1..400) { if ([U.M]::FindWindow("SimpleShell.panel", "SimpleOS") -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 20 }
               "bar there after $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
             }
-            # ---- a zip from the internet, and one that somebody made here
-            $dl = "$env:USERPROFILE\Downloads"; New-Item -ItemType Directory -Force $dl, z | Out-Null; "one" | Set-Content z/a.txt; "two" | Set-Content z/b.txt
-            $script:part = "a"; Start2 @{ unzip = $true; unzip_bin = $true } "--shell"; Start-Sleep 10; Weight "after 10 s"
-            Compress-Archive z/* mine.zip -Force; Copy-Item mine.zip "$dl/Made here.zip"
-            Copy-Item mine.zip "$dl/Holiday.zip.crdownload"; Rename-Item "$dl/Holiday.zip.crdownload" "Holiday.zip"; Start-Sleep -Milliseconds 300; Set-Content "$dl/Holiday.zip" -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3"
-            Start-Sleep 5; Shot "01-unpacked"; Start-Sleep 4; Get-ChildItem $dl | ForEach-Object { "downloads: $($_.Name)" }; Get-ChildItem "$dl/Holiday" -ErrorAction SilentlyContinue | ForEach-Object { "in it: $($_.Name)" }; Quit
-            # ---- a whole check of the connection, pressed by hand
-            $script:part = "b"; $env:SS_OPEN = "settings:Network"; Start2 @{} "--shell"; Start-Sleep 12; Shot "02-network"
-            $h = [IntPtr]::Zero; foreach ($w in 1..1) { $h = [U.M]::GetForegroundWindow() }; $r = New-Object U.M+R; [U.M]::GetWindowRect($h, [ref]$r) | Out-Null; "window $(Rect $h)"
-            Click ($r.r - 131) ($r.t + 442); Start-Sleep 1; Shot "03-pressed"
-            Start-Sleep 12; Shot "04-busy"; Start-Sleep 38; Shot "05-done"; Get-Content "$d/line.json" -ErrorAction SilentlyContinue
-            At ($r.r - 200) ($r.t + 500); foreach ($k in 1..6) { [U.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 60 }; Start-Sleep 2; Shot "06-more"; Quit
-            # ---- Performance, read from this PC
-            $script:part = "c"; $env:SS_OPEN = "settings:Performance"; Start2 @{} "--shell"; Start-Sleep 10; At ($r.r - 200) ($r.t + 500); foreach ($k in 1..7) { Shot "07-perf-$k"; foreach ($n in 1..6) { [U.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 60 }; Start-Sleep 1 }; Quit
+            # ---- how much work the shell does while nobody does anything, and while a game runs: Beta 2 and this one
+            curl.exe -sSL -o two.zip https://github.com/gdnarrator-sketch/simple-shell/releases/download/v0.8.0-beta.2/simple-shell-windows.zip; Expand-Archive two.zip two -Force
+            function Work { $q = Get-Process -Id $script:p.Id; $s = (Get-CimInstance Win32_PerfRawData_PerfProc_Thread -Filter "IDProcess=$($script:p.Id)" | Measure-Object ContextSwitchesPersec -Sum).Sum; @($q.TotalProcessorTime.TotalMilliseconds, $s) }
+            function Rest($w) { $x = Work; Start-Sleep 40; $y = Work; "$w  processor $([math]::Round(($y[0] - $x[0]) / 40, 2)) ms a second, wakes $([int](($y[1] - $x[1]) / 40)) a second" }
+            $keep = "$PWD/two/Simple Shell/simple-shell.exe"
+            foreach ($t in @("beta 2", $keep), @("beta 3", "$PWD/target/release/simple-shell.exe"), @("beta 2", $keep), @("beta 3", "$PWD/target/release/simple-shell.exe")) {
+              $env:SS_TRACE = ""; Remove-Item env:SS_TRACE -ErrorAction SilentlyContinue
+              @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; boot_lock = $false; lite_auto = $false; lite = $false; wayfarer_asked = $true; seen_version = "x"; sf = 2; screen_time = $false } | ConvertTo-Json | Set-Content "$d/config.json"
+              $t0 = Get-Date; $script:p = Start-Process $t[1] "--shell" -PassThru
+              foreach ($k in 1..400) { if ([U.M]::FindWindow("SimpleShell.panel", "SimpleOS") -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 20 }
+              "$($t[0])  bar after $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
+              Start-Sleep 45; Weight $t[0]; Rest "$($t[0]) at rest"
+              $g = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 0; $f.WindowState = 2; $f.BackColor = 0; $f.TopMost = $true; $f.ShowDialog()'
+              Start-Sleep 8; Shot "20-game-$($t[0])"; Rest "$($t[0]) in a game"; Stop-Process $g -Force; Start-Sleep 3; Shot "21-after-$($t[0])"
+              Stop-Process $script:p -Force; Start-Process $t[1] --restore -Wait
+            }
+            # ---- opening and closing things is still noticed at once
+            $script:part = "h"; $env:SS_TRACE = "1"; Start2 @{} "--shell"; Start-Sleep 20; Start-Process notepad; Start-Sleep 3; Shot "22-notepad"; Stop-Process -Name notepad -Force -ErrorAction SilentlyContinue; Start-Sleep 1; Shot "23-gone"
+            $env:SS_OPEN = "settings:Network"; Quit; Start2 @{} "--shell"; Start-Sleep 12; $h = [U.M]::GetForegroundWindow(); $r = New-Object U.M+R; [U.M]::GetWindowRect($h, [ref]$r) | Out-Null
+            Click ($r.r - 131) ($r.t + 442); Start-Sleep 50; Shot "05-done"; At ($r.r - 200) ($r.t + 500); foreach ($k in 1..5) { [U.M]::mouse_event(0x800, 0, 0, -120, 0); Start-Sleep -Milliseconds 60 }; Start-Sleep 2; Shot "06-more"; Quit
+            Get-Content "$d/line.json" -ErrorAction SilentlyContinue
             Get-Content "$d/slow.log" -ErrorAction SilentlyContinue | Select-Object -Last 60
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
           } catch { "$_ $($_.ScriptStackTrace)" } } *>&1 | Tee-Object shots/log.txt
@@ -138,4 +145,4 @@ jobs:
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
 # beta 2, round 5
-# round 2
+# round 3
