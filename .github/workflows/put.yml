@@ -18,7 +18,7 @@ jobs:
           cat over/b4-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted b65392adc1c22f19983b3665bb67151d78f140e6"
+          git add -A; echo "tree $(git write-tree), wanted 1e53ea98a65125e8998229cd71c9bd2a91f11860"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 4 [skip ci]"; git push -f origin HEAD:beta-4
   tests:
@@ -134,8 +134,9 @@ jobs:
               $r = Box $h; $c = New-Object Text.StringBuilder 200; [U.M]::GetClassName($h, $c, 200) | Out-Null
               foreach ($dy in 6, 13, 22) { $row = foreach ($i in 0..50) { $x = $r.r - 3 - $i * 6; $y = $r.t + $dy; [U.M]::SendMessage($h, 0x84, [IntPtr]::Zero, [IntPtr](($y -shl 16) -bor ($x -band 0xffff))).ToInt32() }; "$w $c $($r.l),$($r.t),$($r.r),$($r.b) style $([Convert]::ToString([U.M]::GetWindowLong($h, -16), 16)) y$dy : $($row -join ' ')" }
             }
-            foreach ($q in Get-Process | Where-Object { $_.MainWindowHandle -ne 0 }) { Hits $q.MainWindowHandle $q.ProcessName }
+            foreach ($pp in Get-Process | Where-Object { $_.MainWindowHandle -ne 0 }) { Hits $pp.MainWindowHandle $pp.ProcessName }
             $x = [U.M]::FindWindow("CabinetWClass", [NullString]::Value); if ($x -ne [IntPtr]::Zero) { Hits $x "explorer" }
+            $x = [U.M]::FindWindow("CabinetWClass", [NullString]::Value); [U.M]::SetForegroundWindow($x) | Out-Null; Start-Sleep 5; Shot "01b-explorer"
             # ---- an app asks for files: two of them, then none, then a folder
             @'
             Add-Type -AssemblyName System.Windows.Forms
@@ -147,12 +148,12 @@ jobs:
             $s = New-Object Windows.Forms.SaveFileDialog; $s.InitialDirectory = "C:\ask"; $r = $s.ShowDialog($f); "save $r" | Add-Content C:\ask-out.txt
           '@ | Set-Content C:\ask.ps1
             $a = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-File', 'C:\ask.ps1'
-            function Sheet($n) { foreach ($k in 1..100) { $h = Win "SimpleShell.ask"; if ($h -ne [IntPtr]::Zero -and [U.M]::IsWindowVisible($h)) { break }; Start-Sleep -Milliseconds 100 }; Start-Sleep 2; $script:q = Box $h; "$n sheet $h $($q.l),$($q.t) $($q.r - $q.l)x$($q.b - $q.t)  Windows' dialog: $(Win '#32770')"; Shot $n }
-            Sheet "02-sheet"; $x = $q.l + 64; $y = $q.t + 64
+            function Sheet($n) { foreach ($k in 1..100) { $h = Win "SimpleShell.ask"; if ($h -ne [IntPtr]::Zero -and [U.M]::IsWindowVisible($h)) { break }; Start-Sleep -Milliseconds 100 }; Start-Sleep 2; $global:zz = Box $h; "$n sheet $h $($zz.l),$($zz.t) $($zz.r - $zz.l)x$($zz.b - $zz.t)  Windows' dialog: $(Win '#32770')"; Shot $n }
+            Sheet "02-sheet"; $x = $zz.l + 64; $y = $zz.t + 64
             Click ($x + 250) ($y + 110); Start-Sleep 1; Shot "03-one"; Key 0x11 $false; Click ($x + 250) ($y + 132); Key 0x11 $true; Start-Sleep 1; Shot "04-two"
             Click ($x + 820) ($y + 416); Start-Sleep 3; Get-Content C:\ask-out.txt -ErrorAction SilentlyContinue
-            Sheet "05-again"; $x = $q.l + 64; $y = $q.t + 64; Click ($x + 733) ($y + 416); Start-Sleep 3; Get-Content C:\ask-out.txt -ErrorAction SilentlyContinue
-            Sheet "06-third"; $x = $q.l + 64; $y = $q.t + 64; At ($x + 250) ($y + 132); Down; Up; Down; Up; Start-Sleep 3; Get-Content C:\ask-out.txt -ErrorAction SilentlyContinue
+            Sheet "05-again"; $x = $zz.l + 64; $y = $zz.t + 64; Click ($x + 733) ($y + 416); Start-Sleep 3; Get-Content C:\ask-out.txt -ErrorAction SilentlyContinue
+            Sheet "06-third"; $x = $zz.l + 64; $y = $zz.t + 64; At ($x + 250) ($y + 132); Down; Up; Down; Up; Start-Sleep 3; Get-Content C:\ask-out.txt -ErrorAction SilentlyContinue
             Start-Sleep 2; Shot "07-save"; Stop-Process $a -Force
             # ---- a browser: its lights, and its button to upload
             "<body style='font:20px sans-serif'><h1>Upload</h1><input type=file multiple style='position:absolute;left:40px;top:120px;width:300px;height:40px'>" | Set-Content C:\ask\up.html
@@ -163,13 +164,23 @@ jobs:
             Start-Process "C:\Program Files\Google\Chrome\Application\chrome.exe" "--no-first-run --no-default-browser-check --user-data-dir=C:\chr --window-size=900,560 --window-position=60,120 about:blank" -ErrorAction SilentlyContinue; Start-Sleep 10; Shot "13-chrome"; Hits ([IntPtr](Main chrome)) "chrome"
             $e = [IntPtr](Main chrome); "chrome $(Rect $e)"; $r = Box $e; foreach ($k in 20, 44, 68) { At ($r.r - $k) ($r.t + 22); Start-Sleep 1 }; Shot "14-chrome-hover"
             # ---- what moves under the Dock moves in its glass, and what that costs
-            $m = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object Windows.Forms.Form; $f.Text = "Moves"; $f.StartPosition = 0; $f.Bounds = New-Object Drawing.Rectangle 100, 500, 800, 280; $f.BackColor = "Crimson"; $l = New-Object Windows.Forms.Label; $l.BackColor = "Gold"; $l.Bounds = New-Object Drawing.Rectangle 0, 0, 120, 280; $f.Controls.Add($l); $t = New-Object Windows.Forms.Timer; $t.Interval = 15; $t.Add_Tick({ $l.Left = ($l.Left + 4) % 800 }); $t.Start(); $f.ShowDialog()'
+            @'
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $f = New-Object Windows.Forms.Form; $f.Text = "Moves"; $f.StartPosition = 0; $f.Bounds = New-Object Drawing.Rectangle 100, 430, 800, 330; $f.BackColor = "Crimson"
+            $l = New-Object Windows.Forms.Label; $l.BackColor = "Gold"; $l.Bounds = New-Object Drawing.Rectangle 0, 0, 120, 330; $f.Controls.Add($l)
+            $t = New-Object Windows.Forms.Timer; $t.Interval = 15; $t.Add_Tick({ $l.Left = ($l.Left + 4) % 800 }); $t.Start(); $f.ShowDialog()
+          '@ | Set-Content C:\moves.ps1
+            @'
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $f = New-Object Windows.Forms.Form; $f.Text = "A Game"; $f.FormBorderStyle = 0; $f.WindowState = 2; $f.BackColor = "DarkGreen"; $f.ShowDialog()
+          '@ | Set-Content C:\game.ps1
+            $m = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-File', 'C:\moves.ps1'
             Start-Sleep 6; Shot "20-moves"; Rest "beta 4 with something moving under the Dock" 15; Shot "21-moves"; Stop-Process $m -Force
             # ---- full screen: the bar comes at the top edge, and goes
-            $g = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = "A Game"; $f.FormBorderStyle = 0; $f.WindowState = 2; $f.BackColor = "DarkGreen"; $f.ShowDialog()'
+            $g = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-File', 'C:\game.ps1'
             Start-Sleep 7; At 500 400; Shot "30-game"; Rest "beta 4 in a game" 20; At 500 0; Start-Sleep 1; Shot "31-reach"; At 85 14; Start-Sleep 1; Down; Up; Start-Sleep 1; Shot "32-menu"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 1; At 500 400; Start-Sleep 2; Shot "33-gone"; Stop-Process $g -Force; Start-Sleep 3; Shot "34-after"
             # ---- the Screenshot tool, Control Center, a disk image
-            Keys @(0x5B, 0x10, 0x53); Start-Sleep 3; Shot "40-tool"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 1
+            Keys @(0x5B, 0x10, 0x53); Start-Sleep 3; Shot "40-tool"; Click 542 650; Start-Sleep 1; Click 752 650; Start-Sleep 4; Shot "41-records"; Start-Sleep 1; At 700 400; Start-Sleep 2; $r = 1024 - 330; Shot "42-records"; Keys @(0x5B, 0x10, 0x53); Start-Sleep 5; Shot "43-done"; Get-ChildItem "$env:USERPROFILE/Videos", "$env:USERPROFILE/Pictures" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.Length)" }
             $r = Box (Win "SimpleShell.panel"); "bar $($r.l),$($r.t) to $($r.r),$($r.b)"
             Quit
             curl.exe -sSL -o C:\ask\a.dmg https://github.com/rxhanson/Rectangle/releases/download/v0.85/Rectangle0.85.dmg
@@ -183,4 +194,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# beta 4, round 2
+# beta 4, round 3
