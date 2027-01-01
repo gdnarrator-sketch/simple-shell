@@ -11,15 +11,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        on: [xcode-27, macos-26]
+        on: [macos-26, xcode-27]
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 50
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - shell: bash
         run: |
-          mkdir -p out "Glass Meter.app/Contents/MacOS"; cd .github/workflows
-          for a in arm64 x86_64; do swiftc -O -swift-version 5 -target $a-apple-macosx26.0 meter.swift -o ../../m-$a 2> ../../out/build-$a.txt || true; done
+          set +e; mkdir -p out "Glass Meter.app/Contents/MacOS"; cd .github/workflows
+          for a in arm64 x86_64; do swiftc -O -swift-version 5 -target $a-apple-macosx26.0 round3.swift -o ../../m-$a 2> ../../out/build-$a.txt || true; done
           cd ../..; grep error: out/build-*.txt && { cat out/build-arm64.txt; fail=1; }
           lipo -create m-arm64 m-x86_64 -output "Glass Meter.app/Contents/MacOS/Glass Meter"
           cat > "Glass Meter.app/Contents/Info.plist" <<'P'
@@ -38,9 +38,12 @@ jobs:
           swiftc -swift-version 5 hi.swift -o hi && ./hi > out/modes.txt; sleep 3
           (sleep 20; screencapture -x out/screen.png; sips -Z 1400 out/screen.png) &
           METER_AUTO=1 METER_OUT="$PWD/shots" "Glass Meter.app/Contents/MacOS/Glass Meter" > out/run.txt 2>&1 & p=$!
-          for i in $(seq 1500); do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null
-          cp shots/about.txt out/; cp -R shots/probe out/; du -sh shots; find shots -name '*.png' | wc -l
+          for i in $(seq 600); do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null
+          swiftc -O -swift-version 5 .github/workflows/motion.swift -o motion 2> out/build-motion.txt
+          METER_OUT="$PWD/shots/motion" ./motion > out/motion.txt 2>&1 & p=$!
+          for i in $(seq 400); do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null
+          cp shots/motion/motion.txt out/; cp shots/about.txt out/; cp -R shots/probe out/; du -sh shots; find shots -name '*.png' | wc -l
           tar cf - shots | split -b 45m - out/shots.tar.
           ls -la out; cd out; git init -q -b glass-${{ matrix.on }}; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm glass
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" glass-${{ matrix.on }}
-# round 2
+# round 3
