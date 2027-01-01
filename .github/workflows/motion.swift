@@ -103,7 +103,10 @@ final class App: NSObject, NSApplicationDelegate {
             for part in ["capsule", "circle", "tile", "clear", "button"] {
                 for b in [0, 3] { play("\(l)-press-\(part)-\(b)", part, back: b, dark: dark, 1.7, [(0.1, { self.mouse(.mouseMoved, 0, 0) }), (0.25, { self.mouse(.leftMouseDown, 0, 0) }), (0.9, { self.mouse(.leftMouseUp, 0, 0) })]) }
             }
-            let drag: [(Double, () -> Void)] = [(0.1, { self.mouse(.leftMouseDown, 0, 0) })] + (1...20).map { i in (0.3 + Double(i) / 60, { self.mouse(.leftMouseDragged, CGFloat(i) * 3, 0) }) } + [(1.1, { self.mouse(.leftMouseUp, 60, 0) })]
+            var drag: [(Double, () -> Void)] = []
+            drag.append((0.1, { self.mouse(.leftMouseDown, 0, 0) }))
+            for i in 1...20 { let at: Double = 0.3 + Double(i) / 60.0; let x = CGFloat(i * 3); drag.append((at, { self.mouse(.leftMouseDragged, x, 0) })) }
+            drag.append((1.1, { self.mouse(.leftMouseUp, 60, 0) }))
             for p in ["capsule", "circle"] { play("\(l)-drag-\(p)", p, back: 0, dark: dark, 2.0, drag) }
             for b in [0, 3] {
                 st.shown = true; play("\(l)-leave-\(b)", "appear", back: b, dark: dark, 1.3, [(0.1, { withAnimation { st.shown = false } })])
