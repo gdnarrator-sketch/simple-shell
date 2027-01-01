@@ -8,7 +8,11 @@ permissions:
   contents: write
 jobs:
   meter:
-    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [xcode-27, macos-26]
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +41,6 @@ jobs:
           for i in $(seq 1500); do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null
           cp shots/about.txt out/; cp -R shots/probe out/; du -sh shots; find shots -name '*.png' | wc -l
           tar cf - shots | split -b 45m - out/shots.tar.
-          ls -la out; cd out; git init -q -b glass; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm glass
-          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" glass
-# round 1
+          ls -la out; cd out; git init -q -b glass-${{ matrix.on }}; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm glass
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" glass-${{ matrix.on }}
+# round 2
