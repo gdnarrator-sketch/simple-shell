@@ -1,4 +1,4 @@
-# Puts what is new for SimpleOS 27 Beta 4 on a branch of its own and tries it on real Windows: every test, and pictures of what is new.
+# Puts what is new for SimpleOS 27 Beta 5 on a branch of its own and tries it on real Windows: every test, and pictures of what is new.
 name: Try SimpleOS 27
 on:
   push:
@@ -11,16 +11,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { ref: beta-3 }
+        with: { ref: beta-4 }
       - uses: actions/checkout@v4
         with: { path: over }
       - run: |
-          cat over/b4-* | tar xJf -; rm -rf over
+          cat over/b5-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted cc9c11b56185dd0ce55d6cf09a58d15d9404dc51"
+          git add -A; echo "tree $(git write-tree), wanted 3b3c2d1bea4ae556e96af47824ba6d69f8d86f0f"
           git reset -q HEAD .github; git checkout -q -- .github
-          git commit -qm "SimpleOS 27 Beta 4 [skip ci]"; git push -f origin HEAD:beta-4
+          git commit -qm "SimpleOS 27 Beta 5 [skip ci]"; git push -f origin HEAD:beta-5
   tests:
     needs: put
     strategy: { fail-fast: false, matrix: { os: [windows-latest, windows-2022] } }
@@ -29,7 +29,7 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-        with: { ref: beta-4 }
+        with: { ref: beta-5 }
       - shell: pwsh
         run: |
           New-Item -ItemType Directory -Force shots | Out-Null
@@ -52,7 +52,7 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-        with: { ref: beta-4 }
+        with: { ref: beta-5 }
       - run: cargo build --release --bin simple-shell
       - shell: pwsh
         run: |
@@ -94,7 +94,7 @@ jobs:
           function Main($n) { (Get-Process $n -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle }
           $d = "$env:APPDATA/SimpleShell"; $env:SS_TEST_KEYS = "1"
           function Begin($more) {
-            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; lite_auto = $false; lite = $false; wayfarer_asked = $true; seen_version = "0.8.0-beta.4"; corners = @("", "mission", "desktop", ""); clips = $true; snap_layout = 4 }
+            $c = @{ look = "GoldenGate"; mode = "Light"; setup_done = $true; boot_screen = $false; lite_auto = $false; lite = $false; wayfarer_asked = $true; seen_version = "0.8.0-beta.5"; corners = @("", "mission", "desktop", ""); clips = $true; snap_layout = 4 }
             foreach ($k in $more.Keys) { $c[$k] = $more[$k] }
             $c | ConvertTo-Json -Depth 6 | Set-Content "$d/config.json"
             $script:p = Start-Process target/release/simple-shell.exe --shell -PassThru
@@ -103,7 +103,7 @@ jobs:
           function Quit { Stop-Process $script:p -Force; Start-Process target/release/simple-shell.exe --restore -Wait }
           & { try {
             "screen $($b.Width)x$($b.Height)"
-            $v = "0.8.0-beta.4"; $WIN = 0x5B; $CTRL = 0x11
+            $v = "0.8.0-beta.5"; $WIN = 0x5B; $CTRL = 0x11
             $env:SS_TRACE = "1"; $env:SS_OPEN = "none"
             function Weight($w) { $q = Get-Process -Id $script:p.Id; "$w  working set $([int]($q.WorkingSet64 / 1MB)) MB, own memory $([int]($q.PrivateMemorySize64 / 1MB)) MB, processor $([math]::Round($q.TotalProcessorTime.TotalSeconds, 1)) s" }
             function Start2($more, $extra) {
@@ -120,71 +120,50 @@ jobs:
             function Box($h) { $r = New-Object U.M+R; [U.M]::GetWindowRect($h, [ref]$r) | Out-Null; $r }
             function Work { $q = Get-Process -Id $script:p.Id; $s = (Get-CimInstance Win32_PerfRawData_PerfProc_Thread -Filter "IDProcess=$($script:p.Id)" | Measure-Object ContextSwitchesPersec -Sum).Sum; @($q.TotalProcessorTime.TotalMilliseconds, $s) }
             function Rest($w, $n) { $x = Work; Start-Sleep $n; $y = Work; "$w  processor $([math]::Round(($y[0] - $x[0]) / $n, 2)) ms a second, wakes $([int](($y[1] - $x[1]) / $n)) a second" }
-            New-Item -ItemType Directory -Force C:\ask, C:\ask\sub | Out-Null
-            Add-Type -AssemblyName System.Drawing
-            foreach ($n in "a.png", "b.png") { $i = New-Object Drawing.Bitmap 300, 200; $q = [Drawing.Graphics]::FromImage($i); $q.Clear([Drawing.Color]::SteelBlue); $i.Save("C:\ask\$n"); $i.Dispose() }
-            "hello" | Set-Content C:\ask\c.txt
-            $script:part = "n"; Start2 @{} "--shell"; Start-Sleep 25; Shot "00-no-borders-allowed"; Rest "beta 4 at rest, no live pictures" 20; Quit
-            Get-Content "$d/desk.json" -ErrorAction SilentlyContinue | Out-Null
-            foreach ($k in "HKCU", "HKLM") { foreach ($n in "graphicsCaptureWithoutBorder", "graphicsCaptureWithoutBorder\NonPackaged") { $r = "$($k):\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$n"; "$r was $((Get-ItemProperty $r -ErrorAction SilentlyContinue).Value)"; New-Item $r -Force | Out-Null; Set-ItemProperty $r Value Allow } }
-            curl.exe -sSL -o two.zip https://github.com/gdnarrator-sketch/simple-shell/releases/download/v0.8.0-beta.3/simple-shell-windows.zip; Expand-Archive two.zip two -Force
-            $script:p = Start-Process "$PWD/two/Simple Shell/simple-shell.exe" "--shell" -PassThru; Start-Sleep 30; Weight "beta 3"; Rest "beta 3 at rest" 20; Quit
-            $script:part = "a"; Start2 @{} "--shell"; Start-Sleep 25; Shot "01-desktop"; Weight "beta 4"; Rest "beta 4 at rest" 20
-            function Hits($h, $w) {
-              $r = Box $h; $c = New-Object Text.StringBuilder 200; [U.M]::GetClassName($h, $c, 200) | Out-Null
-              foreach ($dy in 6, 13, 22) { $row = foreach ($i in 0..50) { $x = $r.r - 3 - $i * 6; $y = $r.t + $dy; [U.M]::SendMessage($h, 0x84, [IntPtr]::Zero, [IntPtr](($y -shl 16) -bor ($x -band 0xffff))).ToInt32() }; "$w $c $($r.l),$($r.t),$($r.r),$($r.b) style $([Convert]::ToString([U.M]::GetWindowLong($h, -16), 16)) y$dy : $($row -join ' ')" }
-            }
-            foreach ($pp in Get-Process | Where-Object { $_.MainWindowHandle -ne 0 }) { Hits $pp.MainWindowHandle $pp.ProcessName }
-            $x = [U.M]::FindWindow("CabinetWClass", [NullString]::Value); if ($x -ne [IntPtr]::Zero) { Hits $x "explorer" }
-            $x = [U.M]::FindWindow("CabinetWClass", [NullString]::Value); [U.M]::SetForegroundWindow($x) | Out-Null; Start-Sleep 5; Shot "01b-explorer"
-            # ---- an app asks for files: two of them, then none, then a folder
-            @'
-            Add-Type -AssemblyName System.Windows.Forms
-            $f = New-Object Windows.Forms.Form; $f.Text = "An app"; $f.Width = 1000; $f.Height = 560; $f.StartPosition = "CenterScreen"; $f.Show(); $f.Activate()
-            $o = New-Object Windows.Forms.OpenFileDialog; $o.Multiselect = $true; $o.InitialDirectory = "C:\ask"; $o.Filter = "Pictures (*.png;*.jpg)|*.png;*.jpg|All files (*.*)|*.*"
-            $r = $o.ShowDialog($f); "first $r $($o.FileNames -join ' + ')" | Add-Content C:\ask-out.txt
-            $r = $o.ShowDialog($f); "second $r" | Add-Content C:\ask-out.txt
-            $o.Multiselect = $false; $r = $o.ShowDialog($f); "third $r $($o.FileName)" | Add-Content C:\ask-out.txt
-            $s = New-Object Windows.Forms.SaveFileDialog; $s.InitialDirectory = "C:\ask"; $r = $s.ShowDialog($f); "save $r" | Add-Content C:\ask-out.txt
-          '@ | Set-Content C:\ask.ps1
-            $a = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-File', 'C:\ask.ps1'
-            function Sheet($n) { foreach ($k in 1..100) { $h = Win "SimpleShell.ask"; if ($h -ne [IntPtr]::Zero -and [U.M]::IsWindowVisible($h)) { break }; Start-Sleep -Milliseconds 100 }; Start-Sleep 2; $global:zz = Box $h; "$n sheet $h $($zz.l),$($zz.t) $($zz.r - $zz.l)x$($zz.b - $zz.t)  Windows' dialog: $(Win '#32770')"; Shot $n }
-            Sheet "02-sheet"; $x = $zz.l + 64; $y = $zz.t + 64
-            Click ($x + 250) ($y + 110); Start-Sleep 1; Shot "03-one"; Key 0x11 $false; Click ($x + 250) ($y + 132); Key 0x11 $true; Start-Sleep 1; Shot "04-two"
-            Click ($x + 820) ($y + 416); Start-Sleep 3; Get-Content C:\ask-out.txt -ErrorAction SilentlyContinue
-            Sheet "05-again"; $x = $zz.l + 64; $y = $zz.t + 64; Click ($x + 733) ($y + 416); Start-Sleep 3; Get-Content C:\ask-out.txt -ErrorAction SilentlyContinue
-            Sheet "06-third"; $x = $zz.l + 64; $y = $zz.t + 64; At ($x + 250) ($y + 132); Down; Up; Down; Up; Start-Sleep 3; Get-Content C:\ask-out.txt -ErrorAction SilentlyContinue
-            Start-Sleep 2; Shot "07-save"; Stop-Process $a -Force
-            # ---- a browser: its lights, and its button to upload
-            "<body style='font:20px sans-serif'><h1>Upload</h1><input type=file multiple style='position:absolute;left:40px;top:120px;width:300px;height:40px'>" | Set-Content C:\ask\up.html
-            Start-Process msedge "--no-first-run --no-default-browser-check --user-data-dir=C:\edge --window-size=1000,620 --window-position=120,60 file:///C:/ask/up.html"; Start-Sleep 14; Shot "10-edge"; Hits ([IntPtr](Main msedge)) "edge"
-            $e = [IntPtr](Main msedge); "edge $(Rect $e)"; $r = Box $e
-            Click ($r.l + 100) ($r.t + 235); Sheet "11-edge-asks"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 2; Shot "12-edge-after"
-            Get-ChildItem C:\ProgramData\Microsoft\Windows\"Start Menu"\Programs -Recurse -Filter *.lnk | Select-Object -ExpandProperty BaseName | Where-Object { $_ -match "Chrome|Firefox|Code" }
-            Start-Process "C:\Program Files\Google\Chrome\Application\chrome.exe" "--no-first-run --no-default-browser-check --user-data-dir=C:\chr --window-size=900,560 --window-position=60,120 about:blank" -ErrorAction SilentlyContinue; Start-Sleep 10; Shot "13-chrome"; Hits ([IntPtr](Main chrome)) "chrome"
-            $e = [IntPtr](Main chrome); "chrome $(Rect $e)"; $r = Box $e; foreach ($k in 20, 44, 68) { At ($r.r - $k) ($r.t + 22); Start-Sleep 1 }; Shot "14-chrome-hover"
-            # ---- what moves under the Dock moves in its glass, and what that costs
-            @'
-            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-            $f = New-Object Windows.Forms.Form; $f.Text = "Moves"; $f.StartPosition = 0; $f.Bounds = New-Object Drawing.Rectangle 100, 430, 800, 330; $f.BackColor = "Crimson"
-            $l = New-Object Windows.Forms.Label; $l.BackColor = "Gold"; $l.Bounds = New-Object Drawing.Rectangle 0, 0, 120, 330; $f.Controls.Add($l)
-            $t = New-Object Windows.Forms.Timer; $t.Interval = 15; $t.Add_Tick({ $l.Left = ($l.Left + 4) % 800 }); $t.Start(); $f.ShowDialog()
-          '@ | Set-Content C:\moves.ps1
-            @'
-            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-            $f = New-Object Windows.Forms.Form; $f.Text = "A Game"; $f.FormBorderStyle = 0; $f.WindowState = 2; $f.BackColor = "DarkGreen"; $f.ShowDialog()
-          '@ | Set-Content C:\game.ps1
-            $m = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-File', 'C:\moves.ps1'
-            Start-Sleep 6; Shot "20-moves"; Rest "beta 4 with something moving under the Dock" 15; Shot "21-moves"; Stop-Process $m -Force
-            # ---- full screen: the bar comes at the top edge, and goes
-            $g = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-File', 'C:\game.ps1'
-            Start-Sleep 7; At 500 400; Shot "30-game"; Rest "beta 4 in a game" 20; At 500 0; Start-Sleep 1; Shot "31-reach"; At 85 14; Start-Sleep 1; Down; Up; Start-Sleep 1; Shot "32-menu"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 1; At 500 400; Start-Sleep 2; Shot "33-gone"; Stop-Process $g -Force; Start-Sleep 3; Shot "34-after"
-            # ---- the Screenshot tool, Control Center, a disk image
-            Keys @(0x5B, 0x10, 0x53); Start-Sleep 3; Shot "40-tool"; Click 542 650; Start-Sleep 1; Click 752 650; Start-Sleep 4; Shot "41-records"; Start-Sleep 1; At 700 400; Start-Sleep 2; $r = 1024 - 330; Shot "42-records"; Keys @(0x5B, 0x10, 0x53); Start-Sleep 5; Shot "43-done"; Get-ChildItem "$env:USERPROFILE/Videos", "$env:USERPROFILE/Pictures" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.Length)" }
-            $r = Box (Win "SimpleShell.panel"); "bar $($r.l),$($r.t) to $($r.r),$($r.b)"
-            Quit
-            curl.exe -sSL -o C:\ask\a.dmg https://github.com/rxhanson/Rectangle/releases/download/v0.85/Rectangle0.85.dmg
-            $env:SS_OPEN = "C:\ask\a.dmg"; $script:part = "b"; Start2 @{ accent = 0; multi = $false; mode = "Dark" } "--shell"; Start-Sleep 22; Shot "50-image"; $env:SS_OPEN = "none"; Quit
+            New-Item -ItemType Directory -Force C:\ask | Out-Null
+            foreach ($k in "HKCU", "HKLM") { foreach ($n in "graphicsCaptureWithoutBorder", "graphicsCaptureWithoutBorder\NonPackaged") { $r = "$($k):\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$n"; New-Item -Force $r | Out-Null; Set-ItemProperty $r Value Allow } }
+            # ---- programs for the Mac without a window
+            $f = "ferry/tests/mac/built"
+            foreach ($t in "base", "cxx") { "== $t"; cmd /c "`"$exe`" --ferry $f/$t 2>&1 & echo ended" }
+            curl.exe -sSL -o jq https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-macos-amd64
+            '{"a":[1,2.5,{"b":"x"}],"when":"2026-12-31T21:00:00Z"}' | Set-Content -Encoding ascii in.json
+            "== jq"; cmd /c "`"$exe`" --ferry jq `".a|length, .[2].b`" in.json 2>&1"; cmd /c "`"$exe`" --ferry jq `".when|fromdate|strftime(\`"%%A\`")`" in.json 2>&1"
+            curl.exe -sSL -o rg.tgz https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-14.1.1-x86_64-apple-darwin.tar.gz; tar xf rg.tgz
+            "== rg"; cmd /c "`"$exe`" --ferry ripgrep-14.1.1-x86_64-apple-darwin/rg -c --sort path fn src\views 2>&1" | Select-Object -First 5
+            curl.exe -sSL -o fd.tgz https://github.com/sharkdp/fd/releases/download/v10.2.0/fd-v10.2.0-x86_64-apple-darwin.tar.gz; tar xf fd.tgz
+            "== fd"; cmd /c "`"$exe`" --ferry fd-v10.2.0-x86_64-apple-darwin/fd -e rs . $wd\src\win 2>&1" | Select-Object -First 4
+            "== look"; cmd /c "`"$exe`" --ferry-look $f/window 2>&1"
+            # ---- apps for the Mac with windows; the runner has no OpenGL of its own, so Mesa's lies beside the program
+            curl.exe -sSL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.3.4/mesa3d-24.3.4-release-msvc.7z; 7z x -y -omesa mesa.7z | Out-Null; Copy-Item mesa/x64/opengl32.dll, mesa/x64/libgallium_wgl.dll target/release/ -ErrorAction SilentlyContinue
+            curl.exe -sSL -o love.zip https://github.com/love2d/love/releases/download/11.5/love-11.5-macos.zip; 7z x -y -olove love.zip | Out-Null
+            curl.exe -sSL -o same.zip https://github.com/LIJI32/SameBoy/releases/download/v1.0.1/sameboy_cocoa_v1.0.1.zip; 7z x -y -osame same.zip | Out-Null
+            curl.exe -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/3.6-stable/Godot_v3.6-stable_osx.universal.zip; 7z x -y -ogodot godot.zip | Out-Null
+            curl.exe -sSL -o acid.gb https://github.com/mattcurrie/dmg-acid2/releases/download/v1.0/dmg-acid2.gb
+            New-Item -ItemType Directory -Force game | Out-Null
+            'function love.conf(t) t.window.title="Paper Boats" t.window.width=640 t.window.height=400 end' | Set-Content -Encoding ascii game/conf.lua
+            'local k="" local x,y=320,200 function love.keypressed(a) k=k.." "..a if a=="escape" then love.event.quit() end end function love.mousepressed(a,b) x,y=a,b end function love.draw() love.graphics.clear(0.1,0.4,0.7) love.graphics.polygon("fill",x-60,y,x+60,y,x+35,y+30,x-35,y+30) love.graphics.print("Paper Boats "..k,20,20,0,2) love.graphics.print(love.graphics.getRendererInfo().." "..love.timer.getFPS(),20,360) end' | Set-Content -Encoding ascii game/main.lua
+            $env:FERRY_TELL = "1"
+            function Mac($n, $f, $more, $t) { $script:q = Start-Process $exe (@("--ferry", $f) + $more) -PassThru -RedirectStandardError "$PWD/shots/mac-$n.txt" -RedirectStandardOutput "$PWD/shots/mac-$n-out.txt"; Start-Sleep $t; $h = Win "SimpleOS.Mac"; $script:r = Box $h; "$n window $h $($r.l),$($r.t) to $($r.r),$($r.b) ended $($q.HasExited) memory $([int]((Get-Process -Id $q.Id -ErrorAction SilentlyContinue).WorkingSet64 / 1MB)) MB"; Shot "05-$n" }
+            Mac "love" "love/love.app/Contents/MacOS/love" @("game") 8; Click ([int](($r.l + $r.r) / 2 + 150)) ([int](($r.t + $r.b) / 2 + 60)); [Windows.Forms.SendKeys]::SendWait("hi"); Start-Sleep 1; Shot "05-love-2"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 3; "love ended $($q.HasExited) with $($q.ExitCode)"; Stop-Process $q -Force -ErrorAction SilentlyContinue
+            Mac "sameboy" "same/SameBoy.app/Contents/MacOS/SameBoy" @("acid.gb") 10; Stop-Process $q -Force -ErrorAction SilentlyContinue
+            Mac "godot" "godot/Godot.app/Contents/MacOS/Godot" @() 30; Stop-Process $q -Force -ErrorAction SilentlyContinue
+            Mac "window" "$f/window" @() 5; Stop-Process $q -Force -ErrorAction SilentlyContinue
+            Remove-Item target/release/opengl32.dll, target/release/libgallium_wgl.dll -ErrorAction SilentlyContinue; $env:FERRY_TELL = $null
+            # ---- Control Center: no black on its way
+            $script:part = "a"; Start2 @{} "--shell"; Start-Sleep 20; Shot "01-desktop"
+            Start-Process msedge "--no-first-run --no-default-browser-check --user-data-dir=C:\edge --window-size=1000,620 --window-position=20,40 https://example.com"; Start-Sleep 12
+            function Quick($n, $k) { $l = foreach ($q in 1..$k) { $i = New-Object Drawing.Bitmap 520, 520; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Width - 520, 0, 0, 0, $i.Size); $i }; $w = New-Object Drawing.Bitmap (260 * 6), (260 * [math]::Ceiling($k / 6)); $g = [Drawing.Graphics]::FromImage($w); foreach ($q in 0..($k - 1)) { $g.DrawImage($l[$q], ($q % 6) * 260, [math]::Floor($q / 6) * 260, 260, 260) }; $w.Save("$PWD/shots/$n.jpg", [Drawing.Imaging.ImageFormat]::Jpeg) }
+            foreach ($n in 1..2) { Keys @(0x5B, 0x41); Quick "02-center-$n" 24; Start-Sleep 2; Shot "03-center-$n"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 2 }
+            Stop-Process -Name msedge -Force; Quit
+            # ---- an app for the Mac, from the sheet to the window
+            New-Item -ItemType Directory -Force "C:\ask\Hello.app\Contents\MacOS" | Out-Null; Copy-Item $f/window "C:\ask\Hello.app\Contents\MacOS\Hello"
+            '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Hello</string><key>CFBundleIdentifier</key><string>org.simpleos.hello</string><key>CFBundleName</key><string>Hello</string></dict></plist>' | Set-Content "C:\ask\Hello.app\Contents\Info.plist"
+            $env:SS_OPEN = "C:\ask\Hello.app"; $script:part = "b"; Start2 @{} "--shell"; Start-Sleep 20; Shot "10-sheet"; Key 0xA2 $false; Start-Sleep 1; Shot "11-ctrl-held"; Key 0xA2 $true; Key 0x5B $false; Start-Sleep 1; Shot "12-win-held"; Key 0x5B $true; Start-Sleep 1
+            Key 0x0D $false; Key 0x0D $true; Start-Sleep 8; Shot "13-open"
+            $h = Win "SimpleOS.Mac"; $r = Box $h; "window $h $($r.l),$($r.t) to $($r.r),$($r.b)"
+            [Windows.Forms.SendKeys]::SendWait("Ada"); Start-Sleep 1; Shot "14-typed"; Key 0x0D $false; Key 0x0D $true; Start-Sleep 1; Keys @(0xA2, 0x41); Keys @(0xA2, 0x43); Keys @(0xA2, 0x56); Keys @(0xA2, 0x56); Start-Sleep 1; Click ([int](($r.l + $r.r) / 2)) ([int]($r.b - 90)); Start-Sleep 1; Shot "15-greeted"
+            Click 100 14; Start-Sleep 2; Shot "16-menu"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 1
+            Key 0x5B $false; Key 0x5B $true; Start-Sleep 2; Shot "17-win-key"; Keys @(0xA2, 0x51); Start-Sleep 2; "after quit: $(Win 'SimpleOS.Mac')"; Get-Content "$d/mac-apps.json"; $env:SS_OPEN = "none"; Quit
             Get-Content "$d/line.json" -ErrorAction SilentlyContinue
             Get-Content "$d/slow.log" -ErrorAction SilentlyContinue | Select-Object -Last 60
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
@@ -194,4 +173,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# beta 4, round 4
+# beta 5, round 1
