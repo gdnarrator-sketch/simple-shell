@@ -1,0 +1,1 @@
+/Users/runner/work/_temp/dbc84104-620e-4f9d-b027-9ace3fbec991.sh: line 23: ./motion: No such file or directory

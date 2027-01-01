@@ -1,0 +1,24 @@
+system Version 26.7.3 (Build 25G342) scale 1.0 screen (0.0, 0.0, 1024.0, 768.0) color Apple Virtual reduceTransparency true contrast false reduceMotion true gpu Apple Paravirtual device
+shape 40.0 40.0 44.0 44.0 22.0
+shape 130.0 40.0 160.0 44.0 22.0
+shape 340.0 30.0 292.0 64.0 32.0
+shape 680.0 30.0 400.0 80.0 26.0
+shape 40.0 150.0 140.0 140.0 32.0
+shape 230.0 150.0 64.0 64.0 32.0
+shape 230.0 250.0 36.0 24.0 12.0
+shape 40.0 340.0 240.0 240.0 12.0
+shape 340.0 150.0 292.0 430.0 32.0
+shape 680.0 160.0 400.0 240.0 26.0
+shape 680.0 450.0 180.0 130.0 65.0
+shape 910.0 450.0 170.0 130.0 0.0
+state ui-light-regular/scene key true main true active true
+state kit-light-regular/scene key true main true active true
+state ui-light-clear/scene key true main true active true
+state kit-light-clear/scene key true main true active true
+state ui-light-tinted/scene key true main true active true
+state ui-dark-regular/scene key true main true active true
+state kit-dark-regular/scene key true main true active true
+state ui-dark-clear/scene key true main true active true
+state kit-dark-clear/scene key true main true active true
+state ui-dark-tinted/scene key true main true active true
+pictures 384 seconds 155
