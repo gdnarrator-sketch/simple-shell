@@ -18,7 +18,7 @@ jobs:
           cat over/b5-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 06f1e7ea2983a2ddf85789a928cdae9d2283d531"
+          git add -A; echo "tree $(git write-tree), wanted c32f290f973ab0ab3ee55793e47bcba575689ec3"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 5 [skip ci]"; git push -f origin HEAD:beta-5
   tests:
@@ -204,4 +204,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# beta 5, round 8
+# beta 5, round 9
