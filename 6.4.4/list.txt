@@ -1,0 +1,108 @@
+total 135688
+drwxr-xr-x  13 runner  staff       416 Dec  3 01:08 _Builtin_float.swiftmodule
+drwxr-xr-x  13 runner  staff       416 Dec  3 01:08 _Concurrency.swiftmodule
+drwxr-xr-x  10 runner  staff       320 Dec  3 01:08 _Differentiation.swiftmodule
+drwxr-xr-x  13 runner  staff       416 Dec  3 01:08 _RegexParser.swiftmodule
+drwxr-xr-x  13 runner  staff       416 Dec  3 01:08 _StringProcessing.swiftmodule
+drwxr-xr-x  13 runner  staff       416 Dec  3 01:08 _Volatile.swiftmodule
+drwxr-xr-x   6 runner  staff       192 Dec  3 01:08 ArgumentParser.swiftmodule
+drwxr-xr-x  11 runner  staff       352 Dec  3 01:08 Cxx.swiftmodule
+drwxr-xr-x  11 runner  staff       352 Dec  3 01:08 CxxStdlib.swiftmodule
+drwxr-xr-x  13 runner  staff       416 Dec  3 01:08 Distributed.swiftmodule
+-rw-r--r--@  1 runner  staff     13394 Dec  2 08:28 layouts-x86_64.yaml
+-rwxr-xr-x   1 runner  staff  10731136 Dec  3 01:13 lib_InternalSwiftStaticMirror.dylib
+-rwxr-xr-x   1 runner  staff   2607840 Dec  3 01:13 libArgumentParser.dylib
+-rw-r--r--@  1 runner  staff    658568 Dec  2 20:21 libArgumentParserToolInfo.a
+-rw-r--r--@  1 runner  staff       126 Dec  2 08:28 libcxxshim.h
+-rw-r--r--@  1 runner  staff       141 Dec  2 08:28 libcxxshim.modulemap
+-rw-r--r--@  1 runner  staff      3782 Dec  2 08:28 libcxxstdlibshim.h
+-rwxr-xr-x   1 runner  staff   3861008 Dec  3 01:13 libllbuildSwift.dylib
+-rwxr-xr-x   1 runner  staff    135760 Dec  3 01:13 libswift_Builtin_float.dylib
+-rwxr-xr-x   1 runner  staff   1965984 Dec  3 01:13 libswift_Concurrency.dylib
+-rwxr-xr-x   1 runner  staff   1167920 Dec  3 01:13 libswift_Differentiation.dylib
+-rwxr-xr-x   1 runner  staff   2641376 Dec  3 01:13 libswift_RegexParser.dylib
+-rwxr-xr-x   1 runner  staff   2098384 Dec  3 01:13 libswift_StringProcessing.dylib
+-rwxr-xr-x   1 runner  staff    136352 Dec  3 01:13 libswift_Volatile.dylib
+-rwxr-xr-x@  1 runner  staff     15080 Dec  2 20:21 libswiftCompatibility50.a
+-rwxr-xr-x@  1 runner  staff     33336 Dec  2 20:21 libswiftCompatibility51.a
+-rwxr-xr-x@  1 runner  staff     94376 Dec  2 20:21 libswiftCompatibility56.a
+-rwxr-xr-x@  1 runner  staff      9864 Dec  2 20:21 libswiftCompatibilityConcurrency.a
+-rwxr-xr-x@  1 runner  staff      7872 Dec  2 20:21 libswiftCompatibilityDynamicReplacements.a
+-rwxr-xr-x@  1 runner  staff     19184 Dec  2 20:21 libswiftCompatibilityPacks.a
+lrwxr-xr-x   1 runner  staff        18 Jan  1 19:42 libswiftCompatibilitySpan.dylib -> libswiftCore.dylib
+-rwxr-xr-x   1 runner  staff  17420064 Dec  3 01:13 libswiftCore.dylib
+-rwxr-xr-x@  1 runner  staff    387064 Dec  2 20:21 libswiftCxx.a
+-rwxr-xr-x@  1 runner  staff    535632 Dec  2 20:21 libswiftCxxStdlib.a
+-rwxr-xr-x   1 runner  staff    438160 Dec  3 01:13 libswiftDistributed.dylib
+-rwxr-xr-x   1 runner  staff   8187680 Dec  3 01:13 libSwiftDriver.dylib
+-rwxr-xr-x   1 runner  staff    566688 Dec  3 01:13 libSwiftDriverExecution.dylib
+-rwxr-xr-x   1 runner  staff    572096 Dec  3 01:13 libswiftObservation.dylib
+-rwxr-xr-x   1 runner  staff   2476720 Dec  3 01:13 libSwiftOptions.dylib
+-rwxr-xr-x   1 runner  staff    340400 Dec  3 01:13 libswiftRegexBuilder.dylib
+-rwxr-xr-x   1 runner  staff   3070176 Dec  3 01:13 libswiftRemoteMirror.dylib
+-rwxr-xr-x   1 runner  staff   3790208 Dec  3 01:13 libswiftRuntime.dylib
+-rwxr-xr-x   1 runner  staff    854656 Dec  3 01:13 libswiftSwiftOnoneSupport.dylib
+-rwxr-xr-x   1 runner  staff    288928 Dec  3 01:13 libswiftSynchronization.dylib
+-rwxr-xr-x   1 runner  staff   2190976 Dec  3 01:13 libTSCBasic.dylib
+-rwxr-xr-x   1 runner  staff   2085584 Dec  3 01:13 libTSCUtility.dylib
+drwxr-xr-x  13 runner  staff       416 Dec  3 01:08 Observation.swiftmodule
+drwxr-xr-x  13 runner  staff       416 Dec  3 01:08 RegexBuilder.swiftmodule
+drwxr-xr-x  13 runner  staff       416 Dec  3 01:08 Runtime.swiftmodule
+drwxr-xr-x  13 runner  staff       416 Dec  3 01:08 Swift.swiftmodule
+drwxr-xr-x   6 runner  staff       192 Dec  3 01:08 SwiftDriver.swiftmodule
+drwxr-xr-x  13 runner  staff       416 Dec  3 01:08 SwiftOnoneSupport.swiftmodule
+drwxr-xr-x   6 runner  staff       192 Dec  3 01:08 SwiftOptions.swiftmodule
+drwxr-xr-x  13 runner  staff       416 Dec  3 01:08 Synchronization.swiftmodule
+drwxr-xr-x  20 runner  staff       640 Dec  3 01:14 testing
+drwxr-xr-x   6 runner  staff       192 Dec  3 01:08 TSCBasic.swiftmodule
+drwxr-xr-x   6 runner  staff       192 Dec  3 01:08 TSCUtility.swiftmodule
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/libswiftDemangle.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswiftObservation.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswiftRegexBuilder.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswiftCore.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswift_Concurrency.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswift_RegexParser.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswiftRemoteMirror.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswift_Builtin_float.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswiftCompatibilitySpan.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswift_Volatile.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswiftDistributed.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswift_StringProcessing.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswift_Differentiation.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswiftSynchronization.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/xros/libswiftSwiftOnoneSupport.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftObservation.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftRegexBuilder.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftCore.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswift_Concurrency.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswift_RegexParser.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftRemoteMirror.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswift_Builtin_float.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftCompatibilitySpan.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswift_Volatile.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftDistributed.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswift_StringProcessing.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswift_Differentiation.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftSynchronization.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftSwiftOnoneSupport.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftObservation.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftRegexBuilder.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftCore.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswift_Concurrency.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswift_RegexParser.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftRemoteMirror.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswift_Builtin_float.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftCompatibilitySpan.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswift_Volatile.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftDistributed.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswift_StringProcessing.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswift_Differentiation.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftSynchronization.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftSwiftOnoneSupport.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftObservation.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftRegexBuilder.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftCore.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswift_Concurrency.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswift_RegexParser.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftRemoteMirror.dylib
+x/swift-6.4.4-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswift_Builtin_float.dylib

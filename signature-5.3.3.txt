@@ -1,0 +1,7 @@
+Package "t.pkg":
+   Status: signed by a developer certificate issued by Apple for distribution
+   Notarization: trusted by the Apple notary service
+   Signed with a trusted timestamp on: 2021-01-26 02:58:55 +0000
+   Certificate Chain:
+    1. Developer ID Installer: Swift Open Source (V9AUD2URP3)
+e64c37155499b41a71c8c537ce4ada388247a28d690c01cd46df69860d3e9ec1  t.pkg

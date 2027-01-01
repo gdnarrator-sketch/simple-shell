@@ -1,0 +1,78 @@
+total 108696
+drwxr-xr-x  11 runner  staff       352 Jan 26  2021 _Differentiation.swiftmodule
+drwxr-xr-x  11 runner  staff       352 Jan 26  2021 CoreFoundation.swiftmodule
+drwxr-xr-x  11 runner  staff       352 Jan 26  2021 CoreGraphics.swiftmodule
+drwxr-xr-x  11 runner  staff       352 Jan 26  2021 Darwin.swiftmodule
+drwxr-xr-x  11 runner  staff       352 Jan 26  2021 Dispatch.swiftmodule
+drwxr-xr-x  11 runner  staff       352 Jan 26  2021 Foundation.swiftmodule
+-rw-r--r--@  1 runner  staff     13394 Jan 25  2021 layouts-x86_64.yaml
+-rwxr-xr-x   1 runner  staff  16458096 Jan 26  2021 lib_InternalSwiftSyntaxParser.dylib
+-rwxr-xr-x   1 runner  staff   1460272 Jan 26  2021 libswift_Differentiation.dylib
+-rwxr-xr-x@  1 runner  staff     14080 Jan 26  2021 libswiftCompatibility50.a
+-rwxr-xr-x@  1 runner  staff     36160 Jan 26  2021 libswiftCompatibility51.a
+-rwxr-xr-x@  1 runner  staff      4688 Jan 26  2021 libswiftCompatibilityDynamicReplacements.a
+-rwxr-xr-x   1 runner  staff  21336896 Jan 26  2021 libswiftCore.dylib
+-rwxr-xr-x   1 runner  staff    235008 Jan 26  2021 libswiftCoreFoundation.dylib
+-rwxr-xr-x   1 runner  staff    701744 Jan 26  2021 libswiftCoreGraphics.dylib
+-rwxr-xr-x   1 runner  staff    402816 Jan 26  2021 libswiftDarwin.dylib
+-rwxr-xr-x   1 runner  staff   1245328 Jan 26  2021 libswiftDispatch.dylib
+-rwxr-xr-x   1 runner  staff   9913488 Jan 26  2021 libswiftFoundation.dylib
+-rwxr-xr-x   1 runner  staff    302832 Jan 26  2021 libswiftObjectiveC.dylib
+-rwxr-xr-x   1 runner  staff   1799872 Jan 26  2021 libswiftRemoteMirror.dylib
+-rwxr-xr-x   1 runner  staff   1207936 Jan 26  2021 libswiftSwiftOnoneSupport.dylib
+-rwxr-xr-x   1 runner  staff    482304 Jan 26  2021 libswiftXCTest.dylib
+drwxr-xr-x  11 runner  staff       352 Jan 26  2021 ObjectiveC.swiftmodule
+drwxr-xr-x  11 runner  staff       352 Jan 26  2021 Swift.swiftmodule
+drwxr-xr-x  11 runner  staff       352 Jan 26  2021 SwiftOnoneSupport.swiftmodule
+drwxr-xr-x  11 runner  staff       352 Jan 26  2021 XCTest.swiftmodule
+Non-fat file: x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/macosx/lib_InternalSwiftSyntaxParser.dylib is architecture: x86_64
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/libswiftDemangle.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftObjectiveC.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftXCTest.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftCore.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftCoreGraphics.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftDispatch.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftRemoteMirror.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftCoreFoundation.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftDarwin.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswift_Differentiation.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftFoundation.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvsimulator/libswiftSwiftOnoneSupport.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftObjectiveC.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftCore.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftCoreGraphics.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftDispatch.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftRemoteMirror.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftCoreFoundation.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftDarwin.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswift_Differentiation.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftFoundation.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchos/libswiftSwiftOnoneSupport.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftObjectiveC.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftXCTest.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftCore.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftCoreGraphics.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftDispatch.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftRemoteMirror.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftCoreFoundation.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftDarwin.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswift_Differentiation.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftFoundation.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/iphoneos/libswiftSwiftOnoneSupport.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvos/libswiftObjectiveC.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvos/libswiftXCTest.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvos/libswiftCore.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvos/libswiftCoreGraphics.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvos/libswiftDispatch.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvos/libswiftRemoteMirror.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvos/libswiftCoreFoundation.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvos/libswiftDarwin.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvos/libswift_Differentiation.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvos/libswiftFoundation.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/appletvos/libswiftSwiftOnoneSupport.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchsimulator/libswiftObjectiveC.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchsimulator/libswiftCore.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchsimulator/libswiftCoreGraphics.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchsimulator/libswiftDispatch.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchsimulator/libswiftRemoteMirror.dylib
+x/swift-5.3.3-RELEASE-osx-package.pkg/Payload/usr/lib/swift/watchsimulator/libswiftCoreFoundation.dylib
