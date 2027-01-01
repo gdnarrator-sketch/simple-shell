@@ -18,7 +18,7 @@ jobs:
           cat over/b5-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 81ac0a1cd681f1ce86d8c6abb6ebd732832a7bc2"
+          git add -A; echo "tree $(git write-tree), wanted 4a803e69cf4517d20a0d1d1461c5a21674e4f4d4"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 5 [skip ci]"; git push -f origin HEAD:beta-5
   tests:
@@ -126,7 +126,7 @@ jobs:
             # ---- programs for the Mac without a window
             $f = "ferry/tests/mac/built"
             foreach ($t in "base", "cxx", "tools", "half", "ports") { "== $t"; cmd /c "`"$exe`" --ferry $f/$t 2>&1 & echo ended" }
-            Start-Process python -ArgumentList "ferry/tests/mac/web_server.py" -WindowStyle Hidden; Start-Sleep 3; "== web"; cmd /c "`"$exe`" --ferry $f/web 2>&1 & echo ended"
+            Start-Process python -ArgumentList "ferry/tests/mac/web_server.py" -WindowStyle Hidden; Start-Sleep 3; "== web"; cmd /c "`"$exe`" --ferry $f/web http://127.0.0.1:8123 2>&1 & echo ended"
             curl.exe -sSL -o jq https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-macos-amd64
             '{"a":[1,2.5,{"b":"x"}],"when":"2026-12-31T21:00:00Z"}' | Set-Content -Encoding ascii in.json
             "== jq"; cmd /c "`"$exe`" --ferry jq `".a|length, .[2].b`" in.json 2>&1"; cmd /c "`"$exe`" --ferry jq `".when|fromdate|strftime(\`"%%A\`")`" in.json 2>&1"
@@ -148,7 +148,7 @@ jobs:
             $env:FERRY_TELL = "1"
             function Mac($n, $f, $more, $t) { $script:q = Start-Process $exe (@("--ferry", $f) + $more) -PassThru -RedirectStandardError "$PWD/shots/mac-$n.txt" -RedirectStandardOutput "$PWD/shots/mac-$n-out.txt"; Start-Sleep $t; $h = Win "SimpleOS.Mac"; $script:box = Box $h; "$n window $h $($box.l),$($box.t) to $($box.r),$($box.b) ended $($q.HasExited) memory $([int]((Get-Process -Id $q.Id -ErrorAction SilentlyContinue).WorkingSet64 / 1MB)) MB"; Shot "05-$n" }
             Mac "love" "love/love.app/Contents/MacOS/love" @("game") 8; Click ([int](($box.l + $box.r) / 2 + 150)) ([int](($box.t + $box.b) / 2 + 60)); [Windows.Forms.SendKeys]::SendWait("hi"); Start-Sleep 1; Shot "05-love-2"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 3; "love ended $($q.HasExited) with $($q.ExitCode)"; Stop-Process $q -Force -ErrorAction SilentlyContinue
-            Mac "sameboy" "same/SameBoy.app/Contents/MacOS/SameBoy" @("acid.gb") 10; Stop-Process $q -Force -ErrorAction SilentlyContinue
+            Mac "sameboy" "same/SameBoy.app/Contents/MacOS/SameBoy" @("acid.gb") 10; Key 0x1B $false; Start-Sleep -Milliseconds 120; Key 0x1B $true; Start-Sleep 4; Shot "05-sameboy-2"; Stop-Process $q -Force -ErrorAction SilentlyContinue
             Mac "godot" "godot/Godot.app/Contents/MacOS/Godot" @() 30; Stop-Process $q -Force -ErrorAction SilentlyContinue
             curl.exe -sSL -o gz.zip https://github.com/ZDoom/gzdoom/releases/download/g4.14.0/gzdoom-4-14-0-macos.zip; 7z x -y -ogz gz.zip | Out-Null
             curl.exe -sSL -o fd1.zip https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip; 7z e -y -odoom fd1.zip *.wad -r | Out-Null
@@ -173,6 +173,9 @@ jobs:
             curl.exe -sSL -o C:\ask\tic.dmg https://github.com/nesbox/TIC-80/releases/download/v1.1.2837/tic80-v1.1-mac.dmg; "dmg $((Get-Item C:\ask\tic.dmg).Length)"
             Start-Process C:\ask\tic.dmg; Start-Sleep 12; Shot "04-dmg"
             $h = [U.M]::GetForegroundWindow(); $r = Box $h; "finder $($r.l),$($r.t) to $($r.r),$($r.b)"; Click ([int]($r.r - 137)) ([int]($r.b - 113)); Start-Sleep 6; Shot "04-dmg-added"; Get-ChildItem "$env:LOCALAPPDATA\SimpleShell\mac\root\Applications", "$d\mac\root\Applications" -ErrorAction SilentlyContinue | ForEach-Object { "has $($_.FullName)" }
+            $h = [U.M]::GetForegroundWindow(); $r = Box $h; Click ([int]($r.r - 137)) ([int]($r.b - 113)); Start-Sleep 9; Shot "04-dmg-open"; foreach ($m in $mesa) { }; Get-Process simple-shell | ForEach-Object { "runs $($_.Id) $($_.MainWindowTitle)" }; Key 0x1B $false; Key 0x1B $true; Start-Sleep 1
+            curl.exe -sSL -o C:\ask\mist.pkg https://github.com/ninxsoft/Mist/releases/download/v0.40/Mist.0.40.pkg; "pkg $((Get-Item C:\ask\mist.pkg).Length)"; Start-Process C:\ask\mist.pkg; Start-Sleep 12; Shot "04-pkg"
+            $h = [U.M]::GetForegroundWindow(); $r = Box $h; "finder $($r.l),$($r.t) to $($r.r),$($r.b)"; $x = $r.l + 64 + 348; $y = $r.t + 64 + 112; At $x $y; [U.M]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 200; Drag $x $y ($x - 127) $y; Start-Sleep -Milliseconds 500; Shot "04-pkg-drag"; Up; Start-Sleep 5; Shot "04-pkg-added"; Get-ChildItem "$env:LOCALAPPDATA\SimpleShell\mac\root\Applications" -ErrorAction SilentlyContinue | ForEach-Object { "has $($_.FullName)" }
             Quit; Start-Sleep 2; "after: dmg $((Get-ItemProperty HKCU:\Software\Classes\.dmg -ErrorAction SilentlyContinue).'(default)') unknown $(Test-Path HKCU:\Software\Classes\Unknown)"
             # ---- an app for the Mac, from the sheet to the window
             New-Item -ItemType Directory -Force "C:\ask\Hello.app\Contents\MacOS" | Out-Null; Copy-Item $f/window "C:\ask\Hello.app\Contents\MacOS\Hello"
@@ -192,4 +195,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# beta 5, round 5
+# beta 5, round 6
