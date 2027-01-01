@@ -1,0 +1,136 @@
+system Version 27.0.1 (Build 26A434) scale 1.0 screen (0.0, 0.0, 1024.0, 768.0) color Apple Virtual reduceTransparency true contrast false reduceMotion true gpu Apple Paravirtual device
+shape 40.0 40.0 44.0 44.0 22.0
+shape 130.0 40.0 160.0 44.0 22.0
+shape 340.0 30.0 292.0 64.0 32.0
+shape 680.0 30.0 400.0 80.0 26.0
+shape 40.0 150.0 140.0 140.0 32.0
+shape 230.0 150.0 64.0 64.0 32.0
+shape 230.0 250.0 36.0 24.0 12.0
+shape 40.0 340.0 240.0 240.0 12.0
+shape 340.0 150.0 292.0 430.0 32.0
+shape 680.0 160.0 400.0 240.0 26.0
+shape 680.0 450.0 180.0 130.0 65.0
+shape 910.0 450.0 170.0 130.0 0.0
+piece 0 cap 40.0 40.0 44.0 44.0 22.0
+piece 0 cap 130.0 40.0 160.0 44.0 22.0
+piece 0 cap 340.0 30.0 292.0 64.0 32.0
+piece 0 box 680.0 30.0 400.0 80.0 26.0
+piece 0 box 40.0 150.0 140.0 140.0 32.0
+piece 0 cap 230.0 150.0 64.0 64.0 32.0
+piece 0 cap 230.0 250.0 36.0 24.0 12.0
+piece 0 box 40.0 340.0 240.0 240.0 12.0
+piece 0 box 340.0 150.0 292.0 430.0 32.0
+piece 0 box 680.0 160.0 400.0 240.0 26.0
+piece 0 cap 680.0 450.0 180.0 130.0 65.0
+piece 0 box 910.0 450.0 170.0 130.0 0.0
+piece 1 cap 20.0 20.0 12.0 12.0 6.0
+piece 1 cap 56.0 20.0 16.0 16.0 8.0
+piece 1 cap 96.0 20.0 20.0 20.0 10.0
+piece 1 cap 140.0 20.0 28.0 28.0 14.0
+piece 1 cap 192.0 20.0 32.0 32.0 16.0
+piece 1 cap 248.0 20.0 36.0 36.0 18.0
+piece 1 cap 308.0 20.0 40.0 40.0 20.0
+piece 1 cap 372.0 20.0 48.0 48.0 24.0
+piece 1 cap 444.0 20.0 52.0 52.0 26.0
+piece 1 cap 520.0 20.0 56.0 56.0 28.0
+piece 1 cap 600.0 20.0 60.0 60.0 30.0
+piece 1 cap 684.0 20.0 72.0 72.0 36.0
+piece 1 cap 780.0 20.0 88.0 88.0 44.0
+piece 1 cap 892.0 20.0 96.0 96.0 48.0
+piece 1 cap 20.0 140.0 60.0 16.0 8.0
+piece 1 cap 104.0 140.0 90.0 20.0 10.0
+piece 1 cap 218.0 140.0 90.0 28.0 14.0
+piece 1 cap 332.0 140.0 120.0 32.0 16.0
+piece 1 cap 476.0 140.0 120.0 36.0 18.0
+piece 1 cap 620.0 140.0 160.0 52.0 26.0
+piece 1 cap 804.0 140.0 200.0 56.0 28.0
+piece 1 box 20.0 220.0 110.0 110.0 24.0
+piece 1 box 154.0 220.0 120.0 120.0 10.0
+piece 1 box 298.0 220.0 120.0 120.0 40.0
+piece 1 box 442.0 220.0 150.0 150.0 50.0
+piece 1 box 616.0 220.0 180.0 180.0 20.0
+piece 1 box 820.0 220.0 200.0 200.0 60.0
+piece 1 box 20.0 440.0 500.0 160.0 40.0
+piece 1 box 544.0 440.0 300.0 160.0 60.0
+piece 1 box 868.0 440.0 200.0 100.0 8.0
+piece 2 circle 20.0 20.0 200.0 200.0 0.0
+piece 2 oval 250.0 20.0 260.0 120.0 0.0
+piece 2 oval 540.0 20.0 90.0 200.0 0.0
+piece 2 star 660.0 20.0 200.0 200.0 0.0
+piece 2 heart 890.0 20.0 200.0 200.0 0.0
+piece 2 tri 20.0 250.0 220.0 180.0 0.0
+piece 2 ring 270.0 250.0 200.0 200.0 40.0
+piece 2 ell 500.0 250.0 200.0 180.0 0.0
+piece 2 uneven 730.0 250.0 360.0 120.0 50.0
+piece 2 box 730.0 400.0 360.0 200.0 90.0
+piece 2 star 20.0 470.0 130.0 130.0 0.0
+piece 2 oval 180.0 480.0 300.0 50.0 0.0
+piece 2 circular 510.0 460.0 190.0 140.0 40.0
+piece 3 box 20.0 20.0 620.0 420.0 26.0
+piece 3 box 670.0 20.0 220.0 560.0 18.0
+piece 3 box 20.0 480.0 620.0 76.0 30.0
+piece 3 cap 920.0 20.0 180.0 560.0 90.0
+state bare/scene key true main true active true
+part 1 of 26, 10 pictures so far
+state light-regular-0/scene key true main true active true
+part 2 of 26, 20 pictures so far
+state light-regular-1/scene key true main true active true
+part 3 of 26, 95 pictures so far
+state light-regular-2/scene key true main true active true
+part 4 of 26, 170 pictures so far
+state light-regular-3/scene key true main true active true
+part 5 of 26, 245 pictures so far
+state light-clear-0/scene key true main true active true
+part 6 of 26, 255 pictures so far
+state light-clear-1/scene key true main true active true
+part 7 of 26, 330 pictures so far
+state light-clear-2/scene key true main true active true
+part 8 of 26, 405 pictures so far
+state light-clear-3/scene key true main true active true
+part 9 of 26, 480 pictures so far
+state light-tint-blue/scene key true main true active true
+state light-cleartint-blue/scene key true main true active true
+part 10 of 26, 510 pictures so far
+state light-tint-red/scene key true main true active true
+state light-cleartint-red/scene key true main true active true
+part 11 of 26, 530 pictures so far
+state light-tint-white/scene key true main true active true
+state light-cleartint-white/scene key true main true active true
+part 12 of 26, 550 pictures so far
+state light-tint-black/scene key true main true active true
+state light-cleartint-black/scene key true main true active true
+part 13 of 26, 570 pictures so far
+state light-tint-half/scene key true main true active true
+state light-cleartint-half/scene key true main true active true
+part 14 of 26, 590 pictures so far
+state dark-regular-0/scene key true main true active true
+part 15 of 26, 600 pictures so far
+state dark-regular-1/scene key true main true active true
+part 16 of 26, 675 pictures so far
+state dark-regular-2/scene key true main true active true
+part 17 of 26, 750 pictures so far
+state dark-regular-3/scene key true main true active true
+part 18 of 26, 825 pictures so far
+state dark-clear-0/scene key true main true active true
+part 19 of 26, 835 pictures so far
+state dark-clear-1/scene key true main true active true
+part 20 of 26, 854 pictures so far
+state dark-clear-2/scene key true main true active true
+part 21 of 26, 873 pictures so far
+state dark-clear-3/scene key true main true active true
+part 22 of 26, 892 pictures so far
+state dark-tint-blue/scene key true main true active true
+state dark-cleartint-blue/scene key true main true active true
+part 23 of 26, 922 pictures so far
+state dark-tint-red/scene key true main true active true
+state dark-cleartint-red/scene key true main true active true
+part 24 of 26, 942 pictures so far
+state dark-tint-white/scene key true main true active true
+state dark-cleartint-white/scene key true main true active true
+part 25 of 26, 962 pictures so far
+state dark-tint-black/scene key true main true active true
+state dark-cleartint-black/scene key true main true active true
+part 26 of 26, 982 pictures so far
+state dark-tint-half/scene key true main true active true
+state dark-cleartint-half/scene key true main true active true
+pictures 1002 seconds 452

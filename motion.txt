@@ -1,0 +1,236 @@
+light-press-capsule-0 step 0.1029
+light-press-capsule-0 step 0.2529
+light-press-capsule-0 step 0.9079
+light-press-capsule-0 frames 62 in 1.7
+light-press-capsule-3 step 0.1587
+light-press-capsule-3 step 0.3314
+light-press-capsule-3 step 0.9967
+light-press-capsule-3 frames 61 in 1.7
+light-press-circle-0 step 0.1230
+light-press-circle-0 step 0.2794
+light-press-circle-0 step 0.9047
+light-press-circle-0 frames 69 in 1.7
+light-press-circle-3 step 0.1625
+light-press-circle-3 step 0.2902
+light-press-circle-3 step 1.0091
+light-press-circle-3 frames 60 in 1.7
+light-press-tile-0 step 0.1292
+light-press-tile-0 step 0.3518
+light-press-tile-0 step 0.9227
+light-press-tile-0 frames 58 in 1.7
+light-press-tile-3 step 0.1565
+light-press-tile-3 step 0.3228
+light-press-tile-3 step 0.9066
+light-press-tile-3 frames 62 in 1.7
+light-press-clear-0 step 0.2263
+light-press-clear-0 step 0.2912
+light-press-clear-0 step 1.0135
+light-press-clear-0 frames 60 in 1.7
+light-press-clear-3 step 0.2352
+light-press-clear-3 step 0.2714
+light-press-clear-3 step 1.0121
+light-press-clear-3 frames 69 in 1.7
+light-press-button-0 step 0.2093
+light-press-button-0 step 0.2560
+light-press-button-0 step 0.9142
+light-press-button-0 frames 59 in 1.7
+light-press-button-3 step 0.1715
+light-press-button-3 step 0.3321
+light-press-button-3 step 0.9133
+light-press-button-3 frames 81 in 1.7
+light-drag-capsule step 0.1062
+light-drag-capsule step 0.4135
+light-drag-capsule step 0.4137
+light-drag-capsule step 0.4137
+light-drag-capsule step 0.4137
+light-drag-capsule step 0.4137
+light-drag-capsule step 0.4137
+light-drag-capsule step 0.4246
+light-drag-capsule step 0.4376
+light-drag-capsule step 0.4626
+light-drag-capsule step 0.4702
+light-drag-capsule step 0.4845
+light-drag-capsule step 0.5032
+light-drag-capsule step 0.5199
+light-drag-capsule step 0.5519
+light-drag-capsule step 0.5520
+light-drag-capsule step 0.6569
+light-drag-capsule step 0.6570
+light-drag-capsule step 0.6570
+light-drag-capsule step 0.6571
+light-drag-capsule step 0.6571
+light-drag-capsule step 1.1299
+light-drag-capsule frames 75 in 2.0
+light-drag-circle step 0.1414
+light-drag-circle step 0.4278
+light-drag-circle step 0.4280
+light-drag-circle step 0.4280
+light-drag-circle step 0.4280
+light-drag-circle step 0.4280
+light-drag-circle step 0.4281
+light-drag-circle step 0.4281
+light-drag-circle step 0.4542
+light-drag-circle step 0.4543
+light-drag-circle step 0.5557
+light-drag-circle step 0.5559
+light-drag-circle step 0.5559
+light-drag-circle step 0.5559
+light-drag-circle step 0.5559
+light-drag-circle step 0.5559
+light-drag-circle step 0.5882
+light-drag-circle step 0.5883
+light-drag-circle step 0.6903
+light-drag-circle step 0.6904
+light-drag-circle step 0.6904
+light-drag-circle step 1.2151
+light-drag-circle frames 70 in 2.0
+light-leave-0 step 0.1591
+light-leave-0 frames 48 in 1.3
+light-appear-0 step 0.1034
+light-appear-0 frames 69 in 1.3
+light-join-0 step 0.2044
+light-join-0 frames 58 in 1.6
+light-part-0 step 0.1829
+light-part-0 frames 60 in 1.6
+light-split-0 step 0.2512
+light-split-0 frames 58 in 1.5
+light-merge-0 step 0.1673
+light-merge-0 frames 72 in 1.5
+light-grow-0 step 0.1687
+light-grow-0 frames 67 in 1.5
+light-leave-3 step 0.2107
+light-leave-3 frames 59 in 1.3
+light-appear-3 step 0.2443
+light-appear-3 frames 48 in 1.3
+light-join-3 step 0.1029
+light-join-3 frames 63 in 1.6
+light-part-3 step 0.1229
+light-part-3 frames 58 in 1.6
+light-split-3 step 0.2085
+light-split-3 frames 56 in 1.5
+light-merge-3 step 0.1963
+light-merge-3 frames 54 in 1.5
+light-grow-3 step 0.2048
+light-grow-3 frames 63 in 1.5
+light-to-black step 0.2109
+light-to-black frames 59 in 1.5
+light-to-white step 0.1206
+light-to-white frames 53 in 1.5
+dark-press-capsule-0 step 0.1287
+dark-press-capsule-0 step 0.2758
+dark-press-capsule-0 step 1.0250
+dark-press-capsule-0 frames 62 in 1.7
+dark-press-capsule-3 step 0.1792
+dark-press-capsule-3 step 0.2710
+dark-press-capsule-3 step 1.0135
+dark-press-capsule-3 frames 62 in 1.7
+dark-press-circle-0 step 0.1589
+dark-press-circle-0 step 0.3123
+dark-press-circle-0 step 1.0073
+dark-press-circle-0 frames 64 in 1.7
+dark-press-circle-3 step 0.2100
+dark-press-circle-3 step 0.3135
+dark-press-circle-3 step 1.0272
+dark-press-circle-3 frames 62 in 1.7
+dark-press-tile-0 step 0.1117
+dark-press-tile-0 step 0.3697
+dark-press-tile-0 step 1.0005
+dark-press-tile-0 frames 68 in 1.7
+dark-press-tile-3 step 0.1206
+dark-press-tile-3 step 0.3640
+dark-press-tile-3 step 1.0500
+dark-press-tile-3 frames 72 in 1.7
+dark-press-clear-0 step 0.1328
+dark-press-clear-0 step 0.2576
+dark-press-clear-0 step 1.0108
+dark-press-clear-0 frames 59 in 1.7
+dark-press-clear-3 step 0.1084
+dark-press-clear-3 step 0.3899
+dark-press-clear-3 step 0.9095
+dark-press-clear-3 frames 60 in 1.7
+dark-press-button-0 step 0.1046
+dark-press-button-0 step 0.3899
+dark-press-button-0 step 0.9382
+dark-press-button-0 frames 62 in 1.7
+dark-press-button-3 step 0.1718
+dark-press-button-3 step 0.3390
+dark-press-button-3 step 0.9729
+dark-press-button-3 frames 74 in 1.7
+dark-drag-capsule step 0.1903
+dark-drag-capsule step 0.4315
+dark-drag-capsule step 0.4317
+dark-drag-capsule step 0.4317
+dark-drag-capsule step 0.4317
+dark-drag-capsule step 0.4317
+dark-drag-capsule step 0.4317
+dark-drag-capsule step 0.4318
+dark-drag-capsule step 0.4335
+dark-drag-capsule step 0.5520
+dark-drag-capsule step 0.5522
+dark-drag-capsule step 0.5522
+dark-drag-capsule step 0.5522
+dark-drag-capsule step 0.5522
+dark-drag-capsule step 0.5522
+dark-drag-capsule step 0.5523
+dark-drag-capsule step 0.6212
+dark-drag-capsule step 0.6214
+dark-drag-capsule step 0.6214
+dark-drag-capsule step 0.6214
+dark-drag-capsule step 0.7099
+dark-drag-capsule step 1.1746
+dark-drag-capsule frames 67 in 2.0
+dark-drag-circle step 0.1475
+dark-drag-circle step 0.4309
+dark-drag-circle step 0.4310
+dark-drag-circle step 0.4311
+dark-drag-circle step 0.4311
+dark-drag-circle step 0.4311
+dark-drag-circle step 0.4311
+dark-drag-circle step 0.4311
+dark-drag-circle step 0.4335
+dark-drag-circle step 0.5202
+dark-drag-circle step 0.5204
+dark-drag-circle step 0.5204
+dark-drag-circle step 0.5204
+dark-drag-circle step 0.5205
+dark-drag-circle step 0.5390
+dark-drag-circle step 0.5743
+dark-drag-circle step 0.5744
+dark-drag-circle step 0.6299
+dark-drag-circle step 0.6300
+dark-drag-circle step 0.6300
+dark-drag-circle step 0.6463
+dark-drag-circle step 1.1087
+dark-drag-circle frames 74 in 2.0
+dark-leave-0 step 0.1132
+dark-leave-0 frames 49 in 1.3
+dark-appear-0 step 0.1081
+dark-appear-0 frames 61 in 1.3
+dark-join-0 step 0.2402
+dark-join-0 frames 59 in 1.6
+dark-part-0 step 0.1086
+dark-part-0 frames 60 in 1.6
+dark-split-0 step 0.1609
+dark-split-0 frames 55 in 1.5
+dark-merge-0 step 0.2360
+dark-merge-0 frames 62 in 1.5
+dark-grow-0 step 0.2186
+dark-grow-0 frames 63 in 1.5
+dark-leave-3 step 0.1409
+dark-leave-3 frames 46 in 1.3
+dark-appear-3 step 0.1832
+dark-appear-3 frames 46 in 1.3
+dark-join-3 step 0.1093
+dark-join-3 frames 58 in 1.6
+dark-part-3 step 0.1084
+dark-part-3 frames 81 in 1.6
+dark-split-3 step 0.1012
+dark-split-3 frames 55 in 1.5
+dark-merge-3 step 0.1961
+dark-merge-3 frames 59 in 1.5
+dark-grow-3 step 0.2305
+dark-grow-3 frames 52 in 1.5
+dark-to-black step 0.1098
+dark-to-black frames 74 in 1.5
+dark-to-white step 0.1055
+dark-to-white frames 51 in 1.5
