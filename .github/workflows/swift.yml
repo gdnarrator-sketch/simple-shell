@@ -1,0 +1,28 @@
+# Takes the open-source Swift libraries out of swift.org's own toolchains, so that the Mac layer can be tried with apps that expect them from the system.
+name: Swift libraries
+on:
+  push:
+    branches: [test-27]
+    paths: [".github/workflows/swift.yml"]
+permissions:
+  contents: write
+jobs:
+  take:
+    runs-on: macos-latest
+    steps:
+      - shell: bash
+        run: |
+          mkdir out
+          for v in 5.3.3 6.4.4; do
+            curl -sSfL -o t.pkg "https://download.swift.org/swift-$v-release/xcode/swift-$v-RELEASE/swift-$v-RELEASE-osx.pkg" || continue
+            pkgutil --check-signature t.pkg | head -6 > "out/signature-$v.txt"; shasum -a 256 t.pkg >> "out/signature-$v.txt"
+            rm -rf x; pkgutil --expand-full t.pkg x; rm t.pkg; mkdir -p "out/$v"
+            d=$(find x -type d -path '*usr/lib/swift/macosx' | head -1); ls -l "$d" > "out/$v/list.txt"
+            for f in "$d"/*.dylib; do lipo -thin x86_64 "$f" -output "out/$v/$(basename "$f")" || lipo -info "$f" >> "out/$v/list.txt"; done
+            # the interfaces, as text, to build against
+            (cd "$d" && find . -name 'x86_64-apple-macos*.swiftinterface' | tar czf "$GITHUB_WORKSPACE/out/$v/interfaces.tgz" -T -) || true
+            find x -iname 'LICENSE*' -maxdepth 8 -exec cp {} "out/$v/" \; ; find x/ -name 'libswift*.dylib' -not -path '*macosx/*' | head -50 >> "out/$v/list.txt"
+          done
+          du -sh out/*; cd out; git init -q -b swift-libs; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm libs
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" swift-libs
+# round 1
