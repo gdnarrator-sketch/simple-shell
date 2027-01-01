@@ -18,7 +18,7 @@ jobs:
           cat over/b5-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 3b3c2d1bea4ae556e96af47824ba6d69f8d86f0f"
+          git add -A; echo "tree $(git write-tree), wanted 8e7fe730a869cbbb02c5c3f2ae405dcede5e2084"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 5 [skip ci]"; git push -f origin HEAD:beta-5
   tests:
@@ -134,7 +134,7 @@ jobs:
             "== fd"; cmd /c "`"$exe`" --ferry fd-v10.2.0-x86_64-apple-darwin/fd -e rs . $wd\src\win 2>&1" | Select-Object -First 4
             "== look"; cmd /c "`"$exe`" --ferry-look $f/window 2>&1"
             # ---- apps for the Mac with windows; the runner has no OpenGL of its own, so Mesa's lies beside the program
-            curl.exe -sSL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.3.4/mesa3d-24.3.4-release-msvc.7z; 7z x -y -omesa mesa.7z | Out-Null; Copy-Item mesa/x64/opengl32.dll, mesa/x64/libgallium_wgl.dll target/release/ -ErrorAction SilentlyContinue
+            curl.exe -sSL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.3.4/mesa3d-24.3.4-release-msvc.7z; 7z x -y -omesa mesa.7z | Out-Null; $script:mesa = Get-ChildItem mesa/x64/*.dll | Where-Object { -not (Test-Path "target/release/$($_.Name)") }; $mesa | Copy-Item -Destination target/release/
             curl.exe -sSL -o love.zip https://github.com/love2d/love/releases/download/11.5/love-11.5-macos.zip; 7z x -y -olove love.zip | Out-Null
             curl.exe -sSL -o same.zip https://github.com/LIJI32/SameBoy/releases/download/v1.0.1/sameboy_cocoa_v1.0.1.zip; 7z x -y -osame same.zip | Out-Null
             curl.exe -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/3.6-stable/Godot_v3.6-stable_osx.universal.zip; 7z x -y -ogodot godot.zip | Out-Null
@@ -148,13 +148,21 @@ jobs:
             Mac "sameboy" "same/SameBoy.app/Contents/MacOS/SameBoy" @("acid.gb") 10; Stop-Process $q -Force -ErrorAction SilentlyContinue
             Mac "godot" "godot/Godot.app/Contents/MacOS/Godot" @() 30; Stop-Process $q -Force -ErrorAction SilentlyContinue
             Mac "window" "$f/window" @() 5; Stop-Process $q -Force -ErrorAction SilentlyContinue
-            Remove-Item target/release/opengl32.dll, target/release/libgallium_wgl.dll -ErrorAction SilentlyContinue; $env:FERRY_TELL = $null
+            foreach ($m in $mesa) { Remove-Item "target/release/$($m.Name)" -ErrorAction SilentlyContinue }; $env:FERRY_TELL = $null
             # ---- Control Center: no black on its way
             $script:part = "a"; Start2 @{} "--shell"; Start-Sleep 20; Shot "01-desktop"
             Start-Process msedge "--no-first-run --no-default-browser-check --user-data-dir=C:\edge --window-size=1000,620 --window-position=20,40 https://example.com"; Start-Sleep 12
             function Quick($n, $k) { $l = foreach ($q in 1..$k) { $i = New-Object Drawing.Bitmap 520, 520; [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Width - 520, 0, 0, 0, $i.Size); $i }; $w = New-Object Drawing.Bitmap (260 * 6), (260 * [math]::Ceiling($k / 6)); $g = [Drawing.Graphics]::FromImage($w); foreach ($q in 0..($k - 1)) { $g.DrawImage($l[$q], ($q % 6) * 260, [math]::Floor($q / 6) * 260, 260, 260) }; $w.Save("$PWD/shots/$n.jpg", [Drawing.Imaging.ImageFormat]::Jpeg) }
-            foreach ($n in 1..2) { Keys @(0x5B, 0x41); Quick "02-center-$n" 24; Start-Sleep 2; Shot "03-center-$n"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 2 }
-            Stop-Process -Name msedge -Force; Quit
+            foreach ($n in 1..3) { Keys @(0x5B, 0x41); Quick "02-center-$n" 24; Start-Sleep 2; Shot "03-center-$n"; Click 700 600; Start-Sleep 3 }
+            Stop-Process -Name msedge -Force; Start-Sleep 2
+            # ---- a file that nothing opens, as a browser or Explorer opens it, and a disk image
+            "way one" | Set-Content C:\ask\story.zzq; "<svg xmlns='http://www.w3.org/2000/svg' width='90' height='90'><circle cx='45' cy='45' r='40' fill='teal'/></svg>" | Set-Content C:\ask\harbour.svg
+            foreach ($k in "openas", "opendlg", "OpenWithSetDefaultOn") { foreach ($h in "HKCU", "HKLM") { $v = Get-ItemProperty "$($h):\Software\Classes\Unknown\shell\$k\command" -ErrorAction SilentlyContinue; "$h $k : $($v.'(default)') | $($v.DelegateExecute)" } }
+            Start-Process C:\ask\story.zzq; Start-Sleep 5; Shot "04-ask"; Key 0x0D $false; Key 0x0D $true; Start-Sleep 4; Shot "04-ask-opened"; Keys @(0xA2, 0x57); Start-Sleep 1
+            $v = Start-Process C:\ask\harbour.svg -Verb openas -PassThru -ErrorAction Continue; Start-Sleep 5; Shot "04-ask-svg"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 1
+            curl.exe -sSL -o C:\ask\tic.dmg https://github.com/nesbox/TIC-80/releases/download/v1.1.2837/tic80-v1.1-mac.dmg; "dmg $((Get-Item C:\ask\tic.dmg).Length)"
+            Start-Process C:\ask\tic.dmg; Start-Sleep 12; Shot "04-dmg"
+            Quit; Start-Sleep 2; "after: dmg $((Get-ItemProperty HKCU:\Software\Classes\.dmg -ErrorAction SilentlyContinue).'(default)') unknown $(Test-Path HKCU:\Software\Classes\Unknown)"
             # ---- an app for the Mac, from the sheet to the window
             New-Item -ItemType Directory -Force "C:\ask\Hello.app\Contents\MacOS" | Out-Null; Copy-Item $f/window "C:\ask\Hello.app\Contents\MacOS\Hello"
             '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Hello</string><key>CFBundleIdentifier</key><string>org.simpleos.hello</string><key>CFBundleName</key><string>Hello</string></dict></plist>' | Set-Content "C:\ask\Hello.app\Contents\Info.plist"
@@ -173,4 +181,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# beta 5, round 1
+# beta 5, round 2
