@@ -18,7 +18,7 @@ jobs:
           cat over/b5-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 4a803e69cf4517d20a0d1d1461c5a21674e4f4d4"
+          git add -A; echo "tree $(git write-tree), wanted 29eb3da0286cec979dda976b1a50210e07e05fab"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 5 [skip ci]"; git push -f origin HEAD:beta-5
   tests:
@@ -46,7 +46,7 @@ jobs:
           cd shots; git init -q -b try27-tests-${{ matrix.os }}; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm tests
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-tests-${{ matrix.os }}
   pictures:
-    timeout-minutes: 45
+    timeout-minutes: 60
     needs: put
     runs-on: windows-latest
     env: { SS_WORDS: "${{ secrets.SS_WORDS }}" }
@@ -153,6 +153,12 @@ jobs:
             curl.exe -sSL -o gz.zip https://github.com/ZDoom/gzdoom/releases/download/g4.14.0/gzdoom-4-14-0-macos.zip; 7z x -y -ogz gz.zip | Out-Null
             curl.exe -sSL -o fd1.zip https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip; 7z e -y -odoom fd1.zip *.wad -r | Out-Null
             Mac "doom" "gz/GZDoom.app/Contents/MacOS/gzdoom" @("-iwad", "$PWD/doom/freedoom1.wad", "+vid_preferbackend", "0") 45; Stop-Process $q -Force -ErrorAction SilentlyContinue; Start-Sleep 2; Mac "doom-metal" "gz/GZDoom.app/Contents/MacOS/gzdoom" @("-iwad", "$PWD/doom/freedoom1.wad", "+vid_preferbackend", "1") 75; Key 0x1B $false; Start-Sleep -Milliseconds 120; Key 0x1B $true; Start-Sleep 2; foreach ($i in 1..3) { Key 0x0D $false; Start-Sleep -Milliseconds 120; Key 0x0D $true; Start-Sleep 2 }; Start-Sleep 10; Shot "05-doom-2"; Key 0x57 $false; Start-Sleep 2; Key 0x57 $true; Shot "05-doom-3"; Stop-Process $q -Force -ErrorAction SilentlyContinue
+            curl.exe -sSL -o transmission.dmg https://github.com/transmission/transmission/releases/download/4.1.5/Transmission-4.1.5.dmg; 7z x -y -om-transmission transmission.dmg | Out-Null; $a = Get-ChildItem m-transmission -Recurse -Directory -Filter *.app | Select-Object -First 1; $e = Get-ChildItem "$($a.FullName)/Contents/MacOS" -File | Sort-Object Length -Descending | Select-Object -First 1; Mac "transmission" "`"$($e.FullName)`"" @() 14; Stop-Process $q -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+            curl.exe -sSL -o keepassxc.dmg https://github.com/keepassxreboot/keepassxc/releases/download/2.8.0-beta1/KeePassXC-2.8.0-beta1-x86_64.dmg; 7z x -y -om-keepassxc keepassxc.dmg | Out-Null; $a = Get-ChildItem m-keepassxc -Recurse -Directory -Filter *.app | Select-Object -First 1; $e = Get-ChildItem "$($a.FullName)/Contents/MacOS" -File | Sort-Object Length -Descending | Select-Object -First 1; Mac "keepassxc" "`"$($e.FullName)`"" @() 16; Stop-Process $q -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+            curl.exe -sSL -o dosbox.dmg https://github.com/dosbox-staging/dosbox-staging/releases/download/v0.83.1/dosbox-staging-macOS-v0.83.1.dmg; 7z x -y -om-dosbox dosbox.dmg | Out-Null; $a = Get-ChildItem m-dosbox -Recurse -Directory -Filter *.app | Select-Object -First 1; $e = Get-ChildItem "$($a.FullName)/Contents/MacOS" -File | Sort-Object Length -Descending | Select-Object -First 1; Mac "dosbox" "`"$($e.FullName)`"" @() 16; Stop-Process $q -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+            curl.exe -sSL -o solvespace.dmg https://github.com/solvespace/solvespace/releases/download/v3.3/solvespace.dmg; 7z x -y -om-solvespace solvespace.dmg | Out-Null; $a = Get-ChildItem m-solvespace -Recurse -Directory -Filter *.app | Select-Object -First 1; $e = Get-ChildItem "$($a.FullName)/Contents/MacOS" -File | Sort-Object Length -Descending | Select-Object -First 1; Mac "solvespace" "`"$($e.FullName)`"" @() 14; Stop-Process $q -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+            curl.exe -sSL -o luanti.zip https://github.com/luanti-org/luanti/releases/download/5.18.1/luanti_5.18.1_macos12.3_x86_64.zip; 7z x -y -om-luanti luanti.zip | Out-Null; $a = Get-ChildItem m-luanti -Recurse -Directory -Filter *.app | Select-Object -First 1; $e = Get-ChildItem "$($a.FullName)/Contents/MacOS" -File | Sort-Object Length -Descending | Select-Object -First 1; Mac "luanti" "`"$($e.FullName)`"" @() 30; Stop-Process $q -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+            curl.exe -sSL -o tuxkart.zip https://github.com/supertuxkart/stk-code/releases/download/1.5/SuperTuxKart-1.5-mac-signed.zip; 7z x -y -om-tuxkart tuxkart.zip | Out-Null; $a = Get-ChildItem m-tuxkart -Recurse -Directory -Filter *.app | Select-Object -First 1; $e = Get-ChildItem "$($a.FullName)/Contents/MacOS" -File | Sort-Object Length -Descending | Select-Object -First 1; Mac "tuxkart" "`"$($e.FullName)`"" @() 40; Stop-Process $q -Force -ErrorAction SilentlyContinue; Start-Sleep 1
             curl.exe -sSL -o fly.zip https://github.com/TermiT/Flycut/releases/download/1.9.6/Flycut.1.9.6.zip; 7z x -y -ofly fly.zip | Out-Null
             curl.exe -sSL -o down.zip https://github.com/MacDownApp/macdown/releases/download/v0.7.2/MacDown.app.zip; 7z x -y -odown down.zip | Out-Null
             Mac "macdown" "down/MacDown.app/Contents/MacOS/MacDown" @() 10; Click ([int]($box.l + 200)) ([int]($box.t + 300)); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait("# Paper boats~~They float in the harbour"); Start-Sleep 2; Shot "05-macdown-2"; Stop-Process $q -Force -ErrorAction SilentlyContinue
@@ -195,4 +201,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# beta 5, round 6
+# beta 5, round 7
