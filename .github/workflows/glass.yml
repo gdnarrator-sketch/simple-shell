@@ -1,0 +1,42 @@
+# Builds the little glass measuring app and tries it on a Mac with macOS 27. It photographs only its own test window.
+name: Glass meter
+on:
+  push:
+    branches: [test-27]
+    paths: [".github/workflows/glass.yml"]
+permissions:
+  contents: write
+jobs:
+  meter:
+    runs-on: xcode-27
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          mkdir -p out "Glass Meter.app/Contents/MacOS"; cd .github/workflows
+          for a in arm64 x86_64; do swiftc -O -swift-version 5 -target $a-apple-macosx26.0 meter.swift -o ../../m-$a 2> ../../out/build-$a.txt || true; done
+          cd ../..; grep error: out/build-*.txt && { cat out/build-arm64.txt; fail=1; }
+          lipo -create m-arm64 m-x86_64 -output "Glass Meter.app/Contents/MacOS/Glass Meter"
+          cat > "Glass Meter.app/Contents/Info.plist" <<'P'
+          <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>simpleos.glassmeter</string><key>CFBundleName</key><string>Glass Meter</string><key>CFBundleExecutable</key><string>Glass Meter</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1.0</string><key>LSMinimumSystemVersion</key><string>26.0</string><key>NSHighResolutionCapable</key><true/><key>NSScreenCaptureUsageDescription</key><string>To take pictures of its own test window.</string></dict></plist>
+          P
+          codesign -s - --force "Glass Meter.app"; ditto -c -k --keepParent "Glass Meter.app" out/Glass-Meter.zip
+          cat > hi.swift <<'S'
+          import CoreGraphics
+          let d = CGMainDisplayID()
+          let all = CGDisplayCopyAllDisplayModes(d, [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as! [CGDisplayMode]
+          for m in all { print(m.width, m.height, m.pixelWidth, m.pixelHeight, m.isUsableForDesktopGUI()) }
+          if let m = all.filter({ $0.pixelWidth == 2 * $0.width && $0.width >= 1120 && $0.height >= 660 }).min(by: { $0.width < $1.width }) {
+              var c: CGDisplayConfigRef?; CGBeginDisplayConfiguration(&c); CGConfigureDisplayWithDisplayMode(c, d, m, nil); print("chosen", m.width, m.height, CGCompleteDisplayConfiguration(c, .permanently).rawValue)
+          }
+          S
+          swiftc -swift-version 5 hi.swift -o hi && ./hi > out/modes.txt; sleep 3
+          (sleep 20; screencapture -x out/screen.png; sips -Z 1400 out/screen.png) &
+          METER_AUTO=1 METER_OUT="$PWD/shots" "Glass Meter.app/Contents/MacOS/Glass Meter" > out/run.txt 2>&1 & p=$!
+          for i in $(seq 1500); do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null
+          cp shots/about.txt out/; cp -R shots/probe out/; du -sh shots; find shots -name '*.png' | wc -l
+          tar cf - shots | split -b 45m - out/shots.tar.
+          ls -la out; cd out; git init -q -b glass; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm glass
+          git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" glass
+# round 1
