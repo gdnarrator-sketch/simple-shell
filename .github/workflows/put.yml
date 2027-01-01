@@ -18,7 +18,7 @@ jobs:
           cat over/b5-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 8e7fe730a869cbbb02c5c3f2ae405dcede5e2084"
+          git add -A; echo "tree $(git write-tree), wanted c45ad7c33a2efbb3429fe7067d4055071c19be12"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 5 [skip ci]"; git push -f origin HEAD:beta-5
   tests:
@@ -143,8 +143,8 @@ jobs:
             'function love.conf(t) t.window.title="Paper Boats" t.window.width=640 t.window.height=400 end' | Set-Content -Encoding ascii game/conf.lua
             'local k="" local x,y=320,200 function love.keypressed(a) k=k.." "..a if a=="escape" then love.event.quit() end end function love.mousepressed(a,b) x,y=a,b end function love.draw() love.graphics.clear(0.1,0.4,0.7) love.graphics.polygon("fill",x-60,y,x+60,y,x+35,y+30,x-35,y+30) love.graphics.print("Paper Boats "..k,20,20,0,2) love.graphics.print(love.graphics.getRendererInfo().." "..love.timer.getFPS(),20,360) end' | Set-Content -Encoding ascii game/main.lua
             $env:FERRY_TELL = "1"
-            function Mac($n, $f, $more, $t) { $script:q = Start-Process $exe (@("--ferry", $f) + $more) -PassThru -RedirectStandardError "$PWD/shots/mac-$n.txt" -RedirectStandardOutput "$PWD/shots/mac-$n-out.txt"; Start-Sleep $t; $h = Win "SimpleOS.Mac"; $script:r = Box $h; "$n window $h $($r.l),$($r.t) to $($r.r),$($r.b) ended $($q.HasExited) memory $([int]((Get-Process -Id $q.Id -ErrorAction SilentlyContinue).WorkingSet64 / 1MB)) MB"; Shot "05-$n" }
-            Mac "love" "love/love.app/Contents/MacOS/love" @("game") 8; Click ([int](($r.l + $r.r) / 2 + 150)) ([int](($r.t + $r.b) / 2 + 60)); [Windows.Forms.SendKeys]::SendWait("hi"); Start-Sleep 1; Shot "05-love-2"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 3; "love ended $($q.HasExited) with $($q.ExitCode)"; Stop-Process $q -Force -ErrorAction SilentlyContinue
+            function Mac($n, $f, $more, $t) { $script:q = Start-Process $exe (@("--ferry", $f) + $more) -PassThru -RedirectStandardError "$PWD/shots/mac-$n.txt" -RedirectStandardOutput "$PWD/shots/mac-$n-out.txt"; Start-Sleep $t; $h = Win "SimpleOS.Mac"; $script:box = Box $h; "$n window $h $($box.l),$($box.t) to $($box.r),$($box.b) ended $($q.HasExited) memory $([int]((Get-Process -Id $q.Id -ErrorAction SilentlyContinue).WorkingSet64 / 1MB)) MB"; Shot "05-$n" }
+            Mac "love" "love/love.app/Contents/MacOS/love" @("game") 8; Click ([int](($box.l + $box.r) / 2 + 150)) ([int](($box.t + $box.b) / 2 + 60)); [Windows.Forms.SendKeys]::SendWait("hi"); Start-Sleep 1; Shot "05-love-2"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 3; "love ended $($q.HasExited) with $($q.ExitCode)"; Stop-Process $q -Force -ErrorAction SilentlyContinue
             Mac "sameboy" "same/SameBoy.app/Contents/MacOS/SameBoy" @("acid.gb") 10; Stop-Process $q -Force -ErrorAction SilentlyContinue
             Mac "godot" "godot/Godot.app/Contents/MacOS/Godot" @() 30; Stop-Process $q -Force -ErrorAction SilentlyContinue
             Mac "window" "$f/window" @() 5; Stop-Process $q -Force -ErrorAction SilentlyContinue
@@ -159,7 +159,7 @@ jobs:
             "way one" | Set-Content C:\ask\story.zzq; "<svg xmlns='http://www.w3.org/2000/svg' width='90' height='90'><circle cx='45' cy='45' r='40' fill='teal'/></svg>" | Set-Content C:\ask\harbour.svg
             foreach ($k in "openas", "opendlg", "OpenWithSetDefaultOn") { foreach ($h in "HKCU", "HKLM") { $v = Get-ItemProperty "$($h):\Software\Classes\Unknown\shell\$k\command" -ErrorAction SilentlyContinue; "$h $k : $($v.'(default)') | $($v.DelegateExecute)" } }
             Start-Process C:\ask\story.zzq; Start-Sleep 5; Shot "04-ask"; Key 0x0D $false; Key 0x0D $true; Start-Sleep 4; Shot "04-ask-opened"; Keys @(0xA2, 0x57); Start-Sleep 1
-            $v = Start-Process C:\ask\harbour.svg -Verb openas -PassThru -ErrorAction Continue; Start-Sleep 5; Shot "04-ask-svg"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 1
+            (New-Object -ComObject Shell.Application).ShellExecute("C:\ask\harbour.svg", "", "C:\ask", "openas", 1); Start-Sleep 5; Shot "04-ask-svg"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 1
             curl.exe -sSL -o C:\ask\tic.dmg https://github.com/nesbox/TIC-80/releases/download/v1.1.2837/tic80-v1.1-mac.dmg; "dmg $((Get-Item C:\ask\tic.dmg).Length)"
             Start-Process C:\ask\tic.dmg; Start-Sleep 12; Shot "04-dmg"
             Quit; Start-Sleep 2; "after: dmg $((Get-ItemProperty HKCU:\Software\Classes\.dmg -ErrorAction SilentlyContinue).'(default)') unknown $(Test-Path HKCU:\Software\Classes\Unknown)"
@@ -181,4 +181,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# beta 5, round 2
+# beta 5, round 3
