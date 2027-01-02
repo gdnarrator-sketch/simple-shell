@@ -18,7 +18,7 @@ jobs:
           cat over/b5-* | tar xJf -; rm -rf over
           git config core.fileMode false
           git config user.name gdnarrator-sketch; git config user.email 265475148+gdnarrator-sketch@users.noreply.github.com
-          git add -A; echo "tree $(git write-tree), wanted 209275ee037c472e7af1fae1bcff68d31f49ff1e"
+          git add -A; echo "tree $(git write-tree), wanted c7523925d7cb1755980b6a9d2a80757273b9ffb6"
           git reset -q HEAD .github; git checkout -q -- .github
           git commit -qm "SimpleOS 27 Beta 5 [skip ci]"; git push -f origin HEAD:beta-5
   tests:
@@ -140,7 +140,6 @@ jobs:
             $env:FERRY_GPU = "1"; "== metal"; cmd /c "`"$exe`" --ferry $f/metal 2>&1 & echo ended"; $env:FERRY_GPU = $null
             curl.exe -sSL -o love.zip https://github.com/love2d/love/releases/download/11.5/love-11.5-macos.zip; 7z x -y -olove love.zip | Out-Null
             curl.exe -sSL -o same.zip https://github.com/LIJI32/SameBoy/releases/download/v1.0.1/sameboy_cocoa_v1.0.1.zip; 7z x -y -osame same.zip | Out-Null
-            curl.exe -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/3.6-stable/Godot_v3.6-stable_osx.universal.zip; 7z x -y -ogodot godot.zip | Out-Null
             curl.exe -sSL -o acid.gb https://github.com/mattcurrie/dmg-acid2/releases/download/v1.0/dmg-acid2.gb
             New-Item -ItemType Directory -Force game | Out-Null
             'function love.conf(t) t.window.title="Paper Boats" t.window.width=640 t.window.height=400 end' | Set-Content -Encoding ascii game/conf.lua
@@ -149,21 +148,15 @@ jobs:
             function Mac($n, $f, $more, $t) { $script:q = Start-Process $exe (@("--ferry", $f) + $more) -PassThru -RedirectStandardError "$PWD/shots/mac-$n.txt" -RedirectStandardOutput "$PWD/shots/mac-$n-out.txt"; Start-Sleep $t; $h = Win "SimpleOS.Mac"; $script:box = Box $h; "$n window $h $($box.l),$($box.t) to $($box.r),$($box.b) ended $($q.HasExited) memory $([int]((Get-Process -Id $q.Id -ErrorAction SilentlyContinue).WorkingSet64 / 1MB)) MB"; Shot "05-$n" }
             Mac "love" "love/love.app/Contents/MacOS/love" @("game") 8; Click ([int](($box.l + $box.r) / 2 + 150)) ([int](($box.t + $box.b) / 2 + 60)); [Windows.Forms.SendKeys]::SendWait("hi"); Start-Sleep 1; Shot "05-love-2"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 3; "love ended $($q.HasExited) with $($q.ExitCode)"; Stop-Process $q -Force -ErrorAction SilentlyContinue
             Mac "sameboy" "same/SameBoy.app/Contents/MacOS/SameBoy" @("acid.gb") 10; Key 0x1B $false; Start-Sleep -Milliseconds 120; Key 0x1B $true; Start-Sleep 4; Shot "05-sameboy-2"; Stop-Process $q -Force -ErrorAction SilentlyContinue
-            Mac "godot" "godot/Godot.app/Contents/MacOS/Godot" @() 30; Stop-Process $q -Force -ErrorAction SilentlyContinue
-            curl.exe -sSL -o gz.zip https://github.com/ZDoom/gzdoom/releases/download/g4.14.0/gzdoom-4-14-0-macos.zip; 7z x -y -ogz gz.zip | Out-Null
-            curl.exe -sSL -o fd1.zip https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip; 7z e -y -odoom fd1.zip *.wad -r | Out-Null
-            Mac "doom" "gz/GZDoom.app/Contents/MacOS/gzdoom" @("-iwad", "$PWD/doom/freedoom1.wad", "+vid_preferbackend", "0") 45; Stop-Process $q -Force -ErrorAction SilentlyContinue; Start-Sleep 2; Mac "doom-metal" "gz/GZDoom.app/Contents/MacOS/gzdoom" @("-iwad", "$PWD/doom/freedoom1.wad", "+vid_preferbackend", "1") 75; Key 0x1B $false; Start-Sleep -Milliseconds 120; Key 0x1B $true; Start-Sleep 2; foreach ($i in 1..3) { Key 0x0D $false; Start-Sleep -Milliseconds 120; Key 0x0D $true; Start-Sleep 2 }; Start-Sleep 10; Shot "05-doom-2"; Key 0x57 $false; Start-Sleep 2; Key 0x57 $true; Shot "05-doom-3"; Stop-Process $q -Force -ErrorAction SilentlyContinue
             function App($n, $url, $t) { $o = "$n." + $url.Split(".")[-1]; curl.exe -sSL -o $o $url; 7z x -y "-om-$n" $o | Out-Null; $a = Get-ChildItem "m-$n" -Recurse -Directory -Filter *.app | Select-Object -First 1; $x = [regex]::Match((Get-Content -Raw "$($a.FullName)/Contents/Info.plist"), "<key>CFBundleExecutable</key>\s*<string>([^<]+)</string>").Groups[1].Value; if (!$x) { $x = (Get-ChildItem "$($a.FullName)/Contents/MacOS" -File | Sort-Object Length -Descending | Select-Object -First 1).Name }; Mac $n "`"$($a.FullName)/Contents/MacOS/$x`"" @() $t; Stop-Process $q -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
             App "transmission" "https://github.com/transmission/transmission/releases/download/4.1.5/Transmission-4.1.5.dmg" 14
             App "keepassxc" "https://github.com/keepassxreboot/keepassxc/releases/download/2.8.0-beta1/KeePassXC-2.8.0-beta1-x86_64.dmg" 16
-            App "qdirstat" "https://github.com/jesusha123/qdirstat-macos/releases/download/2.0-macos.3/QDirStat.dmg" 16
-            App "halloy" "https://github.com/squidowl/halloy/releases/download/2026.10.1/halloy.dmg" 22
-            App "celestia" "https://github.com/CelestiaProject/Celestia/releases/download/1.6.4/celestia-1.6.4-macOS.zip" 25
-            App "cutter" "https://github.com/rizinorg/cutter/releases/download/v2.5.0/Cutter-v2.5.0-macOS-x86_64.dmg" 25
             App "keka" "https://github.com/aonez/Keka/releases/download/v1.6.8/Keka-1.6.8.dmg" 16
-            App "solvespace" "https://github.com/solvespace/solvespace/releases/download/v3.3/solvespace.dmg" 16
-            App "dosbox" "https://github.com/dosbox-staging/dosbox-staging/releases/download/v0.83.1/dosbox-staging-macOS-v0.83.1.dmg" 16
-            App "luanti" "https://github.com/luanti-org/luanti/releases/download/5.18.1/luanti_5.18.1_macos12.3_x86_64.zip" 30
+            App "sentinel" "https://github.com/alienator88/Sentinel/releases/download/3.1.4/Sentinel.zip" 22
+            App "pearcleaner" "https://github.com/alienator88/Pearcleaner/releases/download/5.4.3/Pearcleaner-intel.zip" 25
+            App "applite" "https://github.com/milanvarady/Applite/releases/download/v1.4.2/Applite.dmg" 22
+            App "codeedit" "https://github.com/CodeEditApp/CodeEdit/releases/download/v0.3.6/CodeEdit.dmg" 25
+            App "stats" "https://github.com/exelban/stats/releases/download/v3.1.6/Stats.dmg" 20
             curl.exe -sSL -o fly.zip https://github.com/TermiT/Flycut/releases/download/1.9.6/Flycut.1.9.6.zip; 7z x -y -ofly fly.zip | Out-Null
             curl.exe -sSL -o down.zip https://github.com/MacDownApp/macdown/releases/download/v0.7.2/MacDown.app.zip; 7z x -y -odown down.zip | Out-Null
             Mac "macdown" "down/MacDown.app/Contents/MacOS/MacDown" @() 10; Click ([int]($box.l + 200)) ([int]($box.t + 300)); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait("# Paper boats~~They float in the harbour"); Start-Sleep 2; Shot "05-macdown-2"; Stop-Process $q -Force -ErrorAction SilentlyContinue
@@ -197,6 +190,15 @@ jobs:
             [Windows.Forms.SendKeys]::SendWait("Ada"); Start-Sleep 1; Shot "14-typed"; Key 0x0D $false; Key 0x0D $true; Start-Sleep 1; Keys @(0xA2, 0x41); Keys @(0xA2, 0x43); Keys @(0xA2, 0x56); Keys @(0xA2, 0x56); Start-Sleep 1; Click ([int](($r.l + $r.r) / 2)) ([int]($r.b - 90)); Start-Sleep 1; Shot "15-greeted"
             Click 100 14; Start-Sleep 2; Shot "16-menu"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 1
             Key 0x5B $false; Key 0x5B $true; Start-Sleep 2; Shot "17-win-key"; Keys @(0xA2, 0x51); Start-Sleep 2; "after quit: $(Win 'SimpleOS.Mac')"; Get-Content "$d/mac-apps.json"; $env:SS_OPEN = "none"; Quit
+            # ---- an app of ours with glass in it, Simple Design, and the window before a restart
+            $env:SS_OPEN = "$wd\kit\gallery\gallery.sse"; $script:part = "c"; Start2 @{} "--shell"; Start-Sleep 20; Shot "20-sse-question"; Key 0x0D $false; Key 0x0D $true; Start-Sleep 6; Shot "21-gallery"
+            $h = [U.M]::GetForegroundWindow(); $r = Box $h; "gallery $($r.l),$($r.t) to $($r.r),$($r.b)"; $x = $r.l; $y = $r.t
+            Click ($x + 150) ($y + 177); Start-Sleep 1; Shot "22-gallery-buttons"; At ($x + 340) ($y + 142); Down; Start-Sleep -Milliseconds 400; Shot "22-gallery-held"; Up
+            Click ($x + 150) ($y + 240); Start-Sleep 1; Click ($x + 380) ($y + 142); Start-Sleep 1; Shot "23-gallery-popup"; $env:SS_OPEN = "none"; Quit
+            $env:SS_OPEN = "design"; $script:part = "d"; Start2 @{} "--shell"; Start-Sleep 20; Shot "24-design"; $env:SS_OPEN = "none"
+            Click 24 14; Start-Sleep 1; foreach ($k in 1..4) { Key 0x26 $false; Key 0x26 $true }; Shot "25-menu"; Key 0x0D $false; Key 0x0D $true
+            $l = foreach ($q in 1..18) { $i = New-Object Drawing.Bitmap 520, 420; [Drawing.Graphics]::FromImage($i).CopyFromScreen([int]($b.Width / 2 - 260), [int]($b.Height / 2 - 250), 0, 0, $i.Size); $i }; $w = New-Object Drawing.Bitmap (260 * 6), (210 * 3); $g = [Drawing.Graphics]::FromImage($w); foreach ($q in 0..17) { $g.DrawImage($l[$q], ($q % 6) * 260, [math]::Floor($q / 6) * 210, 260, 210) }; $w.Save("$PWD/shots/26-restart-coming.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
+            Start-Sleep 3; Shot "27-restart"; Key 0x1B $false; Key 0x1B $true; Start-Sleep 1; Shot "28-restart-gone"; Quit
             Get-Content "$d/line.json" -ErrorAction SilentlyContinue
             Get-Content "$d/slow.log" -ErrorAction SilentlyContinue | Select-Object -Last 60
             Get-Content "$d/crash.log" -ErrorAction SilentlyContinue
@@ -206,4 +208,4 @@ jobs:
         run: |
           cd shots; git init -q -b try27-pictures; git config user.name pictures; git config user.email pictures@users.noreply.github.com; git add -A; git commit -qm pictures
           git push -qf "https://x:${{ github.token }}@github.com/${{ github.repository }}" try27-pictures
-# beta 5, round 11
+# beta 5, round 12
