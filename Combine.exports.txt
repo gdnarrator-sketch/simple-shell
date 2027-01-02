@@ -1,0 +1,1860 @@
+associated type descriptor for Combine.Scheduler.SchedulerOptions
+associated type descriptor for Combine.Scheduler.SchedulerTimeType
+associated type descriptor for Combine.ObservableObject.ObjectWillChangePublisher
+associated type descriptor for Combine.Subscriber.Input
+associated type descriptor for Combine.TopLevelDecoder.Input
+associated type descriptor for Combine.TopLevelEncoder.Output
+associated type descriptor for Combine.Publisher.Output
+protocol descriptor for Combine.CustomCombineIdentifierConvertible
+dispatch thunk of Combine.CustomCombineIdentifierConvertible.combineIdentifier.getter : Combine.CombineIdentifier
+method descriptor for Combine.CustomCombineIdentifierConvertible.combineIdentifier.getter : Combine.CombineIdentifier
+(extension in Combine):Combine.CustomCombineIdentifierConvertible< where A: AnyObject>.combineIdentifier.getter : Combine.CombineIdentifier
+property descriptor for (extension in Combine):Combine.CustomCombineIdentifierConvertible< where A: AnyObject>.combineIdentifier : Combine.CombineIdentifier
+protocol requirements base descriptor for Combine.CustomCombineIdentifierConvertible
+Combine.CombineIdentifier.description.getter : Swift.String
+property descriptor for Combine.CombineIdentifier.description : Swift.String
+static Combine.CombineIdentifier.== infix(Combine.CombineIdentifier, Combine.CombineIdentifier) -> Swift.Bool
+Combine.CombineIdentifier.hash(into: inout Swift.Hasher) -> ()
+Combine.CombineIdentifier.hashValue.getter : Swift.Int
+property descriptor for Combine.CombineIdentifier.hashValue : Swift.Int
+Combine.CombineIdentifier.init() -> Combine.CombineIdentifier
+type metadata accessor for Combine.CombineIdentifier
+nominal type descriptor for Combine.CombineIdentifier
+type metadata for Combine.CombineIdentifier
+protocol conformance descriptor for Combine.CombineIdentifier : Swift.Hashable in Combine
+protocol conformance descriptor for Combine.CombineIdentifier : Swift.Equatable in Combine
+protocol conformance descriptor for Combine.CombineIdentifier : Swift.CustomStringConvertible in Combine
+Combine.CombineIdentifier.init(Swift.AnyObject) -> Combine.CombineIdentifier
+Combine.Publishers.CombineLatest.a.getter : A
+property descriptor for Combine.Publishers.CombineLatest.a : A
+Combine.Publishers.CombineLatest.b.getter : B
+property descriptor for Combine.Publishers.CombineLatest.b : B
+Combine.Publishers.CombineLatest.receive<A where A1: Combine.Subscriber, B.Failure == A1.Failure, A1.Input == (A.Output, B.Output)>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.CombineLatest
+nominal type descriptor for Combine.Publishers.CombineLatest
+Combine.Publishers.CombineLatest.init(A, B) -> Combine.Publishers.CombineLatest<A, B>
+protocol conformance descriptor for Combine.Publishers.CombineLatest<A, B> : Combine.Publisher in Combine
+Combine.Publishers.CombineLatest3.a.getter : A
+property descriptor for Combine.Publishers.CombineLatest3.a : A
+Combine.Publishers.CombineLatest3.b.getter : B
+property descriptor for Combine.Publishers.CombineLatest3.b : B
+Combine.Publishers.CombineLatest3.c.getter : C
+property descriptor for Combine.Publishers.CombineLatest3.c : C
+Combine.Publishers.CombineLatest3.receive<A where A1: Combine.Subscriber, C.Failure == A1.Failure, A1.Input == (A.Output, B.Output, C.Output)>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.CombineLatest3
+nominal type descriptor for Combine.Publishers.CombineLatest3
+Combine.Publishers.CombineLatest3.init(A, B, C) -> Combine.Publishers.CombineLatest3<A, B, C>
+protocol conformance descriptor for Combine.Publishers.CombineLatest3<A, B, C> : Combine.Publisher in Combine
+Combine.Publishers.CombineLatest4.a.getter : A
+property descriptor for Combine.Publishers.CombineLatest4.a : A
+Combine.Publishers.CombineLatest4.b.getter : B
+property descriptor for Combine.Publishers.CombineLatest4.b : B
+Combine.Publishers.CombineLatest4.c.getter : C
+property descriptor for Combine.Publishers.CombineLatest4.c : C
+Combine.Publishers.CombineLatest4.d.getter : D
+property descriptor for Combine.Publishers.CombineLatest4.d : D
+Combine.Publishers.CombineLatest4.receive<A where A1: Combine.Subscriber, D.Failure == A1.Failure, A1.Input == (A.Output, B.Output, C.Output, D.Output)>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.CombineLatest4
+nominal type descriptor for Combine.Publishers.CombineLatest4
+Combine.Publishers.CombineLatest4.init(A, B, C, D) -> Combine.Publishers.CombineLatest4<A, B, C, D>
+protocol conformance descriptor for Combine.Publishers.CombineLatest4<A, B, C, D> : Combine.Publisher in Combine
+Combine.Publishers.AllSatisfy.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A1.Input == Swift.Bool>(subscriber: A1) -> ()
+Combine.Publishers.AllSatisfy.init(upstream: A, predicate: (A.Output) -> Swift.Bool) -> Combine.Publishers.AllSatisfy<A>
+Combine.Publishers.AllSatisfy.upstream.getter : A
+property descriptor for Combine.Publishers.AllSatisfy.upstream : A
+Combine.Publishers.AllSatisfy.predicate.getter : (A.Output) -> Swift.Bool
+property descriptor for Combine.Publishers.AllSatisfy.predicate : (A.Output) -> Swift.Bool
+type metadata accessor for Combine.Publishers.AllSatisfy
+nominal type descriptor for Combine.Publishers.AllSatisfy
+protocol conformance descriptor for Combine.Publishers.AllSatisfy<A> : Combine.Publisher in Combine
+Combine.Publishers.Breakpoint.receiveOutput.getter : ((A.Output) -> Swift.Bool)?
+property descriptor for Combine.Publishers.Breakpoint.receiveOutput : ((A.Output) -> Swift.Bool)?
+Combine.Publishers.Breakpoint.receiveCompletion.getter : ((Combine.Subscribers.Completion<A.Failure>) -> Swift.Bool)?
+property descriptor for Combine.Publishers.Breakpoint.receiveCompletion : ((Combine.Subscribers.Completion<A.Failure>) -> Swift.Bool)?
+Combine.Publishers.Breakpoint.receiveSubscription.getter : ((Combine.Subscription) -> Swift.Bool)?
+property descriptor for Combine.Publishers.Breakpoint.receiveSubscription : ((Combine.Subscription) -> Swift.Bool)?
+Combine.Publishers.Breakpoint.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Breakpoint.init(upstream: A, receiveSubscription: ((Combine.Subscription) -> Swift.Bool)?, receiveOutput: ((A.Output) -> Swift.Bool)?, receiveCompletion: ((Combine.Subscribers.Completion<A.Failure>) -> Swift.Bool)?) -> Combine.Publishers.Breakpoint<A>
+Combine.Publishers.Breakpoint.upstream.getter : A
+property descriptor for Combine.Publishers.Breakpoint.upstream : A
+type metadata accessor for Combine.Publishers.Breakpoint
+nominal type descriptor for Combine.Publishers.Breakpoint
+protocol conformance descriptor for Combine.Publishers.Breakpoint<A> : Combine.Publisher in Combine
+Combine.Publishers.CompactMap.compactMap<A>((B) -> A1?) -> Combine.Publishers.CompactMap<A, A1>
+Combine.Publishers.CompactMap.map<A>((B) -> A1) -> Combine.Publishers.CompactMap<A, A1>
+Combine.Publishers.CompactMap.receive<A where B == A1.Input, A1: Combine.Subscriber, A.Failure == A1.Failure>(subscriber: A1) -> ()
+Combine.Publishers.CompactMap.init(upstream: A, transform: (A.Output) -> B?) -> Combine.Publishers.CompactMap<A, B>
+Combine.Publishers.CompactMap.upstream.getter : A
+property descriptor for Combine.Publishers.CompactMap.upstream : A
+Combine.Publishers.CompactMap.transform.getter : (A.Output) -> B?
+property descriptor for Combine.Publishers.CompactMap.transform : (A.Output) -> B?
+type metadata accessor for Combine.Publishers.CompactMap
+nominal type descriptor for Combine.Publishers.CompactMap
+protocol conformance descriptor for Combine.Publishers.CompactMap<A, B> : Combine.Publisher in Combine
+Combine.Publishers.Comparison.areInIncreasingOrder.getter : (A.Output, A.Output) -> Swift.Bool
+property descriptor for Combine.Publishers.Comparison.areInIncreasingOrder : (A.Output, A.Output) -> Swift.Bool
+Combine.Publishers.Comparison.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Comparison.init(upstream: A, areInIncreasingOrder: (A.Output, A.Output) -> Swift.Bool) -> Combine.Publishers.Comparison<A>
+Combine.Publishers.Comparison.upstream.getter : A
+property descriptor for Combine.Publishers.Comparison.upstream : A
+type metadata accessor for Combine.Publishers.Comparison
+nominal type descriptor for Combine.Publishers.Comparison
+protocol conformance descriptor for Combine.Publishers.Comparison<A> : Combine.Publisher in Combine
+Combine.Publishers.FirstWhere.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.FirstWhere.init(upstream: A, predicate: (A.Output) -> Swift.Bool) -> Combine.Publishers.FirstWhere<A>
+Combine.Publishers.FirstWhere.upstream.getter : A
+property descriptor for Combine.Publishers.FirstWhere.upstream : A
+Combine.Publishers.FirstWhere.predicate.getter : (A.Output) -> Swift.Bool
+property descriptor for Combine.Publishers.FirstWhere.predicate : (A.Output) -> Swift.Bool
+type metadata accessor for Combine.Publishers.FirstWhere
+nominal type descriptor for Combine.Publishers.FirstWhere
+protocol conformance descriptor for Combine.Publishers.FirstWhere<A> : Combine.Publisher in Combine
+Combine.Publishers.MapKeyPath.keyPath.getter : Swift.KeyPath<A.Output, B>
+property descriptor for Combine.Publishers.MapKeyPath.keyPath : Swift.KeyPath<A.Output, B>
+Combine.Publishers.MapKeyPath.receive<A where B == A1.Input, A1: Combine.Subscriber, A.Failure == A1.Failure>(subscriber: A1) -> ()
+Combine.Publishers.MapKeyPath.upstream.getter : A
+property descriptor for Combine.Publishers.MapKeyPath.upstream : A
+type metadata accessor for Combine.Publishers.MapKeyPath
+nominal type descriptor for Combine.Publishers.MapKeyPath
+protocol conformance descriptor for Combine.Publishers.MapKeyPath<A, B> : Combine.Publisher in Combine
+dispatch thunk of Combine.Publishers.Autoconnect.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+method descriptor for Combine.Publishers.Autoconnect.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Autoconnect.__allocating_init(upstream: A) -> Combine.Publishers.Autoconnect<A>
+dispatch thunk of Combine.Publishers.Autoconnect.__allocating_init(upstream: A) -> Combine.Publishers.Autoconnect<A>
+method descriptor for Combine.Publishers.Autoconnect.__allocating_init(upstream: A) -> Combine.Publishers.Autoconnect<A>
+Combine.Publishers.Autoconnect.init(upstream: A) -> Combine.Publishers.Autoconnect<A>
+Combine.Publishers.Autoconnect.upstream.getter : A
+property descriptor for Combine.Publishers.Autoconnect.upstream : A
+type metadata accessor for Combine.Publishers.Autoconnect
+nominal type descriptor for Combine.Publishers.Autoconnect
+class metadata base offset for Combine.Publishers.Autoconnect
+method lookup function for Combine.Publishers.Autoconnect
+Combine.Publishers.Autoconnect.__deallocating_deinit
+Combine.Publishers.Autoconnect.deinit
+protocol conformance descriptor for Combine.Publishers.Autoconnect<A> : Combine.Publisher in Combine
+Combine.Publishers.Concatenate.init(prefix: A, suffix: B) -> Combine.Publishers.Concatenate<A, B>
+Combine.Publishers.Concatenate.prefix.getter : A
+property descriptor for Combine.Publishers.Concatenate.prefix : A
+Combine.Publishers.Concatenate.suffix.getter : B
+property descriptor for Combine.Publishers.Concatenate.suffix : B
+Combine.Publishers.Concatenate.receive<A where A1: Combine.Subscriber, B.Failure == A1.Failure, B.Output == A1.Input>(subscriber: A1) -> ()
+static (extension in Combine):Combine.Publishers.Concatenate< where A: Swift.Equatable, B: Swift.Equatable>.== infix(Combine.Publishers.Concatenate<A, B>, Combine.Publishers.Concatenate<A, B>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.Concatenate
+nominal type descriptor for Combine.Publishers.Concatenate
+protocol conformance descriptor for Combine.Publishers.Concatenate<A, B> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable, B: Swift.Equatable> Combine.Publishers.Concatenate<A, B> : Swift.Equatable in Combine
+Combine.Publishers.MapKeyPath2.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A1.Input == (B, C)>(subscriber: A1) -> ()
+Combine.Publishers.MapKeyPath2.keyPath0.getter : Swift.KeyPath<A.Output, B>
+property descriptor for Combine.Publishers.MapKeyPath2.keyPath0 : Swift.KeyPath<A.Output, B>
+Combine.Publishers.MapKeyPath2.keyPath1.getter : Swift.KeyPath<A.Output, C>
+property descriptor for Combine.Publishers.MapKeyPath2.keyPath1 : Swift.KeyPath<A.Output, C>
+Combine.Publishers.MapKeyPath2.upstream.getter : A
+property descriptor for Combine.Publishers.MapKeyPath2.upstream : A
+type metadata accessor for Combine.Publishers.MapKeyPath2
+nominal type descriptor for Combine.Publishers.MapKeyPath2
+protocol conformance descriptor for Combine.Publishers.MapKeyPath2<A, B, C> : Combine.Publisher in Combine
+Combine.Publishers.MapKeyPath3.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A1.Input == (B, C, D)>(subscriber: A1) -> ()
+Combine.Publishers.MapKeyPath3.keyPath0.getter : Swift.KeyPath<A.Output, B>
+property descriptor for Combine.Publishers.MapKeyPath3.keyPath0 : Swift.KeyPath<A.Output, B>
+Combine.Publishers.MapKeyPath3.keyPath1.getter : Swift.KeyPath<A.Output, C>
+property descriptor for Combine.Publishers.MapKeyPath3.keyPath1 : Swift.KeyPath<A.Output, C>
+Combine.Publishers.MapKeyPath3.keyPath2.getter : Swift.KeyPath<A.Output, D>
+property descriptor for Combine.Publishers.MapKeyPath3.keyPath2 : Swift.KeyPath<A.Output, D>
+Combine.Publishers.MapKeyPath3.upstream.getter : A
+property descriptor for Combine.Publishers.MapKeyPath3.upstream : A
+type metadata accessor for Combine.Publishers.MapKeyPath3
+nominal type descriptor for Combine.Publishers.MapKeyPath3
+protocol conformance descriptor for Combine.Publishers.MapKeyPath3<A, B, C, D> : Combine.Publisher in Combine
+Combine.Publishers.PrefixWhile.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.PrefixWhile.init(upstream: A, predicate: (A.Output) -> Swift.Bool) -> Combine.Publishers.PrefixWhile<A>
+Combine.Publishers.PrefixWhile.upstream.getter : A
+property descriptor for Combine.Publishers.PrefixWhile.upstream : A
+Combine.Publishers.PrefixWhile.predicate.getter : (A.Output) -> Swift.Bool
+property descriptor for Combine.Publishers.PrefixWhile.predicate : (A.Output) -> Swift.Bool
+type metadata accessor for Combine.Publishers.PrefixWhile
+nominal type descriptor for Combine.Publishers.PrefixWhile
+protocol conformance descriptor for Combine.Publishers.PrefixWhile<A> : Combine.Publisher in Combine
+Combine.Publishers.SubscribeOn.options.getter : B.SchedulerOptions?
+property descriptor for Combine.Publishers.SubscribeOn.options : B.SchedulerOptions?
+Combine.Publishers.SubscribeOn.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.SubscribeOn.init(upstream: A, scheduler: B, options: B.SchedulerOptions?) -> Combine.Publishers.SubscribeOn<A, B>
+Combine.Publishers.SubscribeOn.upstream.getter : A
+property descriptor for Combine.Publishers.SubscribeOn.upstream : A
+Combine.Publishers.SubscribeOn.scheduler.getter : B
+property descriptor for Combine.Publishers.SubscribeOn.scheduler : B
+type metadata accessor for Combine.Publishers.SubscribeOn
+nominal type descriptor for Combine.Publishers.SubscribeOn
+protocol conformance descriptor for Combine.Publishers.SubscribeOn<A, B> : Combine.Publisher in Combine
+Combine.Publishers.HandleEvents.receiveCancel.modify : (() -> ())?
+Combine.Publishers.HandleEvents.receiveCancel.getter : (() -> ())?
+property descriptor for Combine.Publishers.HandleEvents.receiveCancel : (() -> ())?
+Combine.Publishers.HandleEvents.receiveCancel.setter : (() -> ())?
+Combine.Publishers.HandleEvents.receiveOutput.modify : ((A.Output) -> ())?
+Combine.Publishers.HandleEvents.receiveOutput.getter : ((A.Output) -> ())?
+property descriptor for Combine.Publishers.HandleEvents.receiveOutput : ((A.Output) -> ())?
+Combine.Publishers.HandleEvents.receiveOutput.setter : ((A.Output) -> ())?
+Combine.Publishers.HandleEvents.receiveRequest.modify : ((Combine.Subscribers.Demand) -> ())?
+Combine.Publishers.HandleEvents.receiveRequest.getter : ((Combine.Subscribers.Demand) -> ())?
+property descriptor for Combine.Publishers.HandleEvents.receiveRequest : ((Combine.Subscribers.Demand) -> ())?
+Combine.Publishers.HandleEvents.receiveRequest.setter : ((Combine.Subscribers.Demand) -> ())?
+Combine.Publishers.HandleEvents.receiveCompletion.modify : ((Combine.Subscribers.Completion<A.Failure>) -> ())?
+Combine.Publishers.HandleEvents.receiveCompletion.getter : ((Combine.Subscribers.Completion<A.Failure>) -> ())?
+property descriptor for Combine.Publishers.HandleEvents.receiveCompletion : ((Combine.Subscribers.Completion<A.Failure>) -> ())?
+Combine.Publishers.HandleEvents.receiveCompletion.setter : ((Combine.Subscribers.Completion<A.Failure>) -> ())?
+Combine.Publishers.HandleEvents.receiveSubscription.modify : ((Combine.Subscription) -> ())?
+Combine.Publishers.HandleEvents.receiveSubscription.getter : ((Combine.Subscription) -> ())?
+property descriptor for Combine.Publishers.HandleEvents.receiveSubscription : ((Combine.Subscription) -> ())?
+Combine.Publishers.HandleEvents.receiveSubscription.setter : ((Combine.Subscription) -> ())?
+Combine.Publishers.HandleEvents.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.HandleEvents.init(upstream: A, receiveSubscription: ((Combine.Subscription) -> ())?, receiveOutput: ((A.Output) -> ())?, receiveCompletion: ((Combine.Subscribers.Completion<A.Failure>) -> ())?, receiveCancel: (() -> ())?, receiveRequest: ((Combine.Subscribers.Demand) -> ())?) -> Combine.Publishers.HandleEvents<A>
+Combine.Publishers.HandleEvents.upstream.getter : A
+property descriptor for Combine.Publishers.HandleEvents.upstream : A
+type metadata accessor for Combine.Publishers.HandleEvents
+nominal type descriptor for Combine.Publishers.HandleEvents
+protocol conformance descriptor for Combine.Publishers.HandleEvents<A> : Combine.Publisher in Combine
+Combine.Publishers.IgnoreOutput.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A1.Input == Swift.Never>(subscriber: A1) -> ()
+Combine.Publishers.IgnoreOutput.init(upstream: A) -> Combine.Publishers.IgnoreOutput<A>
+Combine.Publishers.IgnoreOutput.upstream.getter : A
+property descriptor for Combine.Publishers.IgnoreOutput.upstream : A
+static (extension in Combine):Combine.Publishers.IgnoreOutput< where A: Swift.Equatable>.== infix(Combine.Publishers.IgnoreOutput<A>, Combine.Publishers.IgnoreOutput<A>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.IgnoreOutput
+nominal type descriptor for Combine.Publishers.IgnoreOutput
+protocol conformance descriptor for Combine.Publishers.IgnoreOutput<A> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Publishers.IgnoreOutput<A> : Swift.Equatable in Combine
+Combine.Publishers.ReplaceEmpty.output.getter : A.Output
+property descriptor for Combine.Publishers.ReplaceEmpty.output : A.Output
+Combine.Publishers.ReplaceEmpty.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.ReplaceEmpty.init(upstream: A, output: A.Output) -> Combine.Publishers.ReplaceEmpty<A>
+Combine.Publishers.ReplaceEmpty.upstream.getter : A
+property descriptor for Combine.Publishers.ReplaceEmpty.upstream : A
+static (extension in Combine):Combine.Publishers.ReplaceEmpty< where A: Swift.Equatable, A.Combine.Publisher.Output: Swift.Equatable>.== infix(Combine.Publishers.ReplaceEmpty<A>, Combine.Publishers.ReplaceEmpty<A>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.ReplaceEmpty
+nominal type descriptor for Combine.Publishers.ReplaceEmpty
+protocol conformance descriptor for Combine.Publishers.ReplaceEmpty<A> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable, A.Combine.Publisher.Output: Swift.Equatable> Combine.Publishers.ReplaceEmpty<A> : Swift.Equatable in Combine
+Combine.Publishers.ReplaceError.output.getter : A.Output
+property descriptor for Combine.Publishers.ReplaceError.output : A.Output
+Combine.Publishers.ReplaceError.receive<A where A1: Combine.Subscriber, A.Output == A1.Input, A1.Failure == Swift.Never>(subscriber: A1) -> ()
+Combine.Publishers.ReplaceError.init(upstream: A, output: A.Output) -> Combine.Publishers.ReplaceError<A>
+Combine.Publishers.ReplaceError.upstream.getter : A
+property descriptor for Combine.Publishers.ReplaceError.upstream : A
+static (extension in Combine):Combine.Publishers.ReplaceError< where A: Swift.Equatable, A.Combine.Publisher.Output: Swift.Equatable>.== infix(Combine.Publishers.ReplaceError<A>, Combine.Publishers.ReplaceError<A>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.ReplaceError
+nominal type descriptor for Combine.Publishers.ReplaceError
+protocol conformance descriptor for Combine.Publishers.ReplaceError<A> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable, A.Combine.Publisher.Output: Swift.Equatable> Combine.Publishers.ReplaceError<A> : Swift.Equatable in Combine
+Combine.Publishers.TryDropWhile.receive<A where A1: Combine.Subscriber, A.Output == A1.Input, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.TryDropWhile.init(upstream: A, predicate: (A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryDropWhile<A>
+Combine.Publishers.TryDropWhile.upstream.getter : A
+property descriptor for Combine.Publishers.TryDropWhile.upstream : A
+Combine.Publishers.TryDropWhile.predicate.getter : (A.Output) throws -> Swift.Bool
+property descriptor for Combine.Publishers.TryDropWhile.predicate : (A.Output) throws -> Swift.Bool
+type metadata accessor for Combine.Publishers.TryDropWhile
+nominal type descriptor for Combine.Publishers.TryDropWhile
+protocol conformance descriptor for Combine.Publishers.TryDropWhile<A> : Combine.Publisher in Combine
+Combine.Publishers.TryLastWhere.receive<A where A1: Combine.Subscriber, A.Output == A1.Input, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.TryLastWhere.init(upstream: A, predicate: (A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryLastWhere<A>
+Combine.Publishers.TryLastWhere.upstream.getter : A
+property descriptor for Combine.Publishers.TryLastWhere.upstream : A
+Combine.Publishers.TryLastWhere.predicate.getter : (A.Output) throws -> Swift.Bool
+property descriptor for Combine.Publishers.TryLastWhere.predicate : (A.Output) throws -> Swift.Bool
+type metadata accessor for Combine.Publishers.TryLastWhere
+nominal type descriptor for Combine.Publishers.TryLastWhere
+protocol conformance descriptor for Combine.Publishers.TryLastWhere<A> : Combine.Publisher in Combine
+Combine.Publishers.ContainsWhere.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A1.Input == Swift.Bool>(subscriber: A1) -> ()
+Combine.Publishers.ContainsWhere.init(upstream: A, predicate: (A.Output) -> Swift.Bool) -> Combine.Publishers.ContainsWhere<A>
+Combine.Publishers.ContainsWhere.upstream.getter : A
+property descriptor for Combine.Publishers.ContainsWhere.upstream : A
+Combine.Publishers.ContainsWhere.predicate.getter : (A.Output) -> Swift.Bool
+property descriptor for Combine.Publishers.ContainsWhere.predicate : (A.Output) -> Swift.Bool
+type metadata accessor for Combine.Publishers.ContainsWhere
+nominal type descriptor for Combine.Publishers.ContainsWhere
+protocol conformance descriptor for Combine.Publishers.ContainsWhere<A> : Combine.Publisher in Combine
+Combine.Publishers.TryAllSatisfy.receive<A where A1: Combine.Subscriber, A1.Failure == Swift.Error, A1.Input == Swift.Bool>(subscriber: A1) -> ()
+Combine.Publishers.TryAllSatisfy.init(upstream: A, predicate: (A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryAllSatisfy<A>
+Combine.Publishers.TryAllSatisfy.upstream.getter : A
+property descriptor for Combine.Publishers.TryAllSatisfy.upstream : A
+Combine.Publishers.TryAllSatisfy.predicate.getter : (A.Output) throws -> Swift.Bool
+property descriptor for Combine.Publishers.TryAllSatisfy.predicate : (A.Output) throws -> Swift.Bool
+type metadata accessor for Combine.Publishers.TryAllSatisfy
+nominal type descriptor for Combine.Publishers.TryAllSatisfy
+protocol conformance descriptor for Combine.Publishers.TryAllSatisfy<A> : Combine.Publisher in Combine
+protocol witness table for Combine.Publishers.TryAllSatisfy<A> : Combine.Publisher in Combine
+Combine.Publishers.TryCompactMap.compactMap<A>((B) throws -> A1?) -> Combine.Publishers.TryCompactMap<A, A1>
+Combine.Publishers.TryCompactMap.receive<A where B == A1.Input, A1: Combine.Subscriber, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.TryCompactMap.init(upstream: A, transform: (A.Output) throws -> B?) -> Combine.Publishers.TryCompactMap<A, B>
+Combine.Publishers.TryCompactMap.upstream.getter : A
+property descriptor for Combine.Publishers.TryCompactMap.upstream : A
+Combine.Publishers.TryCompactMap.transform.getter : (A.Output) throws -> B?
+property descriptor for Combine.Publishers.TryCompactMap.transform : (A.Output) throws -> B?
+type metadata accessor for Combine.Publishers.TryCompactMap
+nominal type descriptor for Combine.Publishers.TryCompactMap
+protocol conformance descriptor for Combine.Publishers.TryCompactMap<A, B> : Combine.Publisher in Combine
+Combine.Publishers.TryComparison.areInIncreasingOrder.getter : (A.Output, A.Output) throws -> Swift.Bool
+property descriptor for Combine.Publishers.TryComparison.areInIncreasingOrder : (A.Output, A.Output) throws -> Swift.Bool
+Combine.Publishers.TryComparison.receive<A where A1: Combine.Subscriber, A.Output == A1.Input, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.TryComparison.init(upstream: A, areInIncreasingOrder: (A.Output, A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryComparison<A>
+Combine.Publishers.TryComparison.upstream.getter : A
+property descriptor for Combine.Publishers.TryComparison.upstream : A
+type metadata accessor for Combine.Publishers.TryComparison
+nominal type descriptor for Combine.Publishers.TryComparison
+protocol conformance descriptor for Combine.Publishers.TryComparison<A> : Combine.Publisher in Combine
+Combine.Publishers.TryFirstWhere.receive<A where A1: Combine.Subscriber, A.Output == A1.Input, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.TryFirstWhere.init(upstream: A, predicate: (A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryFirstWhere<A>
+Combine.Publishers.TryFirstWhere.upstream.getter : A
+property descriptor for Combine.Publishers.TryFirstWhere.upstream : A
+Combine.Publishers.TryFirstWhere.predicate.getter : (A.Output) throws -> Swift.Bool
+property descriptor for Combine.Publishers.TryFirstWhere.predicate : (A.Output) throws -> Swift.Bool
+type metadata accessor for Combine.Publishers.TryFirstWhere
+nominal type descriptor for Combine.Publishers.TryFirstWhere
+protocol conformance descriptor for Combine.Publishers.TryFirstWhere<A> : Combine.Publisher in Combine
+Combine.Publishers.CollectByCount.count.getter : Swift.Int
+property descriptor for Combine.Publishers.CollectByCount.count : Swift.Int
+Combine.Publishers.CollectByCount.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A1.Input == [A.Output]>(subscriber: A1) -> ()
+Combine.Publishers.CollectByCount.init(upstream: A, count: Swift.Int) -> Combine.Publishers.CollectByCount<A>
+Combine.Publishers.CollectByCount.upstream.getter : A
+property descriptor for Combine.Publishers.CollectByCount.upstream : A
+static (extension in Combine):Combine.Publishers.CollectByCount< where A: Swift.Equatable>.== infix(Combine.Publishers.CollectByCount<A>, Combine.Publishers.CollectByCount<A>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.CollectByCount
+nominal type descriptor for Combine.Publishers.CollectByCount
+protocol conformance descriptor for Combine.Publishers.CollectByCount<A> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Publishers.CollectByCount<A> : Swift.Equatable in Combine
+Combine.Publishers.SetFailureType.setFailureType<A where A1: Swift.Error>(to: A1.Type) -> Combine.Publishers.SetFailureType<A, A1>
+Combine.Publishers.SetFailureType.receive<A where B == A1.Failure, A1: Combine.Subscriber, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.SetFailureType.init(upstream: A) -> Combine.Publishers.SetFailureType<A, B>
+Combine.Publishers.SetFailureType.upstream.getter : A
+property descriptor for Combine.Publishers.SetFailureType.upstream : A
+static (extension in Combine):Combine.Publishers.SetFailureType< where A: Swift.Equatable>.== infix(Combine.Publishers.SetFailureType<A, B>, Combine.Publishers.SetFailureType<A, B>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.SetFailureType
+nominal type descriptor for Combine.Publishers.SetFailureType
+protocol conformance descriptor for Combine.Publishers.SetFailureType<A, B> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Publishers.SetFailureType<A, B> : Swift.Equatable in Combine
+Combine.Publishers.SwitchToLatest.receive<A where A1: Combine.Subscriber, A.Output == A1.Input, B.Failure == A1.Failure>(subscriber: A1) -> ()
+Combine.Publishers.SwitchToLatest.init(upstream: B) -> Combine.Publishers.SwitchToLatest<A, B>
+Combine.Publishers.SwitchToLatest.upstream.getter : B
+property descriptor for Combine.Publishers.SwitchToLatest.upstream : B
+type metadata accessor for Combine.Publishers.SwitchToLatest
+nominal type descriptor for Combine.Publishers.SwitchToLatest
+protocol conformance descriptor for Combine.Publishers.SwitchToLatest<A, B> : Combine.Publisher in Combine
+Combine.Publishers.TryPrefixWhile.receive<A where A1: Combine.Subscriber, A.Output == A1.Input, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.TryPrefixWhile.init(upstream: A, predicate: (A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryPrefixWhile<A>
+Combine.Publishers.TryPrefixWhile.upstream.getter : A
+property descriptor for Combine.Publishers.TryPrefixWhile.upstream : A
+Combine.Publishers.TryPrefixWhile.predicate.getter : (A.Output) throws -> Swift.Bool
+property descriptor for Combine.Publishers.TryPrefixWhile.predicate : (A.Output) throws -> Swift.Bool
+type metadata accessor for Combine.Publishers.TryPrefixWhile
+nominal type descriptor for Combine.Publishers.TryPrefixWhile
+protocol conformance descriptor for Combine.Publishers.TryPrefixWhile<A> : Combine.Publisher in Combine
+Combine.Publishers.AssertNoFailure.file.getter : Swift.StaticString
+property descriptor for Combine.Publishers.AssertNoFailure.file : Swift.StaticString
+Combine.Publishers.AssertNoFailure.line.getter : Swift.UInt
+property descriptor for Combine.Publishers.AssertNoFailure.line : Swift.UInt
+Combine.Publishers.AssertNoFailure.prefix.getter : Swift.String
+property descriptor for Combine.Publishers.AssertNoFailure.prefix : Swift.String
+Combine.Publishers.AssertNoFailure.receive<A where A1: Combine.Subscriber, A.Output == A1.Input, A1.Failure == Swift.Never>(subscriber: A1) -> ()
+Combine.Publishers.AssertNoFailure.init(upstream: A, prefix: Swift.String, file: Swift.StaticString, line: Swift.UInt) -> Combine.Publishers.AssertNoFailure<A>
+Combine.Publishers.AssertNoFailure.upstream.getter : A
+property descriptor for Combine.Publishers.AssertNoFailure.upstream : A
+type metadata accessor for Combine.Publishers.AssertNoFailure
+nominal type descriptor for Combine.Publishers.AssertNoFailure
+protocol conformance descriptor for Combine.Publishers.AssertNoFailure<A> : Combine.Publisher in Combine
+Combine.Publishers.DropUntilOutput.other.getter : B
+property descriptor for Combine.Publishers.DropUntilOutput.other : B
+Combine.Publishers.DropUntilOutput.receive<A where A1: Combine.Subscriber, A.Output == A1.Input, B.Failure == A1.Failure>(subscriber: A1) -> ()
+Combine.Publishers.DropUntilOutput.init(upstream: A, other: B) -> Combine.Publishers.DropUntilOutput<A, B>
+Combine.Publishers.DropUntilOutput.upstream.getter : A
+property descriptor for Combine.Publishers.DropUntilOutput.upstream : A
+static (extension in Combine):Combine.Publishers.DropUntilOutput< where A: Swift.Equatable, B: Swift.Equatable>.== infix(Combine.Publishers.DropUntilOutput<A, B>, Combine.Publishers.DropUntilOutput<A, B>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.DropUntilOutput
+nominal type descriptor for Combine.Publishers.DropUntilOutput
+protocol conformance descriptor for Combine.Publishers.DropUntilOutput<A, B> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable, B: Swift.Equatable> Combine.Publishers.DropUntilOutput<A, B> : Swift.Equatable in Combine
+Combine.Publishers.MakeConnectable.connect() -> Combine.Cancellable
+Combine.Publishers.MakeConnectable.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.MakeConnectable.init(upstream: A) -> Combine.Publishers.MakeConnectable<A>
+type metadata accessor for Combine.Publishers.MakeConnectable
+nominal type descriptor for Combine.Publishers.MakeConnectable
+protocol conformance descriptor for Combine.Publishers.MakeConnectable<A> : Combine.ConnectablePublisher in Combine
+protocol conformance descriptor for Combine.Publishers.MakeConnectable<A> : Combine.Publisher in Combine
+Combine.Publishers.MeasureInterval.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A1.Input == B.SchedulerTimeType.Stride>(subscriber: A1) -> ()
+Combine.Publishers.MeasureInterval.init(upstream: A, scheduler: B) -> Combine.Publishers.MeasureInterval<A, B>
+Combine.Publishers.MeasureInterval.upstream.getter : A
+property descriptor for Combine.Publishers.MeasureInterval.upstream : A
+Combine.Publishers.MeasureInterval.scheduler.getter : B
+property descriptor for Combine.Publishers.MeasureInterval.scheduler : B
+type metadata accessor for Combine.Publishers.MeasureInterval
+nominal type descriptor for Combine.Publishers.MeasureInterval
+protocol conformance descriptor for Combine.Publishers.MeasureInterval<A, B> : Combine.Publisher in Combine
+static Combine.Publishers.PrefetchStrategy.== infix(Combine.Publishers.PrefetchStrategy, Combine.Publishers.PrefetchStrategy) -> Swift.Bool
+Combine.Publishers.PrefetchStrategy.hash(into: inout Swift.Hasher) -> ()
+enum case for Combine.Publishers.PrefetchStrategy.keepFull(Combine.Publishers.PrefetchStrategy.Type) -> Combine.Publishers.PrefetchStrategy
+enum case for Combine.Publishers.PrefetchStrategy.byRequest(Combine.Publishers.PrefetchStrategy.Type) -> Combine.Publishers.PrefetchStrategy
+Combine.Publishers.PrefetchStrategy.hashValue.getter : Swift.Int
+property descriptor for Combine.Publishers.PrefetchStrategy.hashValue : Swift.Int
+type metadata accessor for Combine.Publishers.PrefetchStrategy
+nominal type descriptor for Combine.Publishers.PrefetchStrategy
+type metadata for Combine.Publishers.PrefetchStrategy
+protocol conformance descriptor for Combine.Publishers.PrefetchStrategy : Swift.Hashable in Combine
+protocol conformance descriptor for Combine.Publishers.PrefetchStrategy : Swift.Equatable in Combine
+Combine.Publishers.RemoveDuplicates.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.RemoveDuplicates.init(upstream: A, predicate: (A.Output, A.Output) -> Swift.Bool) -> Combine.Publishers.RemoveDuplicates<A>
+Combine.Publishers.RemoveDuplicates.upstream.getter : A
+property descriptor for Combine.Publishers.RemoveDuplicates.upstream : A
+Combine.Publishers.RemoveDuplicates.predicate.getter : (A.Output, A.Output) -> Swift.Bool
+property descriptor for Combine.Publishers.RemoveDuplicates.predicate : (A.Output, A.Output) -> Swift.Bool
+type metadata accessor for Combine.Publishers.RemoveDuplicates
+nominal type descriptor for Combine.Publishers.RemoveDuplicates
+protocol conformance descriptor for Combine.Publishers.RemoveDuplicates<A> : Combine.Publisher in Combine
+Combine.Publishers.TryContainsWhere.receive<A where A1: Combine.Subscriber, A1.Failure == Swift.Error, A1.Input == Swift.Bool>(subscriber: A1) -> ()
+Combine.Publishers.TryContainsWhere.init(upstream: A, predicate: (A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryContainsWhere<A>
+Combine.Publishers.TryContainsWhere.upstream.getter : A
+property descriptor for Combine.Publishers.TryContainsWhere.upstream : A
+Combine.Publishers.TryContainsWhere.predicate.getter : (A.Output) throws -> Swift.Bool
+property descriptor for Combine.Publishers.TryContainsWhere.predicate : (A.Output) throws -> Swift.Bool
+type metadata accessor for Combine.Publishers.TryContainsWhere
+nominal type descriptor for Combine.Publishers.TryContainsWhere
+protocol conformance descriptor for Combine.Publishers.TryContainsWhere<A> : Combine.Publisher in Combine
+protocol witness table for Combine.Publishers.TryContainsWhere<A> : Combine.Publisher in Combine
+enum case for Combine.Publishers.BufferingStrategy.dropNewest<A where A: Swift.Error>(Combine.Publishers.BufferingStrategy<A>.Type) -> Combine.Publishers.BufferingStrategy<A>
+enum case for Combine.Publishers.BufferingStrategy.dropOldest<A where A: Swift.Error>(Combine.Publishers.BufferingStrategy<A>.Type) -> Combine.Publishers.BufferingStrategy<A>
+enum case for Combine.Publishers.BufferingStrategy.customError<A where A: Swift.Error>(Combine.Publishers.BufferingStrategy<A>.Type) -> (() -> A) -> Combine.Publishers.BufferingStrategy<A>
+type metadata accessor for Combine.Publishers.BufferingStrategy
+nominal type descriptor for Combine.Publishers.BufferingStrategy
+Combine.Publishers.PrefixUntilOutput.other.getter : B
+property descriptor for Combine.Publishers.PrefixUntilOutput.other : B
+Combine.Publishers.PrefixUntilOutput.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.PrefixUntilOutput.init(upstream: A, other: B) -> Combine.Publishers.PrefixUntilOutput<A, B>
+Combine.Publishers.PrefixUntilOutput.upstream.getter : A
+property descriptor for Combine.Publishers.PrefixUntilOutput.upstream : A
+type metadata accessor for Combine.Publishers.PrefixUntilOutput
+nominal type descriptor for Combine.Publishers.PrefixUntilOutput
+protocol conformance descriptor for Combine.Publishers.PrefixUntilOutput<A, B> : Combine.Publisher in Combine
+Combine.Publishers.TryRemoveDuplicates.receive<A where A1: Combine.Subscriber, A.Output == A1.Input, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.TryRemoveDuplicates.init(upstream: A, predicate: (A.Output, A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryRemoveDuplicates<A>
+Combine.Publishers.TryRemoveDuplicates.upstream.getter : A
+property descriptor for Combine.Publishers.TryRemoveDuplicates.upstream : A
+Combine.Publishers.TryRemoveDuplicates.predicate.getter : (A.Output, A.Output) throws -> Swift.Bool
+property descriptor for Combine.Publishers.TryRemoveDuplicates.predicate : (A.Output, A.Output) throws -> Swift.Bool
+type metadata accessor for Combine.Publishers.TryRemoveDuplicates
+nominal type descriptor for Combine.Publishers.TryRemoveDuplicates
+protocol conformance descriptor for Combine.Publishers.TryRemoveDuplicates<A> : Combine.Publisher in Combine
+Combine.Publishers.Map.tryMap<A>((B) throws -> A1) -> Combine.Publishers.TryMap<A, A1>
+Combine.Publishers.Map.map<A>((B) -> A1) -> Combine.Publishers.Map<A, A1>
+Combine.Publishers.Map.receive<A where B == A1.Input, A1: Combine.Subscriber, A.Failure == A1.Failure>(subscriber: A1) -> ()
+Combine.Publishers.Map.init(upstream: A, transform: (A.Output) -> B) -> Combine.Publishers.Map<A, B>
+Combine.Publishers.Map.upstream.getter : A
+property descriptor for Combine.Publishers.Map.upstream : A
+Combine.Publishers.Map.transform.getter : (A.Output) -> B
+property descriptor for Combine.Publishers.Map.transform : (A.Output) -> B
+type metadata accessor for Combine.Publishers.Map
+nominal type descriptor for Combine.Publishers.Map
+protocol conformance descriptor for Combine.Publishers.Map<A, B> : Combine.Publisher in Combine
+Combine.Publishers.Zip.a.getter : A
+property descriptor for Combine.Publishers.Zip.a : A
+Combine.Publishers.Zip.b.getter : B
+property descriptor for Combine.Publishers.Zip.b : B
+Combine.Publishers.Zip.receive<A where A1: Combine.Subscriber, B.Failure == A1.Failure, A1.Input == (A.Output, B.Output)>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.Zip
+nominal type descriptor for Combine.Publishers.Zip
+Combine.Publishers.Zip.init(A, B) -> Combine.Publishers.Zip<A, B>
+protocol conformance descriptor for Combine.Publishers.Zip<A, B> : Combine.Publisher in Combine
+Combine.Publishers.Drop.count.getter : Swift.Int
+property descriptor for Combine.Publishers.Drop.count : Swift.Int
+Combine.Publishers.Drop.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Drop.init(upstream: A, count: Swift.Int) -> Combine.Publishers.Drop<A>
+Combine.Publishers.Drop.upstream.getter : A
+property descriptor for Combine.Publishers.Drop.upstream : A
+static (extension in Combine):Combine.Publishers.Drop< where A: Swift.Equatable>.== infix(Combine.Publishers.Drop<A>, Combine.Publishers.Drop<A>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.Drop
+nominal type descriptor for Combine.Publishers.Drop
+protocol conformance descriptor for Combine.Publishers.Drop<A> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Publishers.Drop<A> : Swift.Equatable in Combine
+Combine.Publishers.Last.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Last.init(upstream: A) -> Combine.Publishers.Last<A>
+Combine.Publishers.Last.upstream.getter : A
+property descriptor for Combine.Publishers.Last.upstream : A
+static (extension in Combine):Combine.Publishers.Last< where A: Swift.Equatable>.== infix(Combine.Publishers.Last<A>, Combine.Publishers.Last<A>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.Last
+nominal type descriptor for Combine.Publishers.Last
+protocol conformance descriptor for Combine.Publishers.Last<A> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Publishers.Last<A> : Swift.Equatable in Combine
+Combine.Publishers.Scan.initialResult.getter : B
+property descriptor for Combine.Publishers.Scan.initialResult : B
+Combine.Publishers.Scan.nextPartialResult.getter : (B, A.Output) -> B
+property descriptor for Combine.Publishers.Scan.nextPartialResult : (B, A.Output) -> B
+Combine.Publishers.Scan.receive<A where B == A1.Input, A1: Combine.Subscriber, A.Failure == A1.Failure>(subscriber: A1) -> ()
+Combine.Publishers.Scan.init(upstream: A, initialResult: B, nextPartialResult: (B, A.Output) -> B) -> Combine.Publishers.Scan<A, B>
+Combine.Publishers.Scan.upstream.getter : A
+property descriptor for Combine.Publishers.Scan.upstream : A
+type metadata accessor for Combine.Publishers.Scan
+nominal type descriptor for Combine.Publishers.Scan
+protocol conformance descriptor for Combine.Publishers.Scan<A, B> : Combine.Publisher in Combine
+Combine.Publishers.Zip3.a.getter : A
+property descriptor for Combine.Publishers.Zip3.a : A
+Combine.Publishers.Zip3.b.getter : B
+property descriptor for Combine.Publishers.Zip3.b : B
+Combine.Publishers.Zip3.c.getter : C
+property descriptor for Combine.Publishers.Zip3.c : C
+Combine.Publishers.Zip3.receive<A where A1: Combine.Subscriber, C.Failure == A1.Failure, A1.Input == (A.Output, B.Output, C.Output)>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.Zip3
+nominal type descriptor for Combine.Publishers.Zip3
+Combine.Publishers.Zip3.init(A, B, C) -> Combine.Publishers.Zip3<A, B, C>
+protocol conformance descriptor for Combine.Publishers.Zip3<A, B, C> : Combine.Publisher in Combine
+Combine.Publishers.Zip4.a.getter : A
+property descriptor for Combine.Publishers.Zip4.a : A
+Combine.Publishers.Zip4.b.getter : B
+property descriptor for Combine.Publishers.Zip4.b : B
+Combine.Publishers.Zip4.c.getter : C
+property descriptor for Combine.Publishers.Zip4.c : C
+Combine.Publishers.Zip4.d.getter : D
+property descriptor for Combine.Publishers.Zip4.d : D
+Combine.Publishers.Zip4.receive<A where A1: Combine.Subscriber, D.Failure == A1.Failure, A1.Input == (A.Output, B.Output, C.Output, D.Output)>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.Zip4
+nominal type descriptor for Combine.Publishers.Zip4
+Combine.Publishers.Zip4.init(A, B, C, D) -> Combine.Publishers.Zip4<A, B, C, D>
+protocol conformance descriptor for Combine.Publishers.Zip4<A, B, C, D> : Combine.Publisher in Combine
+Combine.Publishers.Catch.handler.getter : (A.Failure) -> B
+property descriptor for Combine.Publishers.Catch.handler : (A.Failure) -> B
+Combine.Publishers.Catch.receive<A where A1: Combine.Subscriber, B.Failure == A1.Failure, B.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Catch.init(upstream: A, handler: (A.Failure) -> B) -> Combine.Publishers.Catch<A, B>
+Combine.Publishers.Catch.upstream.getter : A
+property descriptor for Combine.Publishers.Catch.upstream : A
+type metadata accessor for Combine.Publishers.Catch
+nominal type descriptor for Combine.Publishers.Catch
+protocol conformance descriptor for Combine.Publishers.Catch<A, B> : Combine.Publisher in Combine
+Combine.Publishers.Count.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A1.Input == Swift.Int>(subscriber: A1) -> ()
+Combine.Publishers.Count.init(upstream: A) -> Combine.Publishers.Count<A>
+Combine.Publishers.Count.upstream.getter : A
+property descriptor for Combine.Publishers.Count.upstream : A
+static (extension in Combine):Combine.Publishers.Count< where A: Swift.Equatable>.== infix(Combine.Publishers.Count<A>, Combine.Publishers.Count<A>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.Count
+nominal type descriptor for Combine.Publishers.Count
+protocol conformance descriptor for Combine.Publishers.Count<A> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Publishers.Count<A> : Swift.Equatable in Combine
+Combine.Publishers.Delay.options.getter : B.SchedulerOptions?
+property descriptor for Combine.Publishers.Delay.options : B.SchedulerOptions?
+Combine.Publishers.Delay.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Delay.interval.getter : B.SchedulerTimeType.Stride
+property descriptor for Combine.Publishers.Delay.interval : B.SchedulerTimeType.Stride
+Combine.Publishers.Delay.init(upstream: A, interval: B.SchedulerTimeType.Stride, tolerance: B.SchedulerTimeType.Stride, scheduler: B, options: B.SchedulerOptions?) -> Combine.Publishers.Delay<A, B>
+Combine.Publishers.Delay.upstream.getter : A
+property descriptor for Combine.Publishers.Delay.upstream : A
+Combine.Publishers.Delay.scheduler.getter : B
+property descriptor for Combine.Publishers.Delay.scheduler : B
+Combine.Publishers.Delay.tolerance.getter : B.SchedulerTimeType.Stride
+property descriptor for Combine.Publishers.Delay.tolerance : B.SchedulerTimeType.Stride
+type metadata accessor for Combine.Publishers.Delay
+nominal type descriptor for Combine.Publishers.Delay
+protocol conformance descriptor for Combine.Publishers.Delay<A, B> : Combine.Publisher in Combine
+Combine.Publishers.First.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.First.init(upstream: A) -> Combine.Publishers.First<A>
+Combine.Publishers.First.upstream.getter : A
+property descriptor for Combine.Publishers.First.upstream : A
+static (extension in Combine):Combine.Publishers.First< where A: Swift.Equatable>.== infix(Combine.Publishers.First<A>, Combine.Publishers.First<A>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.First
+nominal type descriptor for Combine.Publishers.First
+protocol conformance descriptor for Combine.Publishers.First<A> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Publishers.First<A> : Swift.Equatable in Combine
+Combine.Publishers.Merge.a.getter : A
+property descriptor for Combine.Publishers.Merge.a : A
+Combine.Publishers.Merge.b.getter : B
+property descriptor for Combine.Publishers.Merge.b : B
+Combine.Publishers.Merge.receive<A where A1: Combine.Subscriber, B.Failure == A1.Failure, B.Output == A1.Input>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.Merge
+nominal type descriptor for Combine.Publishers.Merge
+Combine.Publishers.Merge.init(A, B) -> Combine.Publishers.Merge<A, B>
+protocol conformance descriptor for Combine.Publishers.Merge<A, B> : Combine.Publisher in Combine
+Combine.Publishers.Print.prefix.getter : Swift.String
+property descriptor for Combine.Publishers.Print.prefix : Swift.String
+Combine.Publishers.Print.stream.getter : Swift.TextOutputStream?
+property descriptor for Combine.Publishers.Print.stream : Swift.TextOutputStream?
+Combine.Publishers.Print.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Print.init(upstream: A, prefix: Swift.String, to: Swift.TextOutputStream?) -> Combine.Publishers.Print<A>
+Combine.Publishers.Print.upstream.getter : A
+property descriptor for Combine.Publishers.Print.upstream : A
+type metadata accessor for Combine.Publishers.Print
+nominal type descriptor for Combine.Publishers.Print
+protocol conformance descriptor for Combine.Publishers.Print<A> : Combine.Publisher in Combine
+Combine.Publishers.Retry.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Retry.retries.getter : Swift.Int?
+property descriptor for Combine.Publishers.Retry.retries : Swift.Int?
+Combine.Publishers.Retry.init(upstream: A, retries: Swift.Int?) -> Combine.Publishers.Retry<A>
+Combine.Publishers.Retry.upstream.getter : A
+property descriptor for Combine.Publishers.Retry.upstream : A
+static (extension in Combine):Combine.Publishers.Retry< where A: Swift.Equatable>.== infix(Combine.Publishers.Retry<A>, Combine.Publishers.Retry<A>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.Retry
+nominal type descriptor for Combine.Publishers.Retry
+protocol conformance descriptor for Combine.Publishers.Retry<A> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Publishers.Retry<A> : Swift.Equatable in Combine
+static Combine.Publishers.Share.== infix(Combine.Publishers.Share<A>, Combine.Publishers.Share<A>) -> Swift.Bool
+Combine.Publishers.Share.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Share.__allocating_init(upstream: A) -> Combine.Publishers.Share<A>
+dispatch thunk of Combine.Publishers.Share.__allocating_init(upstream: A) -> Combine.Publishers.Share<A>
+method descriptor for Combine.Publishers.Share.__allocating_init(upstream: A) -> Combine.Publishers.Share<A>
+Combine.Publishers.Share.init(upstream: A) -> Combine.Publishers.Share<A>
+Combine.Publishers.Share.upstream.getter : A
+property descriptor for Combine.Publishers.Share.upstream : A
+type metadata accessor for Combine.Publishers.Share
+nominal type descriptor for Combine.Publishers.Share
+class metadata base offset for Combine.Publishers.Share
+method lookup function for Combine.Publishers.Share
+Combine.Publishers.Share.__deallocating_deinit
+Combine.Publishers.Share.deinit
+protocol conformance descriptor for Combine.Publishers.Share<A> : Combine.Publisher in Combine
+protocol conformance descriptor for Combine.Publishers.Share<A> : Swift.Equatable in Combine
+Combine.Publishers.Buffer.size.getter : Swift.Int
+property descriptor for Combine.Publishers.Buffer.size : Swift.Int
+Combine.Publishers.Buffer.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Buffer.prefetch.getter : Combine.Publishers.PrefetchStrategy
+property descriptor for Combine.Publishers.Buffer.prefetch : Combine.Publishers.PrefetchStrategy
+Combine.Publishers.Buffer.init(upstream: A, size: Swift.Int, prefetch: Combine.Publishers.PrefetchStrategy, whenFull: Combine.Publishers.BufferingStrategy<A.Failure>) -> Combine.Publishers.Buffer<A>
+Combine.Publishers.Buffer.upstream.getter : A
+property descriptor for Combine.Publishers.Buffer.upstream : A
+Combine.Publishers.Buffer.whenFull.getter : Combine.Publishers.BufferingStrategy<A.Failure>
+property descriptor for Combine.Publishers.Buffer.whenFull : Combine.Publishers.BufferingStrategy<A.Failure>
+type metadata accessor for Combine.Publishers.Buffer
+nominal type descriptor for Combine.Publishers.Buffer
+protocol conformance descriptor for Combine.Publishers.Buffer<A> : Combine.Publisher in Combine
+Combine.Publishers.Decode.receive<A where B == A1.Input, A1: Combine.Subscriber, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.Decode.init(upstream: A, decoder: C) -> Combine.Publishers.Decode<A, B, C>
+Combine.Publishers.Decode.upstream.getter : A
+property descriptor for Combine.Publishers.Decode.upstream : A
+type metadata accessor for Combine.Publishers.Decode
+nominal type descriptor for Combine.Publishers.Decode
+protocol conformance descriptor for Combine.Publishers.Decode<A, B, C> : Combine.Publisher in Combine
+Combine.Publishers.Encode.receive<A where A1: Combine.Subscriber, B.Output == A1.Input, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.Encode.init(upstream: A, encoder: B) -> Combine.Publishers.Encode<A, B>
+Combine.Publishers.Encode.upstream.getter : A
+property descriptor for Combine.Publishers.Encode.upstream : A
+type metadata accessor for Combine.Publishers.Encode
+nominal type descriptor for Combine.Publishers.Encode
+protocol conformance descriptor for Combine.Publishers.Encode<A, B> : Combine.Publisher in Combine
+Combine.Publishers.Filter.tryFilter((A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryFilter<A>
+Combine.Publishers.Filter.isIncluded.getter : (A.Output) -> Swift.Bool
+property descriptor for Combine.Publishers.Filter.isIncluded : (A.Output) -> Swift.Bool
+Combine.Publishers.Filter.filter((A.Output) -> Swift.Bool) -> Combine.Publishers.Filter<A>
+Combine.Publishers.Filter.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Filter.init(upstream: A, isIncluded: (A.Output) -> Swift.Bool) -> Combine.Publishers.Filter<A>
+Combine.Publishers.Filter.upstream.getter : A
+property descriptor for Combine.Publishers.Filter.upstream : A
+type metadata accessor for Combine.Publishers.Filter
+nominal type descriptor for Combine.Publishers.Filter
+protocol conformance descriptor for Combine.Publishers.Filter<A> : Combine.Publisher in Combine
+Combine.Publishers.Merge3.a.getter : A
+property descriptor for Combine.Publishers.Merge3.a : A
+Combine.Publishers.Merge3.b.getter : B
+property descriptor for Combine.Publishers.Merge3.b : B
+Combine.Publishers.Merge3.c.getter : C
+property descriptor for Combine.Publishers.Merge3.c : C
+Combine.Publishers.Merge3.receive<A where A1: Combine.Subscriber, C.Failure == A1.Failure, C.Output == A1.Input>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.Merge3
+nominal type descriptor for Combine.Publishers.Merge3
+Combine.Publishers.Merge3.init(A, B, C) -> Combine.Publishers.Merge3<A, B, C>
+protocol conformance descriptor for Combine.Publishers.Merge3<A, B, C> : Combine.Publisher in Combine
+Combine.Publishers.Merge4.a.getter : A
+property descriptor for Combine.Publishers.Merge4.a : A
+Combine.Publishers.Merge4.b.getter : B
+property descriptor for Combine.Publishers.Merge4.b : B
+Combine.Publishers.Merge4.c.getter : C
+property descriptor for Combine.Publishers.Merge4.c : C
+Combine.Publishers.Merge4.d.getter : D
+property descriptor for Combine.Publishers.Merge4.d : D
+Combine.Publishers.Merge4.receive<A where A1: Combine.Subscriber, D.Failure == A1.Failure, D.Output == A1.Input>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.Merge4
+nominal type descriptor for Combine.Publishers.Merge4
+Combine.Publishers.Merge4.init(A, B, C, D) -> Combine.Publishers.Merge4<A, B, C, D>
+protocol conformance descriptor for Combine.Publishers.Merge4<A, B, C, D> : Combine.Publisher in Combine
+Combine.Publishers.Merge5.a.getter : A
+property descriptor for Combine.Publishers.Merge5.a : A
+Combine.Publishers.Merge5.b.getter : B
+property descriptor for Combine.Publishers.Merge5.b : B
+Combine.Publishers.Merge5.c.getter : C
+property descriptor for Combine.Publishers.Merge5.c : C
+Combine.Publishers.Merge5.d.getter : D
+property descriptor for Combine.Publishers.Merge5.d : D
+Combine.Publishers.Merge5.e.getter : E
+property descriptor for Combine.Publishers.Merge5.e : E
+Combine.Publishers.Merge5.receive<A where A1: Combine.Subscriber, E.Failure == A1.Failure, E.Output == A1.Input>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.Merge5
+nominal type descriptor for Combine.Publishers.Merge5
+Combine.Publishers.Merge5.init(A, B, C, D, E) -> Combine.Publishers.Merge5<A, B, C, D, E>
+protocol conformance descriptor for Combine.Publishers.Merge5<A, B, C, D, E> : Combine.Publisher in Combine
+Combine.Publishers.Merge6.a.getter : A
+property descriptor for Combine.Publishers.Merge6.a : A
+Combine.Publishers.Merge6.b.getter : B
+property descriptor for Combine.Publishers.Merge6.b : B
+Combine.Publishers.Merge6.c.getter : C
+property descriptor for Combine.Publishers.Merge6.c : C
+Combine.Publishers.Merge6.d.getter : D
+property descriptor for Combine.Publishers.Merge6.d : D
+Combine.Publishers.Merge6.e.getter : E
+property descriptor for Combine.Publishers.Merge6.e : E
+Combine.Publishers.Merge6.f.getter : F
+property descriptor for Combine.Publishers.Merge6.f : F
+Combine.Publishers.Merge6.receive<A where A1: Combine.Subscriber, F.Failure == A1.Failure, F.Output == A1.Input>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.Merge6
+nominal type descriptor for Combine.Publishers.Merge6
+Combine.Publishers.Merge6.init(A, B, C, D, E, F) -> Combine.Publishers.Merge6<A, B, C, D, E, F>
+protocol conformance descriptor for Combine.Publishers.Merge6<A, B, C, D, E, F> : Combine.Publisher in Combine
+Combine.Publishers.Merge7.a.getter : A
+property descriptor for Combine.Publishers.Merge7.a : A
+Combine.Publishers.Merge7.b.getter : B
+property descriptor for Combine.Publishers.Merge7.b : B
+Combine.Publishers.Merge7.c.getter : C
+property descriptor for Combine.Publishers.Merge7.c : C
+Combine.Publishers.Merge7.d.getter : D
+property descriptor for Combine.Publishers.Merge7.d : D
+Combine.Publishers.Merge7.e.getter : E
+property descriptor for Combine.Publishers.Merge7.e : E
+Combine.Publishers.Merge7.f.getter : F
+property descriptor for Combine.Publishers.Merge7.f : F
+Combine.Publishers.Merge7.g.getter : G
+property descriptor for Combine.Publishers.Merge7.g : G
+Combine.Publishers.Merge7.receive<A where A1: Combine.Subscriber, G.Failure == A1.Failure, G.Output == A1.Input>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.Merge7
+nominal type descriptor for Combine.Publishers.Merge7
+Combine.Publishers.Merge7.init(A, B, C, D, E, F, G) -> Combine.Publishers.Merge7<A, B, C, D, E, F, G>
+protocol conformance descriptor for Combine.Publishers.Merge7<A, B, C, D, E, F, G> : Combine.Publisher in Combine
+Combine.Publishers.Merge8.a.getter : A
+property descriptor for Combine.Publishers.Merge8.a : A
+Combine.Publishers.Merge8.b.getter : B
+property descriptor for Combine.Publishers.Merge8.b : B
+Combine.Publishers.Merge8.c.getter : C
+property descriptor for Combine.Publishers.Merge8.c : C
+Combine.Publishers.Merge8.d.getter : D
+property descriptor for Combine.Publishers.Merge8.d : D
+Combine.Publishers.Merge8.e.getter : E
+property descriptor for Combine.Publishers.Merge8.e : E
+Combine.Publishers.Merge8.f.getter : F
+property descriptor for Combine.Publishers.Merge8.f : F
+Combine.Publishers.Merge8.g.getter : G
+property descriptor for Combine.Publishers.Merge8.g : G
+Combine.Publishers.Merge8.h.getter : H
+property descriptor for Combine.Publishers.Merge8.h : H
+Combine.Publishers.Merge8.receive<A where A1: Combine.Subscriber, H.Failure == A1.Failure, H.Output == A1.Input>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.Merge8
+nominal type descriptor for Combine.Publishers.Merge8
+Combine.Publishers.Merge8.init(A, B, C, D, E, F, G, H) -> Combine.Publishers.Merge8<A, B, C, D, E, F, G, H>
+protocol conformance descriptor for Combine.Publishers.Merge8<A, B, C, D, E, F, G, H> : Combine.Publisher in Combine
+Combine.Publishers.Output.range.getter : Swift.Range<Swift.Int>
+property descriptor for Combine.Publishers.Output.range : Swift.Range<Swift.Int>
+Combine.Publishers.Output.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Output.init(upstream: A, range: Swift.Range<Swift.Int>) -> Combine.Publishers.Output<A>
+Combine.Publishers.Output.upstream.getter : A
+property descriptor for Combine.Publishers.Output.upstream : A
+static (extension in Combine):Combine.Publishers.Output< where A: Swift.Equatable>.== infix(Combine.Publishers.Output<A>, Combine.Publishers.Output<A>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.Output
+nominal type descriptor for Combine.Publishers.Output
+protocol conformance descriptor for Combine.Publishers.Output<A> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Publishers.Output<A> : Swift.Equatable in Combine
+Combine.Publishers.Reduce.nextPartialResult.getter : (B, A.Output) -> B
+property descriptor for Combine.Publishers.Reduce.nextPartialResult : (B, A.Output) -> B
+Combine.Publishers.Reduce.initial.getter : B
+property descriptor for Combine.Publishers.Reduce.initial : B
+Combine.Publishers.Reduce.receive<A where B == A1.Input, A1: Combine.Subscriber, A.Failure == A1.Failure>(subscriber: A1) -> ()
+Combine.Publishers.Reduce.init(upstream: A, initial: B, nextPartialResult: (B, A.Output) -> B) -> Combine.Publishers.Reduce<A, B>
+Combine.Publishers.Reduce.upstream.getter : A
+property descriptor for Combine.Publishers.Reduce.upstream : A
+type metadata accessor for Combine.Publishers.Reduce
+nominal type descriptor for Combine.Publishers.Reduce
+protocol conformance descriptor for Combine.Publishers.Reduce<A, B> : Combine.Publisher in Combine
+Combine.Publishers.TryMap.tryMap<A>((B) throws -> A1) -> Combine.Publishers.TryMap<A, A1>
+Combine.Publishers.TryMap.map<A>((B) -> A1) -> Combine.Publishers.TryMap<A, A1>
+Combine.Publishers.TryMap.receive<A where B == A1.Input, A1: Combine.Subscriber, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.TryMap.init(upstream: A, transform: (A.Output) throws -> B) -> Combine.Publishers.TryMap<A, B>
+Combine.Publishers.TryMap.upstream.getter : A
+property descriptor for Combine.Publishers.TryMap.upstream : A
+Combine.Publishers.TryMap.transform.getter : (A.Output) throws -> B
+property descriptor for Combine.Publishers.TryMap.transform : (A.Output) throws -> B
+type metadata accessor for Combine.Publishers.TryMap
+nominal type descriptor for Combine.Publishers.TryMap
+protocol conformance descriptor for Combine.Publishers.TryMap<A, B> : Combine.Publisher in Combine
+Combine.Publishers.Collect.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A1.Input == [A.Output]>(subscriber: A1) -> ()
+Combine.Publishers.Collect.init(upstream: A) -> Combine.Publishers.Collect<A>
+Combine.Publishers.Collect.upstream.getter : A
+property descriptor for Combine.Publishers.Collect.upstream : A
+static (extension in Combine):Combine.Publishers.Collect< where A: Swift.Equatable>.== infix(Combine.Publishers.Collect<A>, Combine.Publishers.Collect<A>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.Collect
+nominal type descriptor for Combine.Publishers.Collect
+protocol conformance descriptor for Combine.Publishers.Collect<A> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Publishers.Collect<A> : Swift.Equatable in Combine
+Combine.Publishers.FlatMap.maxPublishers.getter : Combine.Subscribers.Demand
+property descriptor for Combine.Publishers.FlatMap.maxPublishers : Combine.Subscribers.Demand
+Combine.Publishers.FlatMap.receive<A where A1: Combine.Subscriber, A.Output == A1.Input, B.Failure == A1.Failure>(subscriber: A1) -> ()
+Combine.Publishers.FlatMap.init(upstream: B, maxPublishers: Combine.Subscribers.Demand, transform: (B.Output) -> A) -> Combine.Publishers.FlatMap<A, B>
+Combine.Publishers.FlatMap.upstream.getter : B
+property descriptor for Combine.Publishers.FlatMap.upstream : B
+Combine.Publishers.FlatMap.transform.getter : (B.Output) -> A
+property descriptor for Combine.Publishers.FlatMap.transform : (B.Output) -> A
+type metadata accessor for Combine.Publishers.FlatMap
+nominal type descriptor for Combine.Publishers.FlatMap
+protocol conformance descriptor for Combine.Publishers.FlatMap<A, B> : Combine.Publisher in Combine
+Combine.Publishers.Timeout.customError.getter : (() -> A.Failure)?
+property descriptor for Combine.Publishers.Timeout.customError : (() -> A.Failure)?
+Combine.Publishers.Timeout.options.getter : B.SchedulerOptions?
+property descriptor for Combine.Publishers.Timeout.options : B.SchedulerOptions?
+Combine.Publishers.Timeout.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Timeout.interval.getter : B.SchedulerTimeType.Stride
+property descriptor for Combine.Publishers.Timeout.interval : B.SchedulerTimeType.Stride
+Combine.Publishers.Timeout.init(upstream: A, interval: B.SchedulerTimeType.Stride, scheduler: B, options: B.SchedulerOptions?, customError: (() -> A.Failure)?) -> Combine.Publishers.Timeout<A, B>
+Combine.Publishers.Timeout.upstream.getter : A
+property descriptor for Combine.Publishers.Timeout.upstream : A
+Combine.Publishers.Timeout.scheduler.getter : B
+property descriptor for Combine.Publishers.Timeout.scheduler : B
+type metadata accessor for Combine.Publishers.Timeout
+nominal type descriptor for Combine.Publishers.Timeout
+protocol conformance descriptor for Combine.Publishers.Timeout<A, B> : Combine.Publisher in Combine
+Combine.Publishers.TryScan.initialResult.getter : B
+property descriptor for Combine.Publishers.TryScan.initialResult : B
+Combine.Publishers.TryScan.nextPartialResult.getter : (B, A.Output) throws -> B
+property descriptor for Combine.Publishers.TryScan.nextPartialResult : (B, A.Output) throws -> B
+Combine.Publishers.TryScan.receive<A where B == A1.Input, A1: Combine.Subscriber, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.TryScan.init(upstream: A, initialResult: B, nextPartialResult: (B, A.Output) throws -> B) -> Combine.Publishers.TryScan<A, B>
+Combine.Publishers.TryScan.upstream.getter : A
+property descriptor for Combine.Publishers.TryScan.upstream : A
+type metadata accessor for Combine.Publishers.TryScan
+nominal type descriptor for Combine.Publishers.TryScan
+protocol conformance descriptor for Combine.Publishers.TryScan<A, B> : Combine.Publisher in Combine
+Combine.Publishers.Contains.output.getter : A.Output
+property descriptor for Combine.Publishers.Contains.output : A.Output
+Combine.Publishers.Contains.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A1.Input == Swift.Bool>(subscriber: A1) -> ()
+Combine.Publishers.Contains.init(upstream: A, output: A.Output) -> Combine.Publishers.Contains<A>
+Combine.Publishers.Contains.upstream.getter : A
+property descriptor for Combine.Publishers.Contains.upstream : A
+static (extension in Combine):Combine.Publishers.Contains< where A: Swift.Equatable>.== infix(Combine.Publishers.Contains<A>, Combine.Publishers.Contains<A>) -> Swift.Bool
+type metadata accessor for Combine.Publishers.Contains
+nominal type descriptor for Combine.Publishers.Contains
+protocol conformance descriptor for Combine.Publishers.Contains<A> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Publishers.Contains<A> : Swift.Equatable in Combine
+Combine.Publishers.Debounce.dueTime.getter : B.SchedulerTimeType.Stride
+property descriptor for Combine.Publishers.Debounce.dueTime : B.SchedulerTimeType.Stride
+Combine.Publishers.Debounce.options.getter : B.SchedulerOptions?
+property descriptor for Combine.Publishers.Debounce.options : B.SchedulerOptions?
+Combine.Publishers.Debounce.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Debounce.init(upstream: A, dueTime: B.SchedulerTimeType.Stride, scheduler: B, options: B.SchedulerOptions?) -> Combine.Publishers.Debounce<A, B>
+Combine.Publishers.Debounce.upstream.getter : A
+property descriptor for Combine.Publishers.Debounce.upstream : A
+Combine.Publishers.Debounce.scheduler.getter : B
+property descriptor for Combine.Publishers.Debounce.scheduler : B
+type metadata accessor for Combine.Publishers.Debounce
+nominal type descriptor for Combine.Publishers.Debounce
+protocol conformance descriptor for Combine.Publishers.Debounce<A, B> : Combine.Publisher in Combine
+Combine.Publishers.MapError.receive<A where B == A1.Failure, A1: Combine.Subscriber, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.MapError.init(upstream: A, _: (A.Failure) -> B) -> Combine.Publishers.MapError<A, B>
+Combine.Publishers.MapError.upstream.getter : A
+property descriptor for Combine.Publishers.MapError.upstream : A
+Combine.Publishers.MapError.transform.getter : (A.Failure) -> B
+property descriptor for Combine.Publishers.MapError.transform : (A.Failure) -> B
+type metadata accessor for Combine.Publishers.MapError
+nominal type descriptor for Combine.Publishers.MapError
+protocol conformance descriptor for Combine.Publishers.MapError<A, B> : Combine.Publisher in Combine
+Combine.Publishers.Sequence.allSatisfy((A.Element) -> Swift.Bool) -> (extension in Combine):Swift.Result<Swift.Bool, B>.Publisher
+Combine.Publishers.Sequence.compactMap<A>((A.Element) -> A1?) -> Combine.Publishers.Sequence<[A1], B>
+Combine.Publishers.Sequence.replaceNil<A where A.Element == A1?>(with: A1) -> Combine.Publishers.Sequence<[A1?], B>
+Combine.Publishers.Sequence.tryContains(where: (A.Element) throws -> Swift.Bool) -> (extension in Combine):Swift.Result<Swift.Bool, Swift.Error>.Publisher
+Combine.Publishers.Sequence.ignoreOutput() -> Combine.Empty<A.Element, B>
+Combine.Publishers.Sequence.tryAllSatisfy((A.Element) throws -> Swift.Bool) -> (extension in Combine):Swift.Result<Swift.Bool, Swift.Error>.Publisher
+Combine.Publishers.Sequence.setFailureType<A where A1: Swift.Error>(to: A1.Type) -> Combine.Publishers.Sequence<A, A1>
+Combine.Publishers.Sequence.map<A>((A.Element) -> A1) -> Combine.Publishers.Sequence<[A1], B>
+Combine.Publishers.Sequence.drop(while: (A.Element) -> Swift.Bool) -> Combine.Publishers.Sequence<Swift.DropWhileSequence<A>, B>
+Combine.Publishers.Sequence.scan<A>(A1, (A1, A.Element) -> A1) -> Combine.Publishers.Sequence<[A1], B>
+Combine.Publishers.Sequence.filter((A.Element) -> Swift.Bool) -> Combine.Publishers.Sequence<[A.Element], B>
+Combine.Publishers.Sequence.prefix(while: (A.Element) -> Swift.Bool) -> Combine.Publishers.Sequence<[A.Element], B>
+Combine.Publishers.Sequence.prefix(Swift.Int) -> Combine.Publishers.Sequence<Swift.PrefixSequence<A>, B>
+Combine.Publishers.Sequence.reduce<A>(A1, (A1, A.Element) -> A1) -> (extension in Combine):Swift.Result<A1, B>.Publisher
+Combine.Publishers.Sequence.collect() -> (extension in Combine):Swift.Result<[A.Element], B>.Publisher
+Combine.Publishers.Sequence.receive<A where B == A1.Failure, A1: Combine.Subscriber, A.Element == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Sequence.contains(where: (A.Element) -> Swift.Bool) -> (extension in Combine):Swift.Result<Swift.Bool, B>.Publisher
+Combine.Publishers.Sequence.init(sequence: A) -> Combine.Publishers.Sequence<A, B>
+Combine.Publishers.Sequence.sequence.getter : A
+property descriptor for Combine.Publishers.Sequence.sequence : A
+Combine.Publishers.Sequence.dropFirst(Swift.Int) -> Combine.Publishers.Sequence<Swift.DropFirstSequence<A>, B>
+Combine.Publishers.Sequence.tryReduce<A>(A1, (A1, A.Element) throws -> A1) -> (extension in Combine):Swift.Result<A1, Swift.Error>.Publisher
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.BidirectionalCollection, B == Swift.Never>.last(where: (A.Element) -> Swift.Bool) -> (extension in Combine):A.Element?.Publisher
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.BidirectionalCollection, B == Swift.Never>.last() -> (extension in Combine):A.Element?.Publisher
+(extension in Combine):Combine.Publishers.Sequence< where A.Element: Swift.Equatable>.removeDuplicates() -> Combine.Publishers.Sequence<[A.Element], B>
+(extension in Combine):Combine.Publishers.Sequence< where A.Element: Swift.Equatable>.contains(A.Element) -> (extension in Combine):Swift.Result<Swift.Bool, B>.Publisher
+static (extension in Combine):Combine.Publishers.Sequence< where A: Swift.Equatable>.== infix(Combine.Publishers.Sequence<A, B>, Combine.Publishers.Sequence<A, B>) -> Swift.Bool
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.RandomAccessCollection>.count() -> (extension in Combine):Swift.Result<Swift.Int, B>.Publisher
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.RandomAccessCollection>.output(in: Swift.Range<A.Index>) -> Combine.Publishers.Sequence<[A.Element], B>
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.RandomAccessCollection, B == Swift.Never>.count() -> Combine.Just<Swift.Int>
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.RandomAccessCollection, B == Swift.Never>.output(at: A.Index) -> (extension in Combine):A.Element?.Publisher
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.Collection>.count() -> (extension in Combine):Swift.Result<Swift.Int, B>.Publisher
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.Collection>.output(in: Swift.Range<A.Index>) -> Combine.Publishers.Sequence<[A.Element], B>
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.Collection, B == Swift.Never>.first() -> (extension in Combine):A.Element?.Publisher
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.Collection, B == Swift.Never>.output(at: A.Index) -> (extension in Combine):A.Element?.Publisher
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.RangeReplaceableCollection>.append(A.Element...) -> Combine.Publishers.Sequence<A, B>
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.RangeReplaceableCollection>.append(Combine.Publishers.Sequence<A, B>) -> Combine.Publishers.Sequence<A, B>
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.RangeReplaceableCollection>.append<A where A1: Swift.Sequence, A.Element == A1.Element>(A1) -> Combine.Publishers.Sequence<A, B>
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.RangeReplaceableCollection>.prepend(A.Element...) -> Combine.Publishers.Sequence<A, B>
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.RangeReplaceableCollection>.prepend(Combine.Publishers.Sequence<A, B>) -> Combine.Publishers.Sequence<A, B>
+(extension in Combine):Combine.Publishers.Sequence< where A: Swift.RangeReplaceableCollection>.prepend<A where A1: Swift.Sequence, A.Element == A1.Element>(A1) -> Combine.Publishers.Sequence<A, B>
+(extension in Combine):Combine.Publishers.Sequence< where B == Swift.Never, A.Element: Swift.Comparable>.max() -> (extension in Combine):A.Element?.Publisher
+(extension in Combine):Combine.Publishers.Sequence< where B == Swift.Never, A.Element: Swift.Comparable>.min() -> (extension in Combine):A.Element?.Publisher
+(extension in Combine):Combine.Publishers.Sequence< where B == Swift.Never>.max(by: (A.Element, A.Element) -> Swift.Bool) -> (extension in Combine):A.Element?.Publisher
+(extension in Combine):Combine.Publishers.Sequence< where B == Swift.Never>.min(by: (A.Element, A.Element) -> Swift.Bool) -> (extension in Combine):A.Element?.Publisher
+(extension in Combine):Combine.Publishers.Sequence< where B == Swift.Never>.first(where: (A.Element) -> Swift.Bool) -> (extension in Combine):A.Element?.Publisher
+type metadata accessor for Combine.Publishers.Sequence
+nominal type descriptor for Combine.Publishers.Sequence
+protocol conformance descriptor for Combine.Publishers.Sequence<A, B> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Publishers.Sequence<A, B> : Swift.Equatable in Combine
+Combine.Publishers.Throttle.latest.getter : Swift.Bool
+property descriptor for Combine.Publishers.Throttle.latest : Swift.Bool
+Combine.Publishers.Throttle.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Throttle.interval.getter : B.SchedulerTimeType.Stride
+property descriptor for Combine.Publishers.Throttle.interval : B.SchedulerTimeType.Stride
+Combine.Publishers.Throttle.init(upstream: A, interval: B.SchedulerTimeType.Stride, scheduler: B, latest: Swift.Bool) -> Combine.Publishers.Throttle<A, B>
+Combine.Publishers.Throttle.upstream.getter : A
+property descriptor for Combine.Publishers.Throttle.upstream : A
+Combine.Publishers.Throttle.scheduler.getter : B
+property descriptor for Combine.Publishers.Throttle.scheduler : B
+type metadata accessor for Combine.Publishers.Throttle
+nominal type descriptor for Combine.Publishers.Throttle
+protocol conformance descriptor for Combine.Publishers.Throttle<A, B> : Combine.Publisher in Combine
+Combine.Publishers.TryCatch.handler.getter : (A.Failure) throws -> B
+property descriptor for Combine.Publishers.TryCatch.handler : (A.Failure) throws -> B
+Combine.Publishers.TryCatch.receive<A where A1: Combine.Subscriber, B.Output == A1.Input, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.TryCatch.init(upstream: A, handler: (A.Failure) throws -> B) -> Combine.Publishers.TryCatch<A, B>
+Combine.Publishers.TryCatch.upstream.getter : A
+property descriptor for Combine.Publishers.TryCatch.upstream : A
+type metadata accessor for Combine.Publishers.TryCatch
+nominal type descriptor for Combine.Publishers.TryCatch
+protocol conformance descriptor for Combine.Publishers.TryCatch<A, B> : Combine.Publisher in Combine
+Combine.Publishers.DropWhile.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.DropWhile.init(upstream: A, predicate: (A.Output) -> Swift.Bool) -> Combine.Publishers.DropWhile<A>
+Combine.Publishers.DropWhile.upstream.getter : A
+property descriptor for Combine.Publishers.DropWhile.upstream : A
+Combine.Publishers.DropWhile.predicate.getter : (A.Output) -> Swift.Bool
+property descriptor for Combine.Publishers.DropWhile.predicate : (A.Output) -> Swift.Bool
+type metadata accessor for Combine.Publishers.DropWhile
+nominal type descriptor for Combine.Publishers.DropWhile
+protocol conformance descriptor for Combine.Publishers.DropWhile<A> : Combine.Publisher in Combine
+Combine.Publishers.LastWhere.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.LastWhere.init(upstream: A, predicate: (A.Output) -> Swift.Bool) -> Combine.Publishers.LastWhere<A>
+Combine.Publishers.LastWhere.upstream.getter : A
+property descriptor for Combine.Publishers.LastWhere.upstream : A
+Combine.Publishers.LastWhere.predicate.getter : (A.Output) -> Swift.Bool
+property descriptor for Combine.Publishers.LastWhere.predicate : (A.Output) -> Swift.Bool
+type metadata accessor for Combine.Publishers.LastWhere
+nominal type descriptor for Combine.Publishers.LastWhere
+protocol conformance descriptor for Combine.Publishers.LastWhere<A> : Combine.Publisher in Combine
+Combine.Publishers.MergeMany.publishers.getter : [A]
+property descriptor for Combine.Publishers.MergeMany.publishers : [A]
+Combine.Publishers.MergeMany.merge(with: A) -> Combine.Publishers.MergeMany<A>
+Combine.Publishers.MergeMany.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+type metadata accessor for Combine.Publishers.MergeMany
+nominal type descriptor for Combine.Publishers.MergeMany
+Combine.Publishers.MergeMany.init<A where A == A1.Element, A1: Swift.Sequence>(A1) -> Combine.Publishers.MergeMany<A>
+Combine.Publishers.MergeMany.init(A...) -> Combine.Publishers.MergeMany<A>
+protocol conformance descriptor for Combine.Publishers.MergeMany<A> : Combine.Publisher in Combine
+Combine.Publishers.Multicast.createSubject.getter : () -> B
+property descriptor for Combine.Publishers.Multicast.createSubject : () -> B
+Combine.Publishers.Multicast.connect() -> Combine.Cancellable
+Combine.Publishers.Multicast.receive<A where A1: Combine.Subscriber, B.Failure == A1.Failure, B.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.Multicast.__allocating_init(upstream: A, createSubject: () -> B) -> Combine.Publishers.Multicast<A, B>
+dispatch thunk of Combine.Publishers.Multicast.__allocating_init(upstream: A, createSubject: () -> B) -> Combine.Publishers.Multicast<A, B>
+method descriptor for Combine.Publishers.Multicast.__allocating_init(upstream: A, createSubject: () -> B) -> Combine.Publishers.Multicast<A, B>
+Combine.Publishers.Multicast.init(upstream: A, createSubject: () -> B) -> Combine.Publishers.Multicast<A, B>
+Combine.Publishers.Multicast.upstream.getter : A
+property descriptor for Combine.Publishers.Multicast.upstream : A
+type metadata accessor for Combine.Publishers.Multicast
+nominal type descriptor for Combine.Publishers.Multicast
+class metadata base offset for Combine.Publishers.Multicast
+method lookup function for Combine.Publishers.Multicast
+Combine.Publishers.Multicast.__deallocating_deinit
+Combine.Publishers.Multicast.deinit
+protocol conformance descriptor for Combine.Publishers.Multicast<A, B> : Combine.ConnectablePublisher in Combine
+protocol conformance descriptor for Combine.Publishers.Multicast<A, B> : Combine.Publisher in Combine
+Combine.Publishers.ReceiveOn.options.getter : B.SchedulerOptions?
+property descriptor for Combine.Publishers.ReceiveOn.options : B.SchedulerOptions?
+Combine.Publishers.ReceiveOn.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+Combine.Publishers.ReceiveOn.init(upstream: A, scheduler: B, options: B.SchedulerOptions?) -> Combine.Publishers.ReceiveOn<A, B>
+Combine.Publishers.ReceiveOn.upstream.getter : A
+property descriptor for Combine.Publishers.ReceiveOn.upstream : A
+Combine.Publishers.ReceiveOn.scheduler.getter : B
+property descriptor for Combine.Publishers.ReceiveOn.scheduler : B
+type metadata accessor for Combine.Publishers.ReceiveOn
+nominal type descriptor for Combine.Publishers.ReceiveOn
+protocol conformance descriptor for Combine.Publishers.ReceiveOn<A, B> : Combine.Publisher in Combine
+Combine.Publishers.TryFilter.tryFilter((A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryFilter<A>
+Combine.Publishers.TryFilter.isIncluded.getter : (A.Output) throws -> Swift.Bool
+property descriptor for Combine.Publishers.TryFilter.isIncluded : (A.Output) throws -> Swift.Bool
+Combine.Publishers.TryFilter.filter((A.Output) -> Swift.Bool) -> Combine.Publishers.TryFilter<A>
+Combine.Publishers.TryFilter.receive<A where A1: Combine.Subscriber, A.Output == A1.Input, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.TryFilter.init(upstream: A, isIncluded: (A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryFilter<A>
+Combine.Publishers.TryFilter.upstream.getter : A
+property descriptor for Combine.Publishers.TryFilter.upstream : A
+type metadata accessor for Combine.Publishers.TryFilter
+nominal type descriptor for Combine.Publishers.TryFilter
+protocol conformance descriptor for Combine.Publishers.TryFilter<A> : Combine.Publisher in Combine
+Combine.Publishers.TryReduce.nextPartialResult.getter : (B, A.Output) throws -> B
+property descriptor for Combine.Publishers.TryReduce.nextPartialResult : (B, A.Output) throws -> B
+Combine.Publishers.TryReduce.initial.getter : B
+property descriptor for Combine.Publishers.TryReduce.initial : B
+Combine.Publishers.TryReduce.receive<A where B == A1.Input, A1: Combine.Subscriber, A1.Failure == Swift.Error>(subscriber: A1) -> ()
+Combine.Publishers.TryReduce.init(upstream: A, initial: B, nextPartialResult: (B, A.Output) throws -> B) -> Combine.Publishers.TryReduce<A, B>
+Combine.Publishers.TryReduce.upstream.getter : A
+property descriptor for Combine.Publishers.TryReduce.upstream : A
+type metadata accessor for Combine.Publishers.TryReduce
+nominal type descriptor for Combine.Publishers.TryReduce
+protocol conformance descriptor for Combine.Publishers.TryReduce<A, B> : Combine.Publisher in Combine
+type metadata accessor for Combine.Publishers
+nominal type descriptor for Combine.Publishers
+type metadata for Combine.Publishers
+protocol descriptor for Combine.Subscriber
+associated conformance descriptor for Combine.Subscriber.Combine.Subscriber.Failure: Swift.Error
+dispatch thunk of Combine.Subscriber.receive(completion: Combine.Subscribers.Completion<A.Failure>) -> ()
+method descriptor for Combine.Subscriber.receive(completion: Combine.Subscribers.Completion<A.Failure>) -> ()
+dispatch thunk of Combine.Subscriber.receive(subscription: Combine.Subscription) -> ()
+method descriptor for Combine.Subscriber.receive(subscription: Combine.Subscription) -> ()
+dispatch thunk of Combine.Subscriber.receive(A.Input) -> Combine.Subscribers.Demand
+method descriptor for Combine.Subscriber.receive(A.Input) -> Combine.Subscribers.Demand
+base conformance descriptor for Combine.Subscriber: Combine.CustomCombineIdentifierConvertible
+(extension in Combine):Combine.Subscriber< where A.Input == ()>.receive() -> Combine.Subscribers.Demand
+protocol requirements base descriptor for Combine.Subscriber
+protocol descriptor for Combine.Cancellable
+dispatch thunk of Combine.Cancellable.cancel() -> ()
+method descriptor for Combine.Cancellable.cancel() -> ()
+(extension in Combine):Combine.Cancellable.store(in: inout Swift.Set<Combine.AnyCancellable>) -> ()
+(extension in Combine):Combine.Cancellable.store<A where A1: Swift.RangeReplaceableCollection, A1.Element == Combine.AnyCancellable>(in: inout A1) -> ()
+protocol requirements base descriptor for Combine.Cancellable
+enum case for Combine.Subscribers.Completion.failure<A where A: Swift.Error>(Combine.Subscribers.Completion<A>.Type) -> (A) -> Combine.Subscribers.Completion<A>
+enum case for Combine.Subscribers.Completion.finished<A where A: Swift.Error>(Combine.Subscribers.Completion<A>.Type) -> Combine.Subscribers.Completion<A>
+(extension in Combine):Combine.Subscribers.Completion< where A: Swift.Encodable>.encode(to: Swift.Encoder) throws -> ()
+(extension in Combine):Combine.Subscribers.Completion< where A: Swift.Hashable>.hash(into: inout Swift.Hasher) -> ()
+(extension in Combine):Combine.Subscribers.Completion< where A: Swift.Hashable>.hashValue.getter : Swift.Int
+property descriptor for (extension in Combine):Combine.Subscribers.Completion< where A: Swift.Hashable>.hashValue : Swift.Int
+static (extension in Combine):Combine.Subscribers.Completion< where A: Swift.Equatable>.== infix(Combine.Subscribers.Completion<A>, Combine.Subscribers.Completion<A>) -> Swift.Bool
+(extension in Combine):Combine.Subscribers.Completion< where A: Swift.Decodable>.init(from: Swift.Decoder) throws -> Combine.Subscribers.Completion<A>
+type metadata accessor for Combine.Subscribers.Completion
+nominal type descriptor for Combine.Subscribers.Completion
+protocol conformance descriptor for < where A: Swift.Encodable> Combine.Subscribers.Completion<A> : Swift.Encodable in Combine
+protocol conformance descriptor for < where A: Swift.Hashable> Combine.Subscribers.Completion<A> : Swift.Hashable in Combine
+protocol conformance descriptor for < where A: Swift.Equatable> Combine.Subscribers.Completion<A> : Swift.Equatable in Combine
+protocol conformance descriptor for < where A: Swift.Decodable> Combine.Subscribers.Completion<A> : Swift.Decodable in Combine
+Combine.Subscribers.Sink.description.getter : Swift.String
+property descriptor for Combine.Subscribers.Sink.description : Swift.String
+Combine.Subscribers.Sink.customMirror.getter : Swift.Mirror
+property descriptor for Combine.Subscribers.Sink.customMirror : Swift.Mirror
+Combine.Subscribers.Sink.receiveValue.modify : (A) -> ()
+Combine.Subscribers.Sink.receiveValue.getter : (A) -> ()
+property descriptor for Combine.Subscribers.Sink.receiveValue : (A) -> ()
+Combine.Subscribers.Sink.receiveValue.setter : (A) -> ()
+Combine.Subscribers.Sink.__allocating_init(receiveCompletion: (Combine.Subscribers.Completion<B>) -> (), receiveValue: (A) -> ()) -> Combine.Subscribers.Sink<A, B>
+dispatch thunk of Combine.Subscribers.Sink.__allocating_init(receiveCompletion: (Combine.Subscribers.Completion<B>) -> (), receiveValue: (A) -> ()) -> Combine.Subscribers.Sink<A, B>
+method descriptor for Combine.Subscribers.Sink.__allocating_init(receiveCompletion: (Combine.Subscribers.Completion<B>) -> (), receiveValue: (A) -> ()) -> Combine.Subscribers.Sink<A, B>
+Combine.Subscribers.Sink.init(receiveCompletion: (Combine.Subscribers.Completion<B>) -> (), receiveValue: (A) -> ()) -> Combine.Subscribers.Sink<A, B>
+Combine.Subscribers.Sink.receiveCompletion.modify : (Combine.Subscribers.Completion<B>) -> ()
+Combine.Subscribers.Sink.receiveCompletion.getter : (Combine.Subscribers.Completion<B>) -> ()
+property descriptor for Combine.Subscribers.Sink.receiveCompletion : (Combine.Subscribers.Completion<B>) -> ()
+Combine.Subscribers.Sink.receiveCompletion.setter : (Combine.Subscribers.Completion<B>) -> ()
+Combine.Subscribers.Sink.playgroundDescription.getter : Any
+property descriptor for Combine.Subscribers.Sink.playgroundDescription : Any
+Combine.Subscribers.Sink.cancel() -> ()
+Combine.Subscribers.Sink.receive(completion: Combine.Subscribers.Completion<B>) -> ()
+Combine.Subscribers.Sink.receive(subscription: Combine.Subscription) -> ()
+Combine.Subscribers.Sink.receive(A) -> Combine.Subscribers.Demand
+type metadata accessor for Combine.Subscribers.Sink
+nominal type descriptor for Combine.Subscribers.Sink
+class metadata base offset for Combine.Subscribers.Sink
+method lookup function for Combine.Subscribers.Sink
+Combine.Subscribers.Sink.__deallocating_deinit
+Combine.Subscribers.Sink.deinit
+protocol conformance descriptor for Combine.Subscribers.Sink<A, B> : Combine.CustomCombineIdentifierConvertible in Combine
+protocol witness table for Combine.Subscribers.Sink<A, B> : Combine.CustomCombineIdentifierConvertible in Combine
+protocol conformance descriptor for Combine.Subscribers.Sink<A, B> : Combine.Subscriber in Combine
+protocol conformance descriptor for Combine.Subscribers.Sink<A, B> : Combine.Cancellable in Combine
+protocol witness table for Combine.Subscribers.Sink<A, B> : Combine.Cancellable in Combine
+protocol conformance descriptor for Combine.Subscribers.Sink<A, B> : Swift.CustomReflectable in Combine
+protocol conformance descriptor for Combine.Subscribers.Sink<A, B> : Swift.CustomStringConvertible in Combine
+protocol conformance descriptor for Combine.Subscribers.Sink<A, B> : Swift.CustomPlaygroundDisplayConvertible in Combine
+Combine.Subscribers.Assign.description.getter : Swift.String
+property descriptor for Combine.Subscribers.Assign.description : Swift.String
+Combine.Subscribers.Assign.customMirror.getter : Swift.Mirror
+property descriptor for Combine.Subscribers.Assign.customMirror : Swift.Mirror
+Combine.Subscribers.Assign.playgroundDescription.getter : Any
+property descriptor for Combine.Subscribers.Assign.playgroundDescription : Any
+Combine.Subscribers.Assign.cancel() -> ()
+Combine.Subscribers.Assign.__allocating_init(object: A, keyPath: Swift.ReferenceWritableKeyPath<A, B>) -> Combine.Subscribers.Assign<A, B>
+dispatch thunk of Combine.Subscribers.Assign.__allocating_init(object: A, keyPath: Swift.ReferenceWritableKeyPath<A, B>) -> Combine.Subscribers.Assign<A, B>
+method descriptor for Combine.Subscribers.Assign.__allocating_init(object: A, keyPath: Swift.ReferenceWritableKeyPath<A, B>) -> Combine.Subscribers.Assign<A, B>
+Combine.Subscribers.Assign.init(object: A, keyPath: Swift.ReferenceWritableKeyPath<A, B>) -> Combine.Subscribers.Assign<A, B>
+Combine.Subscribers.Assign.object.getter : A?
+property descriptor for Combine.Subscribers.Assign.object : A?
+Combine.Subscribers.Assign.keyPath.getter : Swift.ReferenceWritableKeyPath<A, B>
+property descriptor for Combine.Subscribers.Assign.keyPath : Swift.ReferenceWritableKeyPath<A, B>
+Combine.Subscribers.Assign.receive(completion: Combine.Subscribers.Completion<Swift.Never>) -> ()
+Combine.Subscribers.Assign.receive(subscription: Combine.Subscription) -> ()
+Combine.Subscribers.Assign.receive(B) -> Combine.Subscribers.Demand
+type metadata accessor for Combine.Subscribers.Assign
+nominal type descriptor for Combine.Subscribers.Assign
+class metadata base offset for Combine.Subscribers.Assign
+method lookup function for Combine.Subscribers.Assign
+Combine.Subscribers.Assign.__deallocating_deinit
+Combine.Subscribers.Assign.deinit
+protocol conformance descriptor for Combine.Subscribers.Assign<A, B> : Combine.CustomCombineIdentifierConvertible in Combine
+protocol witness table for Combine.Subscribers.Assign<A, B> : Combine.CustomCombineIdentifierConvertible in Combine
+protocol conformance descriptor for Combine.Subscribers.Assign<A, B> : Combine.Subscriber in Combine
+protocol conformance descriptor for Combine.Subscribers.Assign<A, B> : Combine.Cancellable in Combine
+protocol witness table for Combine.Subscribers.Assign<A, B> : Combine.Cancellable in Combine
+protocol conformance descriptor for Combine.Subscribers.Assign<A, B> : Swift.CustomReflectable in Combine
+protocol conformance descriptor for Combine.Subscribers.Assign<A, B> : Swift.CustomStringConvertible in Combine
+protocol conformance descriptor for Combine.Subscribers.Assign<A, B> : Swift.CustomPlaygroundDisplayConvertible in Combine
+Combine.Subscribers.Demand.description.getter : Swift.String
+property descriptor for Combine.Subscribers.Demand.description : Swift.String
+static Combine.Subscribers.Demand.> infix(Combine.Subscribers.Demand, Combine.Subscribers.Demand) -> Swift.Bool
+static Combine.Subscribers.Demand.> infix(Combine.Subscribers.Demand, Swift.Int) -> Swift.Bool
+static Combine.Subscribers.Demand.> infix(Swift.Int, Combine.Subscribers.Demand) -> Swift.Bool
+static Combine.Subscribers.Demand.< infix(Combine.Subscribers.Demand, Combine.Subscribers.Demand) -> Swift.Bool
+static Combine.Subscribers.Demand.< infix(Combine.Subscribers.Demand, Swift.Int) -> Swift.Bool
+static Combine.Subscribers.Demand.< infix(Swift.Int, Combine.Subscribers.Demand) -> Swift.Bool
+static Combine.Subscribers.Demand.* infix(Combine.Subscribers.Demand, Swift.Int) -> Combine.Subscribers.Demand
+static Combine.Subscribers.Demand.+ infix(Combine.Subscribers.Demand, Combine.Subscribers.Demand) -> Combine.Subscribers.Demand
+static Combine.Subscribers.Demand.+ infix(Combine.Subscribers.Demand, Swift.Int) -> Combine.Subscribers.Demand
+static Combine.Subscribers.Demand.- infix(Combine.Subscribers.Demand, Combine.Subscribers.Demand) -> Combine.Subscribers.Demand
+static Combine.Subscribers.Demand.- infix(Combine.Subscribers.Demand, Swift.Int) -> Combine.Subscribers.Demand
+static Combine.Subscribers.Demand.== infix(Combine.Subscribers.Demand, Combine.Subscribers.Demand) -> Swift.Bool
+static Combine.Subscribers.Demand.== infix(Combine.Subscribers.Demand, Swift.Int) -> Swift.Bool
+static Combine.Subscribers.Demand.== infix(Swift.Int, Combine.Subscribers.Demand) -> Swift.Bool
+static Combine.Subscribers.Demand.>= infix(Combine.Subscribers.Demand, Combine.Subscribers.Demand) -> Swift.Bool
+static Combine.Subscribers.Demand.>= infix(Combine.Subscribers.Demand, Swift.Int) -> Swift.Bool
+static Combine.Subscribers.Demand.>= infix(Swift.Int, Combine.Subscribers.Demand) -> Swift.Bool
+static Combine.Subscribers.Demand.<= infix(Combine.Subscribers.Demand, Combine.Subscribers.Demand) -> Swift.Bool
+static Combine.Subscribers.Demand.<= infix(Combine.Subscribers.Demand, Swift.Int) -> Swift.Bool
+static Combine.Subscribers.Demand.<= infix(Swift.Int, Combine.Subscribers.Demand) -> Swift.Bool
+static Combine.Subscribers.Demand.*= infix(inout Combine.Subscribers.Demand, Swift.Int) -> ()
+static Combine.Subscribers.Demand.!= infix(Combine.Subscribers.Demand, Swift.Int) -> Swift.Bool
+static Combine.Subscribers.Demand.!= infix(Swift.Int, Combine.Subscribers.Demand) -> Swift.Bool
+static Combine.Subscribers.Demand.+= infix(inout Combine.Subscribers.Demand, Combine.Subscribers.Demand) -> ()
+static Combine.Subscribers.Demand.+= infix(inout Combine.Subscribers.Demand, Swift.Int) -> ()
+static Combine.Subscribers.Demand.-= infix(inout Combine.Subscribers.Demand, Combine.Subscribers.Demand) -> ()
+static Combine.Subscribers.Demand.-= infix(inout Combine.Subscribers.Demand, Swift.Int) -> ()
+Combine.Subscribers.Demand.max.getter : Swift.Int?
+property descriptor for Combine.Subscribers.Demand.max : Swift.Int?
+static Combine.Subscribers.Demand.max(Swift.Int) -> Combine.Subscribers.Demand
+Combine.Subscribers.Demand.init(from: Swift.Decoder) throws -> Combine.Subscribers.Demand
+Combine.Subscribers.Demand.hash(into: inout Swift.Hasher) -> ()
+static Combine.Subscribers.Demand.none.getter : Combine.Subscribers.Demand
+property descriptor for static Combine.Subscribers.Demand.none : Combine.Subscribers.Demand
+Combine.Subscribers.Demand.encode(to: Swift.Encoder) throws -> ()
+Combine.Subscribers.Demand.rawValue.getter : Swift.UInt
+property descriptor for Combine.Subscribers.Demand.rawValue : Swift.UInt
+Combine.Subscribers.Demand.hashValue.getter : Swift.Int
+property descriptor for Combine.Subscribers.Demand.hashValue : Swift.Int
+static Combine.Subscribers.Demand.unlimited.getter : Combine.Subscribers.Demand
+property descriptor for static Combine.Subscribers.Demand.unlimited : Combine.Subscribers.Demand
+type metadata accessor for Combine.Subscribers.Demand
+nominal type descriptor for Combine.Subscribers.Demand
+type metadata for Combine.Subscribers.Demand
+protocol conformance descriptor for Combine.Subscribers.Demand : Swift.Encodable in Combine
+protocol conformance descriptor for Combine.Subscribers.Demand : Swift.Hashable in Combine
+protocol conformance descriptor for Combine.Subscribers.Demand : Swift.Comparable in Combine
+protocol conformance descriptor for Combine.Subscribers.Demand : Swift.Equatable in Combine
+protocol conformance descriptor for Combine.Subscribers.Demand : Swift.Decodable in Combine
+protocol conformance descriptor for Combine.Subscribers.Demand : Swift.CustomStringConvertible in Combine
+type metadata accessor for Combine.Subscribers
+nominal type descriptor for Combine.Subscribers
+type metadata for Combine.Subscribers
+Combine.AnyPublisher.description.getter : Swift.String
+property descriptor for Combine.AnyPublisher.description : Swift.String
+Combine.AnyPublisher.playgroundDescription.getter : Any
+property descriptor for Combine.AnyPublisher.playgroundDescription : Any
+Combine.AnyPublisher.box.getter : Combine.PublisherBoxBase<A, B>
+property descriptor for Combine.AnyPublisher.box : Combine.PublisherBoxBase<A, B>
+Combine.AnyPublisher.receive<A where A == A1.Input, B == A1.Failure, A1: Combine.Subscriber>(subscriber: A1) -> ()
+type metadata accessor for Combine.AnyPublisher
+nominal type descriptor for Combine.AnyPublisher
+Combine.AnyPublisher.init<A where A == A1.Output, B == A1.Failure, A1: Combine.Publisher>(A1) -> Combine.AnyPublisher<A, B>
+protocol conformance descriptor for Combine.AnyPublisher<A, B> : Combine.Publisher in Combine
+protocol conformance descriptor for Combine.AnyPublisher<A, B> : Swift.CustomStringConvertible in Combine
+protocol conformance descriptor for Combine.AnyPublisher<A, B> : Swift.CustomPlaygroundDisplayConvertible in Combine
+Combine.PublisherBox.base.getter : A
+property descriptor for Combine.PublisherBox.base : A
+type metadata accessor for Combine.PublisherBox
+nominal type descriptor for Combine.PublisherBox
+class metadata base offset for Combine.PublisherBox
+method lookup function for Combine.PublisherBox
+Combine.PublisherBox.__deallocating_deinit
+Combine.PublisherBox.deinit
+protocol descriptor for Combine.Subscription
+dispatch thunk of Combine.Subscription.request(Combine.Subscribers.Demand) -> ()
+method descriptor for Combine.Subscription.request(Combine.Subscribers.Demand) -> ()
+base conformance descriptor for Combine.Subscription: Combine.CustomCombineIdentifierConvertible
+base conformance descriptor for Combine.Subscription: Combine.Cancellable
+protocol requirements base descriptor for Combine.Subscription
+Combine.AnySubscriber.description.getter : Swift.String
+property descriptor for Combine.AnySubscriber.description : Swift.String
+Combine.AnySubscriber.customMirror.getter : Swift.Mirror
+property descriptor for Combine.AnySubscriber.customMirror : Swift.Mirror
+Combine.AnySubscriber.descriptionThunk.getter : () -> Swift.String
+property descriptor for Combine.AnySubscriber.descriptionThunk : () -> Swift.String
+Combine.AnySubscriber.combineIdentifier.getter : Combine.CombineIdentifier
+property descriptor for Combine.AnySubscriber.combineIdentifier : Combine.CombineIdentifier
+Combine.AnySubscriber.customMirrorThunk.getter : () -> Swift.Mirror
+property descriptor for Combine.AnySubscriber.customMirrorThunk : () -> Swift.Mirror
+Combine.AnySubscriber.init(receiveSubscription: ((Combine.Subscription) -> ())?, receiveValue: ((A) -> Combine.Subscribers.Demand)?, receiveCompletion: ((Combine.Subscribers.Completion<B>) -> ())?) -> Combine.AnySubscriber<A, B>
+Combine.AnySubscriber.playgroundDescription.getter : Any
+property descriptor for Combine.AnySubscriber.playgroundDescription : Any
+Combine.AnySubscriber.playgroundDescriptionThunk.getter : () -> Any
+property descriptor for Combine.AnySubscriber.playgroundDescriptionThunk : () -> Any
+Combine.AnySubscriber.box.getter : Combine.AnySubscriberBase<A, B>
+property descriptor for Combine.AnySubscriber.box : Combine.AnySubscriberBase<A, B>
+Combine.AnySubscriber.receive(completion: Combine.Subscribers.Completion<B>) -> ()
+Combine.AnySubscriber.receive(subscription: Combine.Subscription) -> ()
+Combine.AnySubscriber.receive(A) -> Combine.Subscribers.Demand
+type metadata accessor for Combine.AnySubscriber
+nominal type descriptor for Combine.AnySubscriber
+Combine.AnySubscriber.init<A where A == A1.Input, B == A1.Failure, A1: Combine.Subscriber>(A1) -> Combine.AnySubscriber<A, B>
+Combine.AnySubscriber.init<A where A == A1.Output, B == A1.Failure, A1: Combine.Subject>(A1) -> Combine.AnySubscriber<A, B>
+protocol conformance descriptor for Combine.AnySubscriber<A, B> : Combine.CustomCombineIdentifierConvertible in Combine
+protocol witness table for Combine.AnySubscriber<A, B> : Combine.CustomCombineIdentifierConvertible in Combine
+protocol conformance descriptor for Combine.AnySubscriber<A, B> : Combine.Subscriber in Combine
+protocol conformance descriptor for Combine.AnySubscriber<A, B> : Swift.CustomReflectable in Combine
+protocol conformance descriptor for Combine.AnySubscriber<A, B> : Swift.CustomStringConvertible in Combine
+protocol conformance descriptor for Combine.AnySubscriber<A, B> : Swift.CustomPlaygroundDisplayConvertible in Combine
+static Combine.Subscriptions.empty.getter : Combine.Subscription
+type metadata accessor for Combine.Subscriptions
+nominal type descriptor for Combine.Subscriptions
+type metadata for Combine.Subscriptions
+static Combine.AnyCancellable.== infix(Combine.AnyCancellable, Combine.AnyCancellable) -> Swift.Bool
+Combine.AnyCancellable.hash(into: inout Swift.Hasher) -> ()
+Combine.AnyCancellable.store(in: inout Swift.Set<Combine.AnyCancellable>) -> ()
+Combine.AnyCancellable.store<A where A: Swift.RangeReplaceableCollection, A.Element == Combine.AnyCancellable>(in: inout A) -> ()
+Combine.AnyCancellable.cancel() -> ()
+Combine.AnyCancellable.hashValue.getter : Swift.Int
+property descriptor for Combine.AnyCancellable.hashValue : Swift.Int
+protocol conformance descriptor for Combine.AnyCancellable : Combine.Cancellable in Combine
+protocol witness table for Combine.AnyCancellable : Combine.Cancellable in Combine
+type metadata accessor for Combine.AnyCancellable
+metaclass for Combine.AnyCancellable
+nominal type descriptor for Combine.AnyCancellable
+class metadata base offset for Combine.AnyCancellable
+method lookup function for Combine.AnyCancellable
+type metadata for Combine.AnyCancellable
+protocol conformance descriptor for Combine.AnyCancellable : Swift.Hashable in Combine
+protocol conformance descriptor for Combine.AnyCancellable : Swift.Equatable in Combine
+Combine.AnyCancellable.__deallocating_deinit
+Combine.AnyCancellable.deinit
+Combine.AnyCancellable.__allocating_init<A where A: Combine.Cancellable>(A) -> Combine.AnyCancellable
+dispatch thunk of Combine.AnyCancellable.__allocating_init<A where A: Combine.Cancellable>(A) -> Combine.AnyCancellable
+method descriptor for Combine.AnyCancellable.__allocating_init<A where A: Combine.Cancellable>(A) -> Combine.AnyCancellable
+Combine.AnyCancellable.init<A where A: Combine.Cancellable>(A) -> Combine.AnyCancellable
+Combine.AnyCancellable.__allocating_init(() -> ()) -> Combine.AnyCancellable
+dispatch thunk of Combine.AnyCancellable.__allocating_init(() -> ()) -> Combine.AnyCancellable
+method descriptor for Combine.AnyCancellable.__allocating_init(() -> ()) -> Combine.AnyCancellable
+Combine.AnyCancellable.init(() -> ()) -> Combine.AnyCancellable
+protocol descriptor for Combine._Introspection
+dispatch thunk of Combine._Introspection.didReceive<A where A1: Combine.Subscriber>(subscriber: A1, completion: Combine.Subscribers.Completion<A1.Failure>) -> ()
+method descriptor for Combine._Introspection.didReceive<A where A1: Combine.Subscriber>(subscriber: A1, completion: Combine.Subscribers.Completion<A1.Failure>) -> ()
+dispatch thunk of Combine._Introspection.didReceive<A where A1: Combine.Subscriber>(subscriber: A1, subscription: Combine.Subscription) -> ()
+method descriptor for Combine._Introspection.didReceive<A where A1: Combine.Subscriber>(subscriber: A1, subscription: Combine.Subscription) -> ()
+dispatch thunk of Combine._Introspection.didReceive<A where A1: Combine.Subscriber>(subscriber: A1, input: A1.Input, resultingDemand: Combine.Subscribers.Demand) -> ()
+method descriptor for Combine._Introspection.didReceive<A where A1: Combine.Subscriber>(subscriber: A1, input: A1.Input, resultingDemand: Combine.Subscribers.Demand) -> ()
+dispatch thunk of Combine._Introspection.didReceive<A, B where A1: Combine.Publisher, B1: Combine.Subscriber, A1.Failure == B1.Failure, A1.Output == B1.Input>(publisher: A1, subscriber: B1) -> ()
+method descriptor for Combine._Introspection.didReceive<A, B where A1: Combine.Publisher, B1: Combine.Subscriber, A1.Failure == B1.Failure, A1.Output == B1.Input>(publisher: A1, subscriber: B1) -> ()
+dispatch thunk of Combine._Introspection.didRequest(subscription: Combine.Subscription, _: Combine.Subscribers.Demand) -> ()
+method descriptor for Combine._Introspection.didRequest(subscription: Combine.Subscription, _: Combine.Subscribers.Demand) -> ()
+dispatch thunk of Combine._Introspection.willCancel(subscription: Combine.Subscription) -> ()
+method descriptor for Combine._Introspection.willCancel(subscription: Combine.Subscription) -> ()
+dispatch thunk of Combine._Introspection.willReceive<A where A1: Combine.Subscriber>(subscriber: A1, completion: Combine.Subscribers.Completion<A1.Failure>) -> ()
+method descriptor for Combine._Introspection.willReceive<A where A1: Combine.Subscriber>(subscriber: A1, completion: Combine.Subscribers.Completion<A1.Failure>) -> ()
+dispatch thunk of Combine._Introspection.willReceive<A where A1: Combine.Subscriber>(subscriber: A1, subscription: Combine.Subscription) -> ()
+method descriptor for Combine._Introspection.willReceive<A where A1: Combine.Subscriber>(subscriber: A1, subscription: Combine.Subscription) -> ()
+dispatch thunk of Combine._Introspection.willReceive<A where A1: Combine.Subscriber>(subscriber: A1, input: A1.Input) -> ()
+method descriptor for Combine._Introspection.willReceive<A where A1: Combine.Subscriber>(subscriber: A1, input: A1.Input) -> ()
+dispatch thunk of Combine._Introspection.willReceive<A, B where A1: Combine.Publisher, B1: Combine.Subscriber, A1.Failure == B1.Failure, A1.Output == B1.Input>(publisher: A1, subscriber: B1) -> ()
+method descriptor for Combine._Introspection.willReceive<A, B where A1: Combine.Publisher, B1: Combine.Subscriber, A1.Failure == B1.Failure, A1.Output == B1.Input>(publisher: A1, subscriber: B1) -> ()
+dispatch thunk of Combine._Introspection.willRequest(subscription: Combine.Subscription, _: Combine.Subscribers.Demand) -> ()
+method descriptor for Combine._Introspection.willRequest(subscription: Combine.Subscription, _: Combine.Subscribers.Demand) -> ()
+dispatch thunk of Combine._Introspection.didCancel(subscription: Combine.Subscription) -> ()
+method descriptor for Combine._Introspection.didCancel(subscription: Combine.Subscription) -> ()
+(extension in Combine):Combine._Introspection.didReceive<A where A1: Combine.Subscriber>(subscriber: A1, completion: Combine.Subscribers.Completion<A1.Failure>) -> ()
+(extension in Combine):Combine._Introspection.didReceive<A where A1: Combine.Subscriber>(subscriber: A1, subscription: Combine.Subscription) -> ()
+(extension in Combine):Combine._Introspection.didReceive<A where A1: Combine.Subscriber>(subscriber: A1, input: A1.Input, resultingDemand: Combine.Subscribers.Demand) -> ()
+(extension in Combine):Combine._Introspection.didReceive<A, B where A1: Combine.Publisher, B1: Combine.Subscriber, A1.Failure == B1.Failure, A1.Output == B1.Input>(publisher: A1, subscriber: B1) -> ()
+(extension in Combine):Combine._Introspection.didRequest(subscription: Combine.Subscription, _: Combine.Subscribers.Demand) -> ()
+(extension in Combine):Combine._Introspection.willCancel(subscription: Combine.Subscription) -> ()
+(extension in Combine):Combine._Introspection.willReceive<A where A1: Combine.Subscriber>(subscriber: A1, completion: Combine.Subscribers.Completion<A1.Failure>) -> ()
+(extension in Combine):Combine._Introspection.willReceive<A where A1: Combine.Subscriber>(subscriber: A1, subscription: Combine.Subscription) -> ()
+(extension in Combine):Combine._Introspection.willReceive<A where A1: Combine.Subscriber>(subscriber: A1, input: A1.Input) -> ()
+(extension in Combine):Combine._Introspection.willReceive<A, B where A1: Combine.Publisher, B1: Combine.Subscriber, A1.Failure == B1.Failure, A1.Output == B1.Input>(publisher: A1, subscriber: B1) -> ()
+(extension in Combine):Combine._Introspection.willRequest(subscription: Combine.Subscription, _: Combine.Subscribers.Demand) -> ()
+(extension in Combine):Combine._Introspection.enable() -> ()
+(extension in Combine):Combine._Introspection.disable() -> ()
+(extension in Combine):Combine._Introspection.didCancel(subscription: Combine.Subscription) -> ()
+(extension in Combine):Combine._Introspection.isEnabled.getter : Swift.Bool
+property descriptor for (extension in Combine):Combine._Introspection.isEnabled : Swift.Bool
+protocol requirements base descriptor for Combine._Introspection
+protocol descriptor for Combine.TopLevelDecoder
+dispatch thunk of Combine.TopLevelDecoder.decode<A where A1: Swift.Decodable>(_: A1.Type, from: A.Input) throws -> A1
+method descriptor for Combine.TopLevelDecoder.decode<A where A1: Swift.Decodable>(_: A1.Type, from: A.Input) throws -> A1
+protocol requirements base descriptor for Combine.TopLevelDecoder
+protocol descriptor for Combine.TopLevelEncoder
+dispatch thunk of Combine.TopLevelEncoder.encode<A where A1: Swift.Encodable>(A1) throws -> A.Output
+method descriptor for Combine.TopLevelEncoder.encode<A where A1: Swift.Encodable>(A1) throws -> A.Output
+protocol requirements base descriptor for Combine.TopLevelEncoder
+Combine.AnySubscriberBox.base.getter : A
+property descriptor for Combine.AnySubscriberBox.base : A
+type metadata accessor for Combine.AnySubscriberBox
+nominal type descriptor for Combine.AnySubscriberBox
+class metadata base offset for Combine.AnySubscriberBox
+method lookup function for Combine.AnySubscriberBox
+Combine.AnySubscriberBox.__deallocating_deinit
+Combine.AnySubscriberBox.deinit
+protocol descriptor for Combine.ObservableObject
+associated conformance descriptor for Combine.ObservableObject.Combine.ObservableObject.ObjectWillChangePublisher: Combine.Publisher
+dispatch thunk of Combine.ObservableObject.objectWillChange.getter : A.ObjectWillChangePublisher
+method descriptor for Combine.ObservableObject.objectWillChange.getter : A.ObjectWillChangePublisher
+(extension in Combine):Combine.ObservableObject< where A.ObjectWillChangePublisher == Combine.ObservableObjectPublisher>.objectWillChange.getter : Combine.ObservableObjectPublisher
+property descriptor for (extension in Combine):Combine.ObservableObject< where A.ObjectWillChangePublisher == Combine.ObservableObjectPublisher>.objectWillChange : Combine.ObservableObjectPublisher
+protocol requirements base descriptor for Combine.ObservableObject
+dispatch thunk of Combine.PublisherBoxBase.receive<A where A == A1.Input, B == A1.Failure, A1: Combine.Subscriber>(subscriber: A1) -> ()
+method descriptor for Combine.PublisherBoxBase.receive<A where A == A1.Input, B == A1.Failure, A1: Combine.Subscriber>(subscriber: A1) -> ()
+type metadata accessor for Combine.PublisherBoxBase
+nominal type descriptor for Combine.PublisherBoxBase
+class metadata base offset for Combine.PublisherBoxBase
+method lookup function for Combine.PublisherBoxBase
+Combine.PublisherBoxBase.__deallocating_deinit
+Combine.PublisherBoxBase.deinit
+protocol conformance descriptor for Combine.PublisherBoxBase<A, B> : Combine.Publisher in Combine
+dispatch thunk of Combine.AnySubscriberBase.receive(completion: Combine.Subscribers.Completion<B>) -> ()
+method descriptor for Combine.AnySubscriberBase.receive(completion: Combine.Subscribers.Completion<B>) -> ()
+dispatch thunk of Combine.AnySubscriberBase.receive(subscription: Combine.Subscription) -> ()
+method descriptor for Combine.AnySubscriberBase.receive(subscription: Combine.Subscription) -> ()
+dispatch thunk of Combine.AnySubscriberBase.receive(A) -> Combine.Subscribers.Demand
+method descriptor for Combine.AnySubscriberBase.receive(A) -> Combine.Subscribers.Demand
+type metadata accessor for Combine.AnySubscriberBase
+nominal type descriptor for Combine.AnySubscriberBase
+class metadata base offset for Combine.AnySubscriberBase
+method lookup function for Combine.AnySubscriberBase
+Combine.AnySubscriberBase.__deallocating_deinit
+Combine.AnySubscriberBase.deinit
+protocol conformance descriptor for Combine.AnySubscriberBase<A, B> : Combine.CustomCombineIdentifierConvertible in Combine
+protocol witness table for Combine.AnySubscriberBase<A, B> : Combine.CustomCombineIdentifierConvertible in Combine
+protocol conformance descriptor for Combine.AnySubscriberBase<A, B> : Combine.Subscriber in Combine
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.nanoseconds(Swift.Int) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+Combine.ImmediateScheduler.SchedulerTimeType.Stride.init(floatLiteral: Swift.Double) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.microseconds(Swift.Int) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.milliseconds(Swift.Int) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+Combine.ImmediateScheduler.SchedulerTimeType.Stride.init(integerLiteral: Swift.Int) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.< infix(Combine.ImmediateScheduler.SchedulerTimeType.Stride, Combine.ImmediateScheduler.SchedulerTimeType.Stride) -> Swift.Bool
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.* infix(Combine.ImmediateScheduler.SchedulerTimeType.Stride, Combine.ImmediateScheduler.SchedulerTimeType.Stride) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.+ infix(Combine.ImmediateScheduler.SchedulerTimeType.Stride, Combine.ImmediateScheduler.SchedulerTimeType.Stride) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.- infix(Combine.ImmediateScheduler.SchedulerTimeType.Stride, Combine.ImmediateScheduler.SchedulerTimeType.Stride) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.== infix(Combine.ImmediateScheduler.SchedulerTimeType.Stride, Combine.ImmediateScheduler.SchedulerTimeType.Stride) -> Swift.Bool
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.*= infix(inout Combine.ImmediateScheduler.SchedulerTimeType.Stride, Combine.ImmediateScheduler.SchedulerTimeType.Stride) -> ()
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.+= infix(inout Combine.ImmediateScheduler.SchedulerTimeType.Stride, Combine.ImmediateScheduler.SchedulerTimeType.Stride) -> ()
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.-= infix(inout Combine.ImmediateScheduler.SchedulerTimeType.Stride, Combine.ImmediateScheduler.SchedulerTimeType.Stride) -> ()
+Combine.ImmediateScheduler.SchedulerTimeType.Stride.init(from: Swift.Decoder) throws -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+Combine.ImmediateScheduler.SchedulerTimeType.Stride.encode(to: Swift.Encoder) throws -> ()
+Combine.ImmediateScheduler.SchedulerTimeType.Stride.init<A where A: Swift.BinaryInteger>(exactly: A) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride?
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.seconds(Swift.Double) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+static Combine.ImmediateScheduler.SchedulerTimeType.Stride.seconds(Swift.Int) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+Combine.ImmediateScheduler.SchedulerTimeType.Stride.magnitude.modify : Swift.Int
+Combine.ImmediateScheduler.SchedulerTimeType.Stride.magnitude.getter : Swift.Int
+property descriptor for Combine.ImmediateScheduler.SchedulerTimeType.Stride.magnitude : Swift.Int
+Combine.ImmediateScheduler.SchedulerTimeType.Stride.magnitude.setter : Swift.Int
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType.Stride : Combine.SchedulerTimeIntervalConvertible in Combine
+protocol witness table for Combine.ImmediateScheduler.SchedulerTimeType.Stride : Combine.SchedulerTimeIntervalConvertible in Combine
+type metadata accessor for Combine.ImmediateScheduler.SchedulerTimeType.Stride
+nominal type descriptor for Combine.ImmediateScheduler.SchedulerTimeType.Stride
+type metadata for Combine.ImmediateScheduler.SchedulerTimeType.Stride
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType.Stride : Swift.Encodable in Combine
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType.Stride : Swift.Comparable in Combine
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType.Stride : Swift.Equatable in Combine
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType.Stride : Swift.Decodable in Combine
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType.Stride : Swift.Numeric in Combine
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType.Stride : Swift.SignedNumeric in Combine
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType.Stride : Swift.AdditiveArithmetic in Combine
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType.Stride : Swift.ExpressibleByFloatLiteral in Combine
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType.Stride : Swift.ExpressibleByIntegerLiteral in Combine
+Combine.ImmediateScheduler.SchedulerTimeType.Stride.init(Swift.Int) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+Combine.ImmediateScheduler.SchedulerTimeType.advanced(by: Combine.ImmediateScheduler.SchedulerTimeType.Stride) -> Combine.ImmediateScheduler.SchedulerTimeType
+Combine.ImmediateScheduler.SchedulerTimeType.distance(to: Combine.ImmediateScheduler.SchedulerTimeType) -> Combine.ImmediateScheduler.SchedulerTimeType.Stride
+type metadata accessor for Combine.ImmediateScheduler.SchedulerTimeType
+nominal type descriptor for Combine.ImmediateScheduler.SchedulerTimeType
+type metadata for Combine.ImmediateScheduler.SchedulerTimeType
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType : Swift.Comparable in Combine
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType : Swift.Equatable in Combine
+protocol conformance descriptor for Combine.ImmediateScheduler.SchedulerTimeType : Swift.Strideable in Combine
+Combine.ImmediateScheduler.minimumTolerance.getter : Combine.ImmediateScheduler.SchedulerTimeType.Stride
+property descriptor for Combine.ImmediateScheduler.minimumTolerance : Combine.ImmediateScheduler.SchedulerTimeType.Stride
+Combine.ImmediateScheduler.now.getter : Combine.ImmediateScheduler.SchedulerTimeType
+property descriptor for Combine.ImmediateScheduler.now : Combine.ImmediateScheduler.SchedulerTimeType
+static Combine.ImmediateScheduler.shared.getter : Combine.ImmediateScheduler
+property descriptor for static Combine.ImmediateScheduler.shared : Combine.ImmediateScheduler
+Combine.ImmediateScheduler.schedule(after: Combine.ImmediateScheduler.SchedulerTimeType, interval: Combine.ImmediateScheduler.SchedulerTimeType.Stride, tolerance: Combine.ImmediateScheduler.SchedulerTimeType.Stride, options: Swift.Never?, _: () -> ()) -> Combine.Cancellable
+Combine.ImmediateScheduler.schedule(after: Combine.ImmediateScheduler.SchedulerTimeType, tolerance: Combine.ImmediateScheduler.SchedulerTimeType.Stride, options: Swift.Never?, _: () -> ()) -> ()
+Combine.ImmediateScheduler.schedule(options: Swift.Never?, _: () -> ()) -> ()
+protocol conformance descriptor for Combine.ImmediateScheduler : Combine.Scheduler in Combine
+protocol witness table for Combine.ImmediateScheduler : Combine.Scheduler in Combine
+type metadata accessor for Combine.ImmediateScheduler
+nominal type descriptor for Combine.ImmediateScheduler
+type metadata for Combine.ImmediateScheduler
+Combine.PassthroughSubject.send(completion: Combine.Subscribers.Completion<B>) -> ()
+Combine.PassthroughSubject.send(subscription: Combine.Subscription) -> ()
+Combine.PassthroughSubject.send(A) -> ()
+Combine.PassthroughSubject.receive<A where A == A1.Input, B == A1.Failure, A1: Combine.Subscriber>(subscriber: __owned A1) -> ()
+Combine.PassthroughSubject.__allocating_init() -> Combine.PassthroughSubject<A, B>
+dispatch thunk of Combine.PassthroughSubject.__allocating_init() -> Combine.PassthroughSubject<A, B>
+method descriptor for Combine.PassthroughSubject.__allocating_init() -> Combine.PassthroughSubject<A, B>
+Combine.PassthroughSubject.init() -> Combine.PassthroughSubject<A, B>
+type metadata accessor for Combine.PassthroughSubject
+nominal type descriptor for Combine.PassthroughSubject
+class metadata base offset for Combine.PassthroughSubject
+method lookup function for Combine.PassthroughSubject
+Combine.PassthroughSubject.__deallocating_deinit
+Combine.PassthroughSubject.deinit
+protocol conformance descriptor for Combine.PassthroughSubject<A, B> : Combine.Subject in Combine
+protocol conformance descriptor for Combine.PassthroughSubject<A, B> : Combine.Publisher in Combine
+Combine.CurrentValueSubject.send(completion: Combine.Subscribers.Completion<B>) -> ()
+Combine.CurrentValueSubject.send(subscription: Combine.Subscription) -> ()
+Combine.CurrentValueSubject.send(A) -> ()
+Combine.CurrentValueSubject.value.modify : A
+Combine.CurrentValueSubject.value.getter : A
+property descriptor for Combine.CurrentValueSubject.value : A
+Combine.CurrentValueSubject.value.setter : A
+Combine.CurrentValueSubject.receive<A where A == A1.Input, B == A1.Failure, A1: Combine.Subscriber>(subscriber: A1) -> ()
+type metadata accessor for Combine.CurrentValueSubject
+nominal type descriptor for Combine.CurrentValueSubject
+class metadata base offset for Combine.CurrentValueSubject
+method lookup function for Combine.CurrentValueSubject
+Combine.CurrentValueSubject.__deallocating_deinit
+Combine.CurrentValueSubject.deinit
+Combine.CurrentValueSubject.__allocating_init(A) -> Combine.CurrentValueSubject<A, B>
+dispatch thunk of Combine.CurrentValueSubject.__allocating_init(A) -> Combine.CurrentValueSubject<A, B>
+method descriptor for Combine.CurrentValueSubject.__allocating_init(A) -> Combine.CurrentValueSubject<A, B>
+Combine.CurrentValueSubject.init(A) -> Combine.CurrentValueSubject<A, B>
+protocol conformance descriptor for Combine.CurrentValueSubject<A, B> : Combine.Subject in Combine
+protocol conformance descriptor for Combine.CurrentValueSubject<A, B> : Combine.Publisher in Combine
+protocol descriptor for Combine.ConnectablePublisher
+dispatch thunk of Combine.ConnectablePublisher.connect() -> Combine.Cancellable
+method descriptor for Combine.ConnectablePublisher.connect() -> Combine.Cancellable
+base conformance descriptor for Combine.ConnectablePublisher: Combine.Publisher
+(extension in Combine):Combine.ConnectablePublisher.autoconnect() -> Combine.Publishers.Autoconnect<A>
+protocol requirements base descriptor for Combine.ConnectablePublisher
+Combine.ClosureBasedAnySubscriber.receiveValueThunk.getter : (A) -> Combine.Subscribers.Demand
+property descriptor for Combine.ClosureBasedAnySubscriber.receiveValueThunk : (A) -> Combine.Subscribers.Demand
+Combine.ClosureBasedAnySubscriber.receiveCompletionThunk.getter : (Combine.Subscribers.Completion<B>) -> ()
+property descriptor for Combine.ClosureBasedAnySubscriber.receiveCompletionThunk : (Combine.Subscribers.Completion<B>) -> ()
+Combine.ClosureBasedAnySubscriber.receiveSubscriptionThunk.getter : (Combine.Subscription) -> ()
+property descriptor for Combine.ClosureBasedAnySubscriber.receiveSubscriptionThunk : (Combine.Subscription) -> ()
+type metadata accessor for Combine.ClosureBasedAnySubscriber
+nominal type descriptor for Combine.ClosureBasedAnySubscriber
+class metadata base offset for Combine.ClosureBasedAnySubscriber
+method lookup function for Combine.ClosureBasedAnySubscriber
+Combine.ClosureBasedAnySubscriber.__deallocating_deinit
+Combine.ClosureBasedAnySubscriber.deinit
+Combine.ObservableObjectPublisher.send() -> ()
+Combine.ObservableObjectPublisher.receive<A where A: Combine.Subscriber, A.Failure == Swift.Never, A.Input == ()>(subscriber: A) -> ()
+protocol conformance descriptor for Combine.ObservableObjectPublisher : Combine.Publisher in Combine
+protocol witness table for Combine.ObservableObjectPublisher : Combine.Publisher in Combine
+Combine.ObservableObjectPublisher.__allocating_init() -> Combine.ObservableObjectPublisher
+dispatch thunk of Combine.ObservableObjectPublisher.__allocating_init() -> Combine.ObservableObjectPublisher
+method descriptor for Combine.ObservableObjectPublisher.__allocating_init() -> Combine.ObservableObjectPublisher
+Combine.ObservableObjectPublisher.init() -> Combine.ObservableObjectPublisher
+type metadata accessor for Combine.ObservableObjectPublisher
+metaclass for Combine.ObservableObjectPublisher
+nominal type descriptor for Combine.ObservableObjectPublisher
+class metadata base offset for Combine.ObservableObjectPublisher
+method lookup function for Combine.ObservableObjectPublisher
+type metadata for Combine.ObservableObjectPublisher
+Combine.ObservableObjectPublisher.__deallocating_deinit
+Combine.ObservableObjectPublisher.deinit
+protocol descriptor for Combine.SchedulerTimeIntervalConvertible
+dispatch thunk of static Combine.SchedulerTimeIntervalConvertible.nanoseconds(Swift.Int) -> A
+method descriptor for static Combine.SchedulerTimeIntervalConvertible.nanoseconds(Swift.Int) -> A
+dispatch thunk of static Combine.SchedulerTimeIntervalConvertible.microseconds(Swift.Int) -> A
+method descriptor for static Combine.SchedulerTimeIntervalConvertible.microseconds(Swift.Int) -> A
+dispatch thunk of static Combine.SchedulerTimeIntervalConvertible.milliseconds(Swift.Int) -> A
+method descriptor for static Combine.SchedulerTimeIntervalConvertible.milliseconds(Swift.Int) -> A
+dispatch thunk of static Combine.SchedulerTimeIntervalConvertible.seconds(Swift.Double) -> A
+method descriptor for static Combine.SchedulerTimeIntervalConvertible.seconds(Swift.Double) -> A
+dispatch thunk of static Combine.SchedulerTimeIntervalConvertible.seconds(Swift.Int) -> A
+method descriptor for static Combine.SchedulerTimeIntervalConvertible.seconds(Swift.Int) -> A
+protocol requirements base descriptor for Combine.SchedulerTimeIntervalConvertible
+Combine.Fail.init(outputType: A.Type, failure: B) -> Combine.Fail<A, B>
+Combine.Fail.init(error: B) -> Combine.Fail<A, B>
+Combine.Fail.error.getter : B
+property descriptor for Combine.Fail.error : B
+Combine.Fail.receive<A where A == A1.Input, B == A1.Failure, A1: Combine.Subscriber>(subscriber: A1) -> ()
+static (extension in Combine):Combine.Fail< where B: Swift.Equatable>.== infix(Combine.Fail<A, B>, Combine.Fail<A, B>) -> Swift.Bool
+type metadata accessor for Combine.Fail
+nominal type descriptor for Combine.Fail
+protocol conformance descriptor for Combine.Fail<A, B> : Combine.Publisher in Combine
+protocol conformance descriptor for < where B: Swift.Equatable> Combine.Fail<A, B> : Swift.Equatable in Combine
+Combine.Just.allSatisfy((A) -> Swift.Bool) -> Combine.Just<Swift.Bool>
+Combine.Just.compactMap<A>((A) -> A1?) -> (extension in Combine):A1?.Publisher
+Combine.Just.tryContains(where: (A) throws -> Swift.Bool) -> (extension in Combine):Swift.Result<Swift.Bool, Swift.Error>.Publisher
+Combine.Just.ignoreOutput() -> Combine.Empty<A, Swift.Never>
+Combine.Just.replaceEmpty(with: A) -> Combine.Just<A>
+Combine.Just.replaceError(with: A) -> Combine.Just<A>
+Combine.Just.tryAllSatisfy((A) throws -> Swift.Bool) -> (extension in Combine):Swift.Result<Swift.Bool, Swift.Error>.Publisher
+Combine.Just.setFailureType<A where A1: Swift.Error>(to: A1.Type) -> (extension in Combine):Swift.Result<A, A1>.Publisher
+Combine.Just.removeDuplicates(by: (A, A) -> Swift.Bool) -> Combine.Just<A>
+Combine.Just.tryRemoveDuplicates(by: (A, A) throws -> Swift.Bool) -> (extension in Combine):Swift.Result<A, Swift.Error>.Publisher
+Combine.Just.map<A>((A) -> A1) -> Combine.Just<A1>
+Combine.Just.max(by: (A, A) -> Swift.Bool) -> Combine.Just<A>
+Combine.Just.min(by: (A, A) -> Swift.Bool) -> Combine.Just<A>
+Combine.Just.drop(while: (A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+Combine.Just.last(where: (A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+Combine.Just.last() -> Combine.Just<A>
+Combine.Just.scan<A>(A1, (A1, A) -> A1) -> (extension in Combine):Swift.Result<A1, Swift.Never>.Publisher
+Combine.Just.count() -> Combine.Just<Swift.Int>
+Combine.Just.first(where: (A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+Combine.Just.first() -> Combine.Just<A>
+Combine.Just.retry(Swift.Int) -> Combine.Just<A>
+Combine.Just.append<A where A == A1.Element, A1: Swift.Sequence>(A1) -> Combine.Publishers.Sequence<[A], Swift.Never>
+Combine.Just.append(A...) -> Combine.Publishers.Sequence<[A], Swift.Never>
+Combine.Just.filter((A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+Combine.Just.output(at: Swift.Int) -> (extension in Combine):A?.Publisher
+Combine.Just.output<A where A1: Swift.RangeExpression, A1.Bound == Swift.Int>(in: A1) -> (extension in Combine):A?.Publisher
+Combine.Just.output.getter : A
+property descriptor for Combine.Just.output : A
+Combine.Just.prefix(while: (A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+Combine.Just.prefix(Swift.Int) -> (extension in Combine):A?.Publisher
+Combine.Just.reduce<A>(A1, (A1, A) -> A1) -> (extension in Combine):Swift.Result<A1, Swift.Never>.Publisher
+Combine.Just.tryMap<A>((A) throws -> A1) -> (extension in Combine):Swift.Result<A1, Swift.Error>.Publisher
+Combine.Just.collect() -> Combine.Just<[A]>
+Combine.Just.prepend<A where A == A1.Element, A1: Swift.Sequence>(A1) -> Combine.Publishers.Sequence<[A], Swift.Never>
+Combine.Just.prepend(A...) -> Combine.Publishers.Sequence<[A], Swift.Never>
+Combine.Just.receive<A where A == A1.Input, A1: Combine.Subscriber, A1.Failure == Swift.Never>(subscriber: A1) -> ()
+Combine.Just.tryScan<A>(A1, (A1, A) throws -> A1) -> (extension in Combine):Swift.Result<A1, Swift.Error>.Publisher
+Combine.Just.contains(where: (A) -> Swift.Bool) -> Combine.Just<Swift.Bool>
+Combine.Just.mapError<A where A1: Swift.Error>((Swift.Never) -> A1) -> (extension in Combine):Swift.Result<A, A1>.Publisher
+Combine.Just.dropFirst(Swift.Int) -> (extension in Combine):A?.Publisher
+Combine.Just.tryReduce<A>(A1, (A1, A) throws -> A1) -> (extension in Combine):Swift.Result<A1, Swift.Error>.Publisher
+(extension in Combine):Combine.Just<A where A: Swift.Comparable>.max() -> Combine.Just<A>
+(extension in Combine):Combine.Just<A where A: Swift.Comparable>.min() -> Combine.Just<A>
+(extension in Combine):Combine.Just<A where A: Swift.Equatable>.removeDuplicates() -> Combine.Just<A>
+static (extension in Combine):Combine.Just<A where A: Swift.Equatable>.== infix(Combine.Just<A>, Combine.Just<A>) -> Swift.Bool
+(extension in Combine):Combine.Just<A where A: Swift.Equatable>.contains(A) -> Combine.Just<Swift.Bool>
+type metadata accessor for Combine.Just
+nominal type descriptor for Combine.Just
+Combine.Just.init(A) -> Combine.Just<A>
+protocol conformance descriptor for Combine.Just<A> : Combine.Publisher in Combine
+protocol conformance descriptor for <A where A: Swift.Equatable> Combine.Just<A> : Swift.Equatable in Combine
+Combine.Empty.init(completeImmediately: Swift.Bool, outputType: A.Type, failureType: B.Type) -> Combine.Empty<A, B>
+Combine.Empty.init(completeImmediately: Swift.Bool) -> Combine.Empty<A, B>
+Combine.Empty.completeImmediately.getter : Swift.Bool
+property descriptor for Combine.Empty.completeImmediately : Swift.Bool
+static Combine.Empty.== infix(Combine.Empty<A, B>, Combine.Empty<A, B>) -> Swift.Bool
+Combine.Empty.receive<A where A == A1.Input, B == A1.Failure, A1: Combine.Subscriber>(subscriber: A1) -> ()
+type metadata accessor for Combine.Empty
+nominal type descriptor for Combine.Empty
+protocol conformance descriptor for Combine.Empty<A, B> : Combine.Publisher in Combine
+protocol conformance descriptor for Combine.Empty<A, B> : Swift.Equatable in Combine
+Combine.Future.receive<A where A == A1.Input, B == A1.Failure, A1: Combine.Subscriber>(subscriber: A1) -> ()
+type metadata accessor for Combine.Future
+nominal type descriptor for Combine.Future
+class metadata base offset for Combine.Future
+method lookup function for Combine.Future
+Combine.Future.__deallocating_deinit
+Combine.Future.deinit
+Combine.Future.__allocating_init(((Swift.Result<A, B>) -> ()) -> ()) -> Combine.Future<A, B>
+dispatch thunk of Combine.Future.__allocating_init(((Swift.Result<A, B>) -> ()) -> ()) -> Combine.Future<A, B>
+method descriptor for Combine.Future.__allocating_init(((Swift.Result<A, B>) -> ()) -> ()) -> Combine.Future<A, B>
+Combine.Future.init(((Swift.Result<A, B>) -> ()) -> ()) -> Combine.Future<A, B>
+protocol conformance descriptor for Combine.Future<A, B> : Combine.Publisher in Combine
+Combine.Record.init(output: [A], completion: Combine.Subscribers.Completion<B>) -> Combine.Record<A, B>
+Combine.Record.init(record: (inout Combine.Record<A, B>.Recording) -> ()) -> Combine.Record<A, B>
+Combine.Record.receive<A where A == A1.Input, B == A1.Failure, A1: Combine.Subscriber>(subscriber: A1) -> ()
+Combine.Record.Recording.completion.getter : Combine.Subscribers.Completion<B>
+property descriptor for Combine.Record.Recording.completion : Combine.Subscribers.Completion<B>
+Combine.Record.Recording.init(output: [A], completion: Combine.Subscribers.Completion<B>) -> Combine.Record<A, B>.Recording
+Combine.Record.Recording.output.getter : [A]
+property descriptor for Combine.Record.Recording.output : [A]
+Combine.Record.Recording.receive(completion: Combine.Subscribers.Completion<B>) -> ()
+Combine.Record.Recording.receive(A) -> ()
+(extension in Combine):Combine.Record.Recording< where A: Swift.Decodable, A: Swift.Encodable, B: Swift.Decodable, B: Swift.Encodable>.init(from: Swift.Decoder) throws -> Combine.Record<A, B>.Recording
+(extension in Combine):Combine.Record.Recording< where A: Swift.Decodable, A: Swift.Encodable, B: Swift.Decodable, B: Swift.Encodable>.encode(to: Swift.Encoder) throws -> ()
+(extension in Combine):Combine.Record.Recording< where A: Swift.Decodable, A: Swift.Encodable, B: Swift.Decodable, B: Swift.Encodable>.encode(into: Swift.Encoder) throws -> ()
+Combine.Record.Recording.init() -> Combine.Record<A, B>.Recording
+type metadata accessor for Combine.Record.Recording
+nominal type descriptor for Combine.Record.Recording
+protocol conformance descriptor for < where A: Swift.Decodable, A: Swift.Encodable, B: Swift.Decodable, B: Swift.Encodable> Combine.Record<A, B>.Recording : Swift.Encodable in Combine
+protocol conformance descriptor for < where A: Swift.Decodable, A: Swift.Encodable, B: Swift.Decodable, B: Swift.Encodable> Combine.Record<A, B>.Recording : Swift.Decodable in Combine
+Combine.Record.recording.getter : Combine.Record<A, B>.Recording
+property descriptor for Combine.Record.recording : Combine.Record<A, B>.Recording
+Combine.Record.init(recording: Combine.Record<A, B>.Recording) -> Combine.Record<A, B>
+(extension in Combine):Combine.Record< where A: Swift.Decodable, A: Swift.Encodable, B: Swift.Decodable, B: Swift.Encodable>.init(from: Swift.Decoder) throws -> Combine.Record<A, B>
+(extension in Combine):Combine.Record< where A: Swift.Decodable, A: Swift.Encodable, B: Swift.Decodable, B: Swift.Encodable>.encode(to: Swift.Encoder) throws -> ()
+type metadata accessor for Combine.Record
+nominal type descriptor for Combine.Record
+protocol conformance descriptor for Combine.Record<A, B> : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Decodable, A: Swift.Encodable, B: Swift.Decodable, B: Swift.Encodable> Combine.Record<A, B> : Swift.Encodable in Combine
+protocol conformance descriptor for < where A: Swift.Decodable, A: Swift.Encodable, B: Swift.Decodable, B: Swift.Encodable> Combine.Record<A, B> : Swift.Decodable in Combine
+protocol descriptor for Combine.Subject
+dispatch thunk of Combine.Subject.send(completion: Combine.Subscribers.Completion<A.Failure>) -> ()
+method descriptor for Combine.Subject.send(completion: Combine.Subscribers.Completion<A.Failure>) -> ()
+dispatch thunk of Combine.Subject.send(subscription: Combine.Subscription) -> ()
+method descriptor for Combine.Subject.send(subscription: Combine.Subscription) -> ()
+dispatch thunk of Combine.Subject.send(A.Output) -> ()
+method descriptor for Combine.Subject.send(A.Output) -> ()
+base conformance descriptor for Combine.Subject: Combine.Publisher
+(extension in Combine):Combine.Subject< where A.Output == ()>.send() -> ()
+protocol requirements base descriptor for Combine.Subject
+Combine.Deferred.init(createPublisher: () -> A) -> Combine.Deferred<A>
+Combine.Deferred.createPublisher.getter : () -> A
+property descriptor for Combine.Deferred.createPublisher : () -> A
+Combine.Deferred.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+type metadata accessor for Combine.Deferred
+nominal type descriptor for Combine.Deferred
+protocol conformance descriptor for Combine.Deferred<A> : Combine.Publisher in Combine
+Combine.Published.init(initialValue: A) -> Combine.Published<A>
+Combine.Published.init(wrappedValue: A) -> Combine.Published<A>
+Combine.Published.wrappedValue.modify : A
+Combine.Published.wrappedValue.getter : A
+property descriptor for Combine.Published.wrappedValue : A
+Combine.Published.wrappedValue.setter : A
+Combine.Published.projectedValue.modify : Combine.Published<A>.Publisher
+Combine.Published.projectedValue.getter : Combine.Published<A>.Publisher
+Combine.Published.projectedValue.setter : Combine.Published<A>.Publisher
+static Combine.Published.subscript.modify : <A where A1: AnyObject>(_enclosingInstance: A1, wrapped: Swift.ReferenceWritableKeyPath<A1, A>, storage: Swift.ReferenceWritableKeyPath<A1, Combine.Published<A>>) -> A
+static Combine.Published.subscript.getter : <A where A1: AnyObject>(_enclosingInstance: A1, wrapped: Swift.ReferenceWritableKeyPath<A1, A>, storage: Swift.ReferenceWritableKeyPath<A1, Combine.Published<A>>) -> A
+property descriptor for static Combine.Published.subscript<A where A1: AnyObject>(_enclosingInstance: A1, wrapped: Swift.ReferenceWritableKeyPath<A1, A>, storage: Swift.ReferenceWritableKeyPath<A1, Combine.Published<A>>) -> A
+static Combine.Published.subscript.setter : <A where A1: AnyObject>(_enclosingInstance: A1, wrapped: Swift.ReferenceWritableKeyPath<A1, A>, storage: Swift.ReferenceWritableKeyPath<A1, Combine.Published<A>>) -> A
+Combine.Published.Publisher.receive<A where A == A1.Input, A1: Combine.Subscriber, A1.Failure == Swift.Never>(subscriber: A1) -> ()
+type metadata accessor for Combine.Published.Publisher
+nominal type descriptor for Combine.Published.Publisher
+protocol conformance descriptor for Combine.Published<A>.Publisher : Combine.Publisher in Combine
+type metadata accessor for Combine.Published
+nominal type descriptor for Combine.Published
+protocol descriptor for Combine.Publisher
+associated conformance descriptor for Combine.Publisher.Combine.Publisher.Failure: Swift.Error
+dispatch thunk of Combine.Publisher.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+method descriptor for Combine.Publisher.receive<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(subscriber: A1) -> ()
+(extension in Combine):Combine.Publisher< where A.Output: Combine.Publisher, A.Output.Failure == Swift.Never>.switchToLatest() -> Combine.Publishers.SwitchToLatest<Combine.Publishers.SetFailureType<A.Output, A.Failure>, Combine.Publishers.Map<A, Combine.Publishers.SetFailureType<A.Output, A.Failure>>>
+(extension in Combine):Combine.Publisher< where A.Failure == A.Output.Failure, A.Output: Combine.Publisher>.switchToLatest() -> Combine.Publishers.SwitchToLatest<A.Output, A>
+(extension in Combine):Combine.Publisher.eraseToAnyPublisher() -> Combine.AnyPublisher<A.Output, A.Failure>
+(extension in Combine):Combine.Publisher.allSatisfy((A.Output) -> Swift.Bool) -> Combine.Publishers.AllSatisfy<A>
+(extension in Combine):Combine.Publisher.breakpoint(receiveSubscription: ((Combine.Subscription) -> Swift.Bool)?, receiveOutput: ((A.Output) -> Swift.Bool)?, receiveCompletion: ((Combine.Subscribers.Completion<A.Failure>) -> Swift.Bool)?) -> Combine.Publishers.Breakpoint<A>
+(extension in Combine):Combine.Publisher.compactMap<A>((A.Output) -> A1?) -> Combine.Publishers.CompactMap<A, A1>
+(extension in Combine):Combine.Publisher.replaceNil<A where A.Output == A1?>(with: A1) -> Combine.Publishers.Map<A, A1>
+(extension in Combine):Combine.Publisher.tryContains(where: (A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryContainsWhere<A>
+(extension in Combine):Combine.Publisher.handleEvents(receiveSubscription: ((Combine.Subscription) -> ())?, receiveOutput: ((A.Output) -> ())?, receiveCompletion: ((Combine.Subscribers.Completion<A.Failure>) -> ())?, receiveCancel: (() -> ())?, receiveRequest: ((Combine.Subscribers.Demand) -> ())?) -> Combine.Publishers.HandleEvents<A>
+(extension in Combine):Combine.Publisher.ignoreOutput() -> Combine.Publishers.IgnoreOutput<A>
+(extension in Combine):Combine.Publisher.replaceEmpty(with: A.Output) -> Combine.Publishers.ReplaceEmpty<A>
+(extension in Combine):Combine.Publisher.replaceError(with: A.Output) -> Combine.Publishers.ReplaceError<A>
+(extension in Combine):Combine.Publisher.combineLatest<A, B where A1: Combine.Publisher, B1: Combine.Publisher, A.Failure == A1.Failure, A1.Failure == B1.Failure>(A1, B1) -> Combine.Publishers.CombineLatest3<A, A1, B1>
+(extension in Combine):Combine.Publisher.combineLatest<A, B, C where A1: Combine.Publisher, B1: Combine.Publisher, C1: Combine.Publisher, A.Failure == A1.Failure, A1.Failure == B1.Failure, B1.Failure == C1.Failure>(A1, B1, C1) -> Combine.Publishers.CombineLatest4<A, A1, B1, C1>
+(extension in Combine):Combine.Publisher.combineLatest<A where A1: Combine.Publisher, A.Failure == A1.Failure>(A1) -> Combine.Publishers.CombineLatest<A, A1>
+(extension in Combine):Combine.Publisher.combineLatest<A, B, C where A1: Combine.Publisher, B1: Combine.Publisher, A.Failure == A1.Failure, A1.Failure == B1.Failure>(A1, B1, (A.Output, A1.Output, B1.Output) -> C1) -> Combine.Publishers.Map<Combine.Publishers.CombineLatest3<A, A1, B1>, C1>
+(extension in Combine):Combine.Publisher.combineLatest<A, B, C, D where A1: Combine.Publisher, B1: Combine.Publisher, C1: Combine.Publisher, A.Failure == A1.Failure, A1.Failure == B1.Failure, B1.Failure == C1.Failure>(A1, B1, C1, (A.Output, A1.Output, B1.Output, C1.Output) -> D1) -> Combine.Publishers.Map<Combine.Publishers.CombineLatest4<A, A1, B1, C1>, D1>
+(extension in Combine):Combine.Publisher.combineLatest<A, B where A1: Combine.Publisher, A.Failure == A1.Failure>(A1, (A.Output, A1.Output) -> B1) -> Combine.Publishers.Map<Combine.Publishers.CombineLatest<A, A1>, B1>
+(extension in Combine):Combine.Publisher.tryAllSatisfy((A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryAllSatisfy<A>
+(extension in Combine):Combine.Publisher.tryCompactMap<A>((A.Output) throws -> A1?) -> Combine.Publishers.TryCompactMap<A, A1>
+(extension in Combine):Combine.Publisher.assertNoFailure(_: Swift.String, file: Swift.StaticString, line: Swift.UInt) -> Combine.Publishers.AssertNoFailure<A>
+(extension in Combine):Combine.Publisher.measureInterval<A where A1: Combine.Scheduler>(using: A1, options: A1.SchedulerOptions?) -> Combine.Publishers.MeasureInterval<A, A1>
+(extension in Combine):Combine.Publisher.removeDuplicates(by: (A.Output, A.Output) -> Swift.Bool) -> Combine.Publishers.RemoveDuplicates<A>
+(extension in Combine):Combine.Publisher.breakpointOnError() -> Combine.Publishers.Breakpoint<A>
+(extension in Combine):Combine.Publisher.tryRemoveDuplicates(by: (A.Output, A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryRemoveDuplicates<A>
+(extension in Combine):Combine.Publisher.map<A>(Swift.KeyPath<A.Output, A1>) -> Combine.Publishers.MapKeyPath<A, A1>
+(extension in Combine):Combine.Publisher.map<A, B>(Swift.KeyPath<A.Output, A1>, Swift.KeyPath<A.Output, B1>) -> Combine.Publishers.MapKeyPath2<A, A1, B1>
+(extension in Combine):Combine.Publisher.map<A, B, C>(Swift.KeyPath<A.Output, A1>, Swift.KeyPath<A.Output, B1>, Swift.KeyPath<A.Output, C1>) -> Combine.Publishers.MapKeyPath3<A, A1, B1, C1>
+(extension in Combine):Combine.Publisher.map<A>((A.Output) -> A1) -> Combine.Publishers.Map<A, A1>
+(extension in Combine):Combine.Publisher.max(by: (A.Output, A.Output) -> Swift.Bool) -> Combine.Publishers.Comparison<A>
+(extension in Combine):Combine.Publisher.min(by: (A.Output, A.Output) -> Swift.Bool) -> Combine.Publishers.Comparison<A>
+(extension in Combine):Combine.Publisher.zip<A, B where A1: Combine.Publisher, A.Failure == A1.Failure>(A1, (A.Output, A1.Output) -> B1) -> Combine.Publishers.Map<Combine.Publishers.Zip<A, A1>, B1>
+(extension in Combine):Combine.Publisher.zip<A, B, C where A1: Combine.Publisher, B1: Combine.Publisher, A.Failure == A1.Failure, A1.Failure == B1.Failure>(A1, B1, (A.Output, A1.Output, B1.Output) -> C1) -> Combine.Publishers.Map<Combine.Publishers.Zip3<A, A1, B1>, C1>
+(extension in Combine):Combine.Publisher.zip<A, B, C, D where A1: Combine.Publisher, B1: Combine.Publisher, C1: Combine.Publisher, A.Failure == A1.Failure, A1.Failure == B1.Failure, B1.Failure == C1.Failure>(A1, B1, C1, (A.Output, A1.Output, B1.Output, C1.Output) -> D1) -> Combine.Publishers.Map<Combine.Publishers.Zip4<A, A1, B1, C1>, D1>
+(extension in Combine):Combine.Publisher.zip<A where A1: Combine.Publisher, A.Failure == A1.Failure>(A1) -> Combine.Publishers.Zip<A, A1>
+(extension in Combine):Combine.Publisher.zip<A, B where A1: Combine.Publisher, B1: Combine.Publisher, A.Failure == A1.Failure, A1.Failure == B1.Failure>(A1, B1) -> Combine.Publishers.Zip3<A, A1, B1>
+(extension in Combine):Combine.Publisher.zip<A, B, C where A1: Combine.Publisher, B1: Combine.Publisher, C1: Combine.Publisher, A.Failure == A1.Failure, A1.Failure == B1.Failure, B1.Failure == C1.Failure>(A1, B1, C1) -> Combine.Publishers.Zip4<A, A1, B1, C1>
+(extension in Combine):Combine.Publisher.drop<A where A1: Combine.Publisher, A.Failure == A1.Failure>(untilOutputFrom: A1) -> Combine.Publishers.DropUntilOutput<A, A1>
+(extension in Combine):Combine.Publisher.drop(while: (A.Output) -> Swift.Bool) -> Combine.Publishers.DropWhile<A>
+(extension in Combine):Combine.Publisher.last(where: (A.Output) -> Swift.Bool) -> Combine.Publishers.LastWhere<A>
+(extension in Combine):Combine.Publisher.last() -> Combine.Publishers.Last<A>
+(extension in Combine):Combine.Publisher.scan<A>(A1, (A1, A.Output) -> A1) -> Combine.Publishers.Scan<A, A1>
+(extension in Combine):Combine.Publisher.sink(receiveCompletion: (Combine.Subscribers.Completion<A.Failure>) -> (), receiveValue: (A.Output) -> ()) -> Combine.AnyCancellable
+(extension in Combine):Combine.Publisher.catch<A where A1: Combine.Publisher, A.Output == A1.Output>((A.Failure) -> A1) -> Combine.Publishers.Catch<A, A1>
+(extension in Combine):Combine.Publisher.count() -> Combine.Publishers.Count<A>
+(extension in Combine):Combine.Publisher.delay<A where A1: Combine.Scheduler>(for: A1.SchedulerTimeType.Stride, tolerance: A1.SchedulerTimeType.Stride?, scheduler: A1, options: A1.SchedulerOptions?) -> Combine.Publishers.Delay<A, A1>
+(extension in Combine):Combine.Publisher.first(where: (A.Output) -> Swift.Bool) -> Combine.Publishers.FirstWhere<A>
+(extension in Combine):Combine.Publisher.first() -> Combine.Publishers.First<A>
+(extension in Combine):Combine.Publisher.merge<A where A1: Combine.Publisher, A.Failure == A1.Failure, A.Output == A1.Output>(with: A1) -> Combine.Publishers.Merge<A, A1>
+(extension in Combine):Combine.Publisher.merge(with: A) -> Combine.Publishers.MergeMany<A>
+(extension in Combine):Combine.Publisher.merge<A, B where A1: Combine.Publisher, B1: Combine.Publisher, A.Failure == A1.Failure, A.Output == A1.Output, A1.Failure == B1.Failure, A1.Output == B1.Output>(with: A1, _: B1) -> Combine.Publishers.Merge3<A, A1, B1>
+(extension in Combine):Combine.Publisher.merge<A, B, C where A1: Combine.Publisher, B1: Combine.Publisher, C1: Combine.Publisher, A.Failure == A1.Failure, A.Output == A1.Output, A1.Failure == B1.Failure, A1.Output == B1.Output, B1.Failure == C1.Failure, B1.Output == C1.Output>(with: A1, _: B1, _: C1) -> Combine.Publishers.Merge4<A, A1, B1, C1>
+(extension in Combine):Combine.Publisher.merge<A, B, C, D where A1: Combine.Publisher, B1: Combine.Publisher, C1: Combine.Publisher, D1: Combine.Publisher, A.Failure == A1.Failure, A.Output == A1.Output, A1.Failure == B1.Failure, A1.Output == B1.Output, B1.Failure == C1.Failure, B1.Output == C1.Output, C1.Failure == D1.Failure, C1.Output == D1.Output>(with: A1, _: B1, _: C1, _: D1) -> Combine.Publishers.Merge5<A, A1, B1, C1, D1>
+(extension in Combine):Combine.Publisher.merge<A, B, C, D, E where A1: Combine.Publisher, B1: Combine.Publisher, C1: Combine.Publisher, D1: Combine.Publisher, E1: Combine.Publisher, A.Failure == A1.Failure, A.Output == A1.Output, A1.Failure == B1.Failure, A1.Output == B1.Output, B1.Failure == C1.Failure, B1.Output == C1.Output, C1.Failure == D1.Failure, C1.Output == D1.Output, D1.Failure == E1.Failure, D1.Output == E1.Output>(with: A1, _: B1, _: C1, _: D1, _: E1) -> Combine.Publishers.Merge6<A, A1, B1, C1, D1, E1>
+(extension in Combine):Combine.Publisher.merge<A, B, C, D, E, F where A1: Combine.Publisher, B1: Combine.Publisher, C1: Combine.Publisher, D1: Combine.Publisher, E1: Combine.Publisher, F1: Combine.Publisher, A.Failure == A1.Failure, A.Output == A1.Output, A1.Failure == B1.Failure, A1.Output == B1.Output, B1.Failure == C1.Failure, B1.Output == C1.Output, C1.Failure == D1.Failure, C1.Output == D1.Output, D1.Failure == E1.Failure, D1.Output == E1.Output, E1.Failure == F1.Failure, E1.Output == F1.Output>(with: A1, _: B1, _: C1, _: D1, _: E1, _: F1) -> Combine.Publishers.Merge7<A, A1, B1, C1, D1, E1, F1>
+(extension in Combine):Combine.Publisher.merge<A, B, C, D, E, F, G where A1: Combine.Publisher, B1: Combine.Publisher, C1: Combine.Publisher, D1: Combine.Publisher, E1: Combine.Publisher, F1: Combine.Publisher, G1: Combine.Publisher, A.Failure == A1.Failure, A.Output == A1.Output, A1.Failure == B1.Failure, A1.Output == B1.Output, B1.Failure == C1.Failure, B1.Output == C1.Output, C1.Failure == D1.Failure, C1.Output == D1.Output, D1.Failure == E1.Failure, D1.Output == E1.Output, E1.Failure == F1.Failure, E1.Output == F1.Output, F1.Failure == G1.Failure, F1.Output == G1.Output>(with: A1, _: B1, _: C1, _: D1, _: E1, _: F1, _: G1) -> Combine.Publishers.Merge8<A, A1, B1, C1, D1, E1, F1, G1>
+(extension in Combine):Combine.Publisher.print(_: Swift.String, to: Swift.TextOutputStream?) -> Combine.Publishers.Print<A>
+(extension in Combine):Combine.Publisher.retry(Swift.Int) -> Combine.Publishers.Retry<A>
+(extension in Combine):Combine.Publisher.share() -> Combine.Publishers.Share<A>
+(extension in Combine):Combine.Publisher.append(A.Output...) -> Combine.Publishers.Concatenate<A, Combine.Publishers.Sequence<[A.Output], A.Failure>>
+(extension in Combine):Combine.Publisher.append<A where A1: Swift.Sequence, A.Output == A1.Element>(A1) -> Combine.Publishers.Concatenate<A, Combine.Publishers.Sequence<A1, A.Failure>>
+(extension in Combine):Combine.Publisher.append<A where A1: Combine.Publisher, A.Failure == A1.Failure, A.Output == A1.Output>(A1) -> Combine.Publishers.Concatenate<A, A1>
+(extension in Combine):Combine.Publisher.buffer(size: Swift.Int, prefetch: Combine.Publishers.PrefetchStrategy, whenFull: Combine.Publishers.BufferingStrategy<A.Failure>) -> Combine.Publishers.Buffer<A>
+(extension in Combine):Combine.Publisher.decode<A, B where A1: Swift.Decodable, B1: Combine.TopLevelDecoder, A.Output == B1.Input>(type: A1.Type, decoder: B1) -> Combine.Publishers.Decode<A, A1, B1>
+(extension in Combine):Combine.Publisher.filter((A.Output) -> Swift.Bool) -> Combine.Publishers.Filter<A>
+(extension in Combine):Combine.Publisher.output(at: Swift.Int) -> Combine.Publishers.Output<A>
+(extension in Combine):Combine.Publisher.output<A where A1: Swift.RangeExpression, A1.Bound == Swift.Int>(in: A1) -> Combine.Publishers.Output<A>
+(extension in Combine):Combine.Publisher.prefix<A where A1: Combine.Publisher>(untilOutputFrom: A1) -> Combine.Publishers.PrefixUntilOutput<A, A1>
+(extension in Combine):Combine.Publisher.prefix(while: (A.Output) -> Swift.Bool) -> Combine.Publishers.PrefixWhile<A>
+(extension in Combine):Combine.Publisher.prefix(Swift.Int) -> Combine.Publishers.Output<A>
+(extension in Combine):Combine.Publisher.reduce<A>(A1, (A1, A.Output) -> A1) -> Combine.Publishers.Reduce<A, A1>
+(extension in Combine):Combine.Publisher.tryMap<A>((A.Output) throws -> A1) -> Combine.Publishers.TryMap<A, A1>
+(extension in Combine):Combine.Publisher.tryMax(by: (A.Output, A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryComparison<A>
+(extension in Combine):Combine.Publisher.tryMin(by: (A.Output, A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryComparison<A>
+(extension in Combine):Combine.Publisher.collect() -> Combine.Publishers.Collect<A>
+(extension in Combine):Combine.Publisher.collect(Swift.Int) -> Combine.Publishers.CollectByCount<A>
+(extension in Combine):Combine.Publisher.flatMap<A where A1: Combine.Publisher, A1.Failure == Swift.Never>(maxPublishers: Combine.Subscribers.Demand, _: (A.Output) -> A1) -> Combine.Publishers.FlatMap<Combine.Publishers.SetFailureType<A1, A.Failure>, A>
+(extension in Combine):Combine.Publisher.flatMap<A, B where A1 == B1.Output, B1: Combine.Publisher, A.Failure == B1.Failure>(maxPublishers: Combine.Subscribers.Demand, _: (A.Output) -> B1) -> Combine.Publishers.FlatMap<B1, A>
+(extension in Combine):Combine.Publisher.prepend(A.Output...) -> Combine.Publishers.Concatenate<Combine.Publishers.Sequence<[A.Output], A.Failure>, A>
+(extension in Combine):Combine.Publisher.prepend<A where A1: Swift.Sequence, A.Output == A1.Element>(A1) -> Combine.Publishers.Concatenate<Combine.Publishers.Sequence<A1, A.Failure>, A>
+(extension in Combine):Combine.Publisher.prepend<A where A1: Combine.Publisher, A.Failure == A1.Failure, A.Output == A1.Output>(A1) -> Combine.Publishers.Concatenate<A1, A>
+(extension in Combine):Combine.Publisher.receive<A where A1: Combine.Scheduler>(on: A1, options: A1.SchedulerOptions?) -> Combine.Publishers.ReceiveOn<A, A1>
+(extension in Combine):Combine.Publisher.timeout<A where A1: Combine.Scheduler>(_: A1.SchedulerTimeType.Stride, scheduler: A1, options: A1.SchedulerOptions?, customError: (() -> A.Failure)?) -> Combine.Publishers.Timeout<A, A1>
+(extension in Combine):Combine.Publisher.tryDrop(while: (A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryDropWhile<A>
+(extension in Combine):Combine.Publisher.tryLast(where: (A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryLastWhere<A>
+(extension in Combine):Combine.Publisher.tryScan<A>(A1, (A1, A.Output) throws -> A1) -> Combine.Publishers.TryScan<A, A1>
+(extension in Combine):Combine.Publisher.contains(where: (A.Output) -> Swift.Bool) -> Combine.Publishers.ContainsWhere<A>
+(extension in Combine):Combine.Publisher.debounce<A where A1: Combine.Scheduler>(for: A1.SchedulerTimeType.Stride, scheduler: A1, options: A1.SchedulerOptions?) -> Combine.Publishers.Debounce<A, A1>
+(extension in Combine):Combine.Publisher.mapError<A where A1: Swift.Error>((A.Failure) -> A1) -> Combine.Publishers.MapError<A, A1>
+(extension in Combine):Combine.Publisher.throttle<A where A1: Combine.Scheduler>(for: A1.SchedulerTimeType.Stride, scheduler: A1, latest: Swift.Bool) -> Combine.Publishers.Throttle<A, A1>
+(extension in Combine):Combine.Publisher.tryCatch<A where A1: Combine.Publisher, A.Output == A1.Output>((A.Failure) throws -> A1) -> Combine.Publishers.TryCatch<A, A1>
+(extension in Combine):Combine.Publisher.tryFirst(where: (A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryFirstWhere<A>
+(extension in Combine):Combine.Publisher.dropFirst(Swift.Int) -> Combine.Publishers.Drop<A>
+(extension in Combine):Combine.Publisher.multicast<A where A1: Combine.Subject, A.Failure == A1.Failure, A.Output == A1.Output>(subject: A1) -> Combine.Publishers.Multicast<A, A1>
+(extension in Combine):Combine.Publisher.multicast<A where A1: Combine.Subject, A.Failure == A1.Failure, A.Output == A1.Output>(() -> A1) -> Combine.Publishers.Multicast<A, A1>
+(extension in Combine):Combine.Publisher.subscribe<A where A1: Combine.Scheduler>(on: A1, options: A1.SchedulerOptions?) -> Combine.Publishers.SubscribeOn<A, A1>
+(extension in Combine):Combine.Publisher.subscribe<A where A1: Combine.Subject, A.Failure == A1.Failure, A.Output == A1.Output>(A1) -> Combine.AnyCancellable
+(extension in Combine):Combine.Publisher.subscribe<A where A1: Combine.Subscriber, A.Failure == A1.Failure, A.Output == A1.Input>(A1) -> ()
+(extension in Combine):Combine.Publisher.tryFilter((A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryFilter<A>
+(extension in Combine):Combine.Publisher.tryPrefix(while: (A.Output) throws -> Swift.Bool) -> Combine.Publishers.TryPrefixWhile<A>
+(extension in Combine):Combine.Publisher.tryReduce<A>(A1, (A1, A.Output) throws -> A1) -> Combine.Publishers.TryReduce<A, A1>
+(extension in Combine):Combine.Publisher< where A.Output: Swift.Encodable>.encode<A where A1: Combine.TopLevelEncoder>(encoder: A1) -> Combine.Publishers.Encode<A, A1>
+(extension in Combine):Combine.Publisher< where A.Output: Swift.Comparable>.max() -> Combine.Publishers.Comparison<A>
+(extension in Combine):Combine.Publisher< where A.Output: Swift.Comparable>.min() -> Combine.Publishers.Comparison<A>
+(extension in Combine):Combine.Publisher< where A.Output: Swift.Equatable>.removeDuplicates() -> Combine.Publishers.RemoveDuplicates<A>
+(extension in Combine):Combine.Publisher< where A.Output: Swift.Equatable>.contains(A.Output) -> Combine.Publishers.Contains<A>
+(extension in Combine):Combine.Publisher< where A.Failure == Swift.Never, A.Output: Combine.Publisher, A.Output.Failure == Swift.Never>.switchToLatest() -> Combine.Publishers.SwitchToLatest<A.Output, A>
+(extension in Combine):Combine.Publisher< where A.Failure == Swift.Never, A.Output: Combine.Publisher>.switchToLatest() -> Combine.Publishers.SwitchToLatest<A.Output, Combine.Publishers.SetFailureType<A, A.Output.Failure>>
+(extension in Combine):Combine.Publisher< where A.Failure == Swift.Never>.setFailureType<A where A1: Swift.Error>(to: A1.Type) -> Combine.Publishers.SetFailureType<A, A1>
+(extension in Combine):Combine.Publisher< where A.Failure == Swift.Never>.makeConnectable() -> Combine.Publishers.MakeConnectable<A>
+(extension in Combine):Combine.Publisher< where A.Failure == Swift.Never>.sink(receiveValue: (A.Output) -> ()) -> Combine.AnyCancellable
+(extension in Combine):Combine.Publisher< where A.Failure == Swift.Never>.assign<A>(to: Swift.ReferenceWritableKeyPath<A1, A.Output>, on: A1) -> Combine.AnyCancellable
+(extension in Combine):Combine.Publisher< where A.Failure == Swift.Never>.assign(to: inout Combine.Published<A.Output>.Publisher) -> ()
+(extension in Combine):Combine.Publisher< where A.Failure == Swift.Never>.flatMap<A where A1: Combine.Publisher>(maxPublishers: Combine.Subscribers.Demand, _: (A.Output) -> A1) -> Combine.Publishers.FlatMap<A1, Combine.Publishers.SetFailureType<A, A1.Failure>>
+(extension in Combine):Combine.Publisher< where A.Failure == Swift.Never>.flatMap<A where A1: Combine.Publisher, A1.Failure == Swift.Never>(maxPublishers: Combine.Subscribers.Demand, _: (A.Output) -> A1) -> Combine.Publishers.FlatMap<A1, A>
+protocol requirements base descriptor for Combine.Publisher
+protocol descriptor for Combine.Scheduler
+associated conformance descriptor for Combine.Scheduler.Combine.Scheduler.SchedulerTimeType.Swift.Strideable.Stride: Combine.SchedulerTimeIntervalConvertible
+associated conformance descriptor for Combine.Scheduler.Combine.Scheduler.SchedulerTimeType: Swift.Strideable
+dispatch thunk of Combine.Scheduler.minimumTolerance.getter : A.SchedulerTimeType.Stride
+method descriptor for Combine.Scheduler.minimumTolerance.getter : A.SchedulerTimeType.Stride
+dispatch thunk of Combine.Scheduler.now.getter : A.SchedulerTimeType
+method descriptor for Combine.Scheduler.now.getter : A.SchedulerTimeType
+dispatch thunk of Combine.Scheduler.schedule(after: A.SchedulerTimeType, interval: A.SchedulerTimeType.Stride, tolerance: A.SchedulerTimeType.Stride, options: A.SchedulerOptions?, _: () -> ()) -> Combine.Cancellable
+method descriptor for Combine.Scheduler.schedule(after: A.SchedulerTimeType, interval: A.SchedulerTimeType.Stride, tolerance: A.SchedulerTimeType.Stride, options: A.SchedulerOptions?, _: () -> ()) -> Combine.Cancellable
+dispatch thunk of Combine.Scheduler.schedule(after: A.SchedulerTimeType, tolerance: A.SchedulerTimeType.Stride, options: A.SchedulerOptions?, _: () -> ()) -> ()
+method descriptor for Combine.Scheduler.schedule(after: A.SchedulerTimeType, tolerance: A.SchedulerTimeType.Stride, options: A.SchedulerOptions?, _: () -> ()) -> ()
+dispatch thunk of Combine.Scheduler.schedule(options: A.SchedulerOptions?, _: () -> ()) -> ()
+method descriptor for Combine.Scheduler.schedule(options: A.SchedulerOptions?, _: () -> ()) -> ()
+(extension in Combine):Combine.Scheduler.schedule(after: A.SchedulerTimeType, interval: A.SchedulerTimeType.Stride, tolerance: A.SchedulerTimeType.Stride, _: () -> ()) -> Combine.Cancellable
+(extension in Combine):Combine.Scheduler.schedule(after: A.SchedulerTimeType, interval: A.SchedulerTimeType.Stride, _: () -> ()) -> Combine.Cancellable
+(extension in Combine):Combine.Scheduler.schedule(after: A.SchedulerTimeType, tolerance: A.SchedulerTimeType.Stride, _: () -> ()) -> ()
+(extension in Combine):Combine.Scheduler.schedule(after: A.SchedulerTimeType, _: () -> ()) -> ()
+(extension in Combine):Combine.Scheduler.schedule(() -> ()) -> ()
+protocol requirements base descriptor for Combine.Scheduler
+associated type descriptor for Combine.Subscriber.Failure
+associated type descriptor for Combine.Publisher.Failure
+(extension in Combine):Swift.Sequence.publisher.getter : Combine.Publishers.Sequence<A, Swift.Never>
+property descriptor for (extension in Combine):Swift.Sequence.publisher : Combine.Publishers.Sequence<A, Swift.Never>
+(extension in Combine):Swift.Optional.Publisher.allSatisfy((A) -> Swift.Bool) -> (extension in Combine):Swift.Bool?.Publisher
+(extension in Combine):Swift.Optional.Publisher.compactMap<A>((A) -> A1?) -> (extension in Combine):A1?.Publisher
+(extension in Combine):Swift.Optional.Publisher.ignoreOutput() -> Combine.Empty<A, Swift.Never>
+(extension in Combine):Swift.Optional.Publisher.replaceEmpty(with: A) -> Combine.Just<A>
+(extension in Combine):Swift.Optional.Publisher.replaceError(with: A) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.removeDuplicates(by: (A, A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.map<A>((A) -> A1) -> (extension in Combine):A1?.Publisher
+(extension in Combine):Swift.Optional.Publisher.max(by: (A, A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.min(by: (A, A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.drop(while: (A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.last(where: (A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.last() -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.scan<A>(A1, (A1, A) -> A1) -> (extension in Combine):A1?.Publisher
+(extension in Combine):Swift.Optional.Publisher.count() -> (extension in Combine):Swift.Int?.Publisher
+(extension in Combine):Swift.Optional.Publisher.first(where: (A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.first() -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.retry(Swift.Int) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.filter((A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.output(at: Swift.Int) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.output<A where A1: Swift.RangeExpression, A1.Bound == Swift.Int>(in: A1) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.output.getter : A?
+property descriptor for (extension in Combine):Swift.Optional.Publisher.output : A?
+(extension in Combine):Swift.Optional.Publisher.prefix(while: (A) -> Swift.Bool) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.prefix(Swift.Int) -> (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Optional.Publisher.reduce<A>(A1, (A1, A) -> A1) -> (extension in Combine):A1?.Publisher
+(extension in Combine):Swift.Optional.Publisher.collect() -> (extension in Combine):[A]?.Publisher
+(extension in Combine):Swift.Optional.Publisher.receive<A where A == A1.Input, A1: Combine.Subscriber, A1.Failure == Swift.Never>(subscriber: A1) -> ()
+(extension in Combine):Swift.Optional.Publisher.contains(where: (A) -> Swift.Bool) -> (extension in Combine):Swift.Bool?.Publisher
+(extension in Combine):Swift.Optional.Publisher.dropFirst(Swift.Int) -> (extension in Combine):A?.Publisher
+(extension in Combine):(extension in Combine):Swift.Optional.Publisher<A where A: Swift.Comparable>.max() -> (extension in Combine):A?.Publisher
+(extension in Combine):(extension in Combine):Swift.Optional.Publisher<A where A: Swift.Comparable>.min() -> (extension in Combine):A?.Publisher
+(extension in Combine):(extension in Combine):Swift.Optional.Publisher<A where A: Swift.Equatable>.removeDuplicates() -> (extension in Combine):A?.Publisher
+static (extension in Combine):(extension in Combine):Swift.Optional.Publisher<A where A: Swift.Equatable>.== infix((extension in Combine):A?.Publisher, (extension in Combine):A?.Publisher) -> Swift.Bool
+(extension in Combine):(extension in Combine):Swift.Optional.Publisher<A where A: Swift.Equatable>.contains(A) -> (extension in Combine):Swift.Bool?.Publisher
+type metadata accessor for (extension in Combine):Swift.Optional.Publisher
+nominal type descriptor for (extension in Combine):Swift.Optional.Publisher
+(extension in Combine):Swift.Optional.Publisher.init(A?) -> (extension in Combine):A?.Publisher
+protocol conformance descriptor for (extension in Combine):A?.Publisher : Combine.Publisher in Combine
+protocol conformance descriptor for <A where A: Swift.Equatable> (extension in Combine):A?.Publisher : Swift.Equatable in Combine
+(extension in Combine):Swift.Optional.publisher.getter : (extension in Combine):A?.Publisher
+property descriptor for (extension in Combine):Swift.Optional.publisher : (extension in Combine):A?.Publisher
+(extension in Combine):Swift.Result.Publisher.allSatisfy((A) -> Swift.Bool) -> (extension in Combine):Swift.Result<Swift.Bool, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.tryContains(where: (A) throws -> Swift.Bool) -> (extension in Combine):Swift.Result<Swift.Bool, Swift.Error>.Publisher
+(extension in Combine):Swift.Result.Publisher.ignoreOutput() -> Combine.Empty<A, B>
+(extension in Combine):Swift.Result.Publisher.replaceEmpty(with: A) -> (extension in Combine):Swift.Result<A, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.replaceError(with: A) -> (extension in Combine):Swift.Result<A, Swift.Never>.Publisher
+(extension in Combine):Swift.Result.Publisher.tryAllSatisfy((A) throws -> Swift.Bool) -> (extension in Combine):Swift.Result<Swift.Bool, Swift.Error>.Publisher
+(extension in Combine):Swift.Result.Publisher.removeDuplicates(by: (A, A) -> Swift.Bool) -> (extension in Combine):Swift.Result<A, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.tryRemoveDuplicates(by: (A, A) throws -> Swift.Bool) -> (extension in Combine):Swift.Result<A, Swift.Error>.Publisher
+(extension in Combine):Swift.Result.Publisher.map<A>((A) -> A1) -> (extension in Combine):Swift.Result<A1, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.max(by: (A, A) -> Swift.Bool) -> (extension in Combine):Swift.Result<A, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.min(by: (A, A) -> Swift.Bool) -> (extension in Combine):Swift.Result<A, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.last() -> (extension in Combine):Swift.Result<A, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.scan<A>(A1, (A1, A) -> A1) -> (extension in Combine):Swift.Result<A1, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.count() -> (extension in Combine):Swift.Result<Swift.Int, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.first() -> (extension in Combine):Swift.Result<A, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.retry(Swift.Int) -> (extension in Combine):Swift.Result<A, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.reduce<A>(A1, (A1, A) -> A1) -> (extension in Combine):Swift.Result<A1, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.result.getter : Swift.Result<A, B>
+property descriptor for (extension in Combine):Swift.Result.Publisher.result : Swift.Result<A, B>
+(extension in Combine):Swift.Result.Publisher.tryMap<A>((A) throws -> A1) -> (extension in Combine):Swift.Result<A1, Swift.Error>.Publisher
+(extension in Combine):Swift.Result.Publisher.tryMax(by: (A, A) throws -> Swift.Bool) -> (extension in Combine):Swift.Result<A, Swift.Error>.Publisher
+(extension in Combine):Swift.Result.Publisher.tryMin(by: (A, A) throws -> Swift.Bool) -> (extension in Combine):Swift.Result<A, Swift.Error>.Publisher
+(extension in Combine):Swift.Result.Publisher.collect() -> (extension in Combine):Swift.Result<[A], B>.Publisher
+(extension in Combine):Swift.Result.Publisher.receive<A where A == A1.Input, B == A1.Failure, A1: Combine.Subscriber>(subscriber: A1) -> ()
+(extension in Combine):Swift.Result.Publisher.tryScan<A>(A1, (A1, A) throws -> A1) -> (extension in Combine):Swift.Result<A1, Swift.Error>.Publisher
+(extension in Combine):Swift.Result.Publisher.contains(where: (A) -> Swift.Bool) -> (extension in Combine):Swift.Result<Swift.Bool, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.mapError<A where A1: Swift.Error>((B) -> A1) -> (extension in Combine):Swift.Result<A, A1>.Publisher
+(extension in Combine):Swift.Result.Publisher.tryReduce<A>(A1, (A1, A) throws -> A1) -> (extension in Combine):Swift.Result<A1, Swift.Error>.Publisher
+(extension in Combine):(extension in Combine):Swift.Result.Publisher< where A: Swift.Comparable>.max() -> (extension in Combine):Swift.Result<A, B>.Publisher
+(extension in Combine):(extension in Combine):Swift.Result.Publisher< where A: Swift.Comparable>.min() -> (extension in Combine):Swift.Result<A, B>.Publisher
+static (extension in Combine):(extension in Combine):Swift.Result.Publisher< where A: Swift.Equatable, B: Swift.Equatable>.== infix((extension in Combine):Swift.Result<A, B>.Publisher, (extension in Combine):Swift.Result<A, B>.Publisher) -> Swift.Bool
+(extension in Combine):(extension in Combine):Swift.Result.Publisher< where A: Swift.Equatable>.removeDuplicates() -> (extension in Combine):Swift.Result<A, B>.Publisher
+(extension in Combine):(extension in Combine):Swift.Result.Publisher< where A: Swift.Equatable>.contains(A) -> (extension in Combine):Swift.Result<Swift.Bool, B>.Publisher
+(extension in Combine):(extension in Combine):Swift.Result.Publisher< where B == Swift.Never>.setFailureType<A where A1: Swift.Error>(to: A1.Type) -> (extension in Combine):Swift.Result<A, A1>.Publisher
+type metadata accessor for (extension in Combine):Swift.Result.Publisher
+nominal type descriptor for (extension in Combine):Swift.Result.Publisher
+(extension in Combine):Swift.Result.Publisher.init(Swift.Result<A, B>) -> (extension in Combine):Swift.Result<A, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.init(B) -> (extension in Combine):Swift.Result<A, B>.Publisher
+(extension in Combine):Swift.Result.Publisher.init(A) -> (extension in Combine):Swift.Result<A, B>.Publisher
+protocol conformance descriptor for (extension in Combine):Swift.Result<A, B>.Publisher : Combine.Publisher in Combine
+protocol conformance descriptor for < where A: Swift.Equatable, B: Swift.Equatable> (extension in Combine):Swift.Result<A, B>.Publisher : Swift.Equatable in Combine
+(extension in Combine):Swift.Result.publisher.getter : (extension in Combine):Swift.Result<A, B>.Publisher
+property descriptor for (extension in Combine):Swift.Result.publisher : (extension in Combine):Swift.Result<A, B>.Publisher
+_opencombine_next_combine_identifier
+_opencombine_stop_in_debugger
+_opencombine_unfair_lock_alloc
+_opencombine_unfair_lock_assert_owner
+_opencombine_unfair_lock_dealloc
+_opencombine_unfair_lock_lock
+_opencombine_unfair_lock_unlock
+_opencombine_unfair_recursive_lock_alloc
+_opencombine_unfair_recursive_lock_dealloc
+_opencombine_unfair_recursive_lock_lock
+_opencombine_unfair_recursive_lock_unlock

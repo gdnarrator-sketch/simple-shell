@@ -1,0 +1,793 @@
+Text 32 32 8 
+Color 8 8 8 
+Font 8 8 8 
+Weight 8 8 8 
+Image 8 8 8 
+LocalizedStringKey 32 32 8 
+State<Int> 16 16 8 args 1 0 1
+State<Bool> 16 16 8 args 1 0 1
+State<String> 24 24 8 args 1 0 1
+Binding<Int> 24 24 8 args 1 0 1
+Binding<String> 32 32 8 args 1 0 1
+Transaction 8 8 8 
+Animation 8 8 8 
+ObservedObject<O> 16 16 8 args 1 1 2
+Wrapper 8 8 8 args 1 1 2
+StateObject<O> 17 24 8 args 1 1 2
+EnvironmentObject<O> 16 16 8 args 1 1 2
+Environment<ColorScheme> 9 16 8 args 1 0 1
+Environment<Bool> 9 16 8 args 1 0 1
+EnvironmentValues 16 16 8 
+VStack<Text> 56 56 8 args 1 1 2
+HStack<Text> 56 56 8 args 1 1 2
+ZStack<Text> 48 48 8 args 1 1 2
+Spacer 9 16 8 
+Divider 0 1 1 
+AnyView 8 8 8 
+EmptyView 0 1 1 
+Group<Text> 32 32 8 args 1 0 1
+ForEach<Range<Int>, Int, Text> 56 56 8 args 3 2 5
+ForEach<Array<String>, String, Text> 48 48 8 args 3 2 5
+_FrameLayout 48 48 8 
+_FlexFrameLayout 112 112 8 
+_PaddingLayout 41 48 8 
+_OverlayModifier<Text> 48 48 8 args 1 1 2
+_BackgroundModifier<Color> 24 24 8 args 1 1 2
+_BackgroundStyleModifier<Color> 9 16 8 args 1 1 2
+_ClipEffect<Circle> 2 2 1 args 1 1 2
+_ClipEffect<RoundedRectangle> 19 24 8 args 1 1 2
+_OpacityEffect 8 8 8 
+_OffsetEffect 16 16 8 
+_ScaleEffect 32 32 8 
+_AlignmentWritingModifier 24 24 8 
+Alignment 16 16 8 
+HorizontalAlignment 8 8 8 
+AlignmentKey 8 8 8 
+EdgeInsets 32 32 8 
+Set 1 1 1 
+Set 1 1 1 
+ViewDimensions 48 48 8 
+GeometryProxy 52 52 4 
+GeometryReader<Text> 16 16 8 args 1 1 2
+Tree<_VStackLayout, Text> 56 56 8 args 2 1 3
+ModifiedContent<Text, _PaddingLayout> 73 80 8 args 2 0 2
+_ConditionalContent<Text, Text> 33 40 8 args 2 0 2
+TupleView<(Text, Text)> 64 64 8 args 1 0 1
+Section<Text, Text, Text> 113 120 8 args 3 0 3
+Label<Text, Image> 40 40 8 args 2 2 4
+Menu<Text, Text> 96 96 8 args 2 2 4
+DisclosureGroup<Text, Text> 82 88 8 args 2 2 4
+Link<Text> 129 136 8 args 1 1 2
+GroupBox<Text, Text> 72 72 8 args 2 2 4
+Form<Text> 32 32 8 args 1 1 2
+LazyVStack<Text> 56 56 8 args 1 1 2
+ProgressView<Text, Text> 97 104 8 args 2 2 4
+Gauge<Text, Text, Text, Text> 168 168 8 args 4 4 8
+Table<R, TableForEachContent<Array<R>>, TableColumn<R, Never, Text, Text>> 328 328 8 args 3 4 5
+TableColumn<R, Never, Text, Text> 208 208 8 args 4 4 8
+SecureField<Text> 128 128 8 args 1 1 2
+ScrollViewReader<Text> 16 16 8 args 1 1 2
+Path 33 40 8 
+RoundedRectangle 17 24 8 
+Circle 0 1 1 
+Capsule 1 1 1 
+StrokeStyle 40 40 8 
+FillStyle 2 2 1 
+_ShapeView<Circle, Color> 10 16 8 args 2 2 4
+Gradient 8 8 8 
+Stop 16 16 8 
+LinearGradient 40 40 8 
+UnitPoint 16 16 8 
+AnyShapeStyle 8 8 8 
+Toggle<Text> 104 104 8 args 1 1 2
+Button<Text> 144 144 8 args 1 1 2
+TextField<Text> 259 264 8 args 1 1 2
+Slider<Text, Text> 240 240 8 args 2 2 4
+ScrollView<Text> 96 96 8 args 1 1 2
+List<Int, Text> 89 96 8 args 2 2 4
+Picker<Text, Int, Text> 80 80 8 args 3 3 6
+KeyEquivalent 16 16 8 
+EventModifiers 8 8 8 
+KeyboardShortcut 25 32 8 
+FocusState<Bool> 17 24 8 args 1 1 2
+FocusState<Optional<Int>> 33 40 8 args 1 1 2
+Binding 17 24 8 args 1 1 2
+_FixedSizeLayout 2 2 1 
+_AppearanceActionModifier 32 32 8 
+_ValueActionModifier<Int> 24 24 8 args 1 1 2
+_ForegroundStyleModifier<Color> 8 8 8 args 1 1 2
+_ContentShapeModifier<Rectangle> 1 1 1 args 1 1 2
+_EnvironmentKeyTransformModifier<Int> 24 24 8 args 1 0 1
+_EnvironmentKeyWritingModifier<Int> 16 16 8 args 1 0 1
+_StrokedShape<Circle> 40 40 8 args 1 1 2
+HierarchicalShapeStyle 4 4 4 
+_AspectRatioLayout 10 16 8 
+EquatableView<Text> 32 32 8 args 1 2 3
+SubscriptionView<Publisher, Text> 72 72 8 args 2 3 4
+TemplateRenderingMode 1 1 1 
+Visibility 1 1 1 
+_TagTraitWritingModifier<Int> 9 16 8 args 1 1 2
+_SafeAreaRegionsIgnoringLayout 9 16 8 
+_TransactionModifier 16 16 8 
+_AnimationModifier<Int> 16 16 8 args 1 1 2
+_RotationEffect 24 24 8 
+_ShadowEffect 32 32 8 
+Angle 8 8 8 
+_OpacityShapeStyle<Color> 12 16 8 args 1 1 2
+_HoverRegionModifier 16 16 8 
+_TaskModifier 17 24 8 
+AnyTransition 8 8 8 
+Namespace 8 8 8 
+AppStorage<Bool> 8 8 8 args 1 0 1
+SceneStorage<Bool> 56 56 8 args 1 0 1
+FocusedValue<Int> 10 16 8 args 1 0 1
+ScenePhase 1 1 1 
+ContentMode 1 1 1 
+AnyShape 8 8 8 
+ProposedViewSize 25 32 8 
+_PreferenceActionModifier<K> 16 16 8 args 1 2 3
+_PreferenceWritingModifier<K> 8 8 8 args 1 1 2
+Grid<Text> 80 80 8 args 1 1 2
+GridRow<Text> 48 48 8 args 1 1 2
+ID 8 8 8 
+Edge 1 1 1 
+Set 1 1 1 
+OpenURLAction 34 40 8 
+DismissAction 17 24 8 
+SceneStorage<String> 64 64 8 args 1 0 1
+SceneStorage<Double> 56 56 8 args 1 0 1
+FocusedObject<O> 16 16 8 args 1 1 2
+AnyGesture<Int> 8 8 8 args 1 0 1
+AnyLayout 8 8 8 
+AnyGradient 8 8 8 
+Anchor<CGRect> 8 8 8 args 1 0 1
+AnimatablePair<Double, CGFloat> 16 16 8 args 2 2 4
+ExclusiveGesture<TapGesture, TapGesture> 16 16 8 args 2 2 4
+SimultaneousGesture<TapGesture, TapGesture> 16 16 8 args 2 2 4
+SequenceGesture<TapGesture, TapGesture> 16 16 8 args 2 2 4
+GestureState<Int> 32 32 8 args 1 0 1
+GestureStateGesture<DragGesture, Int> 104 104 8 args 2 1 3
+GestureMask 4 4 4 
+TapGesture 8 8 8 
+DragGesture 50 56 8 
+LongPressGesture 16 16 8 
+OffsetShape<Circle> 16 16 8 args 1 1 2
+RotatedShape<Circle> 24 24 8 args 1 1 2
+ScaledShape<Circle> 32 32 8 args 1 1 2
+TransformedShape<Circle> 48 48 8 args 1 1 2
+StrokeShapeView<Circle, Color, EmptyView> 72 72 8 args 3 3 6
+StrokeBorderShapeView<Circle, Color, EmptyView> 80 80 8 args 3 3 6
+ViewThatFits<Text> 40 40 8 args 1 1 2
+AngularGradient 40 40 8 
+RadialGradient 40 40 8 
+EllipticalGradient 40 40 8 
+BackgroundStyle 0 1 1 
+ForegroundStyle 0 1 1 
+BlendMode 1 1 1 
+Ellipse 0 1 1 
+Rectangle 0 1 1 
+EmptyAnimatableData 0 1 1 
+EmptyModifier 0 1 1 
+HorizontalEdge 1 1 1 
+VerticalEdge 1 1 1 
+Set 1 1 1 
+Axis 1 1 1 
+HoverPhase 17 24 8 
+HStackLayout 17 24 8 
+VStackLayout 17 24 8 
+ZStackLayout 16 16 8 
+GridLayout 41 48 8 
+MatchedGeometryProperties 4 4 4 
+ProjectionTransform 72 72 8 
+RectangleCornerRadii 32 32 8 
+SafeAreaRegions 8 8 8 
+ScrollTransitionPhase 1 1 1 
+TextAlignment 1 1 1 
+VerticalAlignment 8 8 8 
+TransitionPhase 1 1 1 
+UnevenRoundedRectangle 33 40 8 
+GraphicsContext 8 8 8 
+Resolved 16 16 4 
+ContainerRelativeShape 0 1 1 
+ImagePaint 48 48 8 
+AppStorage<Int> 8 8 8 args 1 0 1
+ScaledMetric<CGFloat> 41 48 8 args 1 1 2
+LimitedAvailabilityConfiguration 8 8 8 
+PlaceholderTextShapeStyle 0 1 1 
+SeparatorShapeStyle 0 1 1 
+TintShapeStyle 0 1 1 
+SelectionShapeStyle 0 1 1 
+_AllowsHitTestingModifier 1 1 1 
+_BlendModeEffect 1 1 1 
+_BlurEffect 9 16 8 
+_BrightnessEffect 8 8 8 
+_ColorInvertEffect 0 1 1 
+_ColorMultiplyEffect 8 8 8 
+_CompositingGroupEffect 0 1 1 
+_ContrastEffect 8 8 8 
+_GrayscaleEffect 8 8 8 
+_HueRotationEffect 8 8 8 
+_LuminanceToAlphaEffect 0 1 1 
+_SaturationEffect 8 8 8 
+_PositionLayout 16 16 8 
+_ProjectionEffect 72 72 8 
+_TransformEffect 48 48 8 
+_SafeAreaIgnoringLayout 1 1 1 
+_HStackLayout 17 24 8 
+_VStackLayout 17 24 8 
+_ZStackLayout 16 16 8 
+_HiddenModifier 0 1 1 
+_MaskEffect<Color> 8 8 8 args 1 1 2
+_MaskAlignmentEffect<Color> 24 24 8 args 1 1 2
+_MatchedGeometryEffect<Int> 41 48 8 args 1 1 2
+_SizedShape<Circle> 16 16 8 args 1 1 2
+_TrimmedShape<Circle> 16 16 8 args 1 1 2
+_InsettableBackgroundShapeModifier<Color, Circle> 10 16 8 args 2 2 4
+_BackgroundShapeModifier<Color, Circle> 10 16 8 args 2 2 4
+_OverlayShapeModifier<Color, Circle> 10 16 8 args 2 2 4
+_OverlayStyleModifier<Color> 9 16 8 args 1 1 2
+_ContainerShapeModifier<Circle> 0 1 1 args 1 1 2
+_ForegroundColorModifier 8 8 8 
+_GeometryGroupEffect 0 1 1 
+ModifiedContent<Text, _TagTraitWritingModifier<Int>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _TagTraitWritingModifier<Int>
+      tag:
+        Int
+      includeOptional:
+        Bool
+IDView<Text, Int>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  id:
+    Int
+ModifiedContent<Text, _FixedSizeLayout>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _FixedSizeLayout
+      horizontal:
+        Bool
+      vertical:
+        Bool
+ModifiedContent<Text, _AppearanceActionModifier>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _AppearanceActionModifier
+      appear:
+        Optional<() -> ()>
+      disappear:
+        Optional<() -> ()>
+ModifiedContent<Text, _ValueActionModifier<Int>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _ValueActionModifier<Int>
+      value:
+        Int
+      action:
+        (Int) -> ()
+ModifiedContent<ModifiedContent<Text, _ValueActionModifier2<Int>>, _AppearanceActionModifier>
+  content:
+    ModifiedContent<Text, _ValueActionModifier2<Int>>
+      content:
+        Text
+      modifier:
+        _ValueActionModifier2<Int>
+  modifier:
+    _AppearanceActionModifier
+      appear:
+        Optional<() -> ()>
+      disappear:
+        Optional<() -> ()>
+Text
+  storage:
+    Storage
+      anyTextStorage:
+        LocalizedTextStorage
+  modifiers:
+    Array<Modifier>
+      -:
+        Modifier
+ModifiedContent<Text, _ContentShapeModifier<Rectangle>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _ContentShapeModifier<Rectangle>
+      shape:
+        Rectangle
+      eoFill:
+        Bool
+ModifiedContent<Text, _HoverRegionModifier>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _HoverRegionModifier
+      callback:
+        (Bool) -> ()
+ModifiedContent<Text, _AspectRatioLayout>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _AspectRatioLayout
+      aspectRatio:
+        Optional<CGFloat>
+      contentMode:
+        ContentMode
+ModifiedContent<Text, _ShadowEffect>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _ShadowEffect
+      color:
+        Color
+      radius:
+        CGFloat
+      offset:
+        CGSize
+ModifiedContent<Text, _RotationEffect>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _RotationEffect
+      angle:
+        Angle
+      anchor:
+        UnitPoint
+StrokeShapeView<Circle, Color, EmptyView>
+  view:
+    ModifiedContent<_ShapeView<_StrokedShape<Circle>, Color>, _BackgroundModifier<EmptyView>>
+      content:
+        _ShapeView<_StrokedShape<Circle>, Color>
+      modifier:
+        _BackgroundModifier<EmptyView>
+ModifiedContent<Text, _SafeAreaRegionsIgnoringLayout>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _SafeAreaRegionsIgnoringLayout
+      regions:
+        SafeAreaRegions
+      edges:
+        Set
+SubscriptionView<Publisher, Text>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  publisher:
+    Publisher
+      center:
+        NSNotificationCenter
+      name:
+        NSNotificationName
+      object:
+        Optional<AnyObject>
+  action:
+    (Notification) -> ()
+ModifiedContent<Text, _AnimationModifier<Int>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _AnimationModifier<Int>
+      animation:
+        Optional<Animation>
+      value:
+        Int
+ModifiedContent<Text, _TaskModifier2>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _TaskModifier2
+      action:
+        @isolated(any) () async -> ()
+      priority:
+        TaskPriority
+      name:
+        Optional<String>
+      taskExecutor:
+        Optional<TaskExecutor>
+ModifiedContent<Text, _TraitWritingModifier<ListRowInsetsTraitKey>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _TraitWritingModifier<ListRowInsetsTraitKey>
+      value:
+        Optional<EdgeInsets>
+ModifiedContent<Text, _TraitWritingModifier<TransitionTraitKey>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _TraitWritingModifier<TransitionTraitKey>
+      value:
+        AnyTransition
+ModifiedContent<Text, _EnvironmentKeyTransformModifier<Bool>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _EnvironmentKeyTransformModifier<Bool>
+      keyPath:
+        WritableKeyPath<EnvironmentValues, Bool>
+      transform:
+        (inout Bool) -> ()
+ModifiedContent<Text, TapGestureModifier>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    TapGestureModifier
+      count:
+        Int
+      action:
+        () -> ()
+ModifiedContent<Text, _EnvironmentKeyWritingModifier<Optional<Int>>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _EnvironmentKeyWritingModifier<Optional<Int>>
+      keyPath:
+        WritableKeyPath<EnvironmentValues, Optional<Int>>
+      value:
+        Optional<Int>
+ModifiedContent<Text, _HiddenModifier>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _HiddenModifier
+ModifiedContent<Text, _TraitWritingModifier<ZIndexTraitKey>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _TraitWritingModifier<ZIndexTraitKey>
+      value:
+        Double
+ModifiedContent<Text, _PositionLayout>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _PositionLayout
+      position:
+        CGPoint
+Color
+  provider:
+    ColorBox<OpacityColor>
+      base:
+        OpacityColor
+ModifiedContent<Text, _BackgroundStyleModifier<Color>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _BackgroundStyleModifier<Color>
+      style:
+        Color
+      ignoresSafeAreaEdges:
+        Set
+ModifiedContent<Text, _BackgroundStyleModifier<Color>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _BackgroundStyleModifier<Color>
+      style:
+        Color
+      ignoresSafeAreaEdges:
+        Set
+ModifiedContent<Text, _OverlayModifier<Text>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _OverlayModifier<Text>
+      overlay:
+        Text
+      alignment:
+        Alignment
+ModifiedContent<Text, _EnvironmentKeyWritingModifier<TextAlignment>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _EnvironmentKeyWritingModifier<TextAlignment>
+      keyPath:
+        WritableKeyPath<EnvironmentValues, TextAlignment>
+      value:
+        TextAlignment
+ModifiedContent<Text, LabelsHiddenModifier>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    LabelsHiddenModifier
+ModifiedContent<Text, _AllowsHitTestingModifier>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _AllowsHitTestingModifier
+      allowsHitTesting:
+        Bool
+ModifiedContent<Text, _BlurEffect>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _BlurEffect
+      radius:
+        CGFloat
+      isOpaque:
+        Bool
+ModifiedContent<Text, _MaskEffect<Circle>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _MaskEffect<Circle>
+      mask:
+        Circle
+ModifiedContent<ModifiedContent<Text, TransactionalPreferenceTransformModifier<NavigationTitleKey>>, _PreferenceTransformModifier<ToolbarKey>>
+  content:
+    ModifiedContent<Text, TransactionalPreferenceTransformModifier<NavigationTitleKey>>
+      content:
+        Text
+      modifier:
+        TransactionalPreferenceTransformModifier<NavigationTitleKey>
+  modifier:
+    _PreferenceTransformModifier<ToolbarKey>
+      transform:
+        (inout ToolbarStorage) -> ()
+ModifiedContent<Text, AddGestureModifier<TapGesture, DefaultGestureCombiner>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    AddGestureModifier<TapGesture, DefaultGestureCombiner>
+      gesture:
+        TapGesture
+      name:
+        Optional<String>
+      gestureMask:
+        GestureMask
+ModifiedContent<Text, _TraitWritingModifier<LayoutPriorityTraitKey>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _TraitWritingModifier<LayoutPriorityTraitKey>
+      value:
+        Double
+EquatableView<Text>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+ModifiedContent<Text, _TransactionModifier>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    _TransactionModifier
+      transform:
+        (inout Transaction) -> ()
+_TaskModifier
+  action:
+    @Sendable () async -> ()
+  priority:
+    TaskPriority
+      rawValue:
+        UInt8
+_TaskValueModifier<Int>
+  action:
+    @Sendable () async -> ()
+  priority:
+    TaskPriority
+      rawValue:
+        UInt8
+  value:
+    Int
+_TaskValueModifier<Int> 32 32 8 args 1 1 2
+SceneStorage<Bool>
+  _key:
+    String
+  _domain:
+    Optional<String>
+  _value:
+    Bool
+  _location:
+    Optional<AnyLocation<Bool>>
+  _transformBox:
+    TransformBox<PropertyListTransform<Bool>>
+      transform:
+        PropertyListTransform<Bool>
+SceneStorage<String>
+  _key:
+    String
+  _domain:
+    Optional<String>
+  _value:
+    String
+  _location:
+    Optional<AnyLocation<String>>
+  _transformBox:
+    TransformBox<PropertyListTransform<String>>
+      transform:
+        PropertyListTransform<String>
+GridRow<Text>
+  alignment:
+    Optional<VerticalAlignment>
+      some:
+        VerticalAlignment
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+FocusedObject<O>
+  _store:
+    Optional<O>
+  _seed:
+    Int
+AppStorage<Bool>
+  location:
+    UserDefaultLocation<Bool>
+      key:
+        String
+      transform:
+        BoolTransform.Type
+      defaultValue:
+        Bool
+      customStore:
+        Optional<NSUserDefaults>
+      base:
+        Optional<UserDefaultLocation<Bool>>
+      observableObjectPublisher:
+        Optional<ObservableObjectPublisher>
+      cachedValue:
+        Optional<Bool>
+      defaultStore:
+        NSUserDefaults
+      observer:
+        Optional<UserDefaultObserver>
+      wasRead:
+        Bool
+      changeSignal:
+        Optional<WeakAttribute<()>>
+ModifiedContent<Text, FocusedValueModifier<Optional<O>>>
+  content:
+    Text
+      storage:
+        Storage
+      modifiers:
+        Array<Modifier>
+  modifier:
+    FocusedValueModifier<Optional<O>>
+      keyPath:
+        WritableKeyPath<FocusedValues, Optional<O>>
+      value:
+        Optional<Optional<O>>
+      isSceneValue:
+        Bool

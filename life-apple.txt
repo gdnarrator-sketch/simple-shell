@@ -1,0 +1,6 @@
+delegate started
+task ran
+saved 0 5
+window Life (900.0, 450.0) tools 7
+menus ["life1:11", "File:5", "Edit:15", "View:0", "Things:3", "Window:8", "Help:2"]
+done

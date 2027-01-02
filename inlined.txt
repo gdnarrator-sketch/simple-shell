@@ -1,0 +1,241 @@
+  37 func 
+   1 func _backdropEffect some
+   1 func _colorMonochrome some
+   1 func _delay some
+   2 func _detached some
+   1 func _force
+   1 func _identified some
+   1 func _listLinkedGroup some
+   1 func _onBindingChange some
+   1 func _trait some
+   1 func _untagged some
+   1 func _updateEnvironment
+   1 func accentColor some
+   1 func accessibilityIgnoresInvertColors some
+   2 func alignmentGuide some
+   1 func allowsHitTesting some
+   1 func allowsTightening some
+   1 func anchorPreference some
+   4 func animation some
+   4 func approximates
+   2 func aspectRatio some
+   8 func background some
+   2 func backgroundPreferenceValue some
+   1 func backgroundStyle some
+   1 func badgeProminence some
+   2 func blendMode some
+   1 func blur some
+   1 func border some
+   1 func brightness some
+   1 func buttonBorderShape some
+   4 func clamp
+   3 func clamped
+   1 func clipped some
+   1 func clipShape some
+   1 func colorInvert some
+   1 func colorMultiply some
+   1 func colorScheme some
+   1 func combining
+   1 func compositingGroup some
+   2 func concat
+   1 func concatenating
+   2 func containerShape some
+   1 func contains
+   2 func contentShape some
+   1 func contrast some
+   1 func controlSize some
+   1 func coordinateSpace some
+   1 func cornerRadius some
+   1 func defaultWheelPickerItemHeight some
+   1 func degrees
+   1 func deleteDisabled some
+   1 func disabled some
+   1 func dot
+   1 func edgesIgnoringSafeArea some
+   1 func environment some
+   1 func environmentObject some
+   1 func equatable
+   1 func exclusively
+   2 func fill some
+   1 func finalizeLayoutDirection
+   1 func fixedSize some
+   1 func flipsForRightToLeftLayoutDirection some
+   1 func flushNullToZero
+   2 func focusedObject some
+   2 func focusedSceneObject some
+   1 func font some
+   1 func foregroundColor some
+   3 func foregroundStyle some
+   3 func frame some
+   1 func grayscale some
+   1 func gridCellAnchor some
+   1 func gridCellColumns some
+   1 func gridCellUnsizedAxes some
+   1 func gridColumnAlignment some
+   1 func hasIntersection
+   1 func hidden some
+   1 func hueRotation some
+   1 func id some
+   1 func ignoredByLayout
+   1 func ignoresSafeArea some
+   1 func imageScale some
+   1 func increasedBy
+  10 func inset
+   8 func inset some
+   1 func isIdentical
+   1 func itemProvider some
+   1 func layoutDirectionBehavior some
+   1 func layoutPriority some
+   1 func layoutValue some
+   1 func lineLimit some
+   1 func lineSpacing some
+   2 func listItemTint some
+   1 func listRowBackground some
+   1 func listRowInsets some
+   1 func listRowPlatterColor some
+   1 func listRowSpacing some
+   2 func listSectionSpacing some
+   1 func luminanceToAlpha some
+   2 func mask some
+   1 func matchedGeometryEffect some
+   1 func menuIndicator some
+   1 func minimumScaleFactor some
+   2 func modifier
+   1 func moveDisabled some
+   1 func multilineTextAlignment some
+   1 func negate
+   5 func offset
+   2 func offset some
+   3 func offsetBy
+   1 func onAppear some
+   2 func onChange some
+   1 func onDelete some
+   1 func onDisappear some
+   1 func onHover some
+   1 func onMove some
+   1 func onPreferenceChange some
+   1 func onReceive some
+   2 func opacity some
+   4 func overlay some
+   2 func overlayPreferenceValue some
+   3 func padding some
+   2 func position some
+   2 func preference some
+   1 func preferredColorScheme some
+   1 func previewContext some
+   1 func previewDevice some
+   1 func previewDisplayName some
+   1 func previewLayout some
+   1 func projectionEffect some
+   1 func properties
+   1 func radians
+   1 func replacingUnspecifiedDimensions
+   1 func rotation
+   1 func rotation3DEffect some
+   1 func rotationEffect some
+   8 func round
+   1 func roundCoordinatesToNearestOrUp
+   8 func rounded
+   1 func roundedCoordinatesToNearestOrUp
+   2 func roundedToNearestOrUp
+   2 func roundToNearestOrUp
+   2 func safeAreaInset some
+   1 func saturation some
+   4 func scale
+   4 func scaled
+   5 func scaledBy
+   1 func scaledToFill some
+   1 func scaledToFit some
+   3 func scaleEffect some
+   1 func sequenced
+   1 func setValue
+   2 func shadow some
+   1 func simultaneously
+   2 func size some
+   4 func stroke some
+   4 func strokeBorder some
+   1 func symbolRenderingMode some
+   1 func textCase some
+   1 func textContentType some
+   2 func tint some
+   1 func touchBarItemPresence some
+   1 func touchBarItemPrincipal some
+   2 func transaction some
+   1 func transform
+   1 func transformAnchorPreference some
+   1 func transformEffect some
+   1 func transformEnvironment some
+   2 func transformPreference some
+   1 func transition some
+   1 func trim some
+   1 func truncationMode some
+   1 func typeSelectEquivalent some
+   1 func updateTarget
+   1 func updating
+   1 func zIndex some
+ 224 init 
+   1 var 
+   2 var _identifiedView
+   1 var center
+   1 var clear
+   1 var color
+   1 var colorBurn
+   1 var colorDodge
+   1 var copy
+   1 var darken
+   1 var data
+  44 var defaultValue
+   1 var degrees
+   1 var destinationAtop
+   1 var destinationIn
+   1 var destinationOut
+   1 var destinationOver
+   1 var difference
+   1 var disablesGroup
+   1 var dithersResult
+   1 var exclusion
+   2 var flushingNaNs
+   2 var flushingNegatives
+   1 var hardLight
+   1 var hasZero
+   1 var hue
+   1 var infinity
+   1 var inverse
+   1 var invertsAlpha
+   1 var isAffine
+   2 var isEmpty
+   3 var isFinite
+   1 var isIdentity
+   2 var isNaN
+   2 var isNegative
+   1 var isNonEmpty
+   1 var lighten
+   2 var linearColor
+   1 var luminosity
+   1 var magnitude
+   2 var magnitudeSquared
+   1 var maxXY
+   1 var minXY
+   1 var mirror
+   1 var multiply
+   1 var normal
+   1 var opaque
+   1 var optionalWrappedValue
+   1 var otherAxis
+   1 var overlay
+   1 var perpendicularEdges
+   1 var plusDarker
+   1 var plusLighter
+   1 var saturation
+   1 var screen
+   1 var shadowAbove
+   1 var shadowOnly
+   1 var softLight
+   1 var sourceAtop
+   1 var sourceIn
+   1 var sourceOut
+   5 var wrappedValue
+   1 var x
+   1 var xor
+   1 var y
+   3 var zero

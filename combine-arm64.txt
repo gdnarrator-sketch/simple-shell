@@ -1,0 +1,73 @@
+ocb/OpenCombine/Publishers/Result.Publisher.swift:275:32: warning: generic parameter 'Failure' shadows generic parameter from outer scope with the same name; this is an error in the Swift 6 language mode
+273 | extension Result.Publisher where Failure == Never {
+274 | 
+275 |     public func setFailureType<Failure: Error>(
+    |                                `- warning: generic parameter 'Failure' shadows generic parameter from outer scope with the same name; this is an error in the Swift 6 language mode
+276 |         to failureType: Failure.Type
+277 |     ) -> Result<Output, Failure>.Publisher {
+
+ocb/OpenCombine/Publishers/Publishers.Sequence.swift:46:55: warning: generic parameter 'Elements' shadows generic parameter from outer scope with the same name; this is an error in the Swift 6 language mode
+ 12 |     /// When the publisher exhausts the elements in the sequence, the next request
+ 13 |     /// causes the publisher to finish.
+ 14 |     public struct Sequence<Elements: Swift.Sequence, Failure: Error>: Publisher {
+    |                            `- note: 'Elements' previously declared here
+ 15 | 
+ 16 |         public typealias Output = Elements.Element
+    :
+ 44 | extension Publishers.Sequence {
+ 45 | 
+ 46 |     private final class Inner<Downstream: Subscriber, Elements: Sequence, Failure>
+    |                                                       `- warning: generic parameter 'Elements' shadows generic parameter from outer scope with the same name; this is an error in the Swift 6 language mode
+ 47 |         : Subscription,
+ 48 |           CustomStringConvertible,
+
+ocb/OpenCombine/Publishers/Publishers.Sequence.swift:46:75: warning: generic parameter 'Failure' shadows generic parameter from outer scope with the same name; this is an error in the Swift 6 language mode
+ 12 |     /// When the publisher exhausts the elements in the sequence, the next request
+ 13 |     /// causes the publisher to finish.
+ 14 |     public struct Sequence<Elements: Swift.Sequence, Failure: Error>: Publisher {
+    |                                                      `- note: 'Failure' previously declared here
+ 15 | 
+ 16 |         public typealias Output = Elements.Element
+    :
+ 44 | extension Publishers.Sequence {
+ 45 | 
+ 46 |     private final class Inner<Downstream: Subscriber, Elements: Sequence, Failure>
+    |                                                                           `- warning: generic parameter 'Failure' shadows generic parameter from outer scope with the same name; this is an error in the Swift 6 language mode
+ 47 |         : Subscription,
+ 48 |           CustomStringConvertible,
+ocb/OpenCombine/Publishers/Result.Publisher.swift:275:32: warning: generic parameter 'Failure' shadows generic parameter from outer scope with the same name; this is an error in the Swift 6 language mode
+273 | extension Result.Publisher where Failure == Never {
+274 | 
+275 |     public func setFailureType<Failure: Error>(
+    |                                `- warning: generic parameter 'Failure' shadows generic parameter from outer scope with the same name; this is an error in the Swift 6 language mode
+276 |         to failureType: Failure.Type
+277 |     ) -> Result<Output, Failure>.Publisher {
+ocb/OpenCombine/Publishers/Publishers.Sequence.swift:46:55: warning: generic parameter 'Elements' shadows generic parameter from outer scope with the same name; this is an error in the Swift 6 language mode
+ 12 |     /// When the publisher exhausts the elements in the sequence, the next request
+ 13 |     /// causes the publisher to finish.
+ 14 |     public struct Sequence<Elements: Swift.Sequence, Failure: Error>: Publisher {
+    |                            `- note: 'Elements' previously declared here
+ 15 | 
+ 16 |         public typealias Output = Elements.Element
+    :
+ 44 | extension Publishers.Sequence {
+ 45 | 
+ 46 |     private final class Inner<Downstream: Subscriber, Elements: Sequence, Failure>
+    |                                                       `- warning: generic parameter 'Elements' shadows generic parameter from outer scope with the same name; this is an error in the Swift 6 language mode
+ 47 |         : Subscription,
+ 48 |           CustomStringConvertible,
+
+ocb/OpenCombine/Publishers/Publishers.Sequence.swift:46:75: warning: generic parameter 'Failure' shadows generic parameter from outer scope with the same name; this is an error in the Swift 6 language mode
+ 12 |     /// When the publisher exhausts the elements in the sequence, the next request
+ 13 |     /// causes the publisher to finish.
+ 14 |     public struct Sequence<Elements: Swift.Sequence, Failure: Error>: Publisher {
+    |                                                      `- note: 'Failure' previously declared here
+ 15 | 
+ 16 |         public typealias Output = Elements.Element
+    :
+ 44 | extension Publishers.Sequence {
+ 45 | 
+ 46 |     private final class Inner<Downstream: Subscriber, Elements: Sequence, Failure>
+    |                                                                           `- warning: generic parameter 'Failure' shadows generic parameter from outer scope with the same name; this is an error in the Swift 6 language mode
+ 47 |         : Subscription,
+ 48 |           CustomStringConvertible,

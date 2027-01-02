@@ -1,0 +1,512 @@
+environmentObject | ModifiedContent<Text, _EnvironmentKeyWritingModifier<Optional<O>>> | 48
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<O>>; value: Optional<O>
+environment | ModifiedContent<Text, _EnvironmentKeyWritingModifier<Optional<Int>>> | 49
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<Int>>; value: Optional<Int>
+transformEnvironment | ModifiedContent<Text, _EnvironmentKeyTransformModifier<Optional<Int>>> | 56
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<Int>>; transform: (inout Optional<Int>) -> ()
+tag | ModifiedContent<Text, _TagTraitWritingModifier<Int>> | 41
+   tag: Int; includeOptional: Bool
+tag? | ModifiedContent<Text, _TagTraitWritingModifier<Int>> | 41
+   tag: Int; includeOptional: Bool
+id | IDView<Text, Int> | 40
+   content: Text; id: Int
+fixedSize | ModifiedContent<Text, _FixedSizeLayout> | 34
+   horizontal: Bool; vertical: Bool
+fixedSize2 | ModifiedContent<Text, _FixedSizeLayout> | 34
+   horizontal: Bool; vertical: Bool
+frame | ModifiedContent<Text, _FrameLayout> | 80
+   width: Optional<CGFloat>; height: Optional<CGFloat>; alignment: Alignment
+frame2 | ModifiedContent<Text, _FlexFrameLayout> | 144
+   minWidth: Optional<CGFloat>; idealWidth: Optional<CGFloat>; maxWidth: Optional<CGFloat>; minHeight: Optional<CGFloat>; idealHeight: Optional<CGFloat>; maxHeight: Optional<CGFloat>; alignment: Alignment
+padding | ModifiedContent<Text, _PaddingLayout> | 73
+   edges: Set; insets: Optional<EdgeInsets>
+padding1 | ModifiedContent<Text, _PaddingLayout> | 73
+   edges: Set; insets: Optional<EdgeInsets>
+padding2 | ModifiedContent<Text, _PaddingLayout> | 73
+   edges: Set; insets: Optional<EdgeInsets>
+padding3 | ModifiedContent<Text, _PaddingLayout> | 73
+   edges: Set; insets: Optional<EdgeInsets>
+onAppear | ModifiedContent<Text, _AppearanceActionModifier> | 64
+   appear: Optional<() -> ()>; disappear: Optional<() -> ()>
+onDisappear | ModifiedContent<Text, _AppearanceActionModifier> | 64
+   appear: Optional<() -> ()>; disappear: Optional<() -> ()>
+onChange1 | ModifiedContent<Text, _ValueActionModifier<Int>> | 56
+   value: Int; action: (Int) -> ()
+onReceive | SubscriptionView<Publisher, Text> | 72
+   content: Text; publisher: Publisher; action: (Notification) -> ()
+foregroundStyle | ModifiedContent<Rectangle, _ForegroundStyleModifier<Color>> | 8
+   style: Color
+foregroundStyle2 | ModifiedContent<Rectangle, _ForegroundStyleModifier2<Color, Color>> | 16
+   primary: Color; secondary: Color
+foregroundColor | ModifiedContent<Rectangle, _EnvironmentKeyWritingModifier<Optional<Color>>> | 16
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<Color>>; value: Optional<Color>
+tint | ModifiedContent<Text, _EnvironmentKeyWritingModifier<Optional<Color>>> | 48
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<Color>>; value: Optional<Color>
+tintStyle | ModifiedContent<Text, _EnvironmentKeyWritingModifier<Optional<AnyShapeStyle>>> | 48
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<AnyShapeStyle>>; value: Optional<AnyShapeStyle>
+accentColor | ModifiedContent<Text, _EnvironmentKeyWritingModifier<Optional<Color>>> | 48
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<Color>>; value: Optional<Color>
+contentShape | ModifiedContent<Text, _ContentShapeModifier<Rectangle>> | 33
+   shape: Rectangle; eoFill: Bool
+onHover | ModifiedContent<Text, _HoverRegionModifier> | 48
+   callback: (Bool) -> ()
+aspectRatio | ModifiedContent<Text, _AspectRatioLayout> | 42
+   aspectRatio: Optional<CGFloat>; contentMode: ContentMode
+aspectRatio2 | ModifiedContent<Text, _AspectRatioLayout> | 42
+   aspectRatio: Optional<CGFloat>; contentMode: ContentMode
+scaledToFit | ModifiedContent<Text, _AspectRatioLayout> | 42
+   aspectRatio: Optional<CGFloat>; contentMode: ContentMode
+scaledToFill | ModifiedContent<Text, _AspectRatioLayout> | 42
+   aspectRatio: Optional<CGFloat>; contentMode: ContentMode
+shadow | ModifiedContent<Text, _ShadowEffect> | 64
+   color: Color; radius: CGFloat; offset: CGSize
+blur | ModifiedContent<Text, _BlurEffect> | 41
+   radius: CGFloat; isOpaque: Bool
+opacity | ModifiedContent<Text, _OpacityEffect> | 40
+   opacity: Double
+offset | ModifiedContent<Text, _OffsetEffect> | 48
+   offset: CGSize
+offset2 | ModifiedContent<Text, _OffsetEffect> | 48
+   offset: CGSize
+rotationEffect | ModifiedContent<Text, _RotationEffect> | 56
+   angle: Angle; anchor: UnitPoint
+rotation3D | ModifiedContent<Text, _Rotation3DEffect> | 96
+   angle: Angle; axis: (x: CGFloat, y: CGFloat, z: CGFloat); anchor: UnitPoint; anchorZ: CGFloat; perspective: CGFloat
+scaleEffect | ModifiedContent<Text, _ScaleEffect> | 64
+   scale: CGSize; anchor: UnitPoint
+scaleEffect2 | ModifiedContent<Text, _ScaleEffect> | 64
+   scale: CGSize; anchor: UnitPoint
+scaleEffect3 | ModifiedContent<Text, _ScaleEffect> | 64
+   scale: CGSize; anchor: UnitPoint
+brightness | ModifiedContent<Text, _BrightnessEffect> | 40
+   amount: Double
+contrast | ModifiedContent<Text, _ContrastEffect> | 40
+   amount: Double
+saturation | ModifiedContent<Text, _SaturationEffect> | 40
+   amount: Double
+grayscale | ModifiedContent<Text, _GrayscaleEffect> | 40
+   amount: Double
+hueRotation | ModifiedContent<Text, _HueRotationEffect> | 40
+   angle: Angle
+colorInvert | ModifiedContent<Text, _ColorInvertEffect> | 32
+   
+colorMultiply | ModifiedContent<Text, _ColorMultiplyEffect> | 40
+   color: Color
+blendMode | ModifiedContent<Text, _BlendModeEffect> | 33
+   blendMode: BlendMode
+compositingGroup | ModifiedContent<Text, _CompositingGroupEffect> | 32
+   
+drawingGroup | ModifiedContent<Text, _DrawingGroupEffect> | 45
+   rasterizationOptions: RasterizationOptions
+luminanceToAlpha | ModifiedContent<Text, _LuminanceToAlphaEffect> | 32
+   
+clipShape | ModifiedContent<Text, _ClipEffect<Circle>> | 34
+   shape: Circle; style: FillStyle
+clipped | ModifiedContent<Text, _ClipEffect<Rectangle>> | 34
+   shape: Rectangle; style: FillStyle
+cornerRadius | ModifiedContent<Text, _ClipEffect<RoundedRectangle>> | 51
+   shape: RoundedRectangle; style: FillStyle
+mask | ModifiedContent<Text, _MaskEffect<Circle>> | 32
+   mask: Circle
+mask2 | ModifiedContent<Text, _MaskAlignmentEffect<Circle>> | 48
+   alignment: Alignment; mask: Circle
+border | ModifiedContent<Text, _OverlayModifier<_ShapeView<_StrokedShape<_Inset>, Color>>> | 112
+   overlay: _ShapeView<_StrokedShape<_Inset>, Color>; alignment: Alignment
+ignoresSafeArea | ModifiedContent<Text, _SafeAreaRegionsIgnoringLayout> | 41
+   regions: SafeAreaRegions; edges: Set
+edgesIgnoringSafeArea | ModifiedContent<Text, _SafeAreaIgnoringLayout> | 33
+   edges: Set
+safeAreaInset | ModifiedContent<Text, _InsetViewModifier<Text>> | 96
+   content: Text; properties: (regions: SafeAreaRegions, spacing: Optional<CGFloat>, edge:
+safeAreaPadding | ModifiedContent<Text, SafeAreaPaddingModifier> | 113
+   edges: Set; insets: Optional<EdgeInsets>; _defaultPadding: Environment<EdgeInsets>
+animation | ModifiedContent<Text, _AnimationModifier<Int>> | 48
+   animation: Optional<Animation>; value: Int
+animation1 | _AnimationView<Text> | 40
+   content: Text; animation: Optional<Animation>
+transaction | ModifiedContent<Text, _TransactionModifier> | 48
+   transform: (inout Transaction) -> ()
+transition | ModifiedContent<Text, _TraitWritingModifier<TransitionTraitKey>> | 40
+   value: AnyTransition
+matchedGeometryEffect | ModifiedContent<Text, _MatchedGeometryEffect<Int>> | 73
+   id: Int; namespace: ID; args: (properties: MatchedGeometryProperties, anchor: UnitPoint, i
+geometryGroup | ModifiedContent<Text, _GeometryGroupEffect> | 32
+   
+task | ModifiedContent<Text, _TaskModifier2> | 88
+   action: @isolated(any) () async -> (); priority: TaskPriority; name: Optional<String>; taskExecutor: Optional<TaskExecutor>
+taskid | ModifiedContent<Text, _TaskValueModifier2<Int>> | 96
+   action: @isolated(any) () async -> (); priority: TaskPriority; id: Int; name: String; taskExecutor: Optional<TaskExecutor>
+disabled | ModifiedContent<Text, _EnvironmentKeyTransformModifier<Bool>> | 56
+   keyPath: WritableKeyPath<EnvironmentValues, Bool>; transform: (inout Bool) -> ()
+onTapGesture | ModifiedContent<Text, TapGestureModifier> | 56
+   count: Int; action: () -> ()
+onLongPressGesture | StaticIf<GestureContainerFeature, ModifiedContent<ModifiedContent<Text, AddGestureModifier<ModifierGesture<TruePreferenceWritingGestureModifier<IsCancellableGestureKey, Bool>, ModifierGesture<CallbacksGesture<PressableGestureCallbacks<Bool>>, LongPressGesture>>, DefaultGestureCombiner>>, AddGestureModifier<PrimitiveButtonGesture, GloballySimultaneousGestureCombiner>>, ModifiedContent<Text, AddGestureModifier<ModifierGesture<TruePreferenceWritingGestureModifier<IsCancellableGestureKey, Bool>, ModifierGesture<CallbacksGesture<PressableGestureCallbacks<Bool>>, LongPressGesture>>, DefaultGestureCombiner>>> | 284
+   trueBody: ModifiedContent<ModifiedContent<Text, AddGestureModifier<Mod; falseBody: ModifiedContent<Text, AddGestureModifier<ModifierGesture<Tru
+gesture | ModifiedContent<Text, AddGestureModifier<TapGesture, DefaultGestureCombiner>> | 60
+   gesture: TapGesture; name: Optional<String>; gestureMask: GestureMask
+simultaneousGesture | ModifiedContent<Text, AddGestureModifier<TapGesture, SimultaneousGestureCombiner>> | 60
+   gesture: TapGesture; name: Optional<String>; gestureMask: GestureMask
+highPriorityGesture | ModifiedContent<Text, AddGestureModifier<TapGesture, HighPriorityGestureCombiner>> | 60
+   gesture: TapGesture; name: Optional<String>; gestureMask: GestureMask
+hidden | ModifiedContent<Text, _HiddenModifier> | 32
+   
+zIndex | ModifiedContent<Text, _TraitWritingModifier<ZIndexTraitKey>> | 40
+   value: Double
+position | ModifiedContent<Text, _PositionLayout> | 48
+   position: CGPoint
+position2 | ModifiedContent<Text, _PositionLayout> | 48
+   position: CGPoint
+layoutPriority | ModifiedContent<Text, _TraitWritingModifier<LayoutPriorityTraitKey>> | 40
+   value: Double
+allowsHitTesting | ModifiedContent<Text, _AllowsHitTestingModifier> | 33
+   allowsHitTesting: Bool
+alignmentGuide | ModifiedContent<Text, _AlignmentWritingModifier> | 56
+   key: AlignmentKey; computeValue: @Sendable (ViewDimensions) -> CGFloat
+coordinateSpace | ModifiedContent<Text, _CoordinateSpaceModifier<String>> | 48
+   name: String
+containerRelativeFrame | ModifiedContent<Text, ContainerRelativeFrameModifier> | 72
+   axes: Set; alignment: Alignment; updateLength: Optional<(CGFloat, Axis) -> CGFloat>
+background1 | ModifiedContent<Text, _BackgroundModifier<Text>> | 80
+   background: Text; alignment: Alignment
+background2 | ModifiedContent<Text, _BackgroundStyleModifier<Color>> | 41
+   style: Color; ignoresSafeAreaEdges: Set
+background3 | ModifiedContent<Text, _BackgroundModifier<Text>> | 80
+   background: Text; alignment: Alignment
+background4 | ModifiedContent<Text, _InsettableBackgroundShapeModifier<Color, Circle>> | 42
+   style: Color; shape: Circle; fillStyle: FillStyle
+background5 | ModifiedContent<Text, _InsettableBackgroundShapeModifier<BackgroundStyle, Circle>> | 34
+   style: BackgroundStyle; shape: Circle; fillStyle: FillStyle
+background6 | ModifiedContent<Text, _BackgroundStyleModifier<Color>> | 41
+   style: Color; ignoresSafeAreaEdges: Set
+background7 | ModifiedContent<Text, _BackgroundShapeModifier<Color, Path>> | 75
+   style: Color; shape: Path; fillStyle: FillStyle
+background8 | ModifiedContent<Text, _BackgroundStyleModifier<BackgroundStyle>> | 33
+   style: BackgroundStyle; ignoresSafeAreaEdges: Set
+overlay1 | ModifiedContent<Text, _OverlayModifier<Text>> | 80
+   overlay: Text; alignment: Alignment
+overlay2 | ModifiedContent<Text, _OverlayStyleModifier<Color>> | 41
+   style: Color; ignoresSafeAreaEdges: Set
+overlay3 | ModifiedContent<Text, _OverlayModifier<Text>> | 80
+   overlay: Text; alignment: Alignment
+overlay4 | ModifiedContent<Text, _OverlayShapeModifier<Color, Circle>> | 42
+   style: Color; shape: Circle; fillStyle: FillStyle
+color.opacity | Color | 8
+   provider: ColorBox<OpacityColor>
+style.opacity | _OpacityShapeStyle<ForegroundStyle> | 4
+   style: ForegroundStyle; opacity: Float
+stroke1 | _StrokedShape<Circle> | 40
+   shape: Circle; style: StrokeStyle
+stroke2 | _StrokedShape<Circle> | 40
+   shape: Circle; style: StrokeStyle
+stroke3 | StrokeShapeView<Circle, Color, EmptyView> | 72
+   view: ModifiedContent<_ShapeView<_StrokedShape<Circle>, Color>, _B
+stroke4 | StrokeShapeView<Circle, Color, EmptyView> | 72
+   view: ModifiedContent<_ShapeView<_StrokedShape<Circle>, Color>, _B
+fill | _ShapeView<Circle, Color> | 10
+   shape: Circle; style: Color; fillStyle: FillStyle
+fill1 | _ShapeView<Circle, ForegroundStyle> | 2
+   shape: Circle; style: ForegroundStyle; fillStyle: FillStyle
+strokeBorder1 | StrokeBorderShapeView<Circle, Color, EmptyView> | 80
+   shape: Circle; view: ModifiedContent<_ShapeView<_StrokedShape<_Inset>, Color>, _B
+strokeBorder2 | StrokeBorderShapeView<Circle, ForegroundStyle, EmptyView> | 72
+   shape: Circle; view: ModifiedContent<_ShapeView<_StrokedShape<_Inset>, Foreground
+trim | _TrimmedShape<Circle> | 16
+   shape: Circle; startFraction: CGFloat; endFraction: CGFloat
+inset | _Inset | 8
+   amount: CGFloat
+rotation | RotatedShape<Circle> | 24
+   shape: Circle; angle: Angle; anchor: UnitPoint
+shape.offset | OffsetShape<Circle> | 16
+   shape: Circle; offset: CGSize
+shape.size | _SizedShape<Circle> | 16
+   shape: Circle; size: CGSize
+shape.scale | ScaledShape<Circle> | 32
+   shape: Circle; scale: CGSize; anchor: UnitPoint
+shape.transform | TransformedShape<Circle> | 48
+   shape: Circle; transform: CGAffineTransform
+rect.inset | _Inset | 8
+   amount: CGFloat
+rrect.inset | _Inset | 32
+   base: RoundedRectangle; amount: CGFloat
+capsule.inset | _Inset | 8
+   amount: CGFloat
+ellipse.inset | _Inset | 8
+   amount: CGFloat
+lineLimit | ModifiedContent<Text, _EnvironmentKeyWritingModifier<Optional<Int>>> | 49
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<Int>>; value: Optional<Int>
+lineSpacing | ModifiedContent<Text, _EnvironmentKeyWritingModifier<CGFloat>> | 48
+   keyPath: WritableKeyPath<EnvironmentValues, CGFloat>; value: CGFloat
+multiline | ModifiedContent<Text, _EnvironmentKeyWritingModifier<TextAlignment>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, TextAlignment>; value: TextAlignment
+truncationMode | ModifiedContent<Text, _EnvironmentKeyWritingModifier<TruncationMode>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, TruncationMode>; value: TruncationMode
+allowsTightening | ModifiedContent<Text, _EnvironmentKeyWritingModifier<Bool>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, Bool>; value: Bool
+minimumScaleFactor | ModifiedContent<Text, _EnvironmentKeyWritingModifier<CGFloat>> | 48
+   keyPath: WritableKeyPath<EnvironmentValues, CGFloat>; value: CGFloat
+textCase | ModifiedContent<Text, _EnvironmentKeyWritingModifier<Optional<Case>>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<Case>>; value: Optional<Case>
+font | ModifiedContent<Circle, _EnvironmentKeyWritingModifier<Optional<Font>>> | 16
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<Font>>; value: Optional<Font>
+fontWeight | ModifiedContent<Circle, _EnvironmentKeyTransformModifier<Array<AnyFontModifier>>> | 24
+   keyPath: WritableKeyPath<EnvironmentValues, Array<AnyFontModifier>>; transform: (inout Array<AnyFontModifier>) -> ()
+bold | ModifiedContent<Circle, _EnvironmentKeyTransformModifier<Array<AnyFontModifier>>> | 24
+   keyPath: WritableKeyPath<EnvironmentValues, Array<AnyFontModifier>>; transform: (inout Array<AnyFontModifier>) -> ()
+monospacedDigit | ModifiedContent<Circle, _EnvironmentKeyTransformModifier<Array<AnyFontModifier>>> | 24
+   keyPath: WritableKeyPath<EnvironmentValues, Array<AnyFontModifier>>; transform: (inout Array<AnyFontModifier>) -> ()
+imageScale | ModifiedContent<Text, _EnvironmentKeyWritingModifier<Scale>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, Scale>; value: Scale
+symbolRenderingMode | ModifiedContent<Circle, _EnvironmentKeyWritingModifier<Optional<SymbolRenderingMode>>> | 9
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<SymbolRenderingM; value: Optional<SymbolRenderingMode>
+flipsForRTL | ModifiedContent<Text, _FlipForRTLEffect> | 33
+   isEnabled: Bool
+controlSize | ModifiedContent<Text, _EnvironmentKeyWritingModifier<ControlSize>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, ControlSize>; value: ControlSize
+colorScheme | ModifiedContent<Text, _EnvironmentKeyWritingModifier<ColorScheme>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, ColorScheme>; value: ColorScheme
+preferredColorScheme | ModifiedContent<Text, _PreferenceWritingModifier<PreferredColorSchemeKey>> | 33
+   value: Optional<ColorScheme>
+disableAutocorrection | ModifiedContent<Text, _EnvironmentKeyWritingModifier<Optional<Bool>>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<Bool>>; value: Optional<Bool>
+headerProminence | ModifiedContent<ModifiedContent<Text, _EnvironmentKeyWritingModifier<Prominence>>, _TraitWritingModifier<HeaderProminenceKey>> | 42
+   value: Prominence
+labelsHidden | ModifiedContent<Text, LabelsHiddenModifier> | 32
+   
+textSelection | ModifiedContent<Text, TextSelectabilityModifier<EnabledTextSelectability>> | 32
+   
+redacted | ModifiedContent<Text, _EnvironmentKeyTransformModifier<RedactionReasons>> | 56
+   keyPath: WritableKeyPath<EnvironmentValues, RedactionReasons>; transform: (inout RedactionReasons) -> ()
+unredacted | ModifiedContent<Text, _EnvironmentKeyWritingModifier<RedactionReasons>> | 48
+   keyPath: WritableKeyPath<EnvironmentValues, RedactionReasons>; value: RedactionReasons
+privacySensitive | ModifiedContent<Text, PrivacyRedactionViewModifier> | 33
+   sensitive: Bool
+dynamicTypeSize | ModifiedContent<Text, _EnvironmentKeyWritingModifier<DynamicTypeSize>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, DynamicTypeSize>; value: DynamicTypeSize
+defaultAppStorage | ModifiedContent<Text, _EnvironmentKeyWritingModifier<NSUserDefaults>> | 48
+   keyPath: WritableKeyPath<EnvironmentValues, NSUserDefaults>; value: NSUserDefaults
+scrollIndicators | ModifiedContent<Text, TransformScrollStorageModifier<TransformScrollIndicators>> | 49
+   transform: TransformScrollIndicators
+menuOrder | ModifiedContent<Text, _EnvironmentKeyWritingModifier<MenuOrder>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, MenuOrder>; value: MenuOrder
+keyboardShortcut | ModifiedContent<ModifiedContent<ModifiedContent<Text, _EnvironmentKeyWritingModifier<Optional<KeyboardShortcut>>>, ViewInputFlagModifier<HasKeyboardShortcut>>, _TraitWritingModifier<KeyboardShortcutPickerOptionTraitKey>> | 97
+   value: Optional<KeyboardShortcut>
+help | HelpView<Text> | 64
+   content: Text; text: Text
+submitLabel | ModifiedContent<Text, _EnvironmentKeyWritingModifier<SubmitLabel>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, SubmitLabel>; value: SubmitLabel
+onSubmit | ModifiedContent<Text, OnSubmitModifier> | 73
+   allowed: SubmitTriggers; action: () -> (); _existingTrigger: Environment<Optional<TriggerSubmitAction>>
+preference | ModifiedContent<Text, _PreferenceWritingModifier<K>> | 40
+   value: Int
+transformPreference | ModifiedContent<Text, _PreferenceTransformModifier<K>> | 48
+   transform: (inout Int) -> ()
+onPreferenceChange | ModifiedContent<Text, _PreferenceActionModifier<K>> | 48
+   action: (Int) -> ()
+backgroundPreferenceValue | ModifiedContent<Text, _BackgroundPreferenceModifier<K, Text>> | 64
+   transform: (Int) -> Text; alignment: Alignment
+overlayPreferenceValue | ModifiedContent<Text, _OverlayPreferenceModifier<K, Text>> | 64
+   transform: (Int) -> Text; alignment: Alignment
+anchorPreference | ModifiedContent<Text, _AnchorWritingModifier<CGRect, K>> | 56
+   anchor: Source; transform: (Anchor<CGRect>) -> Int
+listRowInsets | ModifiedContent<Text, _TraitWritingModifier<ListRowInsetsTraitKey>> | 65
+   value: Optional<EdgeInsets>
+listRowBackground | ModifiedContent<Text, _TraitWritingModifier<ListRowBackgroundTraitKey>> | 40
+   value: Optional<AnyView>
+listRowSeparator | ModifiedContent<Text, TraitTransformerModifier<RowKey>> | 48
+   transform: (inout ListSeparatorConfiguration) -> ()
+listItemTint | ModifiedContent<Text, _TraitWritingModifier<ListItemTintTraitKey>> | 41
+   value: Optional<ListItemTint>
+tabItem | ModifiedContent<ModifiedContent<ModifiedContent<Text, PlatformItemTraitWriter<LabelPlatformItemsStrategy, ModifiedContent<ModifiedContent<ModifiedContent<Text, ViewInputFlagModifier<AccessibilityShowsLabelIcon>>, AccessibilityAttachmentModifier>, AccessibilityDetachedPropertyWriterModifier>, TraitKey>>, TabPlatformIdentified>, _ContainerValueWritingModifier<Optional<TabItemLabel_v0>>> | 104
+   keyPath: WritableKeyPath<ContainerValues, Optional<TabItemLabel_v0>>; value: Optional<TabItemLabel_v0>
+badge | BadgedView<Text> | 64
+   badgeLabel: Optional<BadgeLabel>; content: Text
+equatable | EquatableView<Text> | 32
+   content: Text
+focusable | ModifiedContent<Text, _FocusableModifier> | 96
+   isFocusable: Bool; configuration: FocusInteractions; onFocusChange: (Bool) -> ()
+focusedValue | ModifiedContent<Text, FocusedValueModifier<Optional<O>>> | 49
+   keyPath: WritableKeyPath<FocusedValues, Optional<O>>; value: Optional<Optional<O>>; isSceneValue: Bool
+onDeleteCommand | ModifiedContent<ModifiedContent<ModifiedContent<Text, OnCommandModifier>, OnCommandModifier>, OnCommandModifier> | 241
+   command: Selector; action: StandardCommandAction; _isFocused: FocusState<Bool>
+onExitCommand | ModifiedContent<Text, OnCommandModifier> | 97
+   command: Selector; action: StandardCommandAction; _isFocused: FocusState<Bool>
+onMoveCommand | ModifiedContent<ModifiedContent<ModifiedContent<ModifiedContent<Text, OnCommandModifier>, OnCommandModifier>, OnCommandModifier>, OnCommandModifier> | 313
+   command: Selector; action: StandardCommandAction; _isFocused: FocusState<Bool>
+onDrag | ModifiedContent<Text, DraggingModifier<ObjectIdentifier>> | 200
+   itemIDStorage: DraggedItemIDStorage<ObjectIdentifier>; isEnabled: Bool; onLiftEvent: Optional<(DragLiftEvent) -> ()>; onSessionBegan: Optional<() -> ()>; onSessionEnded: Optional<() -> ()>; onLocalSessionAnimationsCompleted: Optional<(Bool) -> ()>; localContext: Optional<Any>; dragConfiguration: Optional<DragConfiguration>; supplementaryConfiguration: Optional<SupplementaryConfiguration>; payload: AnyDragPayload
+onDrop | ModifiedContent<Text, DropModifier> | 256
+   delegate: FunctionalDropDelegate; isEnabled: Bool; contentTypes: Array<UTType>; draggingDestinationView: Optional<ModifiedContent<DraggingDestinationView, Accessibil
+onOpenURL | SceneBridgeReader<SubscriptionView<PassthroughSubject<Any, Never>, Text>> | 32
+   _sceneBridge: Environment<Optional<SceneBridge>>; handler: (SceneBridge) -> SubscriptionView<PassthroughSubject<Any, Ne
+handlesExternalEvents | ModifiedContent<Text, _PreferenceTransformModifier<ActivationConditionsPreferenceKey>> | 48
+   transform: (inout (preferring: Optional<Predicate<Pack{String}>>, allow
+onContinuousHover | ModifiedContent<Text, SpatialHoverRegionModifier> | 97
+   coordinateSpace: CoordinateSpace; callback: HoverCallback
+onCopyCommand | ModifiedContent<Text, OnCommandModifier> | 97
+   command: Selector; action: StandardCommandAction; _isFocused: FocusState<Bool>
+onPasteCommand | ModifiedContent<Text, OnCommandModifier> | 97
+   command: Selector; action: PasteCommandAction; _isFocused: FocusState<Bool>
+touchBar | ModifiedContent<Text, _TouchBarModifier<Text>> | 80
+   touchBar: TouchBar<Text>
+presentationDetents | ModifiedContent<Text, _PreferenceWritingModifier<InteractiveDismissDisabledKey>> | 33
+   value: Optional<Bool>
+alert1 | ModifiedContent<Text, AlertTransformModifier<Key>> | 48
+   transform: (inout Array<Presentation>, ViewIdentity, CGRect) -> ()
+alert2 | ModifiedContent<Text, AlertModifier<ModifiedContent<Button<Text>, ActionsModifier>, EmptyView>> | 329
+   presentedValue: Bool; isPresented: Binding<Bool>; title: Text; actions: ModifiedContent<Button<Text>, ActionsModifier>; message: EmptyView; auxiliaryContent: Optional<BoundInputsView>; representsError: Bool
+alert3 | ModifiedContent<Text, AlertModifier<ModifiedContent<Button<Text>, ActionsModifier>, Text>> | 361
+   presentedValue: Bool; isPresented: Binding<Bool>; title: Text; actions: ModifiedContent<Button<Text>, ActionsModifier>; message: Text; auxiliaryContent: Optional<BoundInputsView>; representsError: Bool
+alert4 | ModifiedContent<Text, AlertTransformModifier<Key>> | 48
+   transform: (inout Array<Presentation>, ViewIdentity, CGRect) -> ()
+confirmationDialog | ModifiedContent<Text, ConfirmationDialogModifier<ModifiedContent<Button<Text>, PrimitiveButtonStyleContainerModifier<PlatformItemListButtonStyle>>, EmptyView>> | 289
+   presentedValue: Bool; isPresented: Binding<Bool>; title: Text; titleVisibility: Visibility; actions: ModifiedContent<Button<Text>, PrimitiveButtonStyleContainerM; message: EmptyView
+sheet1 | ModifiedContent<Text, SheetPresentationModifier<Text, NullSheetAnchor<Key>>> | 91
+   _isPresented: Binding<Bool>; onDismiss: Optional<() -> ()>; sheetContent: () -> Text; placement: Placement; drawsBackground: Bool; anchorProvider: NullSheetAnchor<Key>; activeInspector: Optional<Bool>
+sheet2 | ModifiedContent<Text, ItemSheetPresentationModifier<S, Text, NullSheetAnchor<Key>>> | 98
+   _item: Binding<Optional<S>>; onDismiss: Optional<() -> ()>; sheetContent: (S) -> Text; placement: Placement; drawsBackground: Bool; anchorProvider: NullSheetAnchor<Key>
+popover | ModifiedContent<Text, PopoverPresentationModifier<PopoverConditionalStateProvider<Text>>> | 134
+   provider: PopoverConditionalStateProvider<Text>; attachmentAnchor: PopoverAttachmentAnchor; arrowEdges: Optional<Set>; isDetachable: Bool; keyType: PopoverPresentationKeyType; attachmentBehavior: PopoverAttachmentBehavior
+popover2 | ModifiedContent<Text, PopoverPresentationModifier<PopoverItemStateProvider<S, Text>>> | 102
+   provider: PopoverItemStateProvider<S, Text>; attachmentAnchor: PopoverAttachmentAnchor; arrowEdges: Optional<Set>; isDetachable: Bool; keyType: PopoverPresentationKeyType; attachmentBehavior: PopoverAttachmentBehavior
+toolbar1 | ModifiedContent<Text, ToolbarModifier<(), TupleToolbarContent<ToolbarItemGroup<Button<Text>>>>> | 272
+   id: Optional<String>; content: TupleToolbarContent<ToolbarItemGroup<Button<Text>>>; selection: Optional<Binding<Int>>
+toolbar2 | ModifiedContent<Text, ToolbarModifier<(), TupleToolbarContent<ToolbarItem<(), Text>>>> | 160
+   id: Optional<String>; content: TupleToolbarContent<ToolbarItem<(), Text>>; selection: Optional<Binding<Int>>
+searchable | ModifiedContent<Text, SearchModifier<TextField<EmptyView>>> | 392
+   placement: Role; prompt: Text; control: TextField<EmptyView>; _text: Binding<AttributedString>; _isPresented: StateOrBinding<Bool>; _state: State<SearchFieldState>
+navigationTitle | ModifiedContent<ModifiedContent<Text, TransactionalPreferenceTransformModifier<NavigationTitleKey>>, _PreferenceTransformModifier<ToolbarKey>> | 64
+   transform: (inout ToolbarStorage) -> ()
+navigationSubtitle | ModifiedContent<Text, _PreferenceWritingModifier<NavigationSubtitleKey>> | 64
+   value: Optional<Text>
+contextMenu | ModifiedContent<Text, ContextMenuModifier<ZStack<ModifiedContent<ModifiedContent<ModifiedContent<ModifiedContent<ModifiedContent<Button<Text>, SectionStyleModifier<DefaultSectionStyle>>, LabelStyleWritingModifier<DefaultLabelStyle>>, _EnvironmentKeyWritingModifier<Visibility>>, ViewInputFlagModifier<LabelVisibilityConfigured>>, StyleContextWriter<MenuStyleContext>>>>> | 241
+   menuView: ZStack<ModifiedContent<ModifiedContent<ModifiedContent<Modif; isPresented: Optional<Binding<Bool>>; _keyboardPresentationDisabled: Environment<Bool>
+fileImporter | ModifiedContent<Text, FileDialogConfiguration<Key, FileImportOperation>> | 544
+   _defaultDirectory: Environment<Optional<URL>>; _customizationID: Environment<Optional<String>>; _message: Environment<Optional<Text>>; _confirmationLabel: Environment<Optional<Text>>; _filenameLabel: Environment<Optional<Text>>; _urlEnabled: Environment<Optional<Predicate<Pack{URL}>>>; _importsUnresolvedAliases: Environment<Optional<Bool>>; _browserOptions: Environment<Optional<FileDialogBrowserOptions>>; preferenceKey: Key.Type; operation: Optional<FileImportOperation>
+fileMover | ModifiedContent<Text, _PreferenceWritingModifier<Key>> | 337
+   value: Optional<FileExportOperation>
+inspector | ModifiedContent<ModifiedContent<Text, InspectorModifier<Text>>, FocusedValueModifier<Optional<Binding<Bool>>>> | 114
+   keyPath: WritableKeyPath<FocusedValues, Optional<Binding<Bool>>>; value: Optional<Optional<Binding<Bool>>>; isSceneValue: Bool
+buttonStyle1 | ModifiedContent<Text, PrimitiveButtonStyleContainerModifier<PlainButtonStyle>> | 32
+   style: PlainButtonStyle
+buttonStyle2 | ModifiedContent<Text, PrimitiveButtonStyleContainerModifier<BorderedButtonStyle>> | 41
+   style: BorderedButtonStyle
+menuStyle | ModifiedContent<Text, MenuStyleModifier<ButtonMenuStyle>> | 32
+   style: ButtonMenuStyle
+listStyle | ModifiedContent<Text, ListStyleWriter<SidebarListStyle>> | 32
+   style: SidebarListStyle
+toggleStyle | ModifiedContent<Text, ToggleStyleModifier<SwitchToggleStyle>> | 88
+   style: SwitchToggleStyle
+pickerStyle | ModifiedContent<Text, PickerStyleWriter<SegmentedPickerStyle>> | 32
+   style: SegmentedPickerStyle
+textFieldStyle | ModifiedContent<Text, TextFieldStyleModifier<PlainTextFieldStyle>> | 32
+   style: PlainTextFieldStyle
+labelStyle | ModifiedContent<Text, LabelStyleWritingModifier<IconOnlyLabelStyle>> | 32
+   style: IconOnlyLabelStyle
+progressViewStyle | ModifiedContent<Text, ProgressViewStyleModifier<LinearProgressViewStyle>> | 72
+   style: LinearProgressViewStyle
+gaugeStyle | ModifiedContent<Text, GaugeStyleModifier<AccessoryCircularGaugeStyle>> | 32
+   style: AccessoryCircularGaugeStyle
+groupBoxStyle | ModifiedContent<Text, GroupBoxStyleModifier<DefaultGroupBoxStyle>> | 32
+   style: DefaultGroupBoxStyle
+datePickerStyle | ModifiedContent<Text, DatePickerStyleModifier<FieldDatePickerStyle>> | 33
+   style: FieldDatePickerStyle
+formStyle | ModifiedContent<Text, FormStyleWritingModifier<GroupedFormStyle>> | 32
+   style: GroupedFormStyle
+tabViewStyle | ModifiedContent<Text, _TabViewStyleWriter<DefaultTabViewStyle>> | 32
+   style: DefaultTabViewStyle
+tableStyle | ModifiedContent<Text, TableStyleModifier<InsetTableStyle>> | 33
+   style: InsetTableStyle
+navigationViewStyle | ModifiedContent<Text, NavigationViewStyleModifier<ColumnNavigationViewStyle>> | 33
+   style: ColumnNavigationViewStyle
+controlGroupStyle | ModifiedContent<Text, ControlGroupStyleModifier<NavigationControlGroupStyle>> | 32
+   style: NavigationControlGroupStyle
+disclosureGroupStyle | ModifiedContent<Text, DisclosureGroupStyleModifier<AutomaticDisclosureGroupStyle>> | 32
+   style: AutomaticDisclosureGroupStyle
+navigationSplitViewStyle | ModifiedContent<Text, NavigationSplitStyleModifier<BalancedNavigationSplitViewStyle>> | 32
+   style: BalancedNavigationSplitViewStyle
+presentedWindowStyle | ModifiedContent<Text, _EnvironmentKeyWritingModifier<AnyWindowStyle>> | 48
+   keyPath: WritableKeyPath<EnvironmentValues, AnyWindowStyle>; value: AnyWindowStyle
+presentedWindowToolbarStyle | ModifiedContent<Text, _EnvironmentKeyWritingModifier<AnyWindowToolbarStyle>> | 48
+   keyPath: WritableKeyPath<EnvironmentValues, AnyWindowToolbarStyle>; value: AnyWindowToolbarStyle
+trait | ModifiedContent<Text, _TraitWritingModifier<OTrait>> | 40
+   value: Int
+modifier | ModifiedContent<Text, EmptyModifier> | 32
+   
+modifier.concat | ModifiedContent<EmptyModifier, EmptyModifier> | 0
+   
+accessibilityLabel | ModifiedContent<ModifiedContent<Text, _PaddingLayout>, AccessibilityAttachmentModifier> | 96
+   storage: MutableBox<AccessibilityAttachment>; behavior: Optional<AccessibilityChildBehavior>
+accessibilityHidden | ModifiedContent<Text, AccessibilityAttachmentModifier> | 48
+   storage: MutableBox<AccessibilityAttachment>; behavior: Optional<AccessibilityChildBehavior>
+accessibilityElement | ModifiedContent<Text, AccessibilityContainerModifier> | 40
+   behavior: AccessibilityChildBehavior
+accessibilityAction | ModifiedContent<Text, AccessibilityAttachmentModifier> | 48
+   storage: MutableBox<AccessibilityAttachment>; behavior: Optional<AccessibilityChildBehavior>
+projectionEffect | ModifiedContent<Text, _ProjectionEffect> | 104
+   transform: ProjectionTransform
+transformEffect | ModifiedContent<Text, _TransformEffect> | 80
+   transform: CGAffineTransform
+transformEffect | ModifiedContent<Text, _TransformEffect> | 80
+   transform: CGAffineTransform
+sensoryFeedback | ModifiedContent<Text, FeedbackGenerator<Int>> | 120
+   feedbackRequestContext: FeedbackRequestContext; feedback: SensoryFeedback; trigger: Int; condition: Optional<(Int, Int) -> Bool>; _implementation: State<Optional<PlatformSensoryFeedback>>
+contentTransition | ModifiedContent<Text, _EnvironmentKeyWritingModifier<ContentTransition>> | 55
+   keyPath: WritableKeyPath<EnvironmentValues, ContentTransition>; value: ContentTransition
+symbolEffect | ModifiedContent<Text, _IndefiniteSymbolEffectModifier> | 82
+   config: SymbolEffectConfiguration; options: SymbolEffectOptions; isActive: Bool
+visualEffect | ModifiedContent<Text, VisualEffectModifier<EmptyVisualEffect>> | 48
+   effect: (EmptyVisualEffect, GeometryProxy) -> EmptyVisualEffect
+phaseAnimator | ModifiedContent<Text, CustomModifier<Text, PhaseAnimator<Int, PlaceholderContentView<Text>>>> | 112
+   result: PhaseAnimator<Int, PlaceholderContentView<Text>>
+onKeyPress | ModifiedContent<Text, KeyPressModifier> | 72
+   handler: Handler
+scrollPosition | ModifiedContent<Text, ScrollPositionBindingModifier> | 153
+   binding: Binding<ScrollPosition>; anchor: Optional<UnitPoint>
+scrollTargetLayout | ModifiedContent<Text, ScrollTargetModifier> | 33
+   role: Optional<Role>
+scrollTransition | ModifiedContent<Text, ScrollTransitionModifier<EmptyVisualEffect>> | 170
+   transition: @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> Empt; topLeading: ScrollTransitionConfiguration; bottomTrailing: ScrollTransitionConfiguration; axis: Optional<Axis>
+ForEach.onDelete | ModifiedContent<ForEach<Array<Int>, Int, Text>, _TraitWritingModifier<OnDeleteTraitKey>> | 64
+   value: Optional<(IndexSet) -> ()>
+ForEach.onMove | ModifiedContent<ForEach<Array<Int>, Int, Text>, _TraitWritingModifier<OnMoveTraitKey>> | 64
+   value: Optional<(IndexSet, Int) -> ()>
+Layout | Tree<_LayoutRoot<HStackLayout>, Text> | 56
+   root: _LayoutRoot<HStackLayout>; content: Text
+AnyLayout | Tree<_LayoutRoot<AnyLayout>, Text> | 40
+   root: _LayoutRoot<AnyLayout>; content: Text
+containerShape | ModifiedContent<Text, _ContainerShapeModifier<Circle>> | 32
+   shape: Circle
+deleteDisabled | ModifiedContent<Text, _TraitWritingModifier<IsDeleteDisabledTraitKey>> | 33
+   value: Bool
+moveDisabled | ModifiedContent<Text, _TraitWritingModifier<IsMoveDisabledTraitKey>> | 33
+   value: Bool
+gridCellColumns | ModifiedContent<Text, _GridCellSizeModifier> | 41
+   count: Int; axis: Axis
+gridColumnAlignment | ModifiedContent<Text, _GridAlignmentModifier> | 40
+   alignment: AlignmentKey
+gridCellAnchor | ModifiedContent<Text, _GridAnchorModifier> | 48
+   anchor: UnitPoint
+gridCellUnsizedAxes | ModifiedContent<Text, _GridUnsizedAxesModifier> | 33
+   axes: Set
+menuIndicator | ModifiedContent<Text, _EnvironmentKeyWritingModifier<Visibility>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, Visibility>; value: Visibility
+textContentType | ModifiedContent<Text, _EnvironmentKeyWritingModifier<Optional<String>>> | 56
+   keyPath: WritableKeyPath<EnvironmentValues, Optional<String>>; value: Optional<String>
+buttonBorderShape | ModifiedContent<Text, _EnvironmentKeyWritingModifier<ButtonBorderShape>> | 49
+   keyPath: WritableKeyPath<EnvironmentValues, ButtonBorderShape>; value: ButtonBorderShape
+backgroundStyle | ModifiedContent<Text, _EnvironmentBackgroundStyleModifier<Color>> | 40
+   style: Color
+badgeProminence | ModifiedContent<Text, _EnvironmentKeyWritingModifier<BadgeProminence>> | 41
+   keyPath: WritableKeyPath<EnvironmentValues, BadgeProminence>; value: BadgeProminence
+typeSelectEquivalent | ModifiedContent<Text, _TraitWritingModifier<TypeSelectEquivalentKey>> | 64
+   value: Optional<Text>
+focusedObject | ModifiedContent<Text, FocusedValueModifier<Optional<O>>> | 49
+   keyPath: WritableKeyPath<FocusedValues, Optional<O>>; value: Optional<Optional<O>>; isSceneValue: Bool
+layoutValue | ModifiedContent<Text, _TraitWritingModifier<_LayoutTrait<LV>>> | 40
+   value: Int
+foregroundStyle3 | ModifiedContent<Rectangle, _ForegroundStyleModifier3<Color, Color, Color>> | 24
+   primary: Color; secondary: Color; tertiary: Color
+animation2 | ModifiedContent<Rectangle, _TransactionModifier> | 16
+   transform: (inout Transaction) -> ()
+modifier.animation | _PushPopTransactionModifier<EmptyModifier> | 16
+   content: EmptyModifier; base: _TransactionModifier

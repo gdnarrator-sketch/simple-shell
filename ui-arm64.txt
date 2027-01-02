@@ -1,0 +1,108 @@
+sui/More.swift:295:1: warning: extension declares a conformance of imported type 'Never' to imported protocol 'Identifiable'; this will not behave correctly if the owners of 'Swift' introduce this conformance in the future
+293 | @resultBuilder public struct TableRowBuilder<Value> where Value: Identifiable { public static func buildExpression<Content>(_ content: Content) -> Content where Value == Content.TableRowValue, Content: TableRowContent { content }; public static func buildBlock<C>(_ content: C) -> C where Value == C.TableRowValue, C: TableRowContent { content } }
+294 | extension Never: TableRowContent { public typealias TableRowValue = Never; public typealias TableRowBody = Never; public var tableRowBody: Never { return fatalError() } }
+295 | extension Never: Identifiable { public var id: Never { fatalError() } }
+    | |- warning: extension declares a conformance of imported type 'Never' to imported protocol 'Identifiable'; this will not behave correctly if the owners of 'Swift' introduce this conformance in the future
+    | `- note: add '@retroactive' to silence this warning
+296 | public struct TableRow<Value>: TableRowContent where Value: Identifiable { let v: Value; public init(_ value: Value) { v = value }; public typealias TableRowValue = Value; public typealias TableRowBody = Never; public var tableRowBody: Never { return fatalError() }; public static func _makeRows(content: _GraphValue<Self>, inputs: _TableRowInputs) -> _TableRowOutputs { .init(rows: [(AnyHashable(content.value.v.id), content.value.v)]) } }
+297 | public struct TableForEachContent<Data>: TableRowContent where Data: RandomAccessCollection, Data.Element: Identifiable { let d: Data; public typealias TableRowValue = Data.Element; public typealias TableRowBody = Never; public var tableRowBody: Never { return fatalError() }; public static func _makeRows(content: _GraphValue<Self>, inputs: _TableRowInputs) -> _TableRowOutputs { .init(rows: content.value.d.map { (AnyHashable($0.id), $0) }) } }
+
+sui/More.swift:304:42: warning: conformance of 'Never' to protocol 'SortComparator' was already stated in the protocol's module 'Foundation'
+302 | @available(macOS 12, *) extension TableColumnContent { public static func _makeContent(content: _GraphValue<Self>, inputs: _TableColumnInputs) -> _TableColumnOutputs { TableColumnBody._makeContent(content: _GraphValue(content.value.tableColumnBody), inputs: inputs) }; public static func _tableColumnCount(inputs: _TableColumnInputs) -> Int? { nil } }
+303 | @available(macOS 12, *) extension Never: TableColumnContent { public typealias TableColumnSortComparator = Never; public typealias TableColumnBody = Never; public var tableColumnBody: Never { return fatalError() } }
+304 | @available(macOS 12, *) extension Never: SortComparator { public typealias Compared = Never; public var order: SortOrder { get { fatalError() } set {} }; public func compare(_ lhs: Never, _ rhs: Never) -> ComparisonResult {} }
+    |                                          |                                 |                            |                                                             `- note: instance method 'compare' will not be used to satisfy the conformance to 'SortComparator'
+    |                                          |                                 |                            `- note: property 'order' will not be used to satisfy the conformance to 'SortComparator'
+    |                                          |                                 `- note: type alias 'Compared' will not be used to satisfy the conformance to 'SortComparator'
+    |                                          `- warning: conformance of 'Never' to protocol 'SortComparator' was already stated in the protocol's module 'Foundation'
+305 | @available(macOS 12, *) @resultBuilder public struct TableColumnBuilder<RowValue, Sort> where RowValue: Identifiable, Sort: SortComparator {
+306 |     public static func buildExpression<Content>(_ column: Content) -> Content where RowValue == Content.TableRowValue, Content: TableColumnContent { column }
+
+Foundation.Never:2:11: note: 'Never' declares conformance to protocol 'SortComparator' here
+1 | @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
+2 | extension Never : SortComparator {
+  |           `- note: 'Never' declares conformance to protocol 'SortComparator' here
+3 |     public typealias Compared = Never
+4 |     public func compare(_ lhs: Never, _ rhs: Never) -> ComparisonResult
+
+sui/Wide.swift:364:32: warning: when calling this function in Swift 4 or later, you must pass a '()' tuple; did you mean for the input type to be '()'?
+362 | extension Gesture where Body == Never { public var body: Never { fatalError() } }
+363 | public struct TapGesture: Gesture, Felt { public typealias Value = Void; public typealias Body = Never; public var count: Int; public init(count: Int = 1) { self.count = count }
+364 |     func feeler(_ c: @escaping (Void) -> Void, _ e: @escaping (Void) -> Void) -> Feeler { let f = Feeler(); var n = 0, at = CGPoint.zero; f.down = { p, k, _ in n = k; at = p }; f.up = { p in if n == self.count && hypot(p.x - at.x, p.y - at.y) < 8 { e(()) } }; return f } }
+    |                                `- warning: when calling this function in Swift 4 or later, you must pass a '()' tuple; did you mean for the input type to be '()'?
+365 | public struct SpatialTapGesture: Gesture, Felt { public struct Value: Equatable { public var location: CGPoint }; public typealias Body = Never; public var count: Int; @_disfavoredOverload public init(count: Int = 1, coordinateSpace: CoordinateSpace = .local) { self.count = count }
+366 |     func feeler(_ c: @escaping (Value) -> Void, _ e: @escaping (Value) -> Void) -> Feeler { let f = Feeler(); var n = 0, at = CGPoint.zero; f.down = { p, k, _ in n = k; at = p }; f.up = { p in if n == self.count && hypot(p.x - at.x, p.y - at.y) < 8 { e(Value(location: p)) } }; return f } }
+
+sui/Wide.swift:364:63: warning: when calling this function in Swift 4 or later, you must pass a '()' tuple; did you mean for the input type to be '()'?
+362 | extension Gesture where Body == Never { public var body: Never { fatalError() } }
+363 | public struct TapGesture: Gesture, Felt { public typealias Value = Void; public typealias Body = Never; public var count: Int; public init(count: Int = 1) { self.count = count }
+364 |     func feeler(_ c: @escaping (Void) -> Void, _ e: @escaping (Void) -> Void) -> Feeler { let f = Feeler(); var n = 0, at = CGPoint.zero; f.down = { p, k, _ in n = k; at = p }; f.up = { p in if n == self.count && hypot(p.x - at.x, p.y - at.y) < 8 { e(()) } }; return f } }
+    |                                                               `- warning: when calling this function in Swift 4 or later, you must pass a '()' tuple; did you mean for the input type to be '()'?
+365 | public struct SpatialTapGesture: Gesture, Felt { public struct Value: Equatable { public var location: CGPoint }; public typealias Body = Never; public var count: Int; @_disfavoredOverload public init(count: Int = 1, coordinateSpace: CoordinateSpace = .local) { self.count = count }
+366 |     func feeler(_ c: @escaping (Value) -> Void, _ e: @escaping (Value) -> Void) -> Feeler { let f = Feeler(); var n = 0, at = CGPoint.zero; f.down = { p, k, _ in n = k; at = p }; f.up = { p in if n == self.count && hypot(p.x - at.x, p.y - at.y) < 8 { e(Value(location: p)) } }; return f } }
+sui/Life.swift:196:171: warning: use '#selector' instead of explicitly constructing a 'Selector'
+194 |     public var body: Never { fatalError() }
+195 |     public static func _makeCommands(content: _GraphValue<Self>, inputs: _CommandsInputs) -> _CommandsOutputs { let v = content.value, l = build(v.c, inputs.cx.down("items")); return .init(l: [OneCommand(how: .menu, at: v.name.made(nil).string) { l }]) } }
+196 | public struct SidebarCommands: Commands { public init() {}; public var body: some Commands { CommandGroup(before: .toolbar) { Button("Toggle Sidebar") { NSApp.sendAction(Selector(("toggleSidebar:")), to: nil, from: nil) }.keyboardShortcut("s", modifiers: [.control, .command]) } } }
+    |                                                                                                                                                                           `- warning: use '#selector' instead of explicitly constructing a 'Selector'
+197 | public struct ToolbarCommands: Commands { public init() {}; public var body: some Commands { EmptyCommands() } }
+198 | public struct TextEditingCommands: Commands { public init() {}; public var body: some Commands { EmptyCommands() } }
+sui/More.swift:295:1: warning: extension declares a conformance of imported type 'Never' to imported protocol 'Identifiable'; this will not behave correctly if the owners of 'Swift' introduce this conformance in the future
+293 | @resultBuilder public struct TableRowBuilder<Value> where Value: Identifiable { public static func buildExpression<Content>(_ content: Content) -> Content where Value == Content.TableRowValue, Content: TableRowContent { content }; public static func buildBlock<C>(_ content: C) -> C where Value == C.TableRowValue, C: TableRowContent { content } }
+294 | extension Never: TableRowContent { public typealias TableRowValue = Never; public typealias TableRowBody = Never; public var tableRowBody: Never { return fatalError() } }
+295 | extension Never: Identifiable { public var id: Never { fatalError() } }
+    | |- warning: extension declares a conformance of imported type 'Never' to imported protocol 'Identifiable'; this will not behave correctly if the owners of 'Swift' introduce this conformance in the future
+    | `- note: add '@retroactive' to silence this warning
+296 | public struct TableRow<Value>: TableRowContent where Value: Identifiable { let v: Value; public init(_ value: Value) { v = value }; public typealias TableRowValue = Value; public typealias TableRowBody = Never; public var tableRowBody: Never { return fatalError() }; public static func _makeRows(content: _GraphValue<Self>, inputs: _TableRowInputs) -> _TableRowOutputs { .init(rows: [(AnyHashable(content.value.v.id), content.value.v)]) } }
+297 | public struct TableForEachContent<Data>: TableRowContent where Data: RandomAccessCollection, Data.Element: Identifiable { let d: Data; public typealias TableRowValue = Data.Element; public typealias TableRowBody = Never; public var tableRowBody: Never { return fatalError() }; public static func _makeRows(content: _GraphValue<Self>, inputs: _TableRowInputs) -> _TableRowOutputs { .init(rows: content.value.d.map { (AnyHashable($0.id), $0) }) } }
+
+sui/More.swift:304:42: warning: conformance of 'Never' to protocol 'SortComparator' was already stated in the protocol's module 'Foundation'
+302 | @available(macOS 12, *) extension TableColumnContent { public static func _makeContent(content: _GraphValue<Self>, inputs: _TableColumnInputs) -> _TableColumnOutputs { TableColumnBody._makeContent(content: _GraphValue(content.value.tableColumnBody), inputs: inputs) }; public static func _tableColumnCount(inputs: _TableColumnInputs) -> Int? { nil } }
+303 | @available(macOS 12, *) extension Never: TableColumnContent { public typealias TableColumnSortComparator = Never; public typealias TableColumnBody = Never; public var tableColumnBody: Never { return fatalError() } }
+304 | @available(macOS 12, *) extension Never: SortComparator { public typealias Compared = Never; public var order: SortOrder { get { fatalError() } set {} }; public func compare(_ lhs: Never, _ rhs: Never) -> ComparisonResult {} }
+    |                                          |                                 |                            |                                                             `- note: instance method 'compare' will not be used to satisfy the conformance to 'SortComparator'
+    |                                          |                                 |                            `- note: property 'order' will not be used to satisfy the conformance to 'SortComparator'
+    |                                          |                                 `- note: type alias 'Compared' will not be used to satisfy the conformance to 'SortComparator'
+    |                                          `- warning: conformance of 'Never' to protocol 'SortComparator' was already stated in the protocol's module 'Foundation'
+305 | @available(macOS 12, *) @resultBuilder public struct TableColumnBuilder<RowValue, Sort> where RowValue: Identifiable, Sort: SortComparator {
+306 |     public static func buildExpression<Content>(_ column: Content) -> Content where RowValue == Content.TableRowValue, Content: TableColumnContent { column }
+
+Foundation.Never:2:11: note: 'Never' declares conformance to protocol 'SortComparator' here
+1 | @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
+2 | extension Never : SortComparator {
+  |           `- note: 'Never' declares conformance to protocol 'SortComparator' here
+3 |     public typealias Compared = Never
+4 |     public func compare(_ lhs: Never, _ rhs: Never) -> ComparisonResult
+sui/Wide.swift:364:32: warning: when calling this function in Swift 4 or later, you must pass a '()' tuple; did you mean for the input type to be '()'?
+362 | extension Gesture where Body == Never { public var body: Never { fatalError() } }
+363 | public struct TapGesture: Gesture, Felt { public typealias Value = Void; public typealias Body = Never; public var count: Int; public init(count: Int = 1) { self.count = count }
+364 |     func feeler(_ c: @escaping (Void) -> Void, _ e: @escaping (Void) -> Void) -> Feeler { let f = Feeler(); var n = 0, at = CGPoint.zero; f.down = { p, k, _ in n = k; at = p }; f.up = { p in if n == self.count && hypot(p.x - at.x, p.y - at.y) < 8 { e(()) } }; return f } }
+    |                                `- warning: when calling this function in Swift 4 or later, you must pass a '()' tuple; did you mean for the input type to be '()'?
+365 | public struct SpatialTapGesture: Gesture, Felt { public struct Value: Equatable { public var location: CGPoint }; public typealias Body = Never; public var count: Int; @_disfavoredOverload public init(count: Int = 1, coordinateSpace: CoordinateSpace = .local) { self.count = count }
+366 |     func feeler(_ c: @escaping (Value) -> Void, _ e: @escaping (Value) -> Void) -> Feeler { let f = Feeler(); var n = 0, at = CGPoint.zero; f.down = { p, k, _ in n = k; at = p }; f.up = { p in if n == self.count && hypot(p.x - at.x, p.y - at.y) < 8 { e(Value(location: p)) } }; return f } }
+
+sui/Wide.swift:364:63: warning: when calling this function in Swift 4 or later, you must pass a '()' tuple; did you mean for the input type to be '()'?
+362 | extension Gesture where Body == Never { public var body: Never { fatalError() } }
+363 | public struct TapGesture: Gesture, Felt { public typealias Value = Void; public typealias Body = Never; public var count: Int; public init(count: Int = 1) { self.count = count }
+364 |     func feeler(_ c: @escaping (Void) -> Void, _ e: @escaping (Void) -> Void) -> Feeler { let f = Feeler(); var n = 0, at = CGPoint.zero; f.down = { p, k, _ in n = k; at = p }; f.up = { p in if n == self.count && hypot(p.x - at.x, p.y - at.y) < 8 { e(()) } }; return f } }
+    |                                                               `- warning: when calling this function in Swift 4 or later, you must pass a '()' tuple; did you mean for the input type to be '()'?
+365 | public struct SpatialTapGesture: Gesture, Felt { public struct Value: Equatable { public var location: CGPoint }; public typealias Body = Never; public var count: Int; @_disfavoredOverload public init(count: Int = 1, coordinateSpace: CoordinateSpace = .local) { self.count = count }
+366 |     func feeler(_ c: @escaping (Value) -> Void, _ e: @escaping (Value) -> Void) -> Feeler { let f = Feeler(); var n = 0, at = CGPoint.zero; f.down = { p, k, _ in n = k; at = p }; f.up = { p in if n == self.count && hypot(p.x - at.x, p.y - at.y) < 8 { e(Value(location: p)) } }; return f } }
+
+sui/Wide.swift:347:170: warning: capture of 'h' with non-Sendable type 'Host?' in a '@Sendable' closure [#SendableClosureCaptures]
+345 | @available(macOS 14, *) extension Bindable where Value: AnyObject, Value: Observation.Observable { public init(wrappedValue: Value) { self.init(_v: wrappedValue) }; public init(_ wrappedValue: Value) { self.init(_v: wrappedValue) }; public init(projectedValue: Bindable<Value>) { self = projectedValue } }
+346 | /// What is read while a page is made of an object that can be watched brings the page back when it changes.
+347 | func watching<T>(_ cx: Cx, _ f: () -> T) -> T { if #available(macOS 14, *) { let h = cx.host; return withObservationTracking(f) { [weak h] in DispatchQueue.main.async { h?.invalidate("observed") } } }; return f() }
+    |                                                                                                                                                                          `- warning: capture of 'h' with non-Sendable type 'Host?' in a '@Sendable' closure [#SendableClosureCaptures]
+348 | @available(macOS 14, *) extension View { public func environment<T>(_ object: T?) -> some View where T: AnyObject, T: Observation.Observable { modifier(_EnvironmentKeyWritingModifier<T?>(keyPath: \EnvironmentValues[ObjectOf<T>()], value: object)) } }
+349 | 
+
+sui/Core.swift:260:13: note: class 'Host' does not conform to the 'Sendable' protocol
+258 | // MARK: - the host: builds, lays out, builds again when something changes
+259 | 
+260 | final class Host {
+    |             `- note: class 'Host' does not conform to the 'Sendable' protocol
+261 |     weak var view: NSView?
+262 |     let root: () -> AnyView
+
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>

@@ -1,0 +1,192 @@
+swift-driver version: 1.148.6 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
+Target: arm64-apple-macosx26.0
+26.5
+arm64
+combine x86_64 0
+ui x86_64 0
+combine arm64 0
+ui arm64 0
+b/arm64/SwiftUI: replacing existing signature
+mod UniformTypeIdentifiers 0
+mod DeveloperToolsSupport 0
+mod Symbols 0
+mod Foundation 0
+aliases 620 of 1577 names; wanted 24844
+mod Foundation 0
+mod AppKit 0
+_$s6AppKiz9LevelLikeVSLAAMc 13NSWindowLevel
+_$s6AppKiz10WeightLikeVSLAAMc 12NSFontWeight
+_$s6AppKiz11UrgencyLikeVSLAAMc 16NSLayoutPriority
+aliases 54 of 301 names; wanted 5535
+mod AppKit 0
+mod IOKit 0
+mod QuartzCore 0
+mod ExtensionFoundation 0
+mod ExtensionKit 0
+mod CryptoKit 0
+mod CoreAudio 0
+mod Charts 0
+mod WidgetKit 0
+mod Network 0
+mod _QuickLook_SwiftUI 0
+mod os 0
+test 0
+b/arm64/SwiftUJ: replacing existing signature
+t/ours: replacing existing signature
+/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/install_name_tool: warning: changes being made to the file will invalidate the code signature in: b/arm64/SwiftUJ
+b/arm64/SwiftUJ: replacing existing signature
+t/ours: replacing existing signature
+apple 0
+build.sh: line 55:  6394 Abort trap: 6           ./$p p-$p > ../out/run-$p.txt 2>&1
+ours 134
+sz2: replacing existing signature
+build.sh: line 58:  6829 Abort trap: 6           ./sz2 > out/sizes-ours.txt 2>&1
+k2: replacing existing signature
+build.sh: line 65:  8028 Segmentation fault: 11  ./k2 > out/kinds-ours.txt 2>&1
+b/arm64:
+total 25104
+drwxr-xr-x  10 runner  wheel      320 Jan  2 14:06 .
+drwxr-xr-x   4 runner  wheel      128 Jan  2 14:02 ..
+drwxr-xr-x   6 runner  wheel      192 Jan  2 14:02 comb
+-rwxr-xr-x   1 runner  wheel  1989560 Jan  2 14:03 Combine
+-rwxr-xr-x   1 runner  wheel    71240 Jan  2 14:03 dts
+-rw-r--r--   1 runner  wheel     6000 Jan  2 14:02 help.o
+-rwxr-xr-x   1 runner  wheel  5316768 Jan  2 14:04 SwiftUI
+-rwxr-xr-x   1 runner  wheel  5316768 Jan  2 14:06 SwiftUJ
+-rwxr-xr-x   1 runner  wheel   138040 Jan  2 14:03 syl
+drwxr-xr-x  14 runner  wheel      448 Jan  2 14:03 ui
+
+b/x86_64:
+total 31464
+-rwxr-xr-x   1 runner  wheel    80704 Jan  2 14:05 _QuickLook_SwiftUI
+drwxr-xr-x  31 runner  wheel      992 Jan  2 14:05 .
+drwxr-xr-x   4 runner  wheel      128 Jan  2 14:02 ..
+-rwxr-xr-x   1 runner  wheel   208832 Jan  2 14:05 AppKit
+-rwxr-xr-x   1 runner  wheel   384272 Jan  2 14:05 Charts
+drwxr-xr-x   6 runner  wheel      192 Jan  2 14:00 comb
+-rwxr-xr-x   1 runner  wheel  1940328 Jan  2 14:01 Combine
+-rwxr-xr-x   1 runner  wheel    84656 Jan  2 14:05 CoreAudio
+-rwxr-xr-x   1 runner  wheel   131264 Jan  2 14:05 CryptoKit
+-rwxr-xr-x   1 runner  wheel    64560 Jan  2 14:04 DeveloperToolsSupport
+-rwxr-xr-x   1 runner  wheel    45896 Jan  2 14:01 dts
+-rwxr-xr-x   1 runner  wheel    87072 Jan  2 14:05 ExtensionFoundation
+-rwxr-xr-x   1 runner  wheel    66368 Jan  2 14:05 ExtensionKit
+-rwxr-xr-x   1 runner  wheel  1459984 Jan  2 14:05 Foundation
+-rw-r--r--   1 runner  wheel     6872 Jan  2 14:00 help.o
+-rwxr-xr-x   1 runner  wheel    57232 Jan  2 14:05 IOKit
+drwxr-xr-x  77 runner  wheel     2464 Jan  2 14:05 m
+-rwxr-xr-x   1 runner  wheel   102848 Jan  2 14:05 Network
+-rwxr-xr-x   1 runner  wheel    49184 Jan  2 14:05 os
+-rw-r--r--   1 runner  wheel    43401 Jan  2 14:05 OwnLog.abi.json
+-rw-r--r--   1 runner  wheel      412 Jan  2 14:05 OwnLog.swiftdoc
+-rw-r--r--   1 runner  wheel    28640 Jan  2 14:05 OwnLog.swiftmodule
+-rw-r--r--   1 runner  wheel     6428 Jan  2 14:05 OwnLog.swiftsourceinfo
+-rwxr-xr-x   1 runner  wheel    56592 Jan  2 14:05 QuartzCore
+-rwxr-xr-x   1 runner  wheel  5392688 Jan  2 14:04 SwiftUI
+-rwxr-xr-x   1 runner  wheel  5332744 Jan  2 14:04 SwiftUJ
+-rwxr-xr-x   1 runner  wheel   104040 Jan  2 14:01 syl
+-rwxr-xr-x   1 runner  wheel   123152 Jan  2 14:04 Symbols
+drwxr-xr-x  14 runner  wheel      448 Jan  2 14:01 ui
+-rwxr-xr-x   1 runner  wheel   124160 Jan  2 14:04 UniformTypeIdentifiers
+-rwxr-xr-x   1 runner  wheel    77408 Jan  2 14:05 WidgetKit
+
+out:
+total 28880
+-rwxr-xr-x   1 runner  wheel    80704 Jan  2 14:05 _QuickLook_SwiftUI.mod
+drwxr-xr-x  98 runner  wheel     3136 Jan  2 14:07 .
+drwxr-xr-x  33 runner  wheel     1056 Jan  2 14:07 ..
+-rw-r--r--   1 runner  wheel    44635 Jan  2 14:05 alias-ak.txt
+-rw-r--r--   1 runner  wheel   306723 Jan  2 14:04 alias.txt
+-rwxr-xr-x   1 runner  wheel   208832 Jan  2 14:05 AppKit.mod
+-rwxr-xr-x   1 runner  wheel   384272 Jan  2 14:05 Charts.mod
+-rw-r--r--   1 runner  wheel     5267 Jan  2 14:03 combine-arm64.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:04 combine-errors.txt
+-rw-r--r--   1 runner  wheel     5267 Jan  2 14:01 combine-x86_64.txt
+-rw-r--r--   1 runner  wheel   176148 Jan  2 14:04 Combine.exports.txt
+-rwxr-xr-x   1 runner  wheel  1940328 Jan  2 14:04 Combine.x86_64
+-rwxr-xr-x   1 runner  wheel    84656 Jan  2 14:05 CoreAudio.mod
+-rwxr-xr-x   1 runner  wheel   131264 Jan  2 14:05 CryptoKit.mod
+-rwxr-xr-x   1 runner  wheel    64560 Jan  2 14:04 DeveloperToolsSupport.mod
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:03 dts-arm64.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:01 dts-x86_64.txt
+-rwxr-xr-x   1 runner  wheel    87072 Jan  2 14:05 ExtensionFoundation.mod
+-rwxr-xr-x   1 runner  wheel    66368 Jan  2 14:05 ExtensionKit.mod
+-rwxr-xr-x   1 runner  wheel  1459984 Jan  2 14:05 Foundation.mod
+-rw-r--r--   1 runner  wheel    25050 Jan  2 14:05 frozen.txt
+-rw-r--r--   1 runner  wheel     5979 Jan  2 14:07 inlined.txt
+-rwxr-xr-x   1 runner  wheel    57232 Jan  2 14:05 IOKit.mod
+-rw-r--r--   1 runner  wheel    36747 Jan  2 14:07 kinds-apple.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:07 kinds-gone.txt
+-rw-r--r--   1 runner  wheel      112 Jan  2 14:07 kinds-missing.txt
+-rw-r--r--   1 runner  wheel     1313 Jan  2 14:07 kinds-ours.txt
+-rwxr-xr-x   1 runner  wheel   385832 Jan  2 14:07 kinds-ours.x86_64
+-rw-r--r--   1 runner  wheel    31161 Jan  2 14:07 kinds12-apple.txt
+-rw-r--r--   1 runner  wheel     4459 Jan  2 14:07 kinds12-gone.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:07 kinds3.txt
+-rw-r--r--   1 runner  wheel      160 Jan  2 14:06 life-apple.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:06 life-err.txt
+-rwxr-xr-x   1 runner  wheel   379584 Jan  2 14:06 life.x86_64
+-rw-r--r--   1 runner  wheel     1479 Jan  2 14:07 log.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 mod-_QuickLook_SwiftUI.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 mod-AppKit.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 mod-Charts.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 mod-CoreAudio.txt
+-rw-r--r--   1 runner  wheel     6700 Jan  2 14:05 mod-CryptoKit.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:04 mod-DeveloperToolsSupport.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 mod-ExtensionFoundation.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 mod-ExtensionKit.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:04 mod-Foundation.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 mod-IOKit.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 mod-Network.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 mod-os.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 mod-QuartzCore.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:04 mod-Symbols.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:04 mod-UniformTypeIdentifiers.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 mod-WidgetKit.txt
+-rwxr-xr-x   1 runner  wheel   102848 Jan  2 14:05 Network.mod
+-rwxr-xr-x   1 runner  wheel    49184 Jan  2 14:05 os.mod
+drwxr-xr-x  12 runner  wheel      384 Jan  2 14:06 p-apple
+drwxr-xr-x   2 runner  wheel       64 Jan  2 14:06 p-ours
+-rw-r--r--   1 runner  wheel       82 Jan  2 14:05 probe-apple-missing.txt
+-rw-r--r--   1 runner  wheel      259 Jan  2 14:05 probe-missing.txt
+-rwxr-xr-x   1 runner  wheel    80680 Jan  2 14:05 probe-ours.x86_64
+-rw-r--r--   1 runner  wheel    18789 Jan  2 14:05 probe.txt
+-rwxr-xr-x   1 runner  wheel    56592 Jan  2 14:05 QuartzCore.mod
+-rw-r--r--   1 runner  wheel      475 Jan  2 14:06 run-apple.txt
+-rw-r--r--   1 runner  wheel     1326 Jan  2 14:06 run-ours.txt
+-rw-r--r--   1 runner  wheel     1985 Jan  2 14:06 sizes-apple.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:06 sizes-err.txt
+-rw-r--r--   1 runner  wheel     1624 Jan  2 14:06 sizes-ours.txt
+-rwxr-xr-x   1 runner  wheel   205024 Jan  2 14:06 sizes.x86_64
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:06 sizes2-err.txt
+-rw-r--r--   1 runner  wheel   895866 Jan  2 14:04 SwiftUI.exports.txt
+-rwxr-xr-x   1 runner  wheel  5392688 Jan  2 14:04 SwiftUI.x86_64
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:03 syl-arm64.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:01 syl-x86_64.txt
+-rwxr-xr-x   1 runner  wheel   123152 Jan  2 14:04 Symbols.mod
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 test-err.txt
+-rwxr-xr-x   1 runner  wheel   347936 Jan  2 14:07 test.x86_64
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:05 test2-err.txt
+-rw-r--r--   1 runner  wheel    17847 Jan  2 14:04 ui-arm64.txt
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:04 ui-errors.txt
+-rw-r--r--   1 runner  wheel    17847 Jan  2 14:02 ui-x86_64.txt
+-rwxr-xr-x   1 runner  wheel   124160 Jan  2 14:04 UniformTypeIdentifiers.mod
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:07 wide-a.txt
+-rwxr-xr-x   1 runner  wheel   132216 Jan  2 14:07 wide-a.x86_64
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:07 wide-b.txt
+-rwxr-xr-x   1 runner  wheel   115824 Jan  2 14:07 wide-b.x86_64
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:07 wide-c.txt
+-rwxr-xr-x   1 runner  wheel   127744 Jan  2 14:07 wide-c.x86_64
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:07 wide-d.txt
+-rwxr-xr-x   1 runner  wheel   125520 Jan  2 14:07 wide-d.x86_64
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:07 wide-e.txt
+-rwxr-xr-x   1 runner  wheel   111512 Jan  2 14:07 wide-e.x86_64
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:07 wide-f.txt
+-rwxr-xr-x   1 runner  wheel   136392 Jan  2 14:07 wide-f.x86_64
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:07 wide-g.txt
+-rwxr-xr-x   1 runner  wheel    85376 Jan  2 14:07 wide-g.x86_64
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:07 wide-h.txt
+-rwxr-xr-x   1 runner  wheel   113264 Jan  2 14:07 wide-h.x86_64
+-rw-r--r--   1 runner  wheel        0 Jan  2 14:07 wide-i.txt
+-rwxr-xr-x   1 runner  wheel   195592 Jan  2 14:07 wide-i.x86_64
+-rwxr-xr-x   1 runner  wheel    77408 Jan  2 14:05 WidgetKit.mod

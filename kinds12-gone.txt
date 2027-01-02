@@ -1,0 +1,38 @@
+k("tintStyle", t.tint(Color.red.gradient))   // 'tint' is only available in macOS 13.0 or newer
+k("safeAreaPadding", t.safeAreaPadding(3))   // 'safeAreaPadding' is only available in macOS 14.0 or newer
+k("geometryGroup", t.geometryGroup())   // 'geometryGroup()' is only available in macOS 14.0 or newer
+k("containerRelativeFrame", t.containerRelativeFrame(.horizontal))   // 'containerRelativeFrame(_:alignment:)' is only available in macOS 14.0 or newer
+k("fontWeight", c.fontWeight(.bold))   // 'fontWeight' is only available in macOS 13.0 or newer
+k("bold", c.bold())   // 'bold' is only available in macOS 13.0 or newer
+k("scrollIndicators", t.scrollIndicators(.hidden))   // 'scrollIndicators(_:axes:)' is only available in macOS 13.0 or newer
+k("menuOrder", t.menuOrder(.fixed))   // 'menuOrder' is only available in macOS 13.0 or newer
+k("listRowSeparator", t.listRowSeparator(.hidden))   // 'listRowSeparator(_:edges:)' is only available in macOS 13.0 or newer
+k("focusedValue", t.focusedSceneObject(O()))   // 'focusedSceneObject' is only available in macOS 13.0 or newer
+k("onContinuousHover", t.onContinuousHover { _ in })   // 'onContinuousHover(coordinateSpace:perform:)' is only available in macOS 14.0 or newer
+k("inspector", t.inspector(isPresented: on) { t })   // 'inspector(isPresented:content:)' is only available in macOS 14.0 or newer
+k("menuStyle", t.menuStyle(.button))   // 'button' is only available in macOS 13.0 or newer
+k("gaugeStyle", t.gaugeStyle(.accessoryCircular))   // 'gaugeStyle' is only available in macOS 13.0 or newer
+k("formStyle", t.formStyle(.grouped))   // 'formStyle' is only available in macOS 13.0 or newer
+k("disclosureGroupStyle", t.disclosureGroupStyle(.automatic))   // 'disclosureGroupStyle' is only available in macOS 13.0 or newer
+k("navigationSplitViewStyle", t.navigationSplitViewStyle(.balanced))   // 'navigationSplitViewStyle' is only available in macOS 13.0 or newer
+k("sensoryFeedback", t.sensoryFeedback(.success, trigger: 1))   // 'sensoryFeedback(_:trigger:)' is only available in macOS 14.0 or newer
+k("contentTransition", t.contentTransition(.identity))   // 'contentTransition' is only available in macOS 13.0 or newer
+k("symbolEffect", t.symbolEffect(.pulse))   // 'symbolEffect(_:options:isActive:)' is only available in macOS 14.0 or newer
+k("visualEffect", t.visualEffect { a, _ in a })   // 'visualEffect' is only available in macOS 14.0 or newer
+k("phaseAnimator", t.phaseAnimator([1, 2]) { a, _ in a })   // 'phaseAnimator(_:content:animation:)' is only available in macOS 14.0 or newer
+k("onKeyPress", t.onKeyPress(.space) { .handled })   // 'onKeyPress(_:action:)' is only available in macOS 14.0 or newer
+k("scrollPosition", t.scrollPosition(id: .constant(1 as Int?)))   // 'scrollPosition(id:anchor:)' is only available in macOS 14.0 or newer
+k("scrollTargetLayout", t.scrollTargetLayout())   // 'scrollTargetLayout(isEnabled:)' is only available in macOS 14.0 or newer
+k("scrollTransition", t.scrollTransition { a, _ in a })   // 'scrollTransition(_:axis:transition:)' is only available in macOS 14.0 or newer
+k("Layout", HStackLayout() { t })   // 'HStackLayout' is only available in macOS 13.0 or newer
+k("AnyLayout", AnyLayout(HStackLayout()) { t })   // 'AnyLayout' is only available in macOS 13.0 or newer
+k("gridCellColumns", t.gridCellColumns(2))   // 'gridCellColumns' is only available in macOS 13.0 or newer
+k("gridColumnAlignment", t.gridColumnAlignment(.leading))   // 'gridColumnAlignment' is only available in macOS 13.0 or newer
+k("gridCellAnchor", t.gridCellAnchor(.center))   // 'gridCellAnchor' is only available in macOS 13.0 or newer
+k("gridCellUnsizedAxes", t.gridCellUnsizedAxes(.horizontal))   // 'gridCellUnsizedAxes' is only available in macOS 13.0 or newer
+k("buttonBorderShape", t.buttonBorderShape(.capsule))   // 'capsule' is only available in macOS 14.0 or newer
+k("backgroundStyle", t.backgroundStyle(Color.red))   // 'backgroundStyle' is only available in macOS 13.0 or newer
+k("badgeProminence", t.badgeProminence(.increased))   // 'badgeProminence' is only available in macOS 14.0 or newer
+k("typeSelectEquivalent", t.typeSelectEquivalent("x"))   // 'typeSelectEquivalent' is only available in macOS 13.0 or newer
+k("focusedObject", t.focusedObject(O()))   // 'focusedObject' is only available in macOS 13.0 or newer
+k("layoutValue", t.layoutValue(key: LV.self, value: 2))   // 'layoutValue(key:value:)' is only available in macOS 13.0 or newer

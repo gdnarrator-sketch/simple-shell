@@ -1,0 +1,94 @@
+text 31.0 16.0
+long 132.0 16.0
+large 58.0 31.0
+title 49.0 26.0
+title2 39.0 21.0
+title3 35.0 19.0
+headline 34.0 16.0
+subheadline 27.0 14.0
+callout 29.0 15.0
+caption 25.0 13.0
+caption2 26.0 13.0
+footnote 25.0 13.0
+sys20 45.0 24.0
+bold 34.0 16.0
+mono 38.0 15.0
+3 lines 8.0 48.0
+wrapped 200.0 48.0
+button 58.0 24.0
+toggle 39.0 17.0
+field 90.0 24.0
+picker 109.0 24.0
+segmented 128.0 24.0
+radio 82.0 39.0
+slider 100.0 16.0
+progress 100.0 20.0
+spinner 32.0 32.0
+divider 50.0 1.0
+link 18.0 16.0
+label 51.0 17.0
+plain button 34.0 16.0
+borderless 34.0 16.0
+small button 50.0 20.0
+mini button 41.0 13.0
+small toggle 34.0 15.0
+stepper 38.0 26.0
+secure 90.0 24.0
+group 41.0 26.0
+group label 41.0 43.0
+form 39.0 39.0
+list 100.0 100.0
+menu 71.0 24.0
+disclosure 47.0 24.0
+color 5.0 5.0
+padding 63.0 48.0
+image symbol 17.0 16.0
+gauge 100.0 41.0
+editor 100.0 50.0
+date 203.0 22.0
+color picker 66.0 24.0
+gap text text 0.0 8.0
+gap text button 9.0 8.0
+gap button text 5.0 8.0
+gap button button 8.0 8.0
+gap text image 9.0 8.0
+gap image text 5.0 8.0
+gap image image 8.0 8.0
+gap text toggle 8.0 8.0
+gap toggle toggle 5.0 8.0
+gap text field 9.0 8.0
+gap field field 8.0 8.0
+gap text shape 9.0 8.0
+gap shape shape 8.0 8.0
+gap shape text 5.0 8.0
+gap row row 9.0 8.0
+gap row text 5.0 8.0
+gap textrow text 0.0 8.0
+gap text divider 9.0 -1.0
+gap divider text 5.0 -1.0
+gap large large 2.0 8.0
+gap text large 2.0 8.0
+gap large text 0.0 8.0
+gap caption caption 2.0 8.0
+gap padded text 5.0 8.0
+gap text padded 9.0 8.0
+gap framed text 5.0 8.0
+gap picker picker 8.0 8.0
+gap text picker 9.0 8.0
+gap color color 8.0 8.0
+gap group group 8.0 8.0
+w12 spacer 300 300.0 32.0
+w12 spacer 200 200.0 48.0
+spacer w12 300 300.0 32.0
+w12 spacer0 300 300.0 32.0
+w5 spacer w5 300 300.0 32.0
+w5 w12 300 300.0 48.0
+w12 inf 300 300.0 48.0
+w12 divider 300 300.0 32.0
+img w5 spacer x 400 400.0 21.0
+w12 maxinf spacer 300.0 32.0
+vstack spacer 300.0 48.0
+v spacer 300.0 100.0
+spacer alone 8.0 10.0
+w12 priority 300.0 464.0
+two spacers 420.0 16.0

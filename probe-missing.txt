@@ -1,0 +1,3 @@
+p(LimitedAvailabilityConfiguration.self)   // cannot find 'LimitedAvailabilityConfiguration' in scope
+p(_ForegroundColorModifier.self)   // cannot find '_ForegroundColorModifier' in scope
+p(_ScrollClipEffect.self)   // cannot find '_ScrollClipEffect' in scope

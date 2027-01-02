@@ -1,0 +1,22 @@
+objc[6829]: Class _TtC7Combine25ObservableObjectPublisher is implemented in both /System/Library/Frameworks/Combine.framework/Versions/A/Combine (0x1f4588698) and /private/tmp/w/b/arm64/Combine (0x100d27cc0). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[6829]: Class _TtCC7Combine25ObservableObjectPublisherP33_40FA7804DFFDD9097A0F4AE4A57029327Conduit is implemented in both /System/Library/Frameworks/Combine.framework/Versions/A/Combine (0x1f458a228) and /private/tmp/w/b/arm64/Combine (0x100d27d70). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[6829]: Class _TtC7Combine14AnyCancellable is implemented in both /System/Library/Frameworks/Combine.framework/Versions/A/Combine (0x1f458ac08) and /private/tmp/w/b/arm64/Combine (0x100d29d50). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[6829]: Class _TtC7Combine9DebugHook is implemented in both /System/Library/Frameworks/Combine.framework/Versions/A/Combine (0x1f5206b68) and /private/tmp/w/b/arm64/Combine (0x100d2a030). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+text 31.0 16.0
+long 132.0 16.0
+large 58.0 30.0
+title 49.0 26.0
+title2 39.0 20.0
+title3 35.0 19.0
+headline 34.0 16.0
+subheadline 27.0 14.0
+callout 29.0 15.0
+caption 25.0 13.0
+caption2 26.0 13.0
+footnote 25.0 13.0
+sys20 45.0 24.0
+bold 34.0 16.0
+mono 37.0 14.0
+3 lines 8.0 48.0
+wrapped 200.0 48.0
+button 58.0 24.0

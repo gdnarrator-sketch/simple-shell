@@ -1,0 +1,21 @@
+made counter
+made fields
+made shapes
+made words
+made bars
+made lists
+made choice
+made measure
+made prefer
+made mixed
+counter (152.0, 56.0) (152.0, 56.0)
+fields (212.0, 141.0) (212.0, 141.0)
+shapes (270.0, 80.0) (270.0, 80.0)
+words (220.0, 207.0) (220.0, 207.0)
+bars (288.0, 64.0) (288.0, 64.0)
+lists (94.0, 158.0) (94.0, 158.0)
+choice (212.0, 88.0) (212.0, 88.0)
+measure (182.0, 82.0) (182.0, 82.0)
+prefer (108.0, 80.0) (108.0, 80.0)
+mixed (112.0, 129.0) (112.0, 129.0)
+done
