@@ -1,0 +1,72 @@
+
+> all.txt:60:  Downloaded addr2line v0.26.1
+> all.txt:61:  Downloaded castaway v0.2.4
+  all.txt:62:  Downloaded cranelift-native v0.131.3
+  all.txt:63:  Downloaded version_check v0.9.5
+  all.txt:64:  Downloaded windows-link v0.2.1
+  all.txt:65:  Downloaded anyhow v1.0.105
+> all.txt:166:  Downloaded image v0.25.10
+  all.txt:167:  Downloaded generic-array v0.14.7
+  all.txt:168:  Downloaded data-url v0.3.2
+  all.txt:169:  Downloaded digest v0.11.3
+  all.txt:170:  Downloaded thin-vec v0.2.21
+> all.txt:835:5 | #[derive(Default)] struct Way { kind: String, id: String, to: String, action: String, when: String }
+  all.txt:836:  |                           --- field in this struct                    ^^^^^^
+  all.txt:837:
+  all.txt:838:warning: function `height` is never used
+  all.txt:839:  --> ferry\src\strip.rs:11:15
+> all.txt:1002:   Compiling image v0.25.10
+  all.txt:1003:   Compiling windows v0.62.2
+  all.txt:1004:   Compiling scrypt v0.11.0
+  all.txt:1005:   Compiling tar v0.4.47
+  all.txt:1006:   Compiling heic-decoder v0.1.1
+> all.txt:1355:test cut::tests::free_lanes_give_way ... ok
+  all.txt:1356:test cut::tests::the_story_has_no_gaps ... ok
+  all.txt:1357:test cut::tests::what_moves_goes_on_after_a_cut ... ok
+  all.txt:1358:test design::tests::glass_bends_the_edge_and_leaves_the_middle ... ok
+  all.txt:1359:test design::tests::groups_fit_flows_line_up_and_files_come_back ... ok
+> all.txt:1378:image 220271104 disk 234918400 files 47: [("SF-Pro-Display-Black.otf", 5965840), ("SF-Pro-Display-BlackItalic.otf", 5846740), ("SF-Pro-Display-Bold.otf", 6434024), ("SF-Pro-Display-BoldItalic.otf", 6316036), ("SF-Pro-Display-Heavy.otf", 6417752), ("SF-Pro-Display-HeavyItalic.otf", 6296608), ("SF-Pro-Display-Light.otf", 6363136), ("SF-Pro-Display-LightItalic.otf", 6268760), ("SF-Pro-Display-Medium.otf", 6394972), ("SF-Pro-Display-MediumItalic.otf", 6263988), ("SF-Pro-Display-Regular.otf", 6222192), ("SF-Pro-Display-RegularItalic.otf", 6120788), ("SF-Pro-Display-Semibold.otf", 6454436), ("SF-Pro-Display-SemiboldItalic.otf", 6339304), ("SF-Pro-Display-Thin.otf", 6284652), ("SF-Pro-Display-ThinItalic.otf", 6185572), ("SF-Pro-Display-Ultralight.otf", 6268868), ("SF-Pro-Display-UltralightItalic.otf", 6173060), ("SF-Pro-Italic.ttf", 20347096), ("SF-Pro-Rounded-Black.otf", 6066160), ("SF-Pro-Rounded-Bold.otf", 6543244), ("SF-Pro-Rounded-Heavy.otf", 6541580), ("SF-Pro-Rounded-Light.otf", 6493756), ("SF-Pro-Rounded-Medium.otf", 6505676), ("SF-Pro-Rounded-Regular.otf", 6305460), ("SF-Pro-Rounded-Semibold.otf", 6567144), ("SF-Pro-Rounded-Thin.otf", 6409404), ("SF-Pro-Rounded-Ultralight.otf", 6394392), ("SF-Pro-Text-Black.otf", 5945052), ("SF-Pro-Text-BlackItalic.otf", 5878336), ("SF-Pro-Text-Bold.otf", 6404828), ("SF-Pro-Text-BoldItalic.otf", 6336444), ("SF-Pro-Text-Heavy.otf", 6389440), ("SF-Pro-Text-HeavyItalic.otf", 6321024), ("SF-Pro-Text-Light.otf", 6358608), ("SF-Pro-Text-LightItalic.otf", 6285928), ("SF-Pro-Text-Medium.otf", 6369708), ("SF-Pro-Text-MediumItalic.otf", 6282088), ("SF-Pro-Text-Regular.otf", 6216164), ("SF-Pro-Text-RegularItalic.otf", 6143504), ("SF-Pro-Text-Semibold.otf", 6430036), ("SF-Pro-Text-SemiboldItalic.otf", 6354392), ("SF-Pro-Text-Thin.otf", 6269064), ("SF-Pro-Text-ThinItalic.otf", 6199928), ("SF-Pro-Text-Ultralight.otf", 6258480), ("SF-Pro-Text-UltralightItalic.otf", 6181964), ("SF-Pro.ttf", 21575392)]
+> all.txt:1379:test dmg::tests::takes_fonts_out_of_an_image ... ok
+  all.txt:1380:test dmg::volume::tests::squeezed_files_come_out_whole ... ok
+  all.txt:1381:test docs::tests::every_page_exists_and_its_examples_work ... ok
+  all.txt:1382:test drive::tests::a_lost_folder_deletes_nothing ... ok
+  all.txt:1383:test drive::tests::a_new_pc_with_files_of_its_own_loses_none ... ok
+> all.txt:1513:test spaces::tests::a_window_can_be_sent_and_a_desktop_taken_away ... ok
+  all.txt:1514:test spaces::tests::an_app_can_have_its_desktop ... ok
+  all.txt:1515:test spaces::tests::windows_stay_with_their_desktop ... ok
+  all.txt:1516:test spare::tests::modules_are_read ... ok
+  all.txt:1517:test spare::tests::names_of_modules ... ok
+> all.txt:1602:test views::suite::shortcuts::tests::steps_are_added_moved_and_taken_away ... ok
+  all.txt:1603:test views::suite::sky::tests::a_report ... ok
+  all.txt:1604:test views::suite::tests::files_find_their_app ... ok
+  all.txt:1605:test views::suite::text::tests::colors ... ok
+  all.txt:1606:test views::suite::text::tests::opens_and_saves ... ok
+> all.txt:1625:way [("Text Editor", "own:text", true), ("Notepad", "win:C:\\Windows\\system32\\NOTEPAD.EXE", true), ("Firefox", "win:C:\\Program Files\\Mozilla Firefox\\firefox.exe", false), ("Paint", "win:C:\\Windows\\system32\\mspaint.exe", false), ("Microsoft Visual Studio Version Selector", "win:C:\\Program Files (x86)\\Common Files\\Microsoft Shared\\MSEnv\\VSLauncher.exe", false), ("Windows Media Player Legacy", "win:C:\\Program Files (x86)\\Windows Media Player\\wmplayer.exe", false)]
+  all.txt:1626:test win::choose::tests::an_app_for_good ... ok
+  all.txt:1627:test win::choose::tests::files_that_nothing_opens_come_here_and_go_back ... ok
+  all.txt:1628:test win::clips::tests::pictures_of_old_programs_can_be_read ... ok
+  all.txt:1629:Media { id: 0, path: "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\ss-cut-3552\\a.mp4", name: "a.mp4", sort: Film, secs: 4.0106666, size: (640, 360), fps: 30.0, sound: true, heart: false }
+> all.txt:1644:LINE home Some([10, 1, 0, 1]) air false echo false net Way { usual: 6.0506997, slow: 7.3858995, jitter: 0.55146843, lost: 0.0 }
+> all.txt:1645:LINE down 11058.233 Mbit/s Some(Way { usual: 6.9249, slow: 7.3734, jitter: 0.6785334, lost: 0.0 })
+> all.txt:1646:LINE up 5513.1055 Mbit/s Some(Way { usual: 6.1283, slow: 6.2174, jitter: 0.7023333, lost: 0.0 })
+> all.txt:1647:LINE places [("Oregon", 13.4451), ("California", 26.500599), ("Virginia", 64.4141), ("Ohio", 66.014404), ("Montreal", 71.1107), ("Tokyo", 110.16791), ("Seoul", 130.0806), ("London", 136.4396), ("Paris", 144.5612), ("Frankfurt", 148.9992), ("Sydney", 149.9663), ("Milan", 151.13031), ("Stockholm", 160.17981), ("Singapore", 170.80591), ("São Paulo", 177.8444), ("Mumbai", 228.1017), ("Cape Town", 267.09058)]
+> all.txt:1648:LINE Good Quick and steady, even when it's full / Nothing on this PC slows it down, so no switch will lower your ping much. What is left is distance: pick the game server that is closest to you.
+  all.txt:1649:test win::line::tests::a_whole_check ... ok
+  all.txt:1650:scene 0: 326.833ms
+  all.txt:1651:scene 1: 315.4134ms
+  all.txt:1652:scene 2: 347.9129ms
+> all.txt:1669:shared: []
+  all.txt:1670:(211, 0, 23) (22, 5, 222)
+  all.txt:1671:test win::shellio::parts::shares_and_drives ... ok
+  all.txt:1672:test win::shield::tests::commands_and_keys ... ok
+  all.txt:1673:test win::shield::tests::false_alarms ... ok
+> all.txt:1676:way 0: seen true, gone true
+> all.txt:1677:way 1: seen true, gone true
+> all.txt:1678:way -1: seen true, gone true
+  all.txt:1679:test win::shift::tests::the_old_look_dissolves ... ok
+  all.txt:1680:test win::silent::tests::corners ... ok
+  all.txt:1681:Windows' own quiet mode: Some("Microsoft.QuietHoursProfile.Unrestricted"), toasts: None
+  all.txt:1682:test win::silent::tests::goes_silent_and_back ... ok
+> all.txt:1703:test result: ok. 329 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 108.91s
+  all.txt:1704:
+
