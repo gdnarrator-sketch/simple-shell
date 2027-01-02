@@ -182,8 +182,68 @@ pub struct Alert {
     pub cmd: Cmd,
     /// A second thing to do instead
     pub also: Option<(String, Cmd)>,
+    /// Set when it asks about restarting, shutting down or logging out: when it came up. After a minute it goes ahead by itself.
+    pub came: Option<std::time::Instant>,
 }
+/// How long a question takes to come up, in seconds, and how large and how solid it is on the way, `f` from 0 to 1.
+/// Measured on a recording of macOS 27: it grows evenly out of its middle to nearly a fifth too large, and shrinks into place.
+pub const POP: f32 = 0.30;
+pub fn pop(f: f32) -> (f32, f32) {
+    const TOP: f32 = 0.56;
+    if f >= 1. { (1., 1.) } else if f < TOP { let u = f / TOP; ((1.19 * u.powf(1.1)).max(0.03), 0.16 + 0.50 * u) } else { let v = (1. - f) / (1. - TOP); (1. + 0.19 * v.powf(1.25), 1. - 0.34 * v) }
+}
+/// How long the question before a restart waits, in seconds.
+const WAIT: u64 = 60;
 impl Alert {
+    pub fn new(title: String, body: String, ok: String, cmd: Cmd, also: Option<(String, Cmd)>) -> Alert {
+        let leave = matches!(cmd, Cmd::Restart | Cmd::Shutdown | Cmd::LogOut) && title.starts_with("Are you sure you want to") && title.ends_with(" now?");
+        Alert { title, body, ok, cmd, also, came: leave.then(std::time::Instant::now) }
+    }
+    /// The seconds left and the sentence about them.
+    fn left(&self) -> Option<(u64, String)> {
+        let n = WAIT.saturating_sub(self.came?.elapsed().as_secs());
+        let s = if n == 1 { "second" } else { "seconds" };
+        Some((n, match self.cmd { Cmd::Restart => format!("If you do nothing, the computer will restart automatically in {n} {s}."), Cmd::Shutdown => format!("If you do nothing, the computer will shut down automatically in {n} {s}."), _ => format!("If you do nothing, you will be logged out automatically in {n} {s}.") }))
+    }
+    /// The question before leaving, as macOS 27 asks it.
+    fn leave(&mut self, ui: &mut Ui, q: R) {
+        let th = ui.cx.th.clone();
+        let Some((n, t)) = self.left() else { return };
+        ui.m.animating = true;
+        ui.panel(q, 26., th.glass_menu);
+        let (cx, cy) = (q.x + 52., q.y + 52.);
+        ui.c.circle(cx, cy, 31., rgb(0x969899));
+        match self.cmd {
+            Cmd::Restart => { let (a, b, c) = ((cx - 14.9, cy), (cx + 8., cy - 13.8), (cx + 8., cy + 13.8)); ui.c.line(&[a, b, c, a, b], 1.7, Col::WHITE) }
+            Cmd::Shutdown => ui.c.sym_w("power", cx, cy, 32., Col::WHITE, 1.3),
+            _ => ui.c.sym_w("log-out", cx + 1., cy, 30., Col::WHITE, 1.3),
+        }
+        let w = q.w - 44.;
+        let y = q.y + 99.5 + ui.c.para(r(q.x + 22., q.y + 99.5, w, 16.), &self.title, F(13., BOLD), th.text, 16., 4, Al::L);
+        // as tall as with two digits, so nothing jumps while it counts
+        ui.c.para(r(q.x + 22., y + 10., w, 16.), &t, F(13., REG), th.text, 16., 4, Al::L);
+        if !matches!(self.cmd, Cmd::LogOut) {
+            let cy = q.bottom() - 69.;
+            let hit = ui.click(hid("al-re", 0), r(q.x + 18., cy - 12., w, 24.));
+            let on = ui.cx.cfg.reopen;
+            crate::sys::REOPEN.store(on, std::sync::atomic::Ordering::Relaxed);
+            ui.c.rr(r(q.x + 18.5, cy - 11., 22., 22.), 7.5, th.accent.a(if th.dark { 0.48 } else { 0.35 }));
+            ui.c.rr(r(q.x + 22., cy - 7.5, 15., 15.), 4.3, if on { th.accent } else if th.dark { rgb(0x363636) } else { Col::WHITE });
+            if on { ui.c.line(&[(q.x + 25.6, cy + 0.4), (q.x + 28.5, cy + 3.6), (q.x + 33.6, cy - 3.8)], 1.8, Col::WHITE) }
+            ui.c.text(r(q.x + 44.5, cy - 9., q.w - 50., 18.), "Reopen windows when logging in", F(13., REG), th.text, Al::L);
+            if hit.clicked { ui.cx.cfg.reopen = !on }
+        }
+        if n == 0 { self.came = None; ui.cx.send(Cmd::Dismiss); ui.cx.send(self.cmd.clone()) }
+    }
+    /// A button of these windows: round at its ends.
+    fn pill(ui: &mut Ui, id: u64, q: R, label: &str, main: bool) -> bool {
+        let p = ui.click(id, q);
+        let th = ui.cx.th.clone();
+        let f = if main { th.accent } else { th.text.a(if th.dark { 0.085 } else { 0.075 }) };
+        ui.c.rr(q, q.h / 2., if p.held { if main { f.mix(Col::BLACK, 0.16) } else { th.text.a(0.17) } } else { f });
+        ui.c.snug(q.inset(4.), label, F(13., if main { MED } else { REG }), if main { Col::WHITE } else { th.text }, Al::C);
+        p.clicked
+    }
     /// Size of the wide, left-aligned dialog the other systems use.
     fn wide(&self, cx: &Cx) -> R {
         let gn = cx.th.fam == Fam::Gnome;
@@ -280,6 +340,11 @@ impl Alert {
             let h = 74. + 17. * wrap(&self.title, F(13., BOLD), 306., 3).len() as f32 + 14. * wrap(&self.body, F(11., REG), 306., 6).len() as f32;
             return R::center(cx.screen.0 / 2., cx.screen.1 * 0.34, 420., h.max(124.)).inset(-60.);
         }
+        if cx.th.liquid && self.came.is_some() {
+            let t = self.left().map_or(String::new(), |t| t.1);
+            let h = 99.5 + 10. + 16. * (wrap(&self.title, F(13., BOLD), 223., 4).len() + wrap(&t, F(13., REG), 223., 4).len()) as f32 + if matches!(self.cmd, Cmd::LogOut) { 61. } else { 92.5 };
+            return R::center(cx.screen.0 / 2., cx.screen.1 * 0.36, 267., h).inset(-60.);
+        }
         let (w, a, b) = if cx.th.liquid { (258., 214., 13.) } else { (234., 194., 11.) };
         let h = if cx.th.liquid { 152. } else { 154. } + 15. * wrap(&self.title, F(13., BOLD), a, 4).len() as f32 + (b + 3.) * wrap(&self.body, F(b, REG), a, 7).len() as f32 + if self.also.is_some() { 34. } else { 0. };
         R::center(cx.screen.0 / 2., cx.screen.1 * 0.36, w, h).inset(-60.)
@@ -324,6 +389,9 @@ impl Alert {
             }
             return;
         }
+        if th.liquid && self.came.is_some() {
+            self.leave(ui, q);
+        } else {
         ui.panel(q, if th.liquid { 26. } else { th.panel_r.min(11.) }, Glass { tint: th.glass_menu.tint.a(1.12), ..th.glass_menu });
         let (st, dk) = (ui.cx.cfg.icon_style, th.dark);
         // centered until Tahoe moved everything to the left
@@ -331,21 +399,23 @@ impl Alert {
         ui.cx.icons.app(ui.c, "about", "", "", if th.liquid { r(q.x + 15., q.y + 13., 64., 64.) } else { R::center(q.cx(), q.y + 48., 66., 66.) }, 1., st, dk);
         let th_ = ui.c.para(r(q.x + x0, q.y + if th.liquid { 86. } else { 94. }, q.w - 2. * x0, 15.), &self.title, F(13., BOLD), th.text, 15., 4, at);
         ui.c.para(r(q.x + x0, q.y + if th.liquid { 94. } else { 102. } + th_, q.w - 2. * x0, bf + 3.), &self.body, F(bf, REG), th.text, bf + 3., 7, at);
-        let m = if th.liquid { 15. } else { 14. };
+        }
+        let press = |ui: &mut Ui, id: u64, q: R, t: &str, main: bool| if ui.cx.th.liquid { Alert::pill(ui, id, q, t, main) } else { ui.button(id, q, t, main) };
+        let m = if th.liquid { 16. } else { 14. };
         let bw = (q.w - 2. * m - 8.) / 2.;
         let bh = if th.liquid { 28. } else { 25. };
         let mut y = q.bottom() - bh - m;
         if let Some((t, c)) = self.also.clone() {
-            if ui.button(hid("al-also", 0), r(q.x + m, y, q.w - 2. * m, bh), &t, false) {
+            if press(ui, hid("al-also", 0), r(q.x + m, y, q.w - 2. * m, bh), &t, false) {
                 ui.cx.send(Cmd::Dismiss);
                 ui.cx.send(c)
             }
             y -= bh + 8.
         }
-        if ui.button(hid("al-no", 0), r(q.x + m, y, bw, bh), "Cancel", false) || ui.key(Key::Esc) {
+        if press(ui, hid("al-no", 0), r(q.x + m, y, bw, bh), "Cancel", false) || ui.key(Key::Esc) {
             ui.cx.send(Cmd::Dismiss)
         }
-        if ui.button(hid("al-ok", 0), r(q.x + m + 8. + bw, y, bw, bh), &self.ok, true) || ui.key(Key::Enter) {
+        if press(ui, hid("al-ok", 0), r(q.x + m + 8. + bw, y, bw, bh), &self.ok, true) || ui.key(Key::Enter) {
             ui.cx.send(Cmd::Dismiss);
             ui.cx.send(self.cmd.clone())
         }

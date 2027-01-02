@@ -180,6 +180,8 @@ pub fn glass(bd: &Backdrop, p: &Lens, x: i32, y: i32, w: u32, h: u32) -> Option<
     // For a slider's thumb the trip to the card costs more than it saves. Judged by the whole
     // panel, so that redrawing a corner of it never switches painters.
     // The processor does whole rows at once now, so only a really large panel is worth the trip.
+    // the measured material is the processor's for now
+    if p.real.is_some() { return None }
     if p.hw * p.hh * 4. < if wish() == "eager" { 3000. } else { 500_000. } {
         return None;
     }
@@ -412,7 +414,7 @@ mod tests {
         // steady work calls the card back
         for _ in 0..200 {
             took(12.);
-            glass(&bd, &Lens { cx: 620., cy: 420., hw: 600., hh: 400., rad: 20., k: 1., bevel: 20., depth: 30., off: (0., 0.), tint: [255., 255., 255., 0.2], lens: 1., rim: 1., sat: 1., frost: 0., side: 0., fringe: 0., soft: 0., minds: false }, 20, 20, 1200, 800);
+            glass(&bd, &Lens { cx: 620., cy: 420., hw: 600., hh: 400., rad: 20., k: 1., bevel: 20., depth: 30., off: (0., 0.), tint: [255., 255., 255., 0.2], lens: 1., rim: 1., sat: 1., frost: 0., side: 0., fringe: 0., soft: 0., minds: false, real: None }, 20, 20, 1200, 800);
             if GPU.with(|g| matches!(g.borrow().state, State::On(_))) { break }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }

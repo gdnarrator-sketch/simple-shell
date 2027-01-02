@@ -317,7 +317,9 @@ impl Theme {
             let base = if dark { rgb(0x1a1a1d) } else { Col::WHITE };
             for g in [&mut th.glass_side, &mut th.glass_dock, &mut th.glass_bar, &mut th.glass_menu, &mut th.glass_module, &mut th.glass_control] {
                 let t = g.tint;
-                *g = Glass { tint: base.mix(Col(t.0, t.1, t.2, 255), (t.3 as f32 / 255.).max(0.5)), lens: 0., rim: 0., sat: 1., frost: 1., side: 0. };
+                // the measured glass has next to no color of its own
+                let own = if g.side > 4.5 && g.side < 5.5 { 1. } else if g.side > 2.5 { t.3 as f32 / 255. * 0.3 } else { (t.3 as f32 / 255.).max(0.5) };
+                *g = Glass { tint: base.mix(Col(t.0, t.1, t.2, 255), own), lens: 0., rim: 0., sat: 1., frost: 1., side: 0. };
             }
             th.shadow_blur = th.shadow_blur.min(24.);
         }

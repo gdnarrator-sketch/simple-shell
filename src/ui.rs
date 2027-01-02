@@ -293,13 +293,22 @@ impl<'a> Ui<'a> {
     // ---- surfaces
 
     /// Themed floating panel: shadow, glass and outline.
-    pub fn panel(&mut self, q: R, rad: f32, g: Glass) {
+    pub fn panel(&mut self, q: R, rad: f32, g: Glass) { self.pane(q, rad, g, false) }
+    /// `here`: it lies on what its own window shows, not on the desktop.
+    fn pane(&mut self, q: R, rad: f32, g: Glass, here: bool) {
         let th = &self.cx.th;
         let (sh, liquid, hl) = (th.shadow, th.liquid, th.hairline());
-        self.c.shadow(q, rad, if liquid { 32. } else { 28. }, 8., sh.a(0.62));
-        self.c.shadow(q, rad, 3., 0.5, sh.a(0.40));
-        let bd = self.bd.clone();
-        self.c.glass(q, rad, &bd, g);
+        if g.side > 2.5 {
+            // measured: frosted glass throws one wide, faint shadow, the smaller the piece the fainter. Clear glass throws none
+            if g.side > 3.5 && g.side < 4.5 { self.c.shadow(q, rad, 33., 8., Col::BLACK.a(if th.dark { 0.18 } else { 0.12 } * (q.w.min(q.h) / 60.).clamp(0.3, 1.))) }
+        } else {
+            self.c.shadow(q, rad, if liquid { 32. } else { 28. }, 8., sh.a(0.62));
+            self.c.shadow(q, rad, 3., 0.5, sh.a(0.40));
+        }
+        if here { self.c.glass_here(q, rad, g) } else {
+            let bd = self.bd.clone();
+            self.c.glass(q, rad, &bd, g)
+        }
         if !liquid && th.fam == Fam::Win7 {
             self.c.stroke(q, rad, 1., hl);
             self.c.stroke(q.inset(1.), (rad - 1.).max(0.), 1., Col::WHITE.a(if th.dark { 0.14 } else { 0.55 }));
@@ -313,6 +322,47 @@ impl<'a> Ui<'a> {
                 self.c.stroke(q.inset(0.5), rad - 0.5, 0.5, Col::WHITE.a(if d { 0.18 } else { 0.35 }))
             }
         }
+    }
+
+    // ---- glass inside a window
+
+    /// One of the kinds of glass, as the look has it: 0 as in menus, 1 clear, 2 the Dock's, 3 as in Control Center.
+    fn kind_of_glass(&self, kind: u32) -> Glass {
+        let th = &self.cx.th;
+        let real = th.glass_menu.side > 2.5;
+        match kind {
+            1 if real => Glass { tint: if th.dark { Col::BLACK } else { Col::WHITE }.a(0.004), lens: 1., rim: 1., sat: 1., frost: 1., side: 3. },
+            1 | 2 if th.liquid => th.glass_dock,
+            3 if th.liquid => th.glass_control,
+            _ => th.glass_menu,
+        }
+    }
+    /// What is written on it.
+    pub fn on_glass(&self, kind: u32) -> Col { if matches!(kind, 1..=3) && self.cx.th.liquid { Col::WHITE.a(0.96) } else { self.cx.th.text } }
+    /// Glass over what this window has drawn so far. `tint` colors it, `held` from 0 to 1 is how hard it is pressed.
+    pub fn glass(&mut self, q: R, rad: f32, kind: u32, tint: Col, held: f32) {
+        let mut g = self.kind_of_glass(kind).pressed(held);
+        if tint.3 > 0 { g.tint = tint }
+        let q = if g.side > 2.5 { Glass::grown(q, held) } else { q };
+        let rad = rad.clamp(0., q.w.min(q.h) / 2.);
+        // only what lies above the rest throws a shadow
+        if kind == 0 { self.pane(q, rad, g, true) } else {
+            if kind == 4 && g.side > 2.5 { self.c.shadow(q, rad, 16., 3., Col::BLACK.a(0.06)) }
+            self.c.glass_here(q, rad, g)
+        }
+    }
+    /// A button made of glass with a word or a symbol on it. Looks without Liquid Glass show their own button.
+    pub fn glass_button(&mut self, id: u64, q: R, label: &str, sym: bool, kind: u32, main: bool) -> Resp {
+        if !self.cx.th.liquid {
+            if sym { self.c.rr(q, 7., self.cx.th.pane) }
+            return if sym { self.tool(id, q, label, main, false) } else { Resp { clicked: self.button(id, q, label, main), ..Default::default() } }
+        }
+        let p = self.click(id, q);
+        let k = self.anim(id ^ 0x6c65_6e73, p.held as u32 as f32, 16.);
+        let (ac, ink) = (self.cx.th.accent, if main { Col::WHITE } else { self.on_glass(kind) });
+        self.glass(q, q.h / 2., if kind == 0 { 4 } else { kind }, if main { ac.a(0.86) } else { Col::CLEAR }, k);
+        if sym { self.c.sym_w(label, q.cx(), q.cy(), (q.h.min(q.w) * 0.48).min(26.), ink, 2.) } else { self.c.snug(q.inset(6.), label, F(13., MED), ink, Al::C); }
+        p
     }
 
     // ---- scrolling

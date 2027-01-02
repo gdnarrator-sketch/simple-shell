@@ -7,15 +7,12 @@ use crate::theme::Theme;
 use crate::ui::*;
 
 /// What this version brings, one short line each.
-const NEW: [(&str, &str); 9] = [
-    ("droplets", "One Glass for Everything, and It Moves"),
-    ("palette", "Blades in Any Color"),
-    ("sliders-horizontal", "A New Control Center"),
-    ("camera", "A New Screenshot Tool"),
-    ("folder-open", "Finder Opens When Apps Ask for a File"),
-    ("hard-drive", "Disk Images from the Mac Open"),
-    ("circle-dot", "Traffic Lights on Browsers Too"),
-    ("panel-top", "The Bar in Full Screen"),
+const NEW: [(&str, &str); 6] = [
+    ("app-window", "The First Mac Apps Open"),
+    ("box", "Games Made for Metal, Too"),
+    ("keyboard", "You Choose Which Key Is Command"),
+    ("file-text", "Files Ask in Glass How to Open"),
+    ("sliders-horizontal", "Control Center Without a Black Flash"),
     ("wrench", "Bug Fixes"),
 ];
 /// The best of alpha 1, for people who come from an older one.

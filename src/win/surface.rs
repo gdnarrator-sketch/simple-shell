@@ -219,7 +219,7 @@ impl Surface {
     fn show(&mut self, area: Option<[i32; 4]>) {
         let s = self.c.s;
         let at = (self.x + (self.m.shift.0 * s).round() as i32, self.y + (self.m.shift.1 * s).round() as i32);
-        let zooms = self.zoom < 0.9995 && !self.opaque && !self.bits.is_null();
+        let zooms = (self.zoom - 1.).abs() > 0.0005 && !self.opaque && !self.bits.is_null();
         if zooms {
             if self.small.as_ref().is_none_or(|s| (s.w, s.h) != (self.dw, self.dh)) { self.small = Small::new(self.dw, self.dh) }
         } else if self.small.take().is_some() { self.shown = None }

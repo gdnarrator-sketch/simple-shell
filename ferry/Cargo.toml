@@ -1,0 +1,34 @@
+[package]
+name = "ferry"
+version = "0.1.0"
+edition = "2024"
+description = "Runs programs made for the Mac: loads them, lets their code run as it is, and answers what they ask of macOS"
+
+[dependencies]
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
+resvg = { version = "0.45", default-features = false }
+include_dir = "0.7"
+ttf-parser = "0.25"
+cassowary = "0.3"
+regex-lite = "0.1"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+unicode-segmentation = "1"
+jiff-tzdb = "1"
+iana-time-zone = "0.1"
+unicode-normalization = "0.1"
+unicode-properties = "0.1"
+lzfse_rust = "0.2"
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "xz", "optimization"] }
+md-5 = "0.10"
+sha1 = "0.10"
+sha2 = "0.10"
+aes = "0.8"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_OpenGL", "Win32_Graphics_Dwm", "Win32_Media", "Win32_Networking_WinHttp", "Win32_Media_Audio", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Power", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_Controls_Dialogs"] }
+
+[[bin]]
+name = "ferry"
+path = "src/main.rs"
+
+

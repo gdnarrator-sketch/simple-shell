@@ -37,6 +37,7 @@ pub static WHAT: AtomicBool = AtomicBool::new(false);
 pub static OSD: AtomicBool = AtomicBool::new(true);
 static SWITCHING: AtomicBool = AtomicBool::new(false);
 static TX: OnceLock<super::Tx> = OnceLock::new();
+pub fn hand(u: Upd) { if let Some(t) = TX.get() { t.send(u); } }
 static REFRESH: AtomicBool = AtomicBool::new(true);
 
 #[derive(Clone, Debug, PartialEq)]
@@ -475,6 +476,16 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         }
         return eat;
     }
+    if crate::crossing::TRY.load(Relaxed) {
+        // the sheet for a Mac app shows which key is which while they are held
+        let bit = match vk { VK_LCONTROL | VK_CONTROL => 1, VK_LMENU | VK_RMENU | VK_MENU => 2, VK_LWIN | VK_RWIN => 4, VK_RCONTROL | VK_APPS => 8, _ => 0u8 };
+        if bit != 0 {
+            if down { crate::crossing::HELD.fetch_or(bit, Relaxed); } else { crate::crossing::HELD.fetch_and(!bit, Relaxed); }
+            if bit == 4 { return eat }
+        }
+    }
+    // in a Mac app the Windows key is one of the Mac's keys
+    if matches!(vk, VK_LWIN | VK_RWIN) && mac_front() { return pass() }
     if matches!(vk, VK_LWIN | VK_RWIN) {
         if down {
             if !WIN.swap(true, Relaxed) {
@@ -642,4 +653,10 @@ pub fn keyboard() {
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {}
     });
+}
+fn mac_front() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let mut b = [0u16; 16];
+    let n = unsafe { GetClassNameW(GetForegroundWindow(), &mut b) };
+    String::from_utf16_lossy(&b[..n.max(0) as usize]) == "SimpleOS.Mac"
 }

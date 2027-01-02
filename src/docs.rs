@@ -10,6 +10,7 @@ pub const INDEX: &[(&str, &str, &str, &str)] = &[
     ("drawing.md", "Drawing reference", "pencil", "Mods"),
     ("plugins.md", "Make a plugin", "puzzle", "Plugins"),
     ("plugin-api.md", "Plugin reference", "code", "Plugins"),
+    ("apps.md", "Make an app", "app-window", "Apps"),
     ("safety.md", "What mods can't do", "shield", "Good to know"),
     ("share.md", "Test and share", "share", "Good to know"),
     ("displays.md", "Displays", "monitor", "Good to know"),

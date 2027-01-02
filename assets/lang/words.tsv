@@ -149,9 +149,11 @@ Add one with the plus above, or import the .vcf file your phone exports.	Ajoutez
 Add plugins	Ajouter des extensions	Добавить плагины
 Add somebody else	Ajouter quelqu’un d’autre	Добавить еще кого-то
 Add to Album	Ajouter à l’album	Добавить в альбом
+Add to Applications	Ajouter aux Applications	Добавить в «Программы»
 Add to Favorites	Ajouter aux favoris	В избранное
 Add to Playlist	Ajouter à une playlist	Добавить в плейлист
 Add to {}	Ajouter à {}	Добавить в {}
+Adding “{}” to Applications	Ajout de « {} » aux Applications	Добавление «{}» в «Программы»
 Address	Adresse	Адрес
 Address of an .ics calendar, or empty	Adresse d’un calendrier .ics, ou vide	Адрес календаря .ics или пусто
 Addresses	Adresses	Адреса
@@ -212,6 +214,8 @@ Always	Toujours	Всегда
 Always On Display	Écran toujours actif	Экран всегда включен
 Always Open	Toujours ouvrir	Всегда открывать
 Always on display	Écran toujours actif	Экран всегда включен
+Always open such files with this app	Toujours ouvrir ces fichiers avec cette app	Всегда открывать такие файлы этим приложением
+Always open {} files with this app	Toujours ouvrir les fichiers {} avec cette app	Всегда открывать файлы {} этим приложением
 Always show scroll bars	Toujours afficher les barres de défilement	Всегда показывать полосы прокрутки
 Always show the dash	Toujours afficher le dash	Всегда показывать Dash
 Always shows what fits, wherever it is.	Montre toujours ce qui correspond, où que ce soit.	Всегда показывает подходящее, где бы оно ни было.
@@ -227,6 +231,7 @@ And Then	Et ensuite	А затем
 Animate opening applications	Animer les apps à leur ouverture	Анимировать открытие приложений
 Animate the taskbar and buttons	Animer la barre des tâches et les boutons	Анимировать панель задач и кнопки
 Animate windows	Animer les fenêtres	Анимировать окна
+Another App…	Autre app…	Другое…
 Another PC of yours has settings already	Un autre de vos PC a déjà des réglages	На другом вашем ПК уже есть настройки
 Another app is using the camera.	Une autre app utilise la caméra.	Камеру использует другое приложение.
 Another app may know its format.	Une autre app connaît peut-être ce format.	Возможно, формат знает другое приложение.
@@ -285,6 +290,7 @@ Arrow	Flèche	Стрелка
 Artists	Artistes	Артисты
 As it is	Sans changement	Как есть
 As it was painted	Couleurs d’origine	Как нарисовано
+As on a Mac. Otherwise it quits, so it doesn't go on running unseen.	Comme sur Mac. Sinon elle se ferme, pour ne pas rester active sans être vue.	Как на Mac. Иначе приложение завершится, чтобы не работать незаметно.
 As sharp and smooth as it gets	Aussi net et fluide que possible	Максимально четко и плавно
 Ask	Demander	Спросить
 Ask Again	Redemander	Спрашивать снова
@@ -294,6 +300,7 @@ Ask about new start-up programs	Demander pour les nouveaux programmes au démarr
 Ask before opening unsigned downloads	Demander avant d’ouvrir un téléchargement non signé	Спрашивать перед открытием неподписанных загрузок
 Ask for a Microsoft account, OneDrive and more	Demandent un compte Microsoft, OneDrive et plus	Просят учетную запись Microsoft, OneDrive и прочее
 Ask for the space	Demander l’espace	Запросить место
+Ask how to open files that no app is set for	Demander comment ouvrir les fichiers sans app définie	Спрашивать, чем открыть файлы без приложения
 Ask somebody	Demander à quelqu’un	Спросить кого-нибудь
 Ask to join networks	Proposer de rejoindre des réseaux	Предлагать сети
 Asked about the task “{}”	A demandé pour la tâche « {} »	Спросили о задаче «{}»
@@ -563,6 +570,7 @@ Clear glass you can tint, sidebar edge to edge	Verre clair que l’on peut teint
 Clear view	Vue dégagée	Хорошая видимость
 Click	Cliquer	Щелчок
 Click a clip in the timeline first	Cliquez d’abord sur un clip dans la timeline	Сначала щелкните клип на шкале
+Click a key to change what it does.	Cliquez sur une touche pour changer son rôle.	Щёлкните клавишу, чтобы изменить её роль.
 Click a window	Cliquez sur une fenêtre	Щелкните окно
 Click an icon to change it	Cliquez sur une icône pour la changer	Щелкните значок, чтобы сменить
 Click anywhere	Cliquez n’importe où	Щелкните где угодно
@@ -650,6 +658,7 @@ Continue	Continuer	Продолжить
 Continuity	Continuité	Непрерывность
 Contrast themes	Thèmes à contraste élevé	Контрастные темы
 Control Center	Centre de contrôle	Пункт управления
+Control Center Without a Black Flash	Centre de contrôle sans éclair noir	Пункт управления без чёрной вспышки
 Control Panel	Panneau de configuration	Панель управления
 Controls	Commandes	Элементы управления
 Convert File	Convertir le fichier	Преобразовать файл
@@ -845,6 +854,7 @@ Downloads something and runs it without showing it	Télécharge quelque chose et
 Downloads, and programs before they open	Les téléchargements, et les programmes avant qu’ils s’ouvrent	Загрузки, а программы — перед запуском
 Drafts	Brouillons	Черновики
 Drag a window to the side of the screen and it takes half of it. A corner gives it a quarter.	Glissez une fenêtre vers le côté de l’écran : elle en prend la moitié. Un coin lui donne un quart.	Перетащите окно к краю, и оно займет половину экрана. Угол дает четверть.
+Drag an app onto Applications to add it.	Glissez une app sur Applications pour l’ajouter.	Перетащите приложение на «Программы», чтобы добавить его.
 Drag icons to put them anywhere	Faites glisser les icônes où vous voulez	Перетаскивайте значки куда угодно
 Drag over what you want in the picture	Tracez un cadre sur ce que vous voulez dans l’image	Обведите то, что должно попасть на снимок
 Drag over what you want to record	Tracez un cadre sur ce que vous voulez enregistrer	Обведите то, что хотите записать
@@ -852,6 +862,7 @@ Drag the corners, or choose a shape.	Tirez les coins, ou choisissez une forme.	�
 Drag to an edge	Glisser vers un bord	Перетащите к краю
 Drag to an edge to fill half the screen	Glissez vers un bord pour remplir la moitié de l’écran	Тяните к краю, чтобы занять половину экрана
 Drag widgets on the desktop to move them. Right-click one to take it away. Weather by Open-Meteo.com.	Faites glisser les widgets sur le bureau pour les déplacer. Clic droit pour en enlever un. Météo par Open-Meteo.com.	Перетаскивайте виджеты по рабочему столу. Правый щелчок убирает виджет. Погода от Open-Meteo.com.
+Drag “{}” onto Applications, or add it here.	Glissez « {} » sur Applications, ou ajoutez-le ici.	Перетащите «{}» на «Программы» или добавьте здесь.
 Draw on It	Dessiner dessus	Рисовать на нем
 Drawing reference	Référence du dessin	Справочник по рисованию
 Drawn in your style when you press the volume keys	Dessiné dans votre style quand vous appuyez sur les touches de volume	Рисуется в вашем стиле при нажатии клавиш громкости
@@ -1011,6 +1022,7 @@ File extensions in Windows' own dialogs	Extensions de fichiers dans les fenêtre
 File name extensions	Extensions de noms de fichiers	Расширения имен файлов
 FileVault and security	FileVault et sécurité	FileVault и безопасность
 Files	Fichiers	Файлы
+Files Ask in Glass How to Open	Les fichiers demandent, en verre, comment s’ouvrir	Вопрос «чем открыть» теперь в стекле
 Files and folders	Fichiers et dossiers	Файлы и папки
 Files and their names are locked before they leave this PC	Les fichiers et leurs noms sont chiffrés avant de quitter ce PC	Файлы и их имена шифруются до отправки с этого ПК
 Files on your desktop	Fichiers de votre bureau	Файлы на рабочем столе
@@ -1084,6 +1096,7 @@ For apps that use the standard Windows title bar	Pour les apps avec la barre de 
 For blue-blindness	Pour la tritanopie	При слепоте на синий
 For developers	Pour les développeurs	Для разработчиков
 For everyone on this PC. Windows asks before changing it	Pour tout le monde sur ce PC. Windows demande avant de changer	Для всех на этом ПК. Windows спросит, прежде чем менять
+For fun and for games you play alone. Games played online may not allow this and could lock your account, so don't sign in to one here.	Pour s’amuser et pour les jeux en solo. Les jeux en ligne peuvent l’interdire et bloquer votre compte : ne vous y connectez pas ici.	Для забавы и одиночных игр. Сетевые игры могут это запрещать и заблокировать аккаунт, поэтому не входите в них здесь.
 For green-blindness	Pour la deutéranopie	При слепоте на зеленый
 For messages in iSender, and the same settings on all your PCs. No email needed.	Pour les messages dans iSender et les mêmes réglages sur tous vos PC. Sans e-mail.	Для сообщений в iSender и одинаковых настроек на всех ПК. Почта не нужна.
 For red-blindness	Pour la protanopie	При слепоте на красный
@@ -1162,6 +1175,7 @@ GNOME options	Options de GNOME	Параметры GNOME
 GO ON WATCHING	CONTINUER À REGARDER	СМОТРЕТЬ ДАЛЬШЕ
 Game Mode	Mode Jeu	Игровой режим
 Games	Jeux	Игры
+Games Made for Metal, Too	Les jeux faits pour Metal aussi	И игры, сделанные для Metal
 Games and Where to Find Them	Des jeux et où les trouver	Игры и где их найти
 Games from Steam, Epic Games, GOG, Roblox and Minecraft show up here once they are installed.	Les jeux de Steam, Epic Games, GOG, Roblox et Minecraft apparaissent ici une fois installés.	Игры из Steam, Epic Games, GOG, Roblox и Minecraft появятся здесь после установки.
 Games make them again, which can stutter the first time	Les jeux les recréent, ce qui peut saccader la première fois	Игры создадут их снова, в первый раз возможны рывки
@@ -1178,6 +1192,7 @@ Get ({} MB)	Obtenir ({} Mo)	Загрузить ({} МБ)
 Get Help	Obtenir de l’aide	Получить помощь
 Get Info	Lire les informations	Свойства
 Get It	L’obtenir	Загрузить
+Get It…	L’obtenir…	Скачать…
 Get More Apps…	Obtenir plus d’apps…	Другие приложения…
 Get New Mail	Relever le courrier	Получить почту
 Get Started	Commencer	Начать
@@ -1307,6 +1322,7 @@ Hot corner	Coin actif	Активный угол
 Hot corners	Coins actifs	Активные углы
 How Windows worked before 2020. Can smooth out some games, uses more power	Comme Windows avant 2020. Peut fluidifier certains jeux, consomme plus	Как в Windows до 2020 года. Может сгладить некоторые игры, тратит больше энергии
 How apps for SimpleOS are built, step by step	Comment faire des apps pour SimpleOS, étape par étape	Как создают приложения для SimpleOS, шаг за шагом
+How do you want to open this?	Comment ouvrir ce fichier ?	Чем открыть этот файл?
 How long the warranty lasts, repairs and drivers	Durée de la garantie, réparations et pilotes	Срок гарантии, ремонт и драйверы
 How to make a theme, taskbar or lock screen	Comment faire un thème, une barre des tâches ou un écran verrouillé	Как сделать тему, панель задач или экран блокировки
 How wobbly	Souplesse	Мягкость
@@ -1332,6 +1348,7 @@ Icons on the Left	Icônes à gauche	Значки слева
 Icons on the Right	Icônes à droite	Значки справа
 Ideas	Idées	Идеи
 Identifier	Identifiant	Идентификатор
+If it's made for Windows too, get that one: it runs better.	S’il existe aussi pour Windows, prenez cette version : elle fonctionne mieux.	Если есть версия для Windows, возьмите её: она работает лучше.
 If many files vanish at once, it stops and asks you first	Si beaucoup de fichiers disparaissent d’un coup, il s’arrête et vous demande	Если сразу пропадет много файлов, он остановится и спросит вас
 If something asks for your card or your address in the name of SimpleOS, it isn't from us. Close it, and tell us in iSender's community.	Si quelque chose demande votre carte ou votre adresse au nom de SimpleOS, cela ne vient pas de nous. Fermez-le et dites-le-nous dans la communauté iSender.	Если от имени SimpleOS просят карту или адрес, это не мы. Закройте и сообщите нам в сообществе iSender.
 If you don't know where it came from, put it in quarantine. You can bring it back at any time.	Si vous ne savez pas d’où il vient, mettez-le en quarantaine. Vous pourrez le ramener quand vous voulez.	Если не знаете, откуда это, поместите в карантин. Вернуть можно в любой момент.
@@ -1390,6 +1407,7 @@ Installing…	Installation…	Установка…
 Installing… {}%  {}	Installation… {} %  {}	Установка… {} %  {}
 Instead of Home	Au lieu d’Accueil	Вместо «Главной»
 Instead of Windows' own dialog. Saving under a name stays with Windows.	À la place de la fenêtre de Windows. L’enregistrement sous un nom reste à Windows.	Вместо окна Windows. Сохранение под именем остаётся за Windows.
+Instead of Windows' own question, and for Open With too	Au lieu de la question de Windows, et aussi pour Ouvrir avec	Вместо вопроса Windows, а также для «Открыть с помощью»
 Instead of only “Please wait”	Au lieu de « Veuillez patienter »	Вместо одного «Подождите»
 Internet	Internet	Интернет
 Internet Accounts	Comptes Internet	Учетные записи интернета
@@ -1408,6 +1426,7 @@ It added {}. If you didn't expect that, uninstall it.	Il a ajouté {}. Si vous n
 It belongs to you alone and can't be chosen	Il n’appartient qu’à vous et ne se choisit pas	Он только ваш, и выбрать его нельзя
 It calls itself “{}”.	Il se nomme « {} ».	Называет себя «{}».
 It can bring your bookmarks and history over from Chrome, Edge or Firefox.	Il peut reprendre vos favoris et votre historique de Chrome, Edge ou Firefox.	Может перенести закладки и историю из Chrome, Edge или Firefox.
+It can reach your files like any other program. Open it only if you know where it came from.	Elle peut accéder à vos fichiers comme tout programme. Ouvrez-la seulement si vous savez d’où elle vient.	Как и любая программа, оно имеет доступ к вашим файлам. Открывайте, только если знаете, откуда оно.
 It can't be put in its place. {}	Impossible de le mettre en place. {}	Не удалось поставить на место. {}
 It can't be reached any more	Plus joignable	Больше недоступно
 It can't go on right now	Impossible de continuer pour l’instant	Сейчас продолжить нельзя
@@ -1426,6 +1445,7 @@ It didn't accept that.	Il n’a pas accepté.	Он это не принял.
 It didn't answer. You may be too far away from it.	Il n’a pas répondu. Vous en êtes peut-être trop loin.	Нет ответа. Возможно, вы слишком далеко.
 It didn't arrive	Ce n’est pas arrivé	Не дошло
 It didn't work this time. Its installer may still be open	Cela n’a pas marché cette fois. Son installeur est peut-être encore ouvert	На этот раз не получилось. Возможно, установщик еще открыт
+It draws with Metal, which SimpleOS translates for your graphics card. It may open, and some things may look wrong.	Elle dessine avec Metal, que SimpleOS traduit pour votre carte graphique. Elle peut s’ouvrir, avec quelques défauts d’affichage.	Использует Metal, который SimpleOS переводит для вашей видеокарты. Может открыться, но что-то может выглядеть неправильно.
 It drops down from the top edge	Elle descend du bord supérieur	Выпадает от верхнего края
 It ends before it starts	Il finit avant de commencer	Конец раньше начала
 It gets your name with its number, and nothing else: no password, no messages, no birthday, no key. You can take it back in Settings under Simple Account.	Elle reçoit votre nom avec son numéro, et rien d’autre : ni mot de passe, ni messages, ni date de naissance, ni clé. Vous pouvez revenir dessus dans Réglages, sous Compte Simple.	Оно получит ваше имя с номером и ничего больше: ни пароля, ни сообщений, ни дня рождения, ни ключа. Отозвать можно в Настройках, раздел «Аккаунт Simple».
@@ -1511,6 +1531,7 @@ Keep awake	Rester éveillé	Не засыпать
 Keep documents, photos and other files the same on all your PCs, with nobody in between who could read them.	Gardez documents, photos et autres fichiers identiques sur tous vos PC, sans personne entre les deux pour les lire.	Одинаковые документы, фото и другие файлы на всех ПК, и никого посередине, кто мог бы их прочесть.
 Keep filled windows clear of the shell	Ne pas recouvrir le shell avec les fenêtres pleines	Не закрывать оболочку развернутыми окнами
 Keep in Dock	Garder dans le Dock	Оставить в Dock
+Keep it open after its last window closes	La garder ouverte après la dernière fenêtre	Не закрывать после последнего окна
 Keep moving on battery	Continuer à bouger sur batterie	Двигаться и от аккумулятора
 Keep my browser	Garder mon navigateur	Оставить мой браузер
 Keep on Top	Garder au premier plan	Поверх других
@@ -1618,6 +1639,7 @@ Like DaVinci Resolve	Comme DaVinci Resolve	Как DaVinci Resolve
 Like Final Cut Pro	Comme Final Cut Pro	Как Final Cut Pro
 Like Premiere Pro	Comme Premiere Pro	Как Premiere Pro
 Like Windows	Comme Windows	Как в Windows
+Like a Mac	Comme sur Mac	Как на Mac
 Lime	Citron vert	Лайм
 Line Numbers	Numéros de ligne	Номера строк
 Line {}, column {}	Ligne {}, colonne {}	Строка {}, столбец {}
@@ -1681,6 +1703,7 @@ Look at It	Le regarder	Посмотреть
 Look at the file before you let it in.	Regardez le fichier avant de l’accepter.	Посмотрите файл, прежде чем принять.
 Look at the website before you give it anything important.	Regardez le site avant de lui confier quelque chose d’important.	Посмотрите сайт, прежде чем доверить что-то важное.
 Look closely, be fair, and keep what you read here to yourself.	Regardez bien, soyez juste, et gardez pour vous ce que vous lisez ici.	Смотрите внимательно, будьте справедливы и не рассказывайте о прочитанном.
+Look for It…	La chercher…	Найти…
 Look for New Pictures	Chercher de nouvelles images	Искать новые картинки
 Look for New Songs	Chercher de nouveaux morceaux	Искать новые песни
 Look for anything added to your apps	Chercher ce qui a été ajouté à vos apps	Искать лишнее, добавленное в приложения
@@ -1716,10 +1739,14 @@ MP3 (sound only)	MP3 (son seul)	MP3 (только звук)
 MP4 that every program can open	Un MP4 que tout programme peut ouvrir	MP4, который откроет любая программа
 MPEG-4 movie	Vidéo MPEG-4	Видео MPEG-4
 Mac Account	Compte Mac	Учетная запись Mac
+Mac App Options…	Options de l’app Mac…	Параметры приложения Mac…
 Mac Application	Application Mac	Программа для Mac
+Mac Programs for the Terminal	Programmes Mac pour le terminal	Программы Mac для терминала
 Mac account	Compte Mac	Учетная запись Mac
 Made by	Éditeur	Создатель
 Made for SimpleOS	Fait pour SimpleOS	Для SimpleOS
+Made for the Mac. Everything it asks for is here.	Conçue pour Mac. Tout ce qu’elle demande est là.	Создано для Mac. Всё, что нужно приложению, есть.
+Made for the Mac. {}	Conçue pour Mac. {}	Создано для Mac. {}
 Made in the Theme Maker	Faits dans le Créateur de thèmes	Сделаны в Создателе тем
 Magnification	Agrandissement	Увеличение
 Magnification:	Agrandissement :	Увеличение:
@@ -1835,6 +1862,7 @@ More Desktop	Plus de bureau	Больше рабочего стола
 More From Microsoft's Catalogue	Plus dans le catalogue de Microsoft	Еще из каталога Microsoft
 More Info…	Plus d’infos…	Подробнее…
 More Space	Plus d’espace	Больше места
+More apps	Plus d’apps	Другие приложения
 More detail on a blue screen	Plus de détails sur l’écran bleu	Больше сведений на синем экране
 More in Accessibility Settings…	Plus dans les réglages Accessibilité…	Больше в «Универсальном доступе»…
 More in Windows Settings…	Plus dans les réglages Windows…	Больше в параметрах Windows…
@@ -1888,6 +1916,7 @@ My Devices	Mes appareils	Мои устройства
 My Focus	Mon mode	Мой режим
 My Focus {}	Mon mode {}	Мой режим {}
 My Lists	Mes listes	Мои списки
+My Own	Personnalisé	Свой вариант
 My PC	Mon PC	Мой ПК
 My Shortcuts	Mes raccourcis	Мои команды
 My Theme	Mon thème	Моя тема
@@ -2016,6 +2045,7 @@ No account on this computer	Aucun compte sur cet ordinateur	На этом ком
 No administrator rights unless you say so	Pas de droits d’administrateur sans votre accord	Без прав администратора, если вы не разрешили
 No answer. Check your internet connection.	Pas de réponse. Vérifiez votre connexion Internet.	Нет ответа. Проверьте подключение к интернету.
 No app is mistaken for a game	Aucune app n’est prise pour un jeu	Ни одно приложение не принято за игру
+No app is set for {} files yet.	Aucune app n’est définie pour les fichiers {}.	Для файлов {} ещё не выбрано приложение.
 No app knows your name	Aucune app ne connaît votre nom	Ни одно приложение не знает вашего имени
 No approval needed	Aucun accord nécessaire	Разрешения не нужны
 No apps of this sort	Aucune app de ce genre	Таких приложений нет
@@ -2260,6 +2290,7 @@ Open in Terminal	Ouvrir dans Terminal	Открыть в Терминале
 Open in its own window	Ouvrir dans sa propre fenêtre	Открыть в отдельном окне
 Open in {}	Ouvrir dans {}	Открыть в {}
 Open it only if you know where it came from.	Ne l’ouvrez que si vous savez d’où il vient.	Открывайте, только если знаете, откуда она.
+Open it right away next time	L’ouvrir directement la prochaine fois	В следующий раз открывать сразу
 Open new window	Ouvrir une nouvelle fenêtre	Открыть новое окно
 Open now	Ouvert maintenant	Сейчас открыто
 Open someone's theme	Ouvrir le thème de quelqu’un	Открыть чью-то тему
@@ -2275,6 +2306,7 @@ Open without installing	Ouvrir sans installer	Открыть без устано
 Open with…	Ouvrir avec…	Открыть с помощью…
 Open {}	Ouvrir {}	Открыть {}
 Open {}?	Ouvrir {} ?	Открыть {}?
+Open “{}”?	Ouvrir « {} » ?	Открыть «{}»?
 Opened apps	Apps ouvertes	Запущенные приложения
 Opening SimpleOS	Ouverture de SimpleOS	Открываем SimpleOS
 Opening it…	Ouverture…	Открывается…
@@ -2284,6 +2316,7 @@ Opens	Ouvre	Открывает
 Opens a group with all of them in iSender	Ouvre un groupe avec eux tous dans iSender	Откроет группу со всеми в iSender
 Opens a website every time you open your browser	Ouvre un site à chaque ouverture de votre navigateur	Открывает сайт при каждом запуске браузера
 Opens in place of Task Manager	S’ouvre à la place du Gestionnaire des tâches	Открывается вместо Диспетчера задач
+Opens only this file, unless you say otherwise.	L’app choisie n’ouvre que ce fichier, sauf indication contraire.	Выбранное приложение откроет только этот файл, если не указать иное.
 Opens with Ctrl+Shift+Esc	S’ouvre avec Ctrl+Maj+Échap	Открывается по Ctrl+Shift+Esc
 Opens with the first message	S’ouvre avec le premier message	Откроется с первым сообщением
 Opens without a question	S’ouvre sans question	Открывается без вопроса
@@ -2472,6 +2505,7 @@ Press Esc to keep using your PC while this finishes	Appuyez sur Échap pour cont
 Press Record, or drag the edges first	Appuyez sur Enregistrer, ou ajustez d’abord les bords	Нажмите «Запись» или сначала подвиньте края
 Press Return to continue.	Appuyez sur Entrée pour continuer.	Нажмите Ввод, чтобы продолжить.
 Press Shift five times for Sticky Keys	Cinq fois Maj pour les touches rémanentes	Пять раз Shift для залипания клавиш
+Press one of these keys to see what it does.	Appuyez sur une de ces touches pour voir son rôle.	Нажмите одну из этих клавиш, чтобы увидеть, что она делает.
 Press the Windows key and type. Apps, files, notes, sums, settings: one field for all of it.	Appuyez sur la touche Windows et tapez. Apps, fichiers, notes, calculs, réglages : un seul champ pour tout.	Нажмите клавишу Windows и печатайте. Приложения, файлы, заметки, расчеты, настройки: одно поле для всего.
 Press ⇧⌘5, or ⇧⌘4 for a part of the screen	Appuyez sur ⇧⌘5, ou ⇧⌘4 pour une partie de l’écran	Нажмите ⇧⌘5 или ⇧⌘4 для части экрана
 Pretends to be a .{} file, but opening it runs a program	Se fait passer pour un fichier .{}, mais l’ouvrir lance un programme	Притворяется файлом .{}, но при открытии запускает программу
@@ -2640,6 +2674,7 @@ Repairing takes out what was added and leaves the app and its settings alone.	R�
 Repeat	Répéter	Повтор
 Repeat: {}	Répéter : {}	Повтор: {}
 Replace	Remplacer	Заменить
+Replace it with this one? What it saved stays.	Le remplacer par celui-ci ? Ce qu’il a enregistré reste.	Заменить этим? Сохранённое останется.
 Replace with	Remplacer par	Заменить на
 Replaces classic Windows menus with matching ones	Remplace les menus classiques de Windows par des menus assortis	Заменяет классические меню Windows подходящими
 Replaces your settings with the ones in the file	Remplace vos réglages par ceux du fichier	Заменит ваши настройки теми, что в файле
@@ -2676,6 +2711,7 @@ Return to the Windows desktop	Revenir au bureau Windows	Вернуться к р
 Review your computer's status	Consulter l’état de votre ordinateur	Проверка состояния компьютера
 Ribbons	Rubans	Ленты
 Right	Droite	Справа
+Right Ctrl	Ctrl droite	Правый Ctrl
 Right-click a song and choose Add to Playlist.	Clic droit sur un morceau, puis Ajouter à une playlist.	Щелкните песню правой кнопкой и выберите «Добавить в плейлист».
 Right-click and drop-down menus take on this theme	Les menus contextuels et déroulants prennent ce thème	Контекстные и раскрывающиеся меню берут эту тему
 Right-click it in the Dock or taskbar and choose Keep on Top	Clic droit dessus dans le Dock ou la barre des tâches, puis Garder au premier plan	Нажмите его правой кнопкой в Dock или на панели задач и выберите «Поверх других»
@@ -2938,6 +2974,7 @@ Show window titles in the window list	Afficher les titres dans la liste des fen�
 Show/hide	Afficher/Masquer	Показать или скрыть
 Shown on this desktop only. The PC's name on your network stays the same.	Affiché sur ce bureau seulement. Le nom du PC sur votre réseau ne change pas.	Видно только на этом рабочем столе. Имя ПК в сети останется прежним.
 Shown when you point at it	Affichées quand vous le survolez	Появляются при наведении
+Shows what is on the disk image	Montre le contenu de l’image disque	Показывает содержимое образа диска
 Show…	Afficher…	Показать…
 Shuffle	Aléatoire	Вперемешку
 Shut Down	Éteindre	Выключить
@@ -3271,6 +3308,7 @@ The Desktop	Le bureau	Рабочий стол
 The Dock	Le Dock	Dock
 The Dock and menu bar come back.	Le Dock et la barre des menus reviennent.	Dock и строка меню вернутся.
 The Dock or taskbar isn't on the screen	Le Dock ou la barre des tâches n’est pas à l’écran	Dock или панели задач нет на экране
+The First Mac Apps Open	Les premières apps Mac s’ouvrent	Открываются первые приложения для Mac
 The Island	L’îlot	Остров
 The Last Hour	La dernière heure	Последний час
 The Mac	Le Mac	Mac
@@ -3485,6 +3523,7 @@ This PC talks with your provider itself. We never see your letters.	Ce PC parle 
 This PC won't join it by itself any more, and asks for the password the next time.	Ce PC ne le rejoindra plus tout seul et redemandera le mot de passe.	ПК больше не будет подключаться сам и снова спросит пароль.
 This app can't be added	Cette app ne peut pas être ajoutée	Это приложение не добавить
 This app couldn't be made ready.	Cette app n’a pas pu être préparée.	Не удалось подготовить это приложение.
+This app couldn't open the file	Cette app n’a pas pu ouvrir le fichier	Приложение не смогло открыть файл
 This app doesn't share its timeline	Cette app ne partage pas sa progression	Приложение не делится шкалой времени
 This app hasn't received enough ratings or reviews to display an overview.	Cette app n’a pas encore assez de notes ou d’avis.	У приложения пока мало оценок и отзывов.
 This backup can't be used	Cette sauvegarde ne peut pas être utilisée	Эту копию нельзя использовать
@@ -3564,6 +3603,7 @@ Titles	Titres	Титры
 Titles that bend the light	Des titres qui courbent la lumière	Титры, которые преломляют свет
 To	À	До
 To save power. Off helps when the internet is slow to come back after a break	Pour économiser. À désactiver si Internet met du temps à revenir après une pause	Для экономии. Выключите, если интернет долго возвращается после перерыва
+To see this again, right-click the app and choose Mac App Options.	Pour revoir ceci, clic droit sur l’app, puis Options de l’app Mac.	Чтобы увидеть это снова, щёлкните приложение правой кнопкой и выберите «Параметры приложения Mac».
 To sort Windows' Start menu	Pour trier le menu Démarrer de Windows	Чтобы сортировать меню «Пуск»
 To this size	Jusqu’à cette taille	До такого размера
 To:	À :	Кому:
@@ -3903,6 +3943,7 @@ Where they are	Où elles sont	Где они лежат
 Where updates come from	D’où viennent les mises à jour	Откуда берутся обновления
 Where:	Emplacement :	Где:
 Which apps may use it is up to you below	Vous choisissez plus bas quelles apps y ont droit	Каким приложениям можно, выберите ниже
+Which key is which	Quelle touche est laquelle	Какая клавиша за что отвечает
 While a game is full screen	Pendant un jeu en plein écran	Во время полноэкранной игры
 While a game is full screen: active now	Pendant un jeu en plein écran : actif maintenant	Во время полноэкранной игры: сейчас активно
 While an App Is in Front	Quand une app est au premier plan	Пока приложение активно
@@ -3928,6 +3969,7 @@ Widgets and Live Wallpapers	Widgets et fonds animés	Виджеты и живы�
 Widgets and news	Widgets et actualités	Виджеты и новости
 Widgets…	Widgets…	Виджеты…
 Win and V shows the last things you copied, text and pictures. Pin what you need often.	Win et V montre vos dernières copies, textes et images. Épinglez ce qui sert souvent.	Win и V показывает последнее скопированное, текст и картинки. Закрепите то, что нужно часто.
+Win key is fn	Win est fn	Win — это fn
 Win+A, E, I, N, S, X, D and the arrows open SimpleOS's versions	Win+A, E, I, N, S, X, D et les flèches ouvrent les versions de SimpleOS	Win+A, E, I, N, S, X, D и стрелки открывают версии SimpleOS
 Win+V shows it. Kept in memory only, without passwords	Win+V l’affiche. Gardé en mémoire seulement, sans mots de passe	Win+V покажет ее. Только в памяти, без паролей
 Win, Ctrl and D makes a new one, Win, Ctrl and an arrow goes there. Win and Tab shows them all.	Win, Ctrl et D en crée un nouveau, Win, Ctrl et une flèche y va. Win et Tab les montre tous.	Win, Ctrl и D создает новый, Win, Ctrl и стрелка переходит. Win и Tab показывает все.
@@ -4088,6 +4130,7 @@ Yesterday  {}	Hier  {}	Вчера  {}
 Yesterday at {}	Hier à {}	Вчера в {}
 Yesterday {}	Hier {}	Вчера {}
 You	Vous	Вы
+You Choose Which Key Is Command	Vous choisissez la touche Commande	Вы сами выбираете клавишу Command
 You aren't signed in	Vous n’êtes pas connecté	Вы не вошли
 You blocked this person. They can't write to you.	Vous avez bloqué cette personne. Elle ne peut pas vous écrire.	Вы заблокировали этого человека. Написать вам он не может.
 You can draw on it, hide parts of it, and copy the text in it	Vous pouvez dessiner dessus, en cacher des parties et copier son texte	На нем можно рисовать, скрывать части и копировать текст
@@ -4171,6 +4214,7 @@ Your photo	Votre photo	Ваше фото
 Your picture	Votre image	Ваша картинка
 Your provider	Votre fournisseur	Ваш провайдер
 Your provider's line takes {}	La ligne de votre fournisseur prend {}	Линия провайдера занимает {}
+Your right Ctrl key is ⌘ Command. Hold it with C to copy, V to paste and Q to quit the app.	Votre touche Ctrl droite est ⌘ Command : avec C pour copier, V pour coller et Q pour quitter l’app.	Ваш правый Ctrl — это ⌘ Command: с C копирует, с V вставляет, с Q закрывает приложение.
 Your router	Votre routeur	Ваш роутер
 Your router lets a long queue build up, and the game waits in it. In the router's settings, look for “SQM”, “Smart Queue” or “QoS”, turn it on, and enter {}. Without such a setting: pause downloads and cloud uploads while you play, on every device at home.	Votre routeur laisse se former une longue file, et le jeu attend dedans. Dans les réglages du routeur, cherchez « SQM », « Smart Queue » ou « QoS », activez-le et entrez {}. Sans ce réglage : mettez en pause téléchargements et envois vers le cloud quand vous jouez, sur tous les appareils de la maison.	Роутер накапливает длинную очередь, и игра в ней ждет. Найдите в настройках роутера «SQM», «Smart Queue» или «QoS», включите и введите {}. Если такого нет: ставьте загрузки и отправку в облако на паузу во время игры, на всех устройствах дома.
 Your settings stay on this PC in case you come back.	Vos réglages restent sur ce PC au cas où vous reviendriez.	Настройки останутся на этом ПК на случай, если вы вернетесь.
@@ -4178,6 +4222,10 @@ Your settings, themes, icons and messages on this PC are deleted for good.	Vos r
 Your settings, themes, icons and mods are as they were in the backup.	Réglages, thèmes, icônes et mods sont comme dans la sauvegarde.	Настройки, темы, значки и моды теперь как в копии.
 Your themes	Vos thèmes	Ваши темы
 Your things on all your devices, and a quick way to hand something to somebody else.	Vos affaires sur tous vos appareils, et un moyen rapide de donner quelque chose à quelqu’un.	Ваши данные на всех устройствах и быстрый способ что-то передать.
+Your {} key is fn. You rarely need it: Home, End, Page Up and Page Down work by themselves.	Votre touche {} est fn. Elle sert peu : Début, Fin, Page préc. et Page suiv. marchent seules.	Ваша клавиша {} — это fn. Она нужна редко: Home, End, Page Up и Page Down работают сами.
+Your {} key is ⌃ Control. Mac apps rarely use it, except in a terminal.	Votre touche {} est ⌃ Control. Les apps Mac l’utilisent peu, sauf dans un terminal.	Ваша клавиша {} — это ⌃ Control. Приложения Mac редко её используют, кроме терминала.
+Your {} key is ⌘ Command. Hold it with C to copy, V to paste and Q to quit the app.	Votre touche {} est ⌘ Command : avec C pour copier, V pour coller et Q pour quitter l’app.	Ваша клавиша {} — это ⌘ Command: с C копирует, с V вставляет, с Q закрывает приложение.
+Your {} key is ⌥ Option. With the arrow keys it jumps from word to word.	Votre touche {} est ⌥ Option. Avec les flèches, elle saute de mot en mot.	Ваша клавиша {} — это ⌥ Option. Со стрелками она переходит от слова к слову.
 ZIP, 7z, RAR and TAR, with SimpleOS's own archiver	ZIP, 7z, RAR et TAR, avec l’archiveur de SimpleOS	ZIP, 7z, RAR и TAR архиватором SimpleOS
 Zero KB	Zéro Ko	Ноль КБ
 Zip	Zip	Сжать
@@ -4211,6 +4259,7 @@ https://… address of its RSS feed	https://… adresse de son flux RSS	https://
 iSender and Theme Maker, from 0.7	iSender et Créateur de thèmes, depuis la 0.7	iSender и Создатель тем, с 0.7
 iSender hid it on your PC. What would you like to do?	iSender l’a masqué sur votre PC. Que voulez-vous faire ?	iSender скрыл это на вашем ПК. Что хотите сделать?
 iSender is for people of 13 and older. Everything else in SimpleOS is yours all the same.	iSender est pour les personnes de 13 ans et plus. Tout le reste de SimpleOS est quand même à vous.	iSender — для тех, кому 13 и больше. Все остальное в SimpleOS все равно ваше.
+if you have one	si vous en avez une	если она есть
 its maker	son auteur	автор
 just now	à l’instant	только что
 less than a minute	moins d’une minute	меньше минуты
@@ -4316,6 +4365,7 @@ zip bomb	bombe zip	zip-бомба
 {} in {} programs	{} dans {} programmes	{} в {} программах
 {} installed	{} installés	установлено {}
 {} is gone	{} a disparu	{} удалено
+{} is made for Windows too, and runs better that way.	{} existe aussi pour Windows, et y fonctionne mieux.	{} есть и для Windows, и так работает лучше.
 {} is out	{} est disponible	Вышла версия {}
 {} is ready	{} est prêt	{} готово
 {} is up to date	{} est à jour	{} — новейшая версия
@@ -4417,10 +4467,13 @@ zip bomb	bombe zip	zip-бомба
 “{}” already exists in “{}”	« {} » existe déjà dans « {} »	«{}» уже есть в «{}»
 “{}” and everything you changed after it go back to how they were.	« {} » et tout ce que vous avez changé ensuite reviennent comme avant.	«{}» и все, что вы меняли после, станет прежним.
 “{}” can't be read: {}	« {} » est illisible : {}	«{}» не прочитать: {}
+“{}” can't run here yet	« {} » ne peut pas encore s’ouvrir ici	«{}» пока не может здесь работать
 “{}” changed Windows	« {} » a modifié Windows	«{}» изменил Windows
 “{}” couldn't be repaired	« {} » n’a pas pu être réparé	Не удалось исправить «{}»
 “{}” is an app for the Mac	« {} » est une app pour Mac	«{}» — программа для Mac
 “{}” is here	« {} » est arrivé	«{}» уже здесь
+“{}” is in Applications already	« {} » est déjà dans Applications	«{}» уже есть в «Программах»
+“{}” is in Applications. You can eject this image.	« {} » est dans Applications. Vous pouvez éjecter cette image.	«{}» уже в «Программах». Образ можно извлечь.
 “{}” is in quarantine	« {} » est en quarantaine	«{}» в карантине
 “{}” is packed	« {} » est emballé	«{}» упакован
 “{}” is repaired	« {} » est réparé	«{}» исправлен
@@ -4432,4 +4485,12 @@ zip bomb	bombe zip	zip-бомба
 “{}” was added	« {} » a été ajouté	«{}» добавлен
 “{}” wasn't changed	« {} » n’a pas été modifié	«{}» не изменен
 ⊞ Space	⊞ Espace	⊞ Пробел
+⌘ Command is your {} key, and ⌃ Control is your {} key.	⌘ Command est votre touche {}, et ⌃ Control votre touche {}.	⌘ Command — это ваша клавиша {}, а ⌃ Control — клавиша {}.
 ✓  Keep my browser	✓  Garder mon navigateur	✓  Оставить мой браузер
+If you do nothing, the computer will restart automatically in {} seconds.	Si vous ne faites rien, l’ordinateur redémarrera automatiquement dans {} secondes.	Если ничего не делать, компьютер перезагрузится автоматически через {} с.
+If you do nothing, the computer will restart automatically in {} second.	Si vous ne faites rien, l’ordinateur redémarrera automatiquement dans {} seconde.	Если ничего не делать, компьютер перезагрузится автоматически через {} с.
+If you do nothing, the computer will shut down automatically in {} seconds.	Si vous ne faites rien, l’ordinateur s’éteindra automatiquement dans {} secondes.	Если ничего не делать, компьютер выключится автоматически через {} с.
+If you do nothing, the computer will shut down automatically in {} second.	Si vous ne faites rien, l’ordinateur s’éteindra automatiquement dans {} seconde.	Если ничего не делать, компьютер выключится автоматически через {} с.
+If you do nothing, you will be logged out automatically in {} seconds.	Si vous ne faites rien, votre session sera fermée automatiquement dans {} secondes.	Если ничего не делать, сеанс завершится автоматически через {} с.
+If you do nothing, you will be logged out automatically in {} second.	Si vous ne faites rien, votre session sera fermée automatiquement dans {} seconde.	Если ничего не делать, сеанс завершится автоматически через {} с.
+Reopen windows when logging in	Rouvrir les fenêtres à l’ouverture de session	Снова открыть окна при входе

@@ -15,10 +15,12 @@ pub struct Job {
     watch: std::sync::OnceLock<crate::bomb::Watch>,
     /// None while it runs, then what came out or why not
     pub end: Mutex<Option<Result<PathBuf, String>>>,
+    /// When a window that isn't in front first saw that it is over
+    pub seen: Mutex<Option<std::time::Instant>>,
 }
 impl Job {
     pub(crate) fn new(title: String) -> Arc<Job> {
-        Arc::new(Job { title, done: Default::default(), total: AtomicU64::new(1), stop: Default::default(), watch: Default::default(), end: Default::default() })
+        Arc::new(Job { title, done: Default::default(), total: AtomicU64::new(1), stop: Default::default(), watch: Default::default(), end: Default::default(), seen: Default::default() })
     }
     pub fn part(&self) -> f32 {
         (self.done.load(Relaxed) as f32 / self.total.load(Relaxed).max(1) as f32).min(1.)
@@ -26,7 +28,7 @@ impl Job {
     pub fn over(&self) -> bool {
         self.end.lock().unwrap().is_some()
     }
-    fn on(&self, n: u64) -> io::Result<()> {
+    pub(crate) fn on(&self, n: u64) -> io::Result<()> {
         self.done.fetch_add(n, Relaxed);
         if self.stop.load(Relaxed) { Err(io::Error::other("stopped")) } else { Ok(()) }
     }
@@ -249,7 +251,7 @@ fn system(p: &Path, root: &Path, job: &Job) -> Result<(), String> {
         std::thread::sleep(std::time::Duration::from_millis(60))
     }
 }
-fn roomy(at: &Path, need: u64) -> Result<(), String> {
+pub(crate) fn roomy(at: &Path, need: u64) -> Result<(), String> {
     let l = at.to_string_lossy().to_lowercase();
     let d = crate::plat::drives().into_iter().filter(|d| l.starts_with(&d.root.to_lowercase())).max_by_key(|d| d.root.len());
     match d {

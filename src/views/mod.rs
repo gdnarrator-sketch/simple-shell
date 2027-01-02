@@ -2,6 +2,7 @@ pub mod install;
 pub mod account;
 pub mod boot;
 pub mod control;
+pub mod crossing;
 pub mod clips;
 pub mod clock;
 pub mod folder;
@@ -66,6 +67,7 @@ pub mod space;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod sse;
 pub mod store;
+pub mod choose;
 pub mod stranger;
 pub mod verlogo;
 pub mod terminal;

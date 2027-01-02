@@ -1,0 +1,4 @@
+import SwiftUI
+import UniformTypeIdentifiers
+struct G: View { @State var items: [Row] = []; @State var o = [KeyPathComparator(\Row.n)]; @State var sel: Row.ID?; struct Row: Identifiable { let id: Int; var n: String }; var body: some View { HSplitView { Table(items, selection: $sel, sortOrder: $o) { TableColumn("N", value: \.n); TableColumn("I") { Text("\($0.id)") }.width(min: 50, max: 90) }; VSplitView { Text("a"); Text("b") } }.onDrop(of: [.fileURL], isTargeted: nil) { _ in true }.onDrag { NSItemProvider(object: "x" as NSString) }.fileExporter(isPresented: .constant(false), document: Doc(), contentType: .plainText) { _ in }.onExitCommand {}.onDeleteCommand {}.onMoveCommand { _ in } } }
+struct Doc: FileDocument { static var readableContentTypes: [UTType] { [.plainText] }; init() {}; init(configuration: ReadConfiguration) throws {}; func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: Data()) } }

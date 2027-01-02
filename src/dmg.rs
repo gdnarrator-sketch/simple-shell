@@ -111,7 +111,10 @@ pub fn from_packages(disk: &[u8], want: &dyn Fn(&str) -> bool, most: u64) -> Res
     }
     Ok(out)
 }
-fn package(d: &[u8], want: &dyn Fn(&str) -> bool, most: u64, out: &mut Vec<(String, Vec<u8>)>) -> Res<()> {
+fn package(d: &[u8], want: &dyn Fn(&str) -> bool, most: u64, out: &mut Vec<(String, Vec<u8>)>) -> Res<()> { payloads(d, &mut |s| cpio(open(s)?, want, most, out)) }
+/// What an installer brings, one pack after the other.
+fn payloads(d: &[u8], f2: &mut dyn FnMut(&[u8]) -> Res<()>) -> Res<()> {
+    if d.len() < 28 { return Err(odd(())) }
     let head = u16::from_be_bytes([d[4], d[5]]) as u64;
     let (small, big) = (b64(d, 8)?, b64(d, 16)?);
     if big > PIECE { return Err(odd(())) }
@@ -125,7 +128,7 @@ fn package(d: &[u8], want: &dyn Fn(&str) -> bool, most: u64, out: &mut Vec<(Stri
         let Some(q) = f.children().find(|c| c.has_tag_name("data")) else { continue };
         let num = |k: &str| kid(q, k).and_then(|v| v.parse::<u64>().ok()).ok_or_else(|| odd(()));
         let s = cut(d, heap + num("offset")?, num("length")?)?;
-        cpio(open(s)?, want, most, out)?
+        f2(s)?
     }
     Ok(())
 }
@@ -155,16 +158,24 @@ impl Read for Pbzx<'_> {
         }
     }
 }
-fn cpio(mut s: Box<dyn Read + '_>, want: &dyn Fn(&str) -> bool, most: u64, out: &mut Vec<(String, Vec<u8>)>) -> Res<()> {
+fn cpio(s: Box<dyn Read + '_>, want: &dyn Fn(&str) -> bool, most: u64, out: &mut Vec<(String, Vec<u8>)>) -> Res<()> {
+    each(s, &mut |n, _, size, r| {
+        let last = n.rsplit('/').next().unwrap_or("").to_string();
+        if want(&last) && size > 0 && size <= most { let mut b = vec![]; r.read_to_end(&mut b).map_err(odd)?; if b.len() as u64 != size { return Err(odd(())) } out.push((last, b)) }
+        Ok(())
+    })
+}
+/// Goes through an installer's files: name, kind (as Unix counts it), size, and what is in it.
+fn each(mut s: Box<dyn Read + '_>, f: &mut dyn FnMut(&str, u64, u64, &mut dyn Read) -> Res<()>) -> Res<()> {
     fn skip(s: &mut dyn Read, n: u64) -> Res<()> { if std::io::copy(&mut s.take(n), &mut std::io::sink()).map_err(odd)? == n { Ok(()) } else { Err(odd(())) } }
     let oct = |b: &[u8]| std::str::from_utf8(b).ok().and_then(|t| u64::from_str_radix(t, 8).ok()).ok_or_else(|| odd(()));
     let hex = |b: &[u8]| std::str::from_utf8(b).ok().and_then(|t| u64::from_str_radix(t, 16).ok()).ok_or_else(|| odd(()));
     loop {
         let mut h = [0u8; 110];
         s.read_exact(&mut h[..76]).map_err(odd)?;
-        let (names, size, pad) = match &h[..6] {
-            b"070707" => (oct(&h[59..65])?, oct(&h[65..76])?, false),
-            b"070701" | b"070702" => { s.read_exact(&mut h[76..]).map_err(odd)?; (hex(&h[94..102])?, hex(&h[54..62])?, true) }
+        let (mode, names, size, pad) = match &h[..6] {
+            b"070707" => (oct(&h[18..24])?, oct(&h[59..65])?, oct(&h[65..76])?, false),
+            b"070701" | b"070702" => { s.read_exact(&mut h[76..]).map_err(odd)?; (hex(&h[14..22])?, hex(&h[94..102])?, hex(&h[54..62])?, true) }
             _ => return Err(odd(())),
         };
         if names > 4096 { return Err(odd(())) }
@@ -173,24 +184,88 @@ fn cpio(mut s: Box<dyn Read + '_>, want: &dyn Fn(&str) -> bool, most: u64, out: 
         if pad { skip(&mut s, (4 - (110 + names) % 4) % 4)? }
         let n = String::from_utf8_lossy(&n).trim_end_matches('\0').to_string();
         if n == "TRAILER!!!" { return Ok(()) }
-        let last = n.rsplit('/').next().unwrap_or("").to_string();
-        if want(&last) && size > 0 && size <= most {
-            let mut b = vec![];
-            (&mut s).take(size).read_to_end(&mut b).map_err(odd)?;
-            if b.len() as u64 != size { return Err(odd(())) }
-            out.push((last, b))
-        } else { skip(&mut s, size)? }
+        let mut r = (&mut s).take(size);
+        f(&n, mode, size, &mut r)?;
+        let left = r.limit();
+        skip(&mut s, left)?;
         if pad { skip(&mut s, (4 - size % 4) % 4)? }
     }
+}
+/// Takes the apps out of an installer (.pkg) into `root`. Nothing in it is run, and what it would put elsewhere stays
+/// where it is. Says how many files those were.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn installer(p: &std::path::Path, root: &std::path::Path, on: &mut dyn FnMut(u64) -> Res<()>) -> Res<usize> {
+    let f = std::fs::File::open(p).map_err(|e| e.to_string())?;
+    // SAFETY: only read, and every length in it is checked
+    let d = unsafe { memmap2::Mmap::map(&f) }.map_err(|e| e.to_string())?;
+    if !d.starts_with(b"xar!") { return Err("This isn't an installer that SimpleOS can read.".into()) }
+    let (mut left, mut links) = (0, vec![]);
+    payloads(&d, &mut |s| each(open(s)?, &mut |n, mode, size, r| {
+        on(0)?;
+        let parts: Vec<&str> = n.split('/').filter(|s| !s.is_empty() && *s != ".").collect();
+        let Some(k) = parts.iter().position(|s| s.to_lowercase().ends_with(".app")) else { left += (mode >> 12 == 8) as usize; return Ok(()) };
+        if parts.contains(&"..") { return Err("It has a file name that isn't safe.".into()) }
+        let at = parts[k..].iter().fold(root.to_path_buf(), |a, n| a.join(crate::images::safe(n)));
+        match mode >> 12 {
+            4 => { std::fs::create_dir_all(&at).map_err(|e| e.to_string())? }
+            10 if size < 4096 => { let mut t = String::new(); if r.read_to_string(&mut t).is_ok() { links.push((at, t)) } }
+            8 => {
+                if let Some(d) = at.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())? }
+                let mut o = std::io::BufWriter::new(std::fs::File::create(&at).map_err(|e| e.to_string())?);
+                let mut b = vec![0u8; 1 << 16];
+                loop { let n = r.read(&mut b).map_err(odd)?; if n == 0 { break } o.write_all(&b[..n]).map_err(|e| format!("There is no room to unpack it: {e}"))?; on(n as u64)? }
+                o.flush().map_err(|e| e.to_string())?
+            }
+            _ => {}
+        }
+        Ok(())
+    }))?;
+    // links to files beside them become copies, as on a disk image
+    for (at, to) in links {
+        if to.starts_with('/') { continue }
+        let Some(mut q) = at.parent().map(|d| d.to_path_buf()) else { continue };
+        for s in to.split('/') { match s { "" | "." => {} ".." => { q.pop(); } s => q.push(crate::images::safe(s)) } }
+        if q.starts_with(root) && q.is_file() && !at.exists() { let _ = std::fs::hard_link(&q, &at).or_else(|_| std::fs::copy(&q, &at).map(|_| ())); }
+    }
+    if !std::fs::read_dir(root).is_ok_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().to_lowercase().ends_with(".app"))) { return Err("There is no app in it that SimpleOS could add. Nothing was changed.".into()) }
+    Ok(left)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A small installer, made here: an app with a link in it, something for another place, and a name that wants out.
+    #[test]
+    fn takes_apps_from_an_installer() {
+        let one = |n: &str, mode: u32, b: &[u8]| { let mut v = format!("070707{:06o}{:06o}{mode:06o}{:06o}{:06o}{:06o}{:06o}{:011o}{:06o}{:011o}", 1, 1, 0, 0, 1, 0, 0, n.len() + 1, b.len()).into_bytes(); v.extend(n.as_bytes()); v.push(0); v.extend(b); v };
+        let pack = |l: &[(&str, u32, &[u8])]| {
+            let mut c = vec![]; for (n, m, b) in l { c.extend(one(n, *m, b)) } c.extend(one("TRAILER!!!", 0, b""));
+            let z = |b: &[u8]| { let mut e = flate2::write::ZlibEncoder::new(vec![], Default::default()); e.write_all(b).unwrap(); e.finish().unwrap() };
+            let mut g = flate2::write::GzEncoder::new(vec![], Default::default()); g.write_all(&c).unwrap(); let g = g.finish().unwrap();
+            let t = format!("<xar><toc><file id=\"1\"><name>x.pkg</name><file id=\"2\"><name>Payload</name><data><offset>0</offset><length>{}</length></data></file></file></toc></xar>", g.len()); let tz = z(t.as_bytes());
+            let mut x = b"xar!\0\x1c\0\x01".to_vec(); x.extend((tz.len() as u64).to_be_bytes()); x.extend((t.len() as u64).to_be_bytes()); x.extend([0; 4]); x.extend(tz); x.extend(g); x
+        };
+        let d = std::env::temp_dir().join(format!("sshell-pkg-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("o")).unwrap(); let p = d.join("x.pkg");
+        std::fs::write(&p, pack(&[("./Applications/Boats.app", 0o40755, b""), ("./Applications/Boats.app/Contents/Info.plist", 0o100644, b"<plist/>"), ("./Applications/Boats.app/Contents/MacOS/Boats", 0o100755, b"sail"), ("./Applications/Boats.app/Contents/MacOS/b", 0o120755, b"Boats"), ("./Library/Thing.txt", 0o100644, b"no")])).unwrap();
+        assert_eq!(installer(&p, &d.join("o"), &mut |_| Ok(())), Ok(1));
+        assert_eq!(std::fs::read_to_string(d.join("o/Boats.app/Contents/MacOS/Boats")).unwrap(), "sail");
+        assert_eq!(std::fs::read_to_string(d.join("o/Boats.app/Contents/MacOS/b")).unwrap(), "sail");
+        assert!(!d.join("o/Library").exists());
+        std::fs::create_dir(d.join("q")).unwrap(); std::fs::write(&p, pack(&[("./A.app/../../../out", 0o100644, b"x")])).unwrap();
+        assert!(installer(&p, &d.join("q"), &mut |_| Ok(())).is_err() && !d.join("out").exists());
+        std::fs::write(&p, pack(&[("./usr/local/bin/x", 0o100644, b"x")])).unwrap();
+        assert!(installer(&p, &d.join("q"), &mut |_| Ok(())).unwrap_err().starts_with("There is no app"));
+        let good = std::fs::read(&p).unwrap(); for n in 0..good.len() { std::fs::write(&p, &good[..n]).unwrap(); let _ = installer(&p, &d.join("q"), &mut |_| Ok(())); }
+        let _ = std::fs::remove_dir_all(d);
+    }
     /// Real ones, where there are some: SS_DMGS=folder. Writes what came out beside them.
     #[test]
     fn opens_real_images() {
         let Some(d) = std::env::var_os("SS_DMGS") else { return };
+        for e in std::fs::read_dir(&d).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "pkg")) {
+            let (t0, to) = (std::time::Instant::now(), e.path().with_extension("out")); let _ = std::fs::remove_dir_all(&to);
+            println!("{:?} {:?} {:?}", e.file_name(), installer(&e.path(), &to, &mut |_| Ok(())), t0.elapsed())
+        }
         for e in std::fs::read_dir(d).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "dmg")) {
             let t0 = std::time::Instant::now();
             let mut v = match Volume::open(&e.path()) { Ok(v) => v, Err(w) => { println!("{:?}: {w}", e.file_name()); continue } };

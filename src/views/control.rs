@@ -202,7 +202,8 @@ impl Control {
             let k = 0.46 - 0.30 * th.glass_module.side.min(1.);
             if th.glass_module.side > 1. {
                 // this one casts none. Only its sides end in a thin dark line, which lies outside of it
-                for x in [-0.5, 0.5] { ui.c.rr(q.off(x, 0.), rad, Col::BLACK.a(0.6)) }
+                // While it melts in the glass lies below all else, and would not cover the rest of them: a black tile
+                if ui.c.melt.is_none() && th.glass_module.side < 2.5 { for x in [-0.5, 0.5] { ui.c.rr(q.off(x, 0.), rad, Col::BLACK.a(0.6)) } }
             } else { ui.c.shadow(q, rad, 26., 5., Col::BLACK.a(k)) }
             let bd = ui.bd.clone();
             ui.c.glass(q, rad, &bd, th.glass_module);

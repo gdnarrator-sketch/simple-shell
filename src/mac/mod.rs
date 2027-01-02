@@ -101,6 +101,7 @@ enum V {
     Launch(launchpad::Launchpad),
     Alert(window::Alert),
     Stranger(stranger::Asks),
+    Choose(crate::views::choose::Choose),
     Finder(finder::Finder),
     Settings(crate::sealed::Panel),
     About(window::About),
@@ -113,7 +114,7 @@ enum V {
 impl V {
     /// Transient surfaces that close on an outside click.
     fn popup(&self) -> bool {
-        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_) | V::Folder(_))
+        matches!(self, V::Menu(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_) | V::Choose(_) | V::Folder(_))
     }
     fn window(&self) -> bool {
         matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_))
@@ -147,6 +148,7 @@ impl V {
             V::Launch(l) => l.bounds(cx),
             V::Alert(a) => a.bounds(cx),
             V::Stranger(a) => a.bounds(cx),
+            V::Choose(a) => a.bounds(cx),
             V::Setup(_) | V::Boot(_) | V::Desktop(_) => r(0., 0., cx.screen.0, cx.screen.1),
             V::Panel(_) => panel::Panel::bounds(cx),
             V::Start(s) => s.bounds(cx),
@@ -659,9 +661,11 @@ impl Shell {
                 }
                 return;
             }
-            Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: None }),
+            Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert::new(title, body, ok, *cmd, None)),
+            Popup::MacApp(_) => return,
             Popup::Stranger(s) => V::Stranger(stranger::Asks::new(*s)),
-            Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: Some((t, *c)) }),
+            Popup::Choose(p) => V::Choose(crate::views::choose::Choose::new(*p)),
+            Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert::new(title, body, ok, *cmd, Some((t, *c)))),
             Popup::MissionControl | Popup::Clips => return,
             Popup::Networks(_) | Popup::Ears(_) => return,
             Popup::Folder(k, at) => {
@@ -1391,6 +1395,7 @@ impl Shell {
             V::Launch(v) => v.draw(&mut ui),
             V::Alert(v) => v.draw(&mut ui),
             V::Stranger(v) => v.draw(&mut ui),
+            V::Choose(v) => v.draw(&mut ui),
             V::Panel(v) => v.draw(&mut ui),
             V::Desktop(v) => v.draw(&mut ui),
             V::Setup(v) => v.draw(&mut ui),

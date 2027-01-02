@@ -1,0 +1,4 @@
+import SwiftUI
+import Observation
+@Observable final class M { var n = 0; var t = "" }
+struct H: View { @State var m = M(); @Environment(M.self) var e: M?; var body: some View { @Bindable var b = m; return VStack { TextField("t", text: $b.t); Text("\(m.n)"); NavigationStack { List(0..<3) { i in NavigationLink("x \(i)", value: i) }.navigationDestination(for: Int.self) { Text("\($0)") } }; NavigationLink { Text("d") } label: { Text("l") }; ProgressView(value: 0.4) { Text("p") }; ProgressView("w").controlSize(.small); Gauge(value: 0.3) { Text("g") }.gaugeStyle(.accessoryCircular); DisclosureGroup("d") { Text("in") }; Text("**b** \(Date(), style: .time)"); Text(Date.now, format: .dateTime.hour().minute()); Canvas { c, s in c.fill(Path(CGRect(origin: .zero, size: s)), with: .color(.red)) }; TimelineView(.periodic(from: .now, by: 1)) { t in Text("\(t.date)") } }.environment(m) } }

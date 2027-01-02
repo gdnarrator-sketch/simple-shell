@@ -3,6 +3,8 @@ use crate::config::{Config, Pin};
 use crate::gfx::Pixmap;
 use std::sync::Arc;
 
+/// Chosen in the question before a restart: Windows opens those apps again that asked for it.
+pub static REOPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Win {
     pub id: isize,
@@ -319,6 +321,14 @@ pub struct Doubt {
     /// Can be repaired rather than taken away
     pub changed: bool,
 }
+/// An app that could open a file.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct PickApp { pub name: String, pub key: String, pub icon: String, pub about: String, /** what `ChooseWith` gets */ pub how: String, /** says itself that it opens such files */ pub good: bool, /** can be set for good */ pub keeps: bool }
+/// A file, and the apps for it.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Pick { pub path: String, pub name: String, pub ext: String, pub apps: Vec<PickApp>, /** no app was set until now */ pub new: bool, pub keeps: bool }
 /// A downloaded program that nobody has signed, about to open for the first time.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -447,6 +457,10 @@ pub enum Popup {
     /// The same with a third way: title, body, confirm label, action, other label, other action
     Choice(String, String, String, Box<Cmd>, String, Box<Cmd>),
     Stranger(Box<Stranger>),
+    /// Which app should open a file
+    Choose(Box<Pick>),
+    /// An app for the Mac wants to open
+    MacApp(Box<crate::crossing::MacRun>),
     /// What was copied lately
     Clips,
     /// The networks around here, under the sign in the bar that ends there
@@ -474,6 +488,13 @@ pub enum Cmd {
     Launch(String, String),
     Open(String),
     OpenWith(String),
+    /// Opens a file with the app that was picked there, for good if it says so
+    ChooseWith(String, String, bool),
+    /// Looks for an app on the PC first
+    ChooseOther(String, bool),
+    /// Opens an app for the Mac; with true the options are always shown
+    MacApp(String, bool),
+    MacStart(Box<crate::crossing::MacRun>),
     /// Starts something as administrator; Windows asks
     Elevate(String),
     /// Starts the account engine, for its page

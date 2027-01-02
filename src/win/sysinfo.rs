@@ -848,8 +848,8 @@ fn run(c: Cmd) {
             Cmd::Sleep => {
                 let _ = SetSuspendState(false, false, false);
             }
-            Cmd::Restart => sh(&system32("shutdown.exe"), "/r /t 0", "", "open"),
-            Cmd::Shutdown => sh(&system32("shutdown.exe"), "/s /t 0", "", "open"),
+            Cmd::Restart => sh(&system32("shutdown.exe"), if crate::sys::REOPEN.load(std::sync::atomic::Ordering::Relaxed) { "/g /t 0" } else { "/r /t 0" }, "", "open"),
+            Cmd::Shutdown => sh(&system32("shutdown.exe"), if crate::sys::REOPEN.load(std::sync::atomic::Ordering::Relaxed) { "/sg /t 0" } else { "/s /t 0" }, "", "open"),
             Cmd::LogOut => sh(&system32("shutdown.exe"), "/l", "", "open"),
             Cmd::EmptyTrash => {
                 let _ = SHEmptyRecycleBinW(None, PCWSTR::null(), SHERB_NOCONFIRMATION | SHERB_NOSOUND);

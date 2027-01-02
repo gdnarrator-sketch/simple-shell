@@ -19,6 +19,7 @@ pub mod apps;
 pub mod desk;
 pub mod fx;
 pub mod gpu;
+pub mod choose;
 pub mod cutter;
 pub mod film;
 pub mod live;
@@ -161,6 +162,8 @@ pub enum Upd {
     /// A notice that may ask something; they come one after another
     Toast(notify::Toast),
     Pop(Popup),
+    /// Windows gave us a file to open
+    Handed(String, String),
     Do(Cmd),
     /// The next step of a shortcut
     Step(u32),
@@ -259,6 +262,7 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
                 push();
                 return LRESULT(0);
             }
+            WM_COPYDATA => if let Some((p, k)) = choose::take(l) { watch::hand(Upd::Handed(p, k)); return LRESULT(1) },
             WM_ENDSESSION if w.0 != 0 => desk::restore(),
             _ => {}
         }
@@ -294,6 +298,8 @@ enum V {
     Switch(switcher::Switcher),
     Alert(window::Alert),
     Stranger(stranger::Asks),
+    Choose(views::choose::Choose),
+    Crossing(crossing::Crossing),
     Mission(fx::Mission),
     Genie(fx::Genie),
     Finder(finder::Finder),
@@ -343,7 +349,7 @@ fn beat() -> f32 {
 impl V {
     /// Transient surfaces that close on an outside click.
     fn popup(&self) -> bool {
-        matches!(self, V::Menu(_) | V::What(_) | V::Point(_) | V::Ribbon(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_) | V::Stranger(_) | V::Clips(_) | V::Airs(_) | V::Ears(_) | V::Folder(_) | V::Shot(_))
+        matches!(self, V::Menu(_) | V::What(_) | V::Point(_) | V::Ribbon(_) | V::Control(_) | V::Notify(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Switch(_) | V::Alert(_) | V::Stranger(_) | V::Crossing(_) | V::Choose(_) | V::Clips(_) | V::Airs(_) | V::Ears(_) | V::Folder(_) | V::Shot(_))
     }
     fn window(&self) -> bool {
         matches!(self, V::Finder(_) | V::Settings(_) | V::About(_) | V::News(_) | V::Diag(_) | V::Sysmon(_) | V::Docs(_) | V::Terminal(_) | V::Maps(_) | V::Sse(_) | V::Space(_) | V::Sender(_) | V::Store(_) | V::Maker(_) | V::Markup(_) | V::Movie(_) | V::Press(_) | V::Paint(_) | V::Clock(_) | V::Post(_) | V::Suite(_) | V::Join(_) | V::Packing(_) | V::Ask(_))
@@ -354,7 +360,7 @@ impl V {
     }
     /// Takes the keyboard when it opens
     fn asks(&self) -> bool {
-        matches!(self, V::What(_) | V::Point(_) | V::Ribbon(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_) | V::Clips(_) | V::Airs(_) | V::Ears(_) | V::Folder(_) | V::Shot(_))
+        matches!(self, V::What(_) | V::Point(_) | V::Ribbon(_) | V::Spot(_) | V::Launch(_) | V::Start(_) | V::Alert(_) | V::Stranger(_) | V::Crossing(_) | V::Choose(_) | V::Clips(_) | V::Airs(_) | V::Ears(_) | V::Folder(_) | V::Shot(_))
     }
     fn bounds(&self, cx: &Cx) -> Option<R> {
         Some(match self {
@@ -370,6 +376,8 @@ impl V {
             V::Switch(s) => s.bounds(cx),
             V::Alert(a) => a.bounds(cx),
             V::Stranger(a) => a.bounds(cx),
+            V::Choose(a) => a.bounds(cx),
+            V::Crossing(a) => a.bounds(cx),
             V::What(v) => v.bounds(cx),
             V::Ribbon(_) => views::ribbon::Ribbon::bounds(cx),
             V::Point(_) | V::Mission(_) | V::Setup(_) | V::Boot(_) | V::Desktop(_) | V::Shot(_) | V::Zones(_) => r(0., 0., cx.screen.0, cx.screen.1),
@@ -474,6 +482,8 @@ struct Shell {
     full: bool,
     /// The bar was called down over an app in full screen
     reach: bool,
+    /// When the photograph under an open panel was taken
+    cap_at: Instant,
     peek: bool,
     under: Option<Arc<Backdrop>>,
     /// It was said that no known Wi-Fi is near
@@ -980,6 +990,7 @@ impl Shell {
         }
         let (w, h) = self.px;
         let t0 = Instant::now();
+        self.cap_at = t0;
         let s = self.cx.scale;
         let q = area.map_or(r(0., 0., w as f32, h as f32), |a| r(a.x * s, a.y * s, a.w * s, a.h * s).isect(r(0., 0., w as f32, h as f32)));
         let (x, y) = (q.x as i32, q.y as i32);
@@ -1123,9 +1134,11 @@ impl Shell {
                 }
                 return;
             }
-            Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: None }),
+            Popup::Alert(title, body, ok, cmd) => V::Alert(window::Alert::new(title, body, ok, *cmd, None)),
             Popup::Stranger(s) => V::Stranger(stranger::Asks::new(*s)),
-            Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert { title, body, ok, cmd: *cmd, also: Some((t, *c)) }),
+            Popup::Choose(p) => V::Choose(views::choose::Choose::new(*p)),
+            Popup::MacApp(s) => V::Crossing(crossing::Crossing::new(*s)),
+            Popup::Choice(title, body, ok, cmd, t, c) => V::Alert(window::Alert::new(title, body, ok, *cmd, Some((t, *c)))),
         };
         self.catch(true);
         self.raise();
@@ -1410,7 +1423,7 @@ impl Shell {
                 let l: Vec<&Win> = self.cx.sys.windows.iter().filter(|w| !w.min).collect();
                 match l.iter().find(|w| w.id == self.cx.sys.active).or(l.first()).map(|w| w.key.clone()) {
                     Some(k) => self.exec(Cmd::QuitApp(k), 0),
-                    None if self.panes.iter().any(|p| matches!(p.v, V::Alert(_) | V::Stranger(_)) && !p.dying) => {}
+                    None if self.panes.iter().any(|p| matches!(p.v, V::Alert(_) | V::Stranger(_) | V::Crossing(_) | V::Choose(_)) && !p.dying) => {}
                     None => self.popup(menubar::leave_question()),
                 }
             }
@@ -1949,6 +1962,19 @@ impl Shell {
                         let (w, h) = maps::Maps::SIZE;
                         self.window(V::Maps(maps::Maps::new(&a)), w!("SimpleShell.maps"), "Maps", w, h)
                     }
+                    // an app for the Mac is to go into Applications
+                    "mac-add" => match crate::macshelf::had(&a) {
+                        Some(t) => { let n = t.file_stem().unwrap_or_default().to_string_lossy().into_owned(); self.popup(Popup::Alert(format!("“{n}” is in Applications already"), "Replace it with this one? What it saved stays.".into(), "Replace".into(), Box::new(Cmd::App("mac-put".into(), a)))) }
+                        None => self.exec(Cmd::App("mac-put".into(), a), 0),
+                    },
+                    "mac-put" => { crate::macshelf::add(&a); if !self.panes.iter().any(|p| matches!(p.v, V::Finder(_))) { self.exec(Cmd::Finder("apps:".into()), 0) } }
+                    "mac-out" => {
+                        let k = crate::macshelf::key(std::path::Path::new(&a));
+                        self.cx.cfg.dock_pins.retain(|p| p.key != k);
+                        Arc::make_mut(&mut self.cx.sys.apps).retain(|a| a.key != k);
+                        crate::plat::trash(vec![a]);
+                        self.exec(Cmd::ConfigChanged, 0)
+                    }
                     "sse-add" => match crate::sse::question(&a) {
                         Ok((t, b, y)) => self.popup(Popup::Alert(t, b, y, Box::new(Cmd::App("sse-put".into(), a)))),
                         Err(e) => self.popup(Popup::Alert("This app can't be added".into(), e, "OK".into(), Box::new(Cmd::Dismiss))),
@@ -1971,11 +1997,43 @@ impl Shell {
             }
             Cmd::Open(p) if paint::ours(&p) => self.exec(Cmd::App("paint".into(), p), 0),
             Cmd::Open(p) if views::packing::is(&p) => self.pack_read(p),
+            Cmd::Open(p) if crate::images::mac_app(&p) || crate::crossing::tool(&p) => self.exec(Cmd::MacApp(p, false), 0),
+            Cmd::MacApp(p, ask) => {
+                let (tx, dark, accent, bar) = (self.tx.clone(), self.cx.th.dark, self.cx.th.accent, self.cx.th.fam == Fam::Mac);
+                // looking into a large app takes a moment
+                std::thread::spawn(move || {
+                    let name = std::path::Path::new(&p).file_stem().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+                    let run = crate::crossing::MacRun { way: crate::crossing::way(&p), look: crate::crossing::look(&p), win: crate::crossing::for_windows(&p), path: p, name };
+                    if run.way.quiet && !ask && run.look.chance != crate::crossing::Chance::No { crate::crossing::start(&run, dark, hex(accent), bar); } else { tx.send(Upd::Pop(Popup::MacApp(Box::new(run)))) }
+                });
+            }
+            Cmd::OpenWith(p) if self.cx.cfg.choose_own => {
+                let (tx, apps) = (self.tx.clone(), self.cx.sys.apps.clone());
+                std::thread::spawn(move || tx.send(Upd::Pop(Popup::Choose(Box::new(choose::gather(&p, &apps))))));
+            }
+            Cmd::ChooseWith(p, how, keep) => match how.strip_prefix("own:") {
+                Some(k) if keep => { choose::always_mine(&choose::ending(&p), k); self.exec(Cmd::ChooseWith(p, how, false), 0) }
+                Some("finder") => self.exec(Cmd::Open(p), 0),
+                Some("paint") => self.exec(Cmd::App("paint".into(), p), 0),
+                Some(k) => self.exec(Cmd::App(k.into(), format!("file:{p}")), 0),
+                None => {
+                    let tx = self.tx.clone();
+                    std::thread::spawn(move || if !choose::with(&p, &how, keep) { tx.send(Upd::Pop(Popup::Alert("This app couldn't open the file".into(), "It may have been moved or removed.".into(), "Choose Another".into(), Box::new(Cmd::OpenWith(p))))) });
+                }
+            },
+            Cmd::ChooseOther(p, keep) => { std::thread::spawn(move || if let Some(a) = pick("Programs", "*.exe") { if keep { choose::always(&choose::ending(&p), &a); } shellio::open_with(&a, &p) }); }
+            Cmd::MacStart(r) => {
+                crate::crossing::keep(&r.path, &r.way);
+                if !crate::crossing::start(&r, self.cx.th.dark, hex(self.cx.th.accent), self.cx.th.fam == Fam::Mac) {
+                    self.popup(Popup::Alert(format!("“{}” couldn't be opened", r.name), "Its program couldn't be started.".into(), "OK".into(), Box::new(Cmd::Dismiss)))
+                }
+            }
             Cmd::Open(p) if crate::images::ours(&p) => {
                 self.exec(Cmd::Finder(shot::folder(&p)), 0);
                 crate::images::attach(&p)
             }
             Cmd::Open(p) if p.to_lowercase().ends_with(".sse") => self.exec(Cmd::App("sse-add".into(), p), 0),
+            Cmd::Launch(k, p) if k.starts_with("mac:") => self.exec(Cmd::MacApp(p, false), 0),
             Cmd::Launch(k, _) if k.starts_with("sse:") => self.exec(Cmd::App(k, String::new()), 0),
             Cmd::Account => drop(self.isender()),
             Cmd::AccountOut => {
@@ -2262,7 +2320,9 @@ impl Shell {
             // menus are there at once, and only their going takes a moment
             let menu = self.cx.th.liquid && matches!(p.v, V::Menu(_));
             let center = self.cx.th.liquid && matches!(p.v, V::Control(_));
-            let k = if center { dt / if p.dying { 0.25 } else { 0.30 } } else if menu { if p.dying { dt / 0.22 } else { 1. } } else { dt / slow / if p.v.window() { if p.dying { 0.13 } else { 0.20 } } else if p.dying { 0.15 } else { 0.14 } };
+            // measured on a Mac with macOS 27: questions come up within 0.3 seconds, and are gone at once
+            let pops = self.cx.th.liquid && matches!(p.v, V::Alert(_));
+            let k = if pops { if p.dying { 1. } else { dt / window::POP } } else if center { dt / if p.dying { 0.25 } else { 0.30 } } else if menu { if p.dying { dt / 0.22 } else { 1. } } else { dt / slow / if p.v.window() { if p.dying { 0.13 } else { 0.20 } } else if p.dying { 0.15 } else { 0.14 } };
             p.fade = if to > p.fade { (p.fade + k).min(1.) } else { (p.fade - k).max(0.) };
         }
         // glass doesn't fade, it swells: the light bends more and more until it is all there
@@ -2272,6 +2332,7 @@ impl Shell {
         p.s.alpha = if melts { 1. } else { let k = p.fade; k * k * (3. - 2. * k) };
         // our windows grow into their place, and shrink a little as they go
         if p.v.window() { p.s.zoom = if p.fade >= 1. || self.cx.cfg.calm() || self.cx.cfg.lite { 1. } else { 1. - (1. - p.fade).powi(3) * if p.dying { 0.04 } else { 0.07 } } }
+        if matches!(p.v, V::Alert(_)) && self.cx.th.liquid && !p.dying { let (z, a) = window::pop(p.fade); p.s.alpha = a; p.s.zoom = if self.cx.cfg.calm() || self.cx.cfg.lite { 1. } else { z } }
         if let V::Control(c) = &mut p.v { (c.k, c.leave) = (melt, p.dying); if !p.dying { c.using = self.reel.is_some() } }
         if p.dying && !matches!(p.v, V::Genie(_)) {
             if !melts || p.fade <= 0. {
@@ -2351,6 +2412,8 @@ impl Shell {
             V::Switch(v) => v.draw(&mut ui),
             V::Alert(v) => v.draw(&mut ui),
             V::Stranger(v) => v.draw(&mut ui),
+            V::Choose(v) => v.draw(&mut ui),
+            V::Crossing(v) => v.draw(&mut ui),
             V::Mission(v) => v.draw(&mut ui),
             V::Panel(v) => v.draw(&mut ui),
             V::Desktop(v) => v.draw(&mut ui),
@@ -2911,7 +2974,7 @@ impl Shell {
                 // clicking another app closes Spotlight and friends
                 // (activation can bounce once while the panel is first shown)
                 // a question waits for its answer whatever happens around it
-                if !i.focused && p.v.popup() && !matches!(p.v, V::Alert(_) | V::Stranger(_)) && !p.dying && p.s.m.age > 0.3 {
+                if !i.focused && p.v.popup() && !matches!(p.v, V::Alert(_) | V::Stranger(_) | V::Crossing(_) | V::Choose(_)) && !p.dying && p.s.m.age > 0.3 {
                     // one panel took over from another
                     if self.find(e.l).is_some_and(|n| self.panes[n].v.popup() && !self.panes[n].dying) { return }
                     return self.dismiss();
@@ -3250,12 +3313,25 @@ impl Shell {
             Upd::Shot(p, img) => self.shot_saved(p, img),
             Upd::Reel(r) => self.reel_done(r),
             Upd::ShotGo(n) => self.shot_go(n),
+            Upd::Handed(p, k) => if !k.is_empty() { self.exec(Cmd::ChooseWith(p, format!("own:{k}"), false), 0) } else if crate::images::ours(&p) { self.exec(Cmd::Open(p), 0) } else { self.exec(Cmd::OpenWith(p), 0) },
             Upd::Beneath(0, b) => {
                 self.under = b;
                 self.dirty(|v| matches!(v, V::Dock(_)))
             }
             // what is under an open panel, as it is right now
-            Upd::Beneath(_, b) => if b.is_some() && self.popup_open() { self.cap = b; self.dirty(|v| v.popup()) },
+            Upd::Beneath(_, b) => if let Some(b) = b.filter(|_| self.popup_open()) {
+                // black where the photograph has colors, right after it opened: that is a window that wasn't drawn yet
+                let s = self.cx.scale;
+                let q = self.panes.iter().rev().find(|p| p.v.popup() && !p.dying).filter(|_| self.cap_at.elapsed().as_secs() < 2).and_then(|p| p.v.bounds(&self.cx));
+// one window of several is enough to spoil it, so it is looked at piece by piece
+                let dark = q.is_some_and(|q| {
+                    let Some(c) = self.cap.as_ref() else { return false };
+                    let (w, h) = (q.w * s / 10., q.h * s / 10.);
+                    let n = (0..100).filter(|i| { let (x, y) = (q.x * s + (i % 10) as f32 * w, q.y * s + (i / 10) as f32 * h); b.luma(x, y, w, h) < 0.03 && c.luma(x, y, w, h) > 0.12 }).count();
+                    n > 8
+                });
+                if !dark { self.cap = Some(b); self.dirty(|v| v.popup()) }
+            },
             Upd::Sheet(id) => if let Some(p) = self.panes.iter().find(|p| p.s.hwnd.0 as isize == id) { p.s.sheet() } else if let Some(d) = self.decos.values().find(|d| d.s.hwnd.0 as isize == id) { d.s.sheet() },
             Upd::Drive(v) => set!(drive, v, V::Settings(_)),
             Upd::DriveAsks(a, b) => {
@@ -3752,6 +3828,7 @@ impl Shell {
         watch::CTRLQ.store(c.ctrl_q && on, Relaxed);
         watch::COMBOS.store(c.win_keys && on, Relaxed);
         watch::OSD.store(c.own_osd && on, Relaxed);
+        if on { let own = c.choose_own; std::thread::spawn(move || choose::on(own)); }
         watch::KEYS_ON.store(c.mac_shortcuts && on, Relaxed);
         watch::SKIN.store(c.skin_menus && on, Relaxed);
         asks::ON.store(c.finder_asks && on && self.cx.th.fam == Fam::Mac, Relaxed);
@@ -4756,6 +4833,7 @@ fn shell() {
     watch::SYSMON.store(cfg.sysmon_hotkey, Relaxed);
     watch::SKIN.store(cfg.skin_menus, Relaxed);
     asks::ON.store(cfg.finder_asks && th.fam == Fam::Mac, Relaxed);
+    { let own = cfg.choose_own; std::thread::spawn(move || choose::on(own)); }
     crate::mods::seed(&crate::mods::dir());
     crate::images::sweep();
     let mk = tx.clone();
@@ -4786,6 +4864,7 @@ fn shell() {
         indexed: Instant::now(),
         full: false,
         reach: false,
+        cap_at: Instant::now(),
         peek: false,
         under: None,
         lone: false,
@@ -5050,8 +5129,15 @@ fn guard() {
         }
     }
 }
+fn hex(c: crate::gfx::Col) -> u32 { (c.0 as u32) << 16 | (c.1 as u32) << 8 | c.2 as u32 }
 pub fn main() {
     let a: Vec<String> = std::env::args().collect();
+    // programs for the Mac run in a process of their own, before anything of the shell begins
+    match a.get(1).map(|s| s.as_str()) {
+        Some("--ferry") if a.len() > 2 => std::process::exit(ferry::ship(&a[2..])),
+        Some("--ferry-look") if a.len() > 2 => std::process::exit(ferry::inspect(&a[2])),
+        _ => {}
+    }
     if let Some(c) = crate::sse::chore(&a) {
         std::process::exit(c)
     }
@@ -5066,6 +5152,7 @@ pub fn main() {
         Some("--tweak") => std::process::exit(perf::helper(&a[2..])),
         Some("--repair-app") => std::process::exit(std::env::args().nth(2).map_or(1, |p| shield::helper(&p))),
         Some("--uninstall") => startup::asked(),
+        Some("--choose") => std::process::exit(a.get(2).map_or(1, |p| choose::hand(p, a.get(3).map_or("", |s| s)))),
         Some("--install") => std::process::exit(install::quiet()),
         Some("--clean") => std::process::exit(crate::clean::helper(&a[2..])),
         Some("--install-windows-updates") => std::process::exit(update::helper()),

@@ -1,0 +1,13 @@
+#!/bin/bash
+# LLVM's C++ library, with its exceptions and its way back up the stack, for Intel Macs: built from the sources zig brings along
+# (Apache License 2.0 with LLVM exceptions). One file takes the place of libc++, libc++abi and libunwind.
+set -e
+cd "$(dirname "$0")"; L=$(python3 -c "import ziglang,os;print(os.path.dirname(ziglang.__file__))")/lib; o=${1:-/tmp/mac/cxx}; mkdir -p $o
+D="-target x86_64-macos.12.0 -Os -ffunction-sections -fdata-sections -fno-stack-protector -fvisibility=default -Wno-everything -DNDEBUG -D_LIBCPP_ABI_VERSION=1 -D_LIBCPP_ABI_NAMESPACE=__1 -D_LIBCPP_HAS_MUSL_LIBC=0 -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE -D_LIBCPP_HARDENING_MODE_DEFAULT=2 -D_LIBCPP_PSTL_BACKEND_SERIAL -D_LIBCPP_HAS_MONOTONIC_CLOCK=1 -D_LIBCPP_HAS_THREADS=1 -D_LIBCPP_HAS_FILESYSTEM=1 -D_LIBCPP_HAS_RANDOM_DEVICE=1 -D_LIBCPP_HAS_LOCALIZATION=1 -D_LIBCPP_HAS_UNICODE=1 -D_LIBCPP_HAS_WIDE_CHARACTERS=1 -D_LIBCPP_HAS_TERMINAL=1 -D_LIBCPP_HAS_TIME_ZONE_DATABASE=0 -D_LIBCPP_HAS_VENDOR_AVAILABILITY_ANNOTATIONS=0 -D_LIBCPP_DISABLE_AVAILABILITY -D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_HARDENING_DEPENDENT -D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS"
+CX="-std=c++26 -nostdinc++ -fvisibility-inlines-hidden -I$L/libcxx/include -I$L/libcxxabi/include -I$L/libcxx/src -I$L/libcxx/src/include -I$L/libcxx/libc -I$L/libunwind/include"
+cc() { python3 -m ziglang "$@"; }
+for f in $(cd $L/libcxx/src; find . -name '*.cpp' | grep -v -E 'pstl|experimental|win32|ibm|support/|tzdb|time_zone|new.cpp|verbose_trap'); do n=cxx_$(echo ${f#./} | tr / _); [ -f $o/$n.o ] || echo "cc c++ $D $CX -D_LIBCPP_BUILDING_LIBRARY -DLIBCXX_BUILDING_LIBCXXABI -c $L/libcxx/src/$f -o $o/$n.o"; done > $o/jobs
+for f in $(ls $L/libcxxabi/src/*.cpp | grep -v -E 'noexception|thread_atexit'); do n=abi_$(basename $f); [ -f $o/$n.o ] || echo "cc c++ $D $CX -std=c++23 -D_LIBCPP_ENABLE_CXX17_REMOVED_UNEXPECTED_FUNCTIONS -D_LIBCXXABI_BUILDING_LIBRARY -DHAVE___CXA_THREAD_ATEXIT_IMPL=0 -c $f -o $o/$n.o"; done >> $o/jobs
+for f in libunwind.cpp UnwindLevel1.c UnwindLevel1-gcc-ext.c UnwindRegistersRestore.S UnwindRegistersSave.S gcc_personality_v0.c; do n=un_$f; x="c++ -std=c++20 -nostdinc++ -fno-exceptions -fno-rtti -I$L/libcxx/include"; case $f in *.c|*.S) x="cc";; esac; [ -f $o/$n.o ] || echo "cc $x $D -I$L/libunwind/include -I$L/libunwind/src -c $L/libunwind/src/$f -o $o/$n.o"; done >> $o/jobs
+export -f cc; xargs -P 2 -I{} bash -c '{} 2>$0.$$.err || { echo "no: {}" | tail -c 120; grep -m3 error: $0.$$.err; }' $o/e < $o/jobs
+cc cc -target x86_64-macos.12.0 -shared -Wl,-dead_strip -Wl,-undefined,dynamic_lookup -Wl,-install_name,/usr/lib/libc++.1.dylib $o/*.o -o $o/libc++.1.dylib -nostdlib++ && ls -la $o/libc++.1.dylib

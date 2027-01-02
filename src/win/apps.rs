@@ -63,6 +63,7 @@ pub fn installed() -> Vec<App> {
         }
     }
     v.extend(own());
+    v.extend(crate::macshelf::all());
     v.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     v.dedup_by(|a, b| a.name == b.name && a.exe == b.exe);
     v
@@ -155,6 +156,14 @@ impl Ident {
         }
         if self.by_pid.len() > 600 {
             self.by_pid.clear()
+        }
+        // an app for the Mac says itself where it lies; all of them run in the same program of ours
+        let mac = unsafe { let a = GetPropW(h, w!("SimpleOS.App")).0 as usize as u16; let mut b = [0u16; 260]; let n = if a == 0 { 0 } else { windows::Win32::System::DataExchange::GlobalGetAtomNameW(a, &mut b) }; String::from_utf16_lossy(&b[..n as usize]) };
+        if !mac.is_empty() {
+            let name = std::path::Path::new(&mac).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or("App".into());
+            let v = (format!("mac:{}", mac.to_lowercase()), mac, name);
+            self.by_pid.insert((pid, h.0 as isize), v.clone());
+            return v
         }
         let exe = exe_of(pid).unwrap_or_default();
         let low = exe.to_lowercase();
@@ -295,7 +304,8 @@ pub fn menu_of(h: HWND) -> Vec<Item> {
         v
     }
     unsafe {
-        let m = GetMenu(h);
+        // apps for the Mac say where their menus are, and don't show them in the window
+        let m = match GetPropW(h, windows::core::w!("SimpleOS.Menu")) { p if !p.is_invalid() => HMENU(p.0), _ => GetMenu(h) };
         if m.is_invalid() {
             return vec![];
         }

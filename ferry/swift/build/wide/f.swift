@@ -1,0 +1,9 @@
+import SwiftUI
+struct Mine: ButtonStyle { func makeBody(configuration: Configuration) -> some View { configuration.label.padding(6).background(configuration.isPressed ? Color.gray : Color.clear).clipShape(RoundedRectangle(cornerRadius: 6)) } }
+struct Tog: ToggleStyle { func makeBody(configuration: Configuration) -> some View { Button { configuration.isOn.toggle() } label: { configuration.label } } }
+struct Lab: LabelStyle { func makeBody(configuration: Configuration) -> some View { HStack { configuration.icon; configuration.title } } }
+struct Mo: ViewModifier { @State var h = false; func body(content: Content) -> some View { content.background(h ? Color.red : nil).onHover { h = $0 } } }
+struct Wave: Shape { var k: CGFloat; var animatableData: CGFloat { get { k } set { k = newValue } }; func path(in r: CGRect) -> Path { var p = Path(); p.move(to: .zero); p.addQuadCurve(to: CGPoint(x: r.maxX, y: k), control: .zero); p.addCurve(to: .zero, control1: .zero, control2: .zero); p.addArc(center: .zero, radius: 3, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: true); p.closeSubpath(); return p.trimmedPath(from: 0, to: 0.5) } }
+private struct MyKey: EnvironmentKey { static let defaultValue = 3 }
+extension EnvironmentValues { var mine: Int { get { self[MyKey.self] } set { self[MyKey.self] = newValue } } }
+struct F: View { @Environment(\.mine) var m; @Environment(\.dismiss) var d; @Environment(\.openURL) var o; @Environment(\.scenePhase) var ph; @Environment(\.controlActiveState) var cas; @Environment(\.undoManager) var um; var body: some View { Group { Button("x") { d() }.buttonStyle(Mine()); Toggle("t", isOn: .constant(true)).toggleStyle(Tog()); Label("l", systemImage: "x").labelStyle(Lab()).labelStyle(.iconOnly); Wave(k: 2).trim(from: 0, to: 1).stroke(style: StrokeStyle(lineWidth: 2, dash: [2])) }.modifier(Mo()).environment(\.mine, 4) } }

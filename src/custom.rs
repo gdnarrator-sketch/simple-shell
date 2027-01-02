@@ -153,7 +153,7 @@ fn clean(m: &Map<String, Value>) -> Map<String, Value> {
                 for (n, v) in o {
                     let v = match n.as_str() {
                         "color" | "full_color" => each(v, &|v| v.as_str().and_then(crate::tweak::hex).map(|_| v.clone())),
-                        "side" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 2.).into())),
+                        "side" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 6.).into())),
                         "alpha" | "full" | "frost" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 1.).into())),
                         "lens" | "rim" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 2.).into())),
                         "sat" => each(v, &|v| v.as_f64().map(|f| f.clamp(0., 2.5).into())),

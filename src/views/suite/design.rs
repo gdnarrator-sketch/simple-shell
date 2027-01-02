@@ -331,6 +331,7 @@ impl Tool for Design {
             "file" => self.load(Path::new(v)),
             "new" => self.start(Doc::new(), "Untitled", None),
             "blend" => self.all(|x| x.blend = n as u8),
+            "glass" => self.all(|x| for (i, f) in x.fx.iter_mut().enumerate() { if let Effect::Glass(g) = &mut f.e { if i == n / 10 { *g = g.turned((n % 10) as u8) } } }),
             "effect" => self.all(|x| x.fx.push(Fx { on: true, e: Effect::make(n) })),
             "weight" => self.all(|x| if let Some(w) = x.words_mut() { w.weight = n as u16 }),
             "fill" => self.kind_of_fill(n),

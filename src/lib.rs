@@ -33,6 +33,7 @@ pub mod film;
 pub mod fonts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dmg;
+pub mod macshelf;
 pub mod gfx;
 pub mod record;
 pub mod heic;
@@ -43,6 +44,7 @@ pub mod live;
 pub mod looks;
 pub mod perf;
 pub mod images;
+pub mod crossing;
 pub mod pack;
 pub mod pictures;
 #[cfg(not(target_arch = "wasm32"))]

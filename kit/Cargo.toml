@@ -1,5 +1,5 @@
 [workspace]
-members = ["sse", "calculator", "isender", "settings"]
+members = ["sse", "calculator", "gallery", "isender", "settings"]
 resolver = "2"
 
 [profile.release]

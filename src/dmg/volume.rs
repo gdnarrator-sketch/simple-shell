@@ -165,6 +165,8 @@ impl Volume {
             let mut b = vec![];
             if i.size > 4096 || self.file(i, &mut b).is_err() { continue }
             let Ok(s) = String::from_utf8(b) else { continue };
+            if s.trim_end_matches('/') == "/Applications" && !p.contains('/') { // where the apps go has a place here too
+                let d = to.join(p); if std::fs::create_dir(&d).is_ok() { let _ = std::fs::write(d.join(crate::macshelf::MARK), ""); } continue }
             if s.starts_with('/') { continue }
             let mut at: Vec<String> = p.split('/').map(String::from).collect();
             at.pop();

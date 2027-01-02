@@ -128,7 +128,7 @@ impl Finder {
             if resp.right && t.starts_with("smart:") { let (x, y) = ui.to_screen(ui.i.mouse.0, ui.i.mouse.1); ui.cx.send(Cmd::Show(Popup::Menu("finder".into(), vec![Item::new("Edit Smart Folder…", Cmd::FinderAct(t.clone())), Item::new("Delete Smart Folder", Cmd::FinderAct(format!("un{t}")))], (x, y, false)))) }
             if drop && ui.i.released {
                 let l: Vec<String> = self.picked().into_iter().map(|e| e.path).collect();
-                if t == "apps:" { if let Some(a) = l.into_iter().find(|p| p.to_lowercase().ends_with(".sse")) { ui.cx.send(Cmd::App("sse-add".into(), a)) } }
+                if t == "apps:" { super::to_apps(l, ui.cx) }
                 else if let Some(n) = t.strip_prefix("tag:") { labels::flip(&l, n.parse().unwrap_or(0)) } else { carry(l, t) }
             } else if resp.clicked && !self.drag {
                 if t == "drive:" { ui.cx.send(Cmd::Settings("Simple Drive".into())) } else { self.go(t, true) }
@@ -388,6 +388,12 @@ impl Finder {
             v.push(ic(if cx.cfg.pinned(&k) { Item::new("Remove from Dock", Cmd::Unpin(k.clone())) } else { Item::new("Keep in Dock", Cmd::Pin(crate::config::Pin { key: k.clone(), name: name.clone(), path: p.clone() })) }, "dock"));
         }
         if let Some(id) = k.strip_prefix("sse:") { v.push(Item::sep()); v.push(ic(Item::new(&format!("Remove “{name}”…"), Cmd::Show(Popup::Alert(format!("Remove “{name}”?"), "The app is taken off this PC. What it saved stays, in case you add it again.".into(), "Remove".into(), Box::new(Cmd::App("sse-out".into(), id.into()))))), "trash-2")) }
+        else if k.starts_with("mac:") {
+            v.insert(1, ic(Item::new("Mac App Options…", Cmd::MacApp(p.clone(), true)), "sliders-horizontal"));
+            v.push(Item::sep());
+            if let Some(d) = Path::new(&p).parent() { v.push(ic(Item::new("Show Where It Is", Cmd::FinderAct(format!("go:{}", d.to_string_lossy()))), "folder")) }
+            v.push(ic(Item::new(&format!("Move to {}", cx.th.app_name("trash")), Cmd::App("mac-out".into(), p.clone())), "trash-2"))
+        }
         else if let Some(d) = Path::new(&p).parent().filter(|d| d.is_dir()) { v.push(Item::sep()); v.push(ic(Item::new("Show Where It Is", Cmd::FinderAct(format!("go:{}", d.to_string_lossy()))), "folder")); v.push(ic(Item::new("Uninstall…", Cmd::Uri("ms-settings:appsfeatures".into())), "trash-2")) }
         v
     }

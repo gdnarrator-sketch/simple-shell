@@ -1680,6 +1680,10 @@ impl Settings {
                     let q = f.group(ui, &[46.]);
                     c.finder_asks = sw(ui, q[0], "Open Finder when an app asks for a file", "Instead of Windows' own dialog. Saving under a name stays with Windows.", c.finder_asks);
                 }
+                if !crate::plat::mac() {
+                    let q = f.group(ui, &[46.]);
+                    c.choose_own = sw(ui, q[0], "Ask how to open files that no app is set for", "Instead of Windows' own question, and for Open With too", c.choose_own);
+                }
                 f.head(ui, "Archives");
                 let a = f.group(ui, if crate::plat::mac() { &[46.] } else { &[46., 46., 46.] });
                 c.archives_own = sw(ui, a[0], "Unpack with a double click", "ZIP, 7z, RAR and TAR, with SimpleOS's own archiver", c.archives_own);

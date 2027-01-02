@@ -140,6 +140,7 @@ impl Pen {
             Op::Pop => self.b(18),
             Op::PopScaled(k, x, y) => { self.b(19); self.f(&[*k, *x, *y]) }
             Op::Over(p, a, q, k, g) => { let n = pic(p); self.b(22); self.u(n); self.r(a); self.r(q); self.f(&[*k, g.lens, g.rim, g.sat, g.frost, g.side]); self.c(&g.tint) }
+            Op::Here(q, k, g) => { self.b(25); self.r(q); self.f(&[*k, g.lens, g.rim, g.sat, g.frost, g.side]); self.c(&g.tint) }
             Op::Mist(q, k) => { self.b(23); self.r(q); self.f(&[*k]) }
             Op::Glow(q, k, t, z, a) => { self.b(24); self.r(q); self.f(&[*k, t.0, t.1, *z, *a]) }
             Op::Veil(..) | Op::Speech(..) => {}
@@ -250,6 +251,10 @@ pub fn draw(d: &[u8], ui: &mut crate::ui::Ui, pic: impl Fn(u32) -> Option<Arc<Pi
                     let (q, k) = (e.r()?, e.f()?);
                     let g = Glass { lens: e.f()?, rim: e.f()?, sat: e.f()?, frost: e.f()?, side: e.f()?, tint: e.c()? };
                     c.glass(q, k, &bd, g)
+                }
+                25 => {
+                    let (q, k) = (e.r()?, e.f()?);
+                    c.glass_here(q, k, Glass { lens: e.f()?, rim: e.f()?, sat: e.f()?, frost: e.f()?, side: e.f()?, tint: e.c()? })
                 }
                 23 => c.mist(e.r()?, e.f()?.clamp(0., 40.)),
                 24 => c.glow(e.r()?, e.f()?, (e.f()?, e.f()?), e.f()?.clamp(1., 400.), e.f()?.clamp(0., 1.)),

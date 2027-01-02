@@ -226,6 +226,11 @@ fn glass(v: &Value, dark: bool, t: f32) -> Option<Glass> {
     let c = side(v.get("color")?, dark).as_str().and_then(crate::tweak::hex)?;
     let end = v.get("full_color").and_then(|f| crate::tweak::hex(side(f, dark).as_str()?));
     let (a, lens, rim, sat, frost, side) = (n("alpha", 1.), n("lens", 0.), n("rim", 0.), n("sat", 1.2), n("frost", 1.), n("side", 0.));
+    // The measured glass: in the middle of the slider it is as on a Mac. Below it is clearer, above it takes its color.
+    if let (true, Some(full)) = (side > 2.5, v.get("full").and_then(|v| num(v, dark))) {
+        let (low, high) = ((t * 2.).min(1.), ((t - 0.5) * 2.).max(0.).powi(2));
+        return Some(Glass { tint: end.map_or(c, |f| c.mix(f, high)).a(a + (full - a) * high), lens, rim, sat: 1., frost: frost * (0.7 + 0.3 * low), side });
+    }
     Some(match v.get("full").and_then(|v| num(v, dark)) {
         // squared, so the lower half of the slider is properly see-through
         // and it may turn into another color on the way

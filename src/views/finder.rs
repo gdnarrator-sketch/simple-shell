@@ -120,7 +120,7 @@ pub fn kind(e: &Entry) -> String {
         "mov" => "QuickTime movie".into(),
         "mkv" | "avi" | "webm" => format!("{} movie", x.to_uppercase()),
         "sse" => "SimpleOS App".into(),
-        "iso" | "dmg" | "img" => "Disk Image".into(),
+        "iso" | "dmg" | "img" => "Disk Image".into(), "pkg" | "mpkg" => "Installer".into(),
         "doc" | "docx" => "Word Document".into(),
         "xls" | "xlsx" => "Spreadsheet".into(),
         "ppt" | "pptx" => "Presentation".into(),
@@ -408,10 +408,8 @@ impl Finder {
         if let Some((k, p)) = &e.app {
             return cx.send(match k.as_str() { "settings" => Cmd::Settings("".into()), "sysmon" => Cmd::SysMon, "apps" => Cmd::Show(Popup::Launchpad), _ => Cmd::Launch(k.clone(), p.clone()) })
         }
-        if e.dir && crate::images::mac_app(&e.path) {
-            let n = e.name.get(..e.name.len() - 4).unwrap_or(&e.name);
-            return cx.send(Cmd::Show(Popup::Alert(format!("“{n}” is an app for the Mac"), "SimpleOS can open the disk image it came on, but it can't run Mac apps yet. You can look at the files it is made of.".into(), "Look Inside".into(), Box::new(Cmd::FinderAct(format!("into:{}", e.path))))))
-        }
+        if if e.dir { crate::images::mac_app(&e.path) } else { crate::crossing::tool(&e.path) } { return cx.send(Cmd::MacApp(e.path.clone(), false)) }
+        if e.dir && crate::macshelf::door(&e.path) { return self.go("apps:", true) }
         if e.dir {
             self.go(&e.path.clone(), true)
         } else if crate::images::ours(&e.path) {
@@ -447,6 +445,8 @@ impl Finder {
             a if a.starts_with("into:") => self.go(&a[5..], true),
             "extract" => p.iter().filter(|e| crate::pack::stem(&e.name).is_some()).for_each(|e| crate::pack::open(&e.path, None)),
             "compress" if !paths.is_empty() && self.real() => crate::pack::make(paths),
+            "toapps" => to_apps(paths, cx),
+            "macway" => if let Some(e) = self.picked().first() { cx.send(Cmd::MacApp(e.path.clone(), true)) },
             "openwith" => {
                 if let Some(e) = p.first() {
                     cx.send(Cmd::OpenWith(e.path.clone()))
@@ -643,6 +643,7 @@ impl Finder {
                 return slot(own, vec![
                     a("Open", "open", ""),
                     a(if win { "Open with…" } else { "Open With…" }, "openwith", "").dis(!one),
+                    a(if win { "Add to apps" } else { "Add to Applications" }, "toapps", ""),
                     a("Preview", "look", "").dis(!one),
                     Item::sep(),
                     a("Extract", "extract", ""),
@@ -659,7 +660,7 @@ impl Finder {
                     a(if win { "Copy as path" } else { "Copy Location" }, "copypath", ""),
                     a(if win { "Check for threats" } else { "Check for Threats" }, "scan", ""),
                     a("Properties", "info", "").dis(!one),
-                ]).into_iter().filter(|i| (packed || i.label != "Extract") && (!turn.is_empty() || !i.label.starts_with("Convert"))).collect();
+                ]).into_iter().filter(|i| !i.label.starts_with("Add to ") || one && self.picked().first().is_some_and(|e| e.dir && crate::images::mac_app(&e.path) && !crate::macshelf::here(&e.path))).filter(|i| (packed || i.label != "Extract") && (!turn.is_empty() || !i.label.starts_with("Convert"))).collect();
             }
             let s = |l: &str, k: &str, c: Sort| Item::new(l, Cmd::FinderAct(format!("sort:{k}"))).on(self.sort == c);
             let z = |l: &str, f: fn(&mut crate::config::Config), on: bool| Item::set(l, f).on(on);
@@ -684,7 +685,8 @@ impl Finder {
             let packed = self.picked().iter().any(|e| !e.dir && crate::pack::stem(&e.name).is_some());
             let own = if one { self.picked().first().filter(|e| !e.dir).and_then(|e| open_in(&e.path)) } else { None };
             let own = own.map(|i| if cx.th.every_icon() { i.i("app-window") } else { i });
-            slot(own, vec![
+            let mac = one && self.picked().first().is_some_and(|e| if e.dir { crate::images::mac_app(&e.path) } else { crate::crossing::tool(&e.path) });
+            let mut l = vec![
                 a("Open", "open", "external-link"),
                 a("Open With…", "openwith", "app-window").dis(!one),
                 Item::sep(),
@@ -704,7 +706,10 @@ impl Finder {
                 a("Copy", "copy", "copy"),
                 a("Copy as Pathname", "copypath", "clipboard"),
                 a("Check for Threats", "scan", "shield"),
-            ]).into_iter().filter(|i| !(crate::plat::mac() && i.label == "Check for Threats") && (packed || i.label != "Extract") && (!turn.is_empty() || !i.label.starts_with("Convert"))).collect()
+            ];
+            if mac && one && self.picked().first().is_some_and(|e| e.dir && !crate::macshelf::here(&e.path)) { l.insert(1, a("Add to Applications", "toapps", "plus")) }
+            if mac { l.insert(1, a("Mac App Options…", "macway", "sliders-horizontal")) }
+            slot(own, l).into_iter().filter(|i| !(crate::plat::mac() && i.label == "Check for Threats") && (packed || i.label != "Extract") && (!turn.is_empty() || !i.label.starts_with("Convert"))).collect()
         } else {
             let s = |l: &str, k: &str, c: Sort| Item::new(l, Cmd::FinderAct(format!("sort:{k}"))).on(self.sort == c);
             vec![
@@ -756,9 +761,40 @@ impl Finder {
 
     /// Returns 1 close, 2 minimise, 3 zoom.
     pub fn draw(&mut self, ui: &mut Ui, w: f32, h: f32) -> u8 {
+        // the card lies above the files, so what is pressed on it is its own
+        if let Some((_, q, b)) = self.card(ui, w, h) { if ui.i.pressed && ui.i.inside && q.has(ui.i.mouse) && ui.m.active == 0 { ui.m.active = hid("offer", if b.has(ui.i.mouse) { 2 } else { 1 }) } }
         let out = self.draw_window(ui, w, h);
+        self.offer(ui, w, h);
         self.packing(ui, w, h);
         out
+    }
+    /// On a disk image with an app: where the app belongs, with a button for those who don't like to drag.
+    fn offer(&mut self, ui: &mut Ui, w: f32, h: f32) {
+        let Some((e, q, b)) = self.card(ui, w, h) else { return };
+        let th = ui.cx.th.clone();
+        let n = e.name[..e.name.len() - 4].to_string();
+        let had = crate::macshelf::had(&e.path).is_some();
+        let one = b.w > 0.;
+        let rad = th.module_r.min(18.);
+        ui.c.shadow(q, rad, 18., 5., Col::BLACK.a(0.28));
+        ui.c.rr(q, rad, th.win_alt);
+        ui.c.stroke(q, rad, 0.8, th.text.a(0.14));
+        shelf::pic(ui, &e, r(q.x + 13., q.y + 12., 42., 42.), th.accent);
+        let t = if !one { "Drag an app onto Applications to add it.".to_string() } else if had { format!("“{n}” is in Applications. You can eject this image.") } else { format!("Drag “{n}” onto Applications, or add it here.") };
+        ui.c.para(r(q.x + 66., q.y + 17., q.w - 66. - b.w - 24., 16.), &t, F(12.5, MED), th.text, 16., 2, Al::L);
+        if one && ui.button(hid("offer", 2), b, if had { "Open" } else { "Add" }, true) {
+            if had { if let Some(p) = crate::macshelf::had(&e.path) { ui.cx.send(Cmd::MacApp(p.to_string_lossy().into(), false)) } } else { to_apps(vec![e.path.clone()], ui.cx) }
+        }
+        ui.click(hid("offer", 1), q);
+    }
+    /// The app that card is about, where the card is, and where its button is.
+    fn card(&self, _ui: &Ui, w: f32, h: f32) -> Option<(Entry, R, R)> {
+        if !crate::images::is(Path::new(&self.path)) || !crate::pack::JOBS.lock().unwrap().is_empty() || self.info.is_some() || self.look.is_some() || self.to.is_some() { return None }
+        let mut l = self.all.iter().filter(|e| e.dir && e.name.to_lowercase().ends_with(".app"));
+        let e = l.next()?.clone();
+        let bw = if l.next().is_some() { 0. } else { 88. };
+        let q = r(w - 64. - 16. - 372., h - 64. - 16. - 66., 372., 66.);
+        Some((e, q, r(q.right() - bw - 13., q.cy() - 14., bw, 28.)))
     }
     /// What is being packed or unpacked, in a card at the bottom.
     fn packing(&mut self, ui: &mut Ui, w: f32, h: f32) {
@@ -767,9 +803,12 @@ impl Finder {
         let mut y = h - 64. - 16.;
         for (i, j) in l.iter().enumerate() {
             if j.over() {
+                // the window in front shows what came of it; the others only when none is in front
+                if !ui.i.focused && j.seen.lock().unwrap().get_or_insert_with(std::time::Instant::now).elapsed().as_millis() < 900 { ui.m.animating = true; continue }
                 crate::pack::JOBS.lock().unwrap().retain(|x| !std::sync::Arc::ptr_eq(x, j));
                 match j.end.lock().unwrap().take() {
                     Some(Ok(p)) if crate::images::is(&p) => self.go(&p.to_string_lossy(), true),
+                    Some(Ok(p)) if crate::macshelf::here(&p.to_string_lossy()) => { ui.cx.send(Cmd::App("apps-again".into(), String::new())); self.after = Some(p.to_string_lossy().into()); self.go("apps:", true) }
                     Some(Ok(p)) => {
                         self.after = Some(p.to_string_lossy().into());
                         self.reload()
@@ -1263,7 +1302,7 @@ impl Finder {
                 let hit = Self::old_row(ui, b, hid("fs", i), n, s, *t == self.path, drop);
                 if drop && ui.i.released {
                     let p: Vec<String> = self.picked().into_iter().map(|e| e.path).collect();
-                    if t == "trash:" { plat::trash(p) } else if let Some(n) = t.strip_prefix("tag:") { labels::flip(&p, n.parse().unwrap_or(0)) } else { carry(p, t) }
+                    if t == "trash:" { plat::trash(p) } else if t == "apps:" { to_apps(p, ui.cx) } else if let Some(n) = t.strip_prefix("tag:") { labels::flip(&p, n.parse().unwrap_or(0)) } else { carry(p, t) }
                 } else if hit && !self.drag {
                     self.go(t, true)
                 }
@@ -1287,7 +1326,7 @@ impl Finder {
             ui.c.text(r(b.x + 32., b.y, b.w - 38., b.h), n, F(size, if on && th.liquid { MED } else { REG }), if drop { Col::WHITE } else { th.text }, Al::L);
             if drop && ui.i.released {
                 let p: Vec<String> = self.picked().into_iter().map(|e| e.path).collect();
-                if t == "trash:" { plat::trash(p) } else if let Some(n) = t.strip_prefix("tag:") { labels::flip(&p, n.parse().unwrap_or(0)) } else { carry(p, t) }
+                if t == "trash:" { plat::trash(p) } else if t == "apps:" { to_apps(p, ui.cx) } else if let Some(n) = t.strip_prefix("tag:") { labels::flip(&p, n.parse().unwrap_or(0)) } else { carry(p, t) }
             } else if resp.clicked && !self.drag {
                 self.go(t, true)
             }
@@ -1373,7 +1412,7 @@ impl Finder {
         let drop = self.drag && e.dir && !self.sel.contains(&i) && b.has(ui.i.mouse);
         if drop && ui.i.released {
             let p = self.picked().into_iter().map(|e| e.path).collect();
-            carry(p, &e.path)
+            if crate::macshelf::door(&e.path) { to_apps(p, ui.cx) } else { carry(p, &e.path) }
         }
         drop
     }
@@ -1825,6 +1864,13 @@ impl Finder {
     }
 }
 /// Moves files into a folder, and their tags with them.
+/// What was let go over Applications: apps for the Mac, or one of SimpleOS's own.
+fn to_apps(l: Vec<String>, cx: &mut Cx) {
+    for p in l {
+        if crate::images::mac_app(&p) { if !crate::macshelf::here(&p) { cx.send(Cmd::App("mac-add".into(), p)) } }
+        else if p.to_lowercase().ends_with(".sse") { cx.send(Cmd::App("sse-add".into(), p)) }
+    }
+}
 fn carry(l: Vec<String>, to: &str) {
     for p in &l { if let Some(n) = Path::new(p).file_name() { let d = Path::new(to).join(n); if !d.exists() { labels::moved(p, &d.to_string_lossy()) } } }
     plat::transfer(l, to.into(), true)

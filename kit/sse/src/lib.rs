@@ -67,6 +67,11 @@ mod raw {
         pub fn open(p: *const u8, n: usize) -> u32;
         pub fn sign_in() -> u32;
         pub fn who(p: *mut u8, room: usize) -> usize;
+        pub fn glass(x: f32, y: f32, w: f32, h: f32, r: f32, kind: u32, tint: u32, held: f32);
+        pub fn glass_ink(kind: u32) -> u32;
+        pub fn glass_button(id: u32, p: *const u8, n: usize, x: f32, y: f32, w: f32, h: f32, how: u32) -> u32;
+        pub fn rise(id: u32, open: u32, x: f32, y: f32, w: f32, h: f32) -> f32;
+        pub fn settle();
         pub fn panic(p: *const u8, n: usize);
     }
 }
@@ -87,6 +92,12 @@ impl Color {
     pub fn mix(self, o: Color, t: f32) -> Color {
         let f = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t.clamp(0., 1.)) as u8;
         Color(f(self.0, o.0), f(self.1, o.1), f(self.2, o.2), f(self.3, o.3))
+    }
+    /// Nothing at all. As the tint of glass it means that the glass keeps its own color.
+    pub const CLEAR: Color = Color(0, 0, 0, 0);
+    fn of(v: u32) -> Color {
+        let b = v.to_be_bytes();
+        Color(b[0], b[1], b[2], b[3])
     }
     fn n(self) -> u32 {
         u32::from_be_bytes([self.0, self.1, self.2, self.3])
@@ -149,6 +160,20 @@ pub enum Tone {
     Hover,
     Selected,
     Toolbar,
+}
+/// The kinds of glass. SimpleOS draws them, and they follow the look and the glass slider somebody chose. In a look
+/// without Liquid Glass they turn into its ordinary panels.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Glass {
+    /// Milky and easy to read on, as in menus. For bars, cards and everything with words
+    #[default]
+    Menu,
+    /// The clearest. For a few large symbols over pictures
+    Clear,
+    /// As the Dock: clear, and more colorful
+    Dock,
+    /// Smoky, as in Control Center. Write on it with `ui.glass_ink(Glass::Control)`, which is white
+    Control,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Key {
@@ -267,6 +292,87 @@ impl Ui {
     pub fn tool(&mut self, id: u32, a: Area, symbol: &str, on: bool) -> bool {
         let (p, n) = s!(symbol);
         unsafe { raw::tool(id, p, n, a.x, a.y, a.w, a.h, on as u32) != 0 }
+    }
+    // ---- glass: draw what lies under it first. An app never learns what that looks like through it
+    /// A piece of glass with round corners.
+    pub fn glass(&mut self, a: Area, round: f32, kind: Glass) {
+        self.glass_held(a, round, kind, Color::CLEAR, 0.)
+    }
+    /// Glass in a color. How solid the color is says how much of it there is: `accent.alpha(0.3)` is a breath.
+    pub fn glass_tinted(&mut self, a: Area, round: f32, kind: Glass, tint: Color) {
+        self.glass_held(a, round, kind, tint, 0.)
+    }
+    /// The same with a finger on it, `held` from 0 to 1: it grows a little and lights up. For controls of your own.
+    pub fn glass_held(&mut self, a: Area, round: f32, kind: Glass, tint: Color, held: f32) {
+        unsafe { raw::glass(a.x, a.y, a.w, a.h, round, kind as u32, tint.n(), held) }
+    }
+    /// The color for words and symbols on this kind of glass
+    pub fn glass_ink(&self, kind: Glass) -> Color {
+        Color::of(unsafe { raw::glass_ink(kind as u32) })
+    }
+    /// A button of glass with round ends. The main one is filled with the accent color.
+    pub fn glass_button(&mut self, id: u32, a: Area, label: &str, kind: Glass, main: bool) -> bool {
+        let (p, n) = s!(label);
+        unsafe { raw::glass_button(id, p, n, a.x, a.y, a.w, a.h, main as u32 | (kind as u32) << 2) != 0 }
+    }
+    /// A button of glass with a symbol, a circle when `a` is a square
+    pub fn glass_tool(&mut self, id: u32, a: Area, symbol: &str, kind: Glass) -> bool {
+        let (p, n) = s!(symbol);
+        unsafe { raw::glass_button(id, p, n, a.x, a.y, a.w, a.h, 2 | (kind as u32) << 2) != 0 }
+    }
+    /// Several symbols on one piece of glass, as in toolbars. Uses the numbers from `id` on, one for each symbol, and
+    /// gives back which was clicked. Its height is `a.h`; it is as wide as it needs to be, at most `a.w`.
+    pub fn glass_tools(&mut self, id: u32, a: Area, symbols: &[&str], kind: Glass) -> Option<usize> {
+        let w = (a.h * 1.16).min(a.w / symbols.len().max(1) as f32);
+        let all = area(a.x, a.y, w * symbols.len() as f32, a.h);
+        self.glass(all, a.h / 2., kind);
+        let ink = self.glass_ink(kind);
+        let mut hit = None;
+        for (i, s) in symbols.iter().enumerate() {
+            let q = area(a.x + i as f32 * w, a.y, w, a.h);
+            let t = self.touch(id + i as u32, q);
+            if t.over { self.fill(q.inset(3.), (a.h - 6.) / 2., ink.alpha(if t.held { 0.18 } else { 0.09 })) }
+            self.symbol(s, q.x + w / 2., q.y + a.h / 2., (a.h * 0.48).min(22.), ink);
+            if t.clicked { hit = Some(i) }
+        }
+        hit
+    }
+    /// A card: glass with room inside. `f` gets the area for what stands on it.
+    pub fn glass_card(&mut self, a: Area, kind: Glass, f: impl FnOnce(&mut Ui, Area)) {
+        self.glass(a, 20f32.min(a.w.min(a.h) / 2.), kind);
+        f(self, a.inset(16.))
+    }
+    /// A list of pages at the side: symbol and name. Uses the numbers from `id` on. True when another one was chosen.
+    pub fn glass_sidebar(&mut self, id: u32, a: Area, rows: &[(&str, &str)], chosen: &mut usize) -> bool {
+        self.glass(a, 18f32.min(a.w / 2.), Glass::Menu);
+        let (ink, accent, was) = (self.glass_ink(Glass::Menu), self.accent(), *chosen);
+        for (i, (s, name)) in rows.iter().enumerate() {
+            let q = area(a.x + 8., a.y + 8. + i as f32 * 32., a.w - 16., 30.);
+            if q.y + q.h > a.y + a.h { break }
+            let t = self.touch(id + i as u32, q);
+            let on = *chosen == i;
+            if on { self.fill(q, 9., accent) } else if t.over { self.fill(q, 9., ink.alpha(0.08)) }
+            let c = if on { Color::WHITE } else { ink };
+            self.symbol(s, q.x + 17., q.y + 15., 16., if on { c } else { accent });
+            self.text(area(q.x + 33., q.y, q.w - 40., q.h), name, Font::new(13.), c, Side::Left);
+            if t.clicked { *chosen = i }
+        }
+        *chosen != was
+    }
+    /// Something above everything else, such as a question. It comes up as such windows do on macOS 27, and while it is
+    /// there nothing under it can be clicked. Call it last, and in every picture; Esc and a click beside it close it.
+    /// `f` gets the area for what stands on it.
+    pub fn glass_popup(&mut self, id: u32, open: &mut bool, a: Area, f: impl FnOnce(&mut Ui, Area, &mut bool)) {
+        let up = unsafe { raw::rise(id, *open as u32, a.x, a.y, a.w, a.h) };
+        if up <= 0. {
+            return;
+        }
+        self.glass(a, 26f32.min(a.w.min(a.h) / 2.), Glass::Menu);
+        f(self, a.inset(20.), open);
+        if up >= 1. && (self.key(Key::Esc) || self.pressed() && !a.has(self.pointer())) {
+            *open = false
+        }
+        unsafe { raw::settle() }
     }
     /// A switch whose right edge is at `x` and whose middle is at `y`
     pub fn toggle(&mut self, id: u32, x: f32, y: f32, on: &mut bool) -> bool {

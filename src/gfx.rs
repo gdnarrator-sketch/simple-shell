@@ -604,7 +604,13 @@ pub struct Backdrop {
     /// The picture and its scale, shared with whoever made it; what clear glass shows and bends
     pub full: Option<(Arc<Pixmap>, f32)>,
     pub id: u64,
+    /// How wide `mid` is blurred, in pixels
+    near: f32,
+    /// The widest blur, made when a piece of `Real` glass first asks for it
+    wide: std::sync::OnceLock<Wide>,
 }
+/// A small, very soft copy: its pixels, width, height and how many screen pixels one of them covers.
+type Wide = (Vec<[f32; 3]>, usize, usize, f32);
 impl Backdrop {
     pub fn new(src: &Arc<Pixmap>, x: f32, y: f32, blur: f32) -> Arc<Backdrop> {
         Self::scaled(src, x, y, blur, 1.)
@@ -666,7 +672,7 @@ impl Backdrop {
                 boxblur(&tmp, &mut px, w, h, rad, false);
             }
         }
-        Arc::new(Backdrop { x, y, ds: ds as f32 * k, w, h, px, mid, full: Some((src.clone(), k)), id: ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) })
+        Arc::new(Backdrop { x, y, ds: ds as f32 * k, w, h, px, mid, full: Some((src.clone(), k)), id: ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed), near: ((2. * near as f32 + 1.).powi(2) / 6. - 1. / 6.).sqrt() * ds as f32 * k, wide: Default::default() })
     }
     /// The unblurred picture.
     #[inline]
@@ -744,6 +750,32 @@ impl Backdrop {
         let (t, l) = (at(a + x) + (at(a + x1) - at(a + x)) * u, at(b + x) + (at(b + x1) - at(b + x)) * u);
         t + (l - t) * v
     }
+    /// Blurred `sigma` pixels far, whatever the rest of this is blurred.
+    fn wide(&self, sigma: f32, sx: f32, sy: f32) -> [f32; 3] {
+        let (px, w, h, ds) = self.wide.get_or_init(|| {
+            let (src, n) = (if self.mid.is_empty() { &self.px } else { &self.mid }, 4usize);
+            let (w, h) = (self.w.div_ceil(n), self.h.div_ceil(n));
+            let mut px = vec![[0f32; 3]; w * h];
+            for (i, o) in px.iter_mut().enumerate() {
+                let (x0, y0) = (i % w * n, i / w * n);
+                let (x1, y1) = ((x0 + n).min(self.w), (y0 + n).min(self.h));
+                for y in y0..y1 { for c in &src[y * self.w + x0..y * self.w + x1] { for j in 0..3 { o[j] += c[j] } } }
+                let m = 1. / ((x1 - x0) * (y1 - y0)) as f32;
+                for v in o { *v *= m }
+            }
+            let ds = self.ds * n as f32;
+            // three boxes of this half width come to `sigma`
+            let rad = (((sigma / ds).powi(2) * 4. + 1.).sqrt() / 2. - 0.5).round().max(1.) as usize;
+            let mut tmp = px.clone();
+            for _ in 0..3 { boxblur(&px, &mut tmp, w, h, rad, true); boxblur(&tmp, &mut px, w, h, rad, false) }
+            (px, w, h, ds)
+        });
+        let (fx, fy) = (((sx - self.x) / ds - 0.5).clamp(0., (*w as f32 - 1.001).max(0.)), ((sy - self.y) / ds - 0.5).clamp(0., (*h as f32 - 1.001).max(0.)));
+        let (x, y) = (fx as usize, fy as usize);
+        let (u, v, x1, y1) = (fx - x as f32, fy - y as f32, (x + 1).min(w - 1), (y + 1).min(h - 1));
+        let (a, b, c, d) = (px[y * w + x], px[y * w + x1], px[y1 * w + x], px[y1 * w + x1]);
+        std::array::from_fn(|i| { let (t, l) = (a[i] + (b[i] - a[i]) * u, c[i] + (d[i] - c[i]) * u); t + (l - t) * v })
+    }
     /// Mean luminance (0..1) under a screen rectangle; used to pick legible menu bar text.
     pub fn luma(&self, x: f32, y: f32, w: f32, h: f32) -> f32 {
         let mut s = 0.;
@@ -807,7 +839,16 @@ impl Glass {
     /// The same glass on its way: it bends less, is clearer, and its rim is fainter. At 0 there is none.
     pub fn weaker(self, k: f32, soft: bool) -> Glass {
         let least = if soft { self.frost.min(0.5) } else { 0. };
+        if self.side > 2.5 { return Glass { tint: self.tint.a(k), lens: self.lens * k, rim: self.rim * k, frost: self.frost * k, ..self } }
         Glass { tint: self.tint.a(k), lens: self.lens * k, rim: self.rim * k, sat: 1. + (self.sat - 1.) * k, frost: least + (self.frost - least) * k, side: if self.side > 1. { self.side } else { self.side * k } }
+    }
+    /// The same piece with a finger on it, `p` from 0 to 1. Only the measured material answers to it.
+    pub fn pressed(self, p: f32) -> Glass { if self.side > 2.5 { Glass { sat: HELD + p.clamp(0., 1.), ..self } } else { self } }
+    /// Where a pressed piece lies: on a Mac it grows by three points on its longer side, whatever its size.
+    pub fn grown(q: R, p: f32) -> R {
+        let m = q.w.max(q.h).max(1.);
+        let k = (m + 3. * p) / m;
+        R { x: q.x - q.w * (k - 1.) / 2., y: q.y - q.h * (k - 1.) / 2., w: q.w * k, h: q.h * k }
     }
     /// Whether it leans towards its own color where the picture behind would make its text hard to read.
     /// Smoky glass with white on it is dark enough by itself.
@@ -816,6 +857,10 @@ impl Glass {
         self.tint.luma() > 0.75 || self.tint.3 > 115
     }
 }
+/// The measured material has its own colors, so its `sat` says only, from here on, how hard it is pressed.
+const HELD: f32 = 10.;
+/// How far around itself a piece of glass has to look, in points: three times its widest blur.
+pub(crate) const HERE: f32 = 48.;
 /// How wide the slight blur is, for each point of the full one: two and a quarter points with the usual one.
 const MID: f32 = 0.075;
 /// How the newer glass bends, measured on a recording of it over many windows: at its very edge it shows what lies this
@@ -823,6 +868,99 @@ const MID: f32 = 0.075;
 /// holds nearly all that is behind the tile, folded over.
 const FOLD: f32 = 57.;
 const FALL: f32 = 4.35;
+
+/// Glass whose every rule was measured on a Mac with macOS 27: a thousand pictures of its own glass over test patterns,
+/// for pieces from 12 to 620 points. The bend fits to 0.02 points; over ordinary pictures the colors are 1 to 4 steps
+/// of 255 off. Chosen with `Glass::side` from 3 on.
+///
+/// * The edge is a quarter circle. Clear glass bends 0.65 of its smaller side deep and 0.36 wide, frosted glass 0.5 and
+///   0.25, never more than 60 points deep and 20 wide.
+/// * Both are two layers. Clear: 44 % sharp, 56 % blurred 2.35 points, both bent. Frosted: about 27 % nearly sharp and
+///   bent, the rest blurred 16.5 points and **not** bent. Large pieces blur their sharp layer too.
+/// * Brightness follows a curve that depends on the size. Color is kept apart from it.
+/// * Light lies on edges that look up or down: a line just over a point wide, and a glow behind it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Real { Clear, Light, Dark, /** as the pieces of Control Center: shaped like the clear one, soft all through, and dark enough for white words */ Smoke, /** the Dock's: two layers like the clear one, a little darker and more colorful. True in dark mode */ Dock(bool) }
+impl Real {
+    /// How deep the picture bends at the very edge, and how wide that edge is, for a piece whose smaller side is `m`.
+    fn bend(self, m: f32) -> (f32, f32) {
+        match self { Real::Smoke => ((0.9 * m).min(60.), (0.36 * m).min(20.)), Real::Clear | Real::Dock(_) => ((0.65 * m).min(60.), (0.36 * m).min(20.)), _ => ((0.5 * m).min(60.), (0.25 * m).min(20.)) }
+    }
+    fn of(side: f32, dark: bool) -> Option<Real> { if side < 2.5 { None } else if side < 3.5 { Some(Real::Clear) } else if side > 5.5 { Some(Real::Dock(dark)) } else if side > 4.5 { Some(Real::Smoke) } else if dark { Some(Real::Dark) } else { Some(Real::Light) } }
+}
+/// Brightness out for brightness 0, 32, 64 .. 255 in, by the smaller side in points.
+type Tones = [(f32, [f32; 9])];
+const ON_LIGHT: &Tones = &[
+    (12., [131., 146., 162., 178., 194., 210., 226., 242., 257.]), (28., [131., 146., 162., 178., 194., 210., 225.5, 241.5, 257.]),
+    (44., [132., 148., 164., 180., 196., 212., 228.5, 245., 260.]), (60., [133., 148., 164., 181., 197., 213., 229., 245., 260.]),
+    (88., [133., 149.3, 166., 182., 199., 215., 230., 246., 259.]), (110., [134., 150.3, 167., 184., 200.3, 216., 232., 246., 258.]),
+    (150., [136., 153., 170.5, 187.5, 204.5, 220.5, 235., 248., 257.])];
+const ON_DARK: &Tones = &[
+    (12., [31., 60., 87., 111., 131., 148.5, 163., 174., 182.]), (60., [32., 61., 89., 113., 134., 151., 166., 177., 185.]),
+    (72., [32., 61., 88., 111., 130., 146., 158., 167., 172.]), (88., [32., 60., 85., 106.7, 123.3, 136., 144., 148., 147.]),
+    (100., [32., 59., 83., 103., 118., 128., 133., 133., 128.]), (110., [32., 58., 82.5, 102., 116.5, 126., 129., 128., 121.]),
+    (160., [32., 56., 80., 100., 115., 125., 128.3, 127., 121.5])];
+fn between(t: &[(f32, f32)], x: f32) -> f32 {
+    let i = t.partition_point(|p| p.0 <= x);
+    if i == 0 { return t[0].1 }
+    if i == t.len() { return t[i - 1].1 }
+    let (a, b) = (t[i - 1], t[i]);
+    a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0)
+}
+/// What one size of it looks like.
+#[derive(Clone, Copy, Debug)]
+pub struct Measured { pub kind: Real, tone: [f32; 9], sharp: f32, soft: f32, color: f32 }
+impl Measured {
+    fn new(kind: Real, m: f32) -> Measured {
+        let pick = |t: &Tones| std::array::from_fn(|i| between(&t.iter().map(|(m, v)| (*m, v[i])).collect::<Vec<_>>(), m));
+        let soft = between(&[(28., 0.2), (56., 0.62), (72., 1.25), (96., 1.95), (120., 2.73), (150., 4.3)], m);
+        match kind {
+            Real::Clear => Measured { kind, tone: std::array::from_fn(|i| 32. + 0.957 * [0., 32., 64., 96., 127., 159., 191., 223., 255.][i]), sharp: 0.44, soft: 2.35, color: 1.065 },
+            Real::Smoke => Measured { kind, tone: [25., 44.5, 64., 83., 100., 119.5, 144., 165., 182.], sharp: 0., soft: 4.5, color: 1.07 },
+            // from a picture of macOS 27 and the wallpaper beneath it: 68 > 88, 95 > 107, 117 > 123, 135 > 135, 144 > 143, and 245 > 218
+            Real::Dock(dark) => Measured { kind, tone: std::array::from_fn(|i| if dark { 26. } else { 39.6 } + 0.72 * [0., 32., 64., 96., 127., 159., 191., 223., 255.][i]), sharp: 0.44, soft: 2.35, color: 1.15 },
+            Real::Light => Measured { kind, tone: pick(ON_LIGHT), sharp: 0.27, soft, color: between(&[(44., 0.958), (80., 0.975), (240., 1.033)], m) },
+            Real::Dark => Measured { kind, tone: pick(ON_DARK), sharp: 0.285, soft, color: between(&[(44., 1.139), (80., 1.105), (240., 1.037)], m) },
+        }
+    }
+    /// One of them for a drawing of any shape, with how deep and how wide it bends: 1 milky, 2 milky and dark, 3 clear,
+    /// 4 as in Control Center, 5 and 6 the Dock's. All lengths in points.
+    pub fn of(n: u8, m: f32) -> (Measured, f32, f32) {
+        let k = match n { 2 => Real::Dark, 3 => Real::Clear, 4 => Real::Smoke, 5 => Real::Dock(false), 6 => Real::Dock(true), _ => Real::Light };
+        let (a, b) = k.bend(m);
+        (Measured::new(k, m), a, b)
+    }
+    /// How much of its sharper layer there is, how far the softer one is blurred, and whether the softer one bends too.
+    pub fn layers(&self) -> (f32, f32, bool) { (self.sharp, self.soft, self.clear()) }
+    /// The color one sees for what its layers show, `e` points inside an edge that looks `up` (0 to 1) up or down.
+    pub fn seen(&self, c: [f32; 3], e: f32, up: f32, light: f32) -> [f32; 3] {
+        let add = self.light(e, up) * light * if self.kind == Real::Clear { 1. + 0.67 * (c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722) / 127. } else { 1. };
+        let c = self.color(c);
+        let g = self.glint(&c);
+        let shade = 1. - 0.35 * light * (1. - e * 2.).clamp(0., 1.) * (1. - up);
+        std::array::from_fn(|i| (c[i] * shade + add * g[i]).clamp(0., 255.))
+    }
+    /// On the Dock the light takes the color of the glass, on the others it is white.
+    fn glint(&self, c: &[f32; 3]) -> [f32; 3] { if let Real::Dock(_) = self.kind { let l = (c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722).max(24.); c.map(|c| (c / l).clamp(0.3, 2.2)) } else { [1.; 3] } }
+    /// Whether it bends like the clear one.
+    fn clear(&self) -> bool { matches!(self.kind, Real::Clear | Real::Smoke | Real::Dock(_)) }
+    /// The color of the glass for what its two layers show.
+    fn color(&self, c: [f32; 3]) -> [f32; 3] {
+        let l = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+        let f = l.clamp(0., 254.99) / 255. * 8.;
+        let (i, t) = (f as usize, f.fract());
+        let v = self.tone[i] + (self.tone[i + 1] - self.tone[i]) * t;
+        // a dark piece takes light away, and color with it
+        let k = if self.kind == Real::Dark { self.color.min(1.172 * v / l.max(1.)) } else { self.color };
+        c.map(|c| v + (c - l) * k)
+    }
+    /// Light on the edge, `e` points in, where it looks `up` (0 to 1) up or down.
+    fn light(&self, e: f32, up: f32) -> f32 {
+        let (p6, line) = (up.powi(6), 96. * (1. - e / 1.25).max(0.));
+        let (a, b) = match self.kind { Real::Clear => (1., 1.), Real::Smoke => (1.02, 0.74), Real::Dock(_) => (0.76, 0.55), _ => (0.6, 0.6) };
+        a * line * (0.73 * up + 0.27 * up.powi(20)) + b * 27. * (-e / 2.4).exp() * p6
+    }
+}
 
 /// One piece of glass, measured in device pixels.
 ///
@@ -854,13 +992,21 @@ pub struct Lens {
     /// How far red and blue part at the edge
     pub fringe: f32,
     pub minds: bool,
+    /// Set for the measured material, which has its own rules for all of the above but the shape and the tint
+    pub real: Option<Measured>,
 }
 impl Lens {
     fn new(bd: &Backdrop, o: R, rad: f32, k: f32, g: Glass, off: (f32, f32)) -> Lens {
         let mind = g.minds();
+        let real = Real::of(g.side, g.tint.luma() < 0.5);
         let (fringe, g) = (if g.side > 1. { 0. } else { 0.085 * g.side }, Glass { side: g.side.min(1.), ..g });
         let (hw, hh) = (o.w / 2., o.h / 2.);
         let small = hw.min(hh);
+        if let Some(kind) = real {
+            let m = small * 2. / k;
+            let (depth, bevel) = kind.bend(m);
+            return Lens { cx: o.x + hw, cy: o.y + hh, hw, hh, rad: rad.min(small), soft: (rad * 1.5).min(small), k, bevel: (bevel * k).max(1.), depth: depth * k * g.lens, off, tint: [g.tint.0 as f32, g.tint.1 as f32, g.tint.2 as f32, g.tint.3 as f32 / 255.], lens: g.lens, rim: g.rim, sat: 1. + (g.sat - HELD).clamp(0., 1.), frost: g.frost.clamp(0., 1.), side: g.side, fringe: 0., minds: false, real: Some(Measured::new(kind, m)) };
+        }
         // Fine detail behind, such as a page of text, would tangle with what is written on the
         // glass. Then the middle turns frosty by itself, and stays clear over a calm picture. The Dock,
         // which carries only icons, is always clear.
@@ -896,6 +1042,7 @@ impl Lens {
             side: g.side,
             fringe,
             minds: mind && g.frost > 0.15,
+            real: None,
         }
     }
     /// The surface at distance `d` inside the edge, where it leans towards `n`.
@@ -906,6 +1053,10 @@ impl Lens {
             return Bend { n, q: 0., w: self.frost, tk: ta, add: 0., shade: 0. };
         }
         let u = 1. - (d / self.bevel).clamp(0., 1.);
+        if let Some(m) = &self.real {
+            let (e, up) = (d.max(0.) / k, n.1.abs());
+            return Bend { n, q: self.depth * (1. - (1. - u * u).max(0.).sqrt()), w: 0., tk: ta, add: self.rim * m.light(e, up), shade: 0.35 * self.rim * (1. - e * 2.).clamp(0., 1.) * (1. - up) };
+        }
         let q = self.depth * if self.side >= 1. { (-d.max(0.) / (FALL * k)).exp() * (1. - (1. - u).powi(4)) } else { 1. - (1. - u * u).max(0.).sqrt() };
         // how far this bit of rim looks up or down
         let lit = n.1.abs();
@@ -943,11 +1094,46 @@ impl Lens {
         };
         self.bend(d, (n.0 * px.signum(), n.1 * py.signum()))
     }
+    /// `mix` for the measured material.
+    fn mix_real(&self, bd: &Backdrop, m: &Measured, b: &Bend, sx: f32, sy: f32) -> [f32; 3] {
+        let (x, y, k) = (sx - b.n.0 * b.q, sy - b.n.1 * b.q, self.k);
+        // blurred so many pixels far: between the picture and its slightly blurred copy, or a few looks at that copy
+        let soft = |want: f32| {
+            let had = bd.near.max(0.1);
+            if want <= had {
+                let (a, b, t) = (bd.clear(x, y), bd.near(x, y), (want / had).powi(2));
+                return std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
+            }
+            let d = (want * want - had * had).sqrt();
+            let l = [bd.near(x - d, y - d), bd.near(x + d, y - d), bd.near(x - d, y + d), bd.near(x + d, y + d)];
+            std::array::from_fn::<f32, 3, _>(|i| (l[0][i] + l[1][i] + l[2][i] + l[3][i]) / 4.)
+        };
+        let (a, z): ([f32; 3], [f32; 3]) = if m.clear() { (bd.clear(x, y), soft(m.soft * k)) } else { (soft(m.soft * k), bd.wide(16.5 * k, sx, sy)) };
+        let c: [f32; 3] = std::array::from_fn(|i| z[i] + (a[i] - z[i]) * m.sharp);
+        // light on clear glass is stronger over something bright
+        let add = b.add * if m.kind == Real::Clear { 1. + 0.67 * (c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722) / 127. } else { 1. };
+        let (plain, c) = (c, m.color(c));
+        let glint = m.glint(&c);
+        // a finger on it: brighter and more colorful, most of all on dark glass
+        let c = if self.sat > 1. {
+            let (bright, color) = match m.kind { Real::Clear | Real::Smoke | Real::Dock(_) => (0.03, 0.), Real::Light => (0.10, 0.10), Real::Dark => (0.36, 0.27) };
+            let p = self.sat - 1.;
+            let v = c.map(|c| c * (1. + bright * p));
+            let l = v[0] * 0.2126 + v[1] * 0.7152 + v[2] * 0.0722;
+            v.map(|v| l + (v - l) * (1. + color * p))
+        } else { c };
+        // While it comes up, `frost` says how much of it is there. On the Mac the picture behind turns soft first, and the
+        // color follows as its 2.3rd power: half there, it has only a fifth of its color.
+        let (bare, f) = if self.frost < 1. { (bd.clear(x, y), self.frost.max(0.)) } else { (c, 1.) };
+        let late = f.powf(1.3);
+        std::array::from_fn(|i| { let on = plain[i] + (c[i] - plain[i]) * late; let v = bare[i] + (on - bare[i]) * f; let v = v + (self.tint[i] - v) * b.tk; (v * (1. - b.shade) + add * glint[i]).clamp(0., 255.) })
+    }
     /// The color at a canvas pixel. `GLASS` in `win/gpu.rs` is `at` and `mix` together.
     fn mix(&self, bd: &Backdrop, b: &Bend, x: f32, y: f32) -> [f32; 3] {
         let (sx, sy) = (x + self.off.0, y + self.off.1);
         let (nx, ny) = b.n;
         let q = b.q;
+        if let Some(m) = &self.real { return self.mix_real(bd, m, b, sx, sy) }
         let mut c = if b.w >= 0.5 { bd.near(sx - nx * q, sy - ny * q) } else { bd.clear(sx - nx * q, sy - ny * q) };
         if b.w > 0.002 {
             let (f, t) = if b.w < 0.5 { (bd.near(sx - nx * q, sy - ny * q), b.w * 2.) } else { (bd.sample(sx - nx * q, sy - ny * q), b.w * 2. - 1.) };
@@ -1772,7 +1958,7 @@ impl Canvas {
                     let ready = strip.map(|s| &s.px[row * (s.room.1 - s.room.0) as usize..][..(s.room.1 - s.room.0) as usize]);
                     let same = (gpu.is_none() && ready.is_none() && span > 0.).then(|| p.at(p.cx, y));
                     let (mut ca, mut cb) = (0, 0);
-                    if let Some(b) = same.as_ref().filter(|_| span > 12.) {
+                    if let Some(b) = same.as_ref().filter(|_| span > 12. && p.real.is_none()) {
                         (ca, cb) = ((((p.cx - span).ceil() as i32 + 1).max(bx0) - bx0) as usize, ((p.cx + span).floor() as i32 - 1).min(bx1).max(bx0) as usize - left);
                         if cb <= ca { (ca, cb) = (0, 0) } else { p.row(bd, b, (left + ca) as f32 + 0.5, y, &mut line[ca..cb]) }
                     }
@@ -1803,10 +1989,64 @@ impl Canvas {
             })
         });
         STRIPS.with(|s| s.replace(strips));
+        if p.real.is_some() && g.rim > 0. { self.side_line(&p, g.rim * g.frost.clamp(0., 1.)) }
         #[cfg(windows)]
         if let Some(t) = t0 {
             crate::win::gpu::took(t.elapsed().as_secs_f32() * 1000.)
         }
+    }
+
+    /// The thin dark line half a point outside of the sides of measured glass. It takes light away, so over something dark there is next to none.
+    fn side_line(&mut self, p: &Lens, much: f32) {
+        let (pw, ph) = (self.px.width() as i32, self.px.height() as i32);
+        let w = 0.5 * p.k;
+        let (y0, y1) = (((p.cy - p.hh) as i32).max(0), ((p.cy + p.hh).ceil() as i32).min(ph));
+        let reach = p.rad.min(p.hw);
+        let (l, r_) = (p.cx - p.hw - w - 1., p.cx + p.hw + w + 1.);
+        let px = self.px.pixels_mut();
+        for (a, b) in [(l, p.cx - p.hw + reach), (p.cx + p.hw - reach, r_)] {
+            let (x0, x1) = ((a as i32).max(0), (b.ceil() as i32).min(pw));
+            for y in y0..y1 {
+                // on the straight part only the few pixels beside the edge matter
+                let fy = y as f32 + 0.5 - p.cy;
+                let flat = fy.abs() < p.hh - p.soft;
+                let (x0, x1) = if !flat { (x0, x1) } else if a < p.cx - p.hw { (x0, x1.min((l + w + 3.) as i32)) } else { (x0.max((r_ - w - 3.) as i32), x1) };
+                for x in x0..x1 {
+                    let fx = x as f32 + 0.5 - p.cx;
+                    let d = sdf(fx, fy, p.hw, p.hh, p.rad);
+                    if d <= -0.5 || d >= w + 0.5 { continue }
+                    let cov = ((d + 0.5).min(1.) - (d - w + 0.5).max(0.)).clamp(0., 1.);
+                    let (nx, ny) = ((fx.abs() - p.hw + p.rad).max(0.), (fy.abs() - p.hh + p.rad).max(0.));
+                    let side = if ny <= 0. { 1. } else { nx * nx / (nx * nx + ny * ny).max(1e-6) };
+                    let c = &mut px[(y * pw + x) as usize];
+                    let k = 1. - 0.42 * side * cov * much;
+                    if k < 0.997 { let m = |v: u8| (v as f32 * k + 0.5) as u8; if c.alpha() == 255 { *c = PremultipliedColorU8::from_rgba(m(c.red()), m(c.green()), m(c.blue()), 255).unwrap() } }
+                }
+            }
+        }
+    }
+
+    /// Glass over what has been drawn so far, for bars and panels that lie on the picture of their own window.
+    pub fn glass_here(&mut self, q: R, rad: f32, g: Glass) {
+        if self.rec.is_some() { return self.log(Op::Here(q, rad, g)) }
+        let (o, m) = (self.d(q), (HERE * self.s).ceil());
+        let (pw, ph) = (self.px.width() as i32, self.px.height() as i32);
+        let (x0, y0, x1, y1) = (((o.x - m).floor() as i32).max(0), ((o.y - m).floor() as i32).max(0), ((o.right() + m).ceil() as i32).min(pw), ((o.bottom() + m).ceil() as i32).min(ph));
+        if x1 - x0 < 2 || y1 - y0 < 2 { return }
+        let Some(mut p) = Pixmap::new((x1 - x0) as u32, (y1 - y0) as u32) else { return };
+        // what lies under the open layers belongs to it too
+        let (ax, ay) = (self.ox + x0 as f32, self.oy + y0 as f32);
+        let mut see = 1.;
+        for (l, ox, oy, _, _, a) in &self.stack {
+            p.draw_pixmap((ox - ax).round() as i32, (oy - ay).round() as i32, l.as_ref(), &PixmapPaint { opacity: see, ..Default::default() }, Transform::identity(), None);
+            see = a.clamp(0., 1.)
+        }
+        p.draw_pixmap(-x0, -y0, self.px.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+        let bd = Backdrop::new(&Arc::new(p), self.screen.0 + ax, self.screen.1 + ay, 12. * self.s);
+        // every picture beneath is a new one, so the graphics card would only be busy with fetching them
+        let soft = SOFT.swap(true, std::sync::atomic::Ordering::Relaxed);
+        self.glass(q, rad, &bd, g);
+        SOFT.store(soft, std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Glass in front of a picture that covers `area`, for small desktops in Settings and in setup.
@@ -2428,4 +2668,100 @@ pub fn from_rgba(w: u32, h: u32, d: &[u8]) -> Option<Pixmap> {
         o[3] = s[3];
     }
     Some(p)
+}
+
+#[cfg(test)]
+mod real_glass {
+    use super::*;
+    fn over(gray: u8, side: f32, dark: bool, w: f32, h: f32) -> Pixmap {
+        let mut p = Pixmap::new(700, 500).unwrap();
+        for q in p.pixels_mut() { *q = solid([gray, gray, gray, 255]) }
+        let bd = Backdrop::new(&Arc::new(p), 0., 0., 30.);
+        let mut c = Canvas::new(700, 500, 2.);
+        c.glass(r(20., 20., w, h), h / 2., &bd, Glass { tint: if dark { Col::BLACK } else { Col::WHITE }.a(0.), lens: 1., rim: 1., sat: 1., frost: 1., side });
+        c.px
+    }
+    /// The same numbers the Mac showed, for three materials, two sizes and three backgrounds.
+    #[test]
+    #[ignore]
+    fn how_long() {
+        let mut p = Pixmap::new(1600, 1000).unwrap(); for (i, c) in p.pixels_mut().iter_mut().enumerate() { let (x, y) = (i % 1600, i / 1600); *c = PremultipliedColorU8::from_rgba((x / 7 % 255) as u8, (y / 5 % 255) as u8, ((x + y) / 9 % 255) as u8, 255).unwrap() }
+        let bd = Backdrop::new(&Arc::new(p), 0., 0., 30.);
+        for (n, w, h, r_, side) in [("dock", 1100., 96., 30., 4.), ("dock old", 1100., 96., 30., 1.), ("menu", 260., 420., 14., 3.), ("menu old", 260., 420., 14., 0.6), ("center", 360., 620., 30., 3.), ("module", 150., 150., 34., 4.)] {
+            let mut c = Canvas::new(1600, 1000, 1.5); let t = std::time::Instant::now(); let g = Glass { tint: Col::WHITE.a(0.2), lens: 1., rim: 1., sat: 1., frost: 1., side };
+            for i in 0..20 { c.glass(r(20. + i as f32 * 0.3, 20., w / 1.5, h / 1.5), r_, &bd, g) }
+            println!("{n}: {:.2} ms", t.elapsed().as_secs_f32() * 50.)
+        }
+    }
+    /// Draws pieces of glass over a picture: SS_ON="in.png out.png", SS_AT="x y w h corner side dark tint(r,g,b,a) sat frost|..." in points of a screen with two pixels each.
+    #[test]
+    #[ignore]
+    fn over_a_picture() {
+        let on = std::env::var("SS_ON").unwrap(); let (a, b) = on.split_once(' ').unwrap();
+        let p = Arc::new(Pixmap::load_png(a).unwrap()); let bd = Backdrop::new(&p, 0., 0., 60.); let mut c = Canvas::new(p.width(), p.height(), 2.); c.px = (*p).clone();
+        for l in std::env::var("SS_AT").unwrap().split('|') {
+            let v: Vec<f32> = l.split(' ').map(|x| x.parse().unwrap()).collect();
+            c.glass(r(v[0], v[1], v[2], v[3]), v[4], &bd, Glass { tint: Col(v[6] as u8, v[7] as u8, v[8] as u8, v[9] as u8), lens: 1., rim: v[12], sat: v[10], frost: v[11], side: v[5] })
+        }
+        c.px.save_png(b).unwrap()
+    }
+    #[test]
+    fn it_is_as_bright_as_on_a_mac() {
+        for (side, dark, h, v) in [(3., false, 44., [32, 153, 255]), (3., true, 160., [32, 153, 255]), (4., false, 44., [132, 196, 255]), (4., false, 160., [136, 205, 255]), (4., true, 44., [32, 133, 184]), (4., true, 160., [32, 115, 121])] {
+            for (gray, want) in [0u8, 127, 255].into_iter().zip(v) {
+                let p = over(gray, side, dark, 300., h);
+                let c = p.pixel(340, (40. + h) as u32).unwrap().green() as i32;
+                assert!((c - want).abs() <= 2, "side {side} dark {dark} height {h} over {gray}: {c}, not {want}")
+            }
+        }
+    }
+    /// Half there, the picture behind has lost half its contrast, and the glass has a fifth of its color.
+    #[test]
+    fn it_comes_up_as_on_a_mac() {
+        let at = |frost: f32, press: f32| {
+            let mut p = Pixmap::new(700, 500).unwrap();
+            for q in p.pixels_mut() { *q = solid([75, 116, 178, 255]) }
+            let bd = Backdrop::new(&Arc::new(p), 0., 0., 30.);
+            let mut c = Canvas::new(700, 500, 2.);
+            c.glass(r(20., 20., 240., 140.), 32., &bd, Glass { tint: Col::WHITE.a(0.), lens: 1., rim: 1., sat: 1., frost, side: 4. }.pressed(press));
+            let p = c.px.pixel(280, 180).unwrap();
+            p.red() as f32
+        };
+        let (none, all) = (75., at(1., 0.));
+        assert!((all - 160.).abs() < 4., "{all}");
+        for (there, color) in [(0.24, 0.06), (0.37, 0.12), (0.50, 0.22), (0.66, 0.36), (0.81, 0.58), (0.92, 0.82)] {
+            let v = (at(there, 0.) - none) / (all - none);
+            assert!((v - color).abs() < 0.07, "{there} there: {v}, not {color}")
+        }
+        assert!(at(1., 1.) > all + 5.);
+        let g = Glass::grown(r(10., 10., 44., 44.), 1.);
+        assert!((g.w - 47.).abs() < 0.01 && (g.x - 8.5).abs() < 0.01);
+    }
+    /// At every depth it shows the place the Mac's glass showed: points in from the edge, and how much further in it looks.
+    #[test]
+    fn it_bends_as_far_as_on_a_mac() {
+        let bd = Backdrop::new(&Arc::new(Pixmap::new(8, 8).unwrap()), 0., 0., 0.);
+        for (h, seen) in [(44., [(1.25, 17.58), (5.25, 7.39), (10.25, 1.88)]), (80., [(1.25, 33.91), (5.25, 16.89), (10.25, 6.62)]), (240., [(1.25, 39.18), (5.25, 19.49), (10.25, 7.61)])] {
+            let l = Lens::new(&bd, r(0., 0., 800., h * 2.), 26., 2., Glass { tint: Col::WHITE.a(0.), lens: 1., rim: 1., sat: 1., frost: 1., side: 3. }, (0., 0.));
+            for (d, q) in seen { let b = l.at(400., d * 2.); assert!((b.q / 2. - q).abs() < 0.12, "{h} points high, {d} in: {} not {q}", b.q / 2.) }
+        }
+    }
+    /// For comparing with pictures from a Mac: SS_MAC is a folder with them, and the glass is written beside them.
+    #[test]
+    #[ignore]
+    fn beside_a_mac() {
+        let dir = std::path::PathBuf::from(std::env::var_os("SS_MAC").unwrap());
+        for n in ["scene", "hills", "dusk", "letters", "ramp", "fine"] {
+            let p = Arc::new(Pixmap::load_png(dir.join(format!("bare-{n}.png"))).unwrap());
+            let bd = Backdrop::new(&p, 0., 0., 60.);
+            for (name, side, dark) in [("clear", 3., false), ("light", 4., false), ("dark", 4., true)] {
+                let mut c = Canvas::new(p.width(), p.height(), 2.);
+                c.px = (*p).clone();
+                for (x, y, w, h, k) in [(20., 20., 620., 420., 26.), (670., 20., 220., 560., 18.), (20., 480., 620., 76., 30.), (920., 20., 180., 560., 90.)] {
+                    c.glass(r(x, y, w, h), k, &bd, Glass { tint: if dark { Col::BLACK } else { Col::WHITE }.a(0.), lens: 1., rim: 1., sat: 1., frost: 1., side })
+                }
+                c.px.save_png(dir.join(format!("ours-{name}-{n}.png"))).unwrap()
+            }
+        }
+    }
 }

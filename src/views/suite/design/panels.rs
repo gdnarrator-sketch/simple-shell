@@ -112,13 +112,15 @@ impl Design {
         let th = ui.cx.th.clone();
         ui.c.shadow(q, rad, 18., 5., Col::BLACK.a(if th.dark { 0.38 } else { 0.18 }));
         let Some((_, p)) = self.view.as_ref().filter(|_| th.liquid && !ui.cx.cfg.lite) else { ui.c.rr(q, rad, th.pane); return ui.c.stroke(q, rad, 0.7, th.sep) };
-        let g = Lens2 { tint: if th.dark { Col(30, 30, 33, 172) } else { Col(250, 251, 253, 178) }, lens: 0.75, rim: 0.8, sat: 1.35, frost: 0.95, side: 0.4 };
+        // the measured glass, a little more solid than in menus: there is small writing on it, and anything can lie under it
+        let g = if th.glass_menu.side > 2.5 { Lens2 { tint: if th.dark { Col(32, 32, 34, 165) } else { Col(252, 252, 253, 175) }, ..th.glass_menu } } else { Lens2 { tint: if th.dark { Col(30, 30, 33, 172) } else { Col(250, 251, 253, 178) }, lens: 0.75, rim: 0.8, sat: 1.35, frost: 0.95, side: 0.4 } };
         ui.c.glass_over(p, self.area, q, rad, g)
     }
     /// The dock along the bottom: clear glass that bends the design under it, with color where the light breaks at its rim.
     fn drop_pane(&self, ui: &mut Ui, q: R, rad: f32) {
         let th = ui.cx.th.clone();
         let Some((_, p)) = self.view.as_ref().filter(|_| th.liquid && !ui.cx.cfg.lite) else { return self.pane(ui, q, rad) };
+        if th.glass_dock.side > 2.5 { ui.c.shadow(q, rad, 33., 8., Col::BLACK.a(0.14)); return ui.c.glass_over(p, self.area, q, rad, th.glass_dock) }
         ui.c.shadow(q, rad, 26., 8., Col::BLACK.a(if th.dark { 0.42 } else { 0.22 }));
         ui.c.shadow(q, rad, 3., 0.5, Col::BLACK.a(0.20));
         ui.c.glass_over(p, self.area, q, rad, Lens2 { tint: if th.dark { Col(22, 22, 26, 66) } else { Col(255, 255, 255, 74) }, lens: 1., rim: 1.25, sat: 1.5, frost: 0.42, side: 0.15 });
@@ -651,6 +653,16 @@ impl Design {
     fn effect(&mut self, ui: &mut Ui, q: R, i: usize, f: &mut Fx) -> f32 {
         let th = ui.cx.th.clone();
         let mut y = q.y;
+        if let Effect::Glass(g) = &f.e {
+            let b = r(q.x + 80., y, q.w - 80., 24.);
+            ui.c.text(r(q.x, y, 74., 24.), "Material", F(11.6, REG), th.text2, Al::L);
+            let o = ui.click(hid("ds-glass", i), b);
+            ui.c.rr(b, 7., th.text.a(if o.hover { 0.10 } else { 0.065 }));
+            ui.c.text(r(b.x + 9., b.y, b.w - 24., b.h), dz::Glass::KINDS[g.kind.min(6) as usize], F(11.8, REG), th.text, Al::L);
+            ui.c.sym_w("chevron-down", b.right() - 11., b.cy(), 10., th.text2, 2.6);
+            if o.down { drop_down(ui, b, [1, 2, 3, 4, 5, 6, 0].iter().map(|k| Item::new(dz::Glass::KINDS[*k], todo("design", &format!("glass:{}", i * 10 + k))).on(g.kind as usize == *k)).collect()) }
+            y += 29.
+        }
         let mut bar = |me: &mut Design, ui: &mut Ui, n: usize, t: &str, v: f32, a: f32, b: f32| -> f32 {
             ui.c.text(r(q.x, y, 74., 24.), t, F(11.6, REG), th.text2, Al::L);
             let mut k = ((v - a) / (b - a)).clamp(0., 1.);
@@ -663,6 +675,11 @@ impl Design {
             o
         };
         match &mut f.e {
+            Effect::Glass(g) if g.kind > 0 => {
+                // as on a Mac at 100, so only what one may want less of
+                g.bend = bar(self, ui, 0, "Refraction", g.bend, 0., 1.);
+                g.light = bar(self, ui, 4, "Light", g.light, 0., 1.)
+            }
             Effect::Glass(g) => {
                 g.bend = bar(self, ui, 0, "Refraction", g.bend, -1., 1.);
                 g.depth = bar(self, ui, 1, "Depth", g.depth, 1., 100.);

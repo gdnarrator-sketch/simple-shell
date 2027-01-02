@@ -346,6 +346,8 @@ struct Host {
     limits: StoreLimits,
     /// The window being drawn. Only set while the app has its turn.
     ui: *mut Ui<'static>,
+    /// What the person really does. Set as long as `ui` is
+    real: Option<&'static Input>,
     /// Where the app's part of the window begins
     at: (f32, f32),
     salt: u64,
@@ -353,6 +355,12 @@ struct Host {
     parts: BTreeMap<String, Arc<Vec<u8>>>,
     pics: BTreeMap<String, Option<Arc<Pixmap>>>,
     calls: u32,
+    /// How much glass is in this picture so far, in points times points
+    glass: f32,
+    /// Something lies above everything else and wants all clicks: in the last picture, in this one, and whether it is being drawn now
+    modal: (bool, bool, bool),
+    /// How large what comes up is at the moment, and around where
+    risen: Vec<(f32, f32, f32)>,
     open: Vec<u8>,
     /// Something was clicked during this picture, so copying and opening are allowed
     clicked: bool,
@@ -390,7 +398,11 @@ fn ui<'a>(c: &mut Call<'_>) -> Result<&'a mut Ui<'static>> {
     }
     // SAFETY: `App::draw` sets the pointer for exactly as long as it holds the `Ui` itself and does nothing with it
     // meanwhile, and every call uses its own borrow only until it returns.
-    unsafe { h.ui.as_mut() }.ok_or_else(|| format_err!("drawing is only possible while a picture is made"))
+    let u = unsafe { h.ui.as_mut() }.ok_or_else(|| format_err!("drawing is only possible while a picture is made"))?;
+    // what lies under something that came up can't be clicked
+    static NOBODY: OnceLock<Input> = OnceLock::new();
+    u.i = if h.modal.0 && !h.modal.2 { NOBODY.get_or_init(Input::default) } else { h.real.ok_or_else(|| format_err!("nobody is there"))? };
+    Ok(u)
 }
 fn memory(c: &mut Call<'_>) -> Result<Memory> {
     c.get_export("memory").and_then(|e| e.into_memory()).ok_or_else(|| format_err!("no memory"))
@@ -587,6 +599,63 @@ fn linker() -> Result<Linker<Host>> {
         let k = id(&c, k) ^ 2;
         Ok(ui(&mut c)?.anim(k, n(to), n(rate).clamp(0.1, 200.)))
     })?;
+    // ---- glass. The app says where it lies and never learns what is behind it
+    /// Whether there is room for one more piece: four windows full of it are plenty, and keep the shell quick.
+    fn room_for(c: &mut Call<'_>, q: R) -> bool {
+        let d = c.data_mut();
+        d.glass += (q.w + 2. * 20.) * (q.h + 2. * 20.);
+        d.glass < 6_000_000.
+    }
+    l.func_wrap(M, "glass", |mut c: Call, x: f32, y: f32, w: f32, h: f32, rad: f32, kind: u32, tint: u32, held: f32| -> Result<()> {
+        let q = area(&c, x, y, w, h);
+        let ok = room_for(&mut c, q);
+        let u = ui(&mut c)?;
+        if q.w < 1. || q.h < 1. { return Ok(()) }
+        let rad = n(rad).clamp(0., q.w.min(q.h) / 2.);
+        Ok(if ok { u.glass(q, rad, kind.min(3), ink(tint), n(held).clamp(0., 1.)) } else { u.c.rr(q, rad, u.cx.th.pane) })
+    })?;
+    l.func_wrap(M, "glass_ink", |mut c: Call, kind: u32| -> Result<u32> {
+        let k = ui(&mut c)?.on_glass(kind);
+        Ok(u32::from_be_bytes([k.0, k.1, k.2, k.3]))
+    })?;
+    // `how`: bit 0 the main one, bit 1 a symbol instead of words, from bit 2 on the kind of glass
+    l.func_wrap(M, "glass_button", |mut c: Call, k: u32, p: u32, len: u32, x: f32, y: f32, w: f32, h: f32, how: u32| -> Result<u32> {
+        let (s, q, k) = (text(&mut c, p, len)?, area(&c, x, y, w, h), id(&c, k));
+        let (sym, ok) = (how & 2 != 0, room_for(&mut c, q));
+        let s = if sym && !has_sym(&s) { "circle".into() } else { s };
+        if q.w < 1. || q.h < 1. { return Ok(0) }
+        let u = ui(&mut c)?;
+        let y = if ok { u.glass_button(k, q, &s, sym, (how >> 2).min(3), how & 1 != 0).clicked } else if sym { u.tool(k, q, &s, false, false).clicked } else { u.button(k, q, &s, how & 1 != 0) };
+        Ok(hit(&mut c, y))
+    })?;
+    // something that comes up above everything else, as questions do on a Mac. Gives back how far it is, 0 when it isn't there
+    l.func_wrap(M, "rise", |mut c: Call, k: u32, open: u32, x: f32, y: f32, w: f32, h: f32| -> Result<f32> {
+        let (q, k) = (area(&c, x, y, w, h), id(&c, k) ^ 4);
+        let d = c.data_mut();
+        if open != 0 { (d.modal.1, d.modal.2) = (true, true) }
+        if d.open.len() > 32 { bail!("too many areas inside each other") }
+        let u = ui(&mut c)?;
+        if open == 0 { u.m.anim.insert(k, 0.); return Ok(0.) }
+        let f = { let e = u.m.anim.entry(k).or_insert(0.); *e = (*e + u.dt / crate::views::window::POP).min(1.); *e };
+        if f < 1. { u.m.animating = true }
+        let (z, a) = if u.cx.th.liquid && !u.cx.cfg.lite { crate::views::window::pop(f) } else { (1., (f * 2.).min(1.)) };
+        let z = if u.cx.cfg.calm() { 1. } else { z };
+        u.c.push(q.inset(-50.), a);
+        let d = c.data_mut();
+        d.risen.push((z, q.cx(), q.cy()));
+        d.open.push(2);
+        Ok(f)
+    })?;
+    l.func_wrap(M, "settle", |mut c: Call| -> Result<()> {
+        if c.data_mut().open.last() == Some(&2) {
+            c.data_mut().open.pop();
+            let (z, x, y) = c.data_mut().risen.pop().unwrap_or((1., 0., 0.));
+            let u = ui(&mut c)?;
+            if (z - 1.).abs() < 0.0005 { u.c.pop() } else { u.c.pop_scaled(z, x, y) }
+            c.data_mut().modal.2 = false
+        }
+        Ok(())
+    })?;
     // ---- what the person does
     l.func_wrap(M, "pointer", |mut c: Call, y: u32| -> Result<f32> {
         let (a, u) = (c.data().at, ui(&mut c)?);
@@ -715,10 +784,10 @@ impl App {
     }
     pub fn open(p: &Package, m: &Module) -> Result<App, String> {
         let limits = StoreLimitsBuilder::new().memory_size(MEMORY).table_elements(100_000).instances(1).memories(1).tables(8).trap_on_grow_failure(false).build();
-        let h = Host { limits, ui: std::ptr::null_mut(), at: (0., 0.), salt: hid(&p.info.id, 7), may: p.info.asks.clone(), parts: p.parts.clone(), pics: BTreeMap::new(), calls: 0, open: vec![], clicked: false, wishes: vec![], who: String::new(), home: crate::config::dir().join("appdata").join(&p.info.id), again: None };
+        let h = Host { limits, ui: std::ptr::null_mut(), real: None, at: (0., 0.), salt: hid(&p.info.id, 7), may: p.info.asks.clone(), parts: p.parts.clone(), pics: BTreeMap::new(), calls: 0, glass: 0., modal: (false, false, false), risen: vec![], open: vec![], clicked: false, wishes: vec![], who: String::new(), home: crate::config::dir().join("appdata").join(&p.info.id), again: None };
         let mut s = Store::new(engine(), h);
         s.limiter(|h| &mut h.limits);
-        let odd = |e: Error| format!("This app can't run here: {}", e.root_cause());
+        let odd = |e: Error| { let s = e.root_cause().to_string(); format!("This app can't run here: {}", if s.contains("unknown import") { "it was made for a newer SimpleOS." } else { &s }) };
         let i = within(START, || {
             // counted from its own turn: one that ended before must not end this one
             s.set_epoch_deadline(1);
@@ -732,13 +801,18 @@ impl App {
         {
             let h = self.store.data_mut();
             h.ui = (u as *mut Ui).cast();
+            // SAFETY: it is taken away again below, before the window's own borrow ends
+            h.real = Some(unsafe { &*(u.i as *const Input) });
             h.at = (q.x, q.y);
-            (h.calls, h.clicked, h.again) = (0, false, None);
+            (h.calls, h.clicked, h.again, h.glass) = (0, false, None, 0.);
+            h.modal = (h.modal.1, false, false);
+            h.risen.clear();
             h.open.clear();
         }
         let who = u.cx.cfg.signed.iter().any(|s| s.0 == self.info.id).then(|| crate::sender::get().and_then(|e| { let v = e.view.lock().unwrap(); (v.phase == crate::sender::engine::Phase::Ready).then(|| known(&v.me.handle(), &v.me.key, &self.info.id)) })).flatten();
         self.store.data_mut().who = who.unwrap_or_default();
         u.clip_push(q);
+        let real = u.i;
         let d = self.draw.clone();
         let e = within(if self.first { START } else { PATIENCE }, || {
             self.store.set_epoch_deadline(1);
@@ -746,10 +820,11 @@ impl App {
         });
         self.first = false;
         let h = self.store.data_mut();
-        h.ui = std::ptr::null_mut();
+        (h.ui, h.real) = (std::ptr::null_mut(), None);
+        u.i = real;
         // whatever it left open is closed here, so the shell's own drawing is never affected
-        for _ in 0..h.open.len() {
-            u.clip_pop()
+        for k in h.open.drain(..).rev() {
+            if k == 2 { u.c.pop() } else { u.clip_pop() }
         }
         u.clip_pop();
         if let Some(s) = h.again {
@@ -993,6 +1068,52 @@ mod tests {
         let at = w.windows(4).position(|x| x == b"rect").unwrap();
         w[at..at + 4].copy_from_slice(b"exec");
         assert!(draw(&package(w), 1).unwrap_err().contains("can't run"));
+    }
+    /// Every page of the sample app with glass in it: it draws, a question comes up and keeps clicks from what lies under it.
+    #[test]
+    fn glass() {
+        let p = Package::read(include_bytes!("../kit/gallery/gallery.sse")).unwrap();
+        let m = App::prepare(&p).unwrap();
+        let mut a = App::open(&p, &m).unwrap();
+        let mut cx = shell();
+        cx.cfg.look = crate::config::Look::GoldenGate;
+        cx.th = crate::theme::Theme::new(&cx.cfg);
+        assert!(cx.th.liquid);
+        let (mut c, mut mem, mut i) = (Canvas::new(860, 560, 1.), Mem::default(), Input { focused: true, inside: true, ..Default::default() });
+        let bd = cx.wall.clone();
+        let rest = (600., 540.);
+        // a click there, or only looking when the mouse rests
+        let mut go = |at: (f32, f32)| {
+            for n in 0..50 {
+                let press = at != rest;
+                (i.mouse, i.pressed, i.down, i.released) = (at, press && n == 1, press && n == 1, press && n == 2);
+                c.clear();
+                let mut u = Ui::new(&mut c, &i, &mut mem, &mut cx, 1. / 60., bd.clone());
+                a.draw(&mut u, r(0., 0., 860., 560.)).unwrap();
+                u.finish();
+                i.end()
+            }
+            c.px.clone()
+        };
+        let kinds = go(rest);
+        let at = |p: &Pixmap, x: u32, y: u32| { let c = p.pixel(x, y).unwrap(); [c.red(), c.green(), c.blue()] };
+        // milky glass is brighter than the picture under it, the smoky one isn't
+        let light = |c: [u8; 3]| c.iter().map(|v| *v as u32).sum::<u32>();
+        assert!(light(at(&kinds, 500, 110)) > light(at(&kinds, 830, 110)) + 60, "{:?} {:?}", at(&kinds, 500, 110), at(&kinds, 830, 110));
+        let pages: Vec<Pixmap> = (1..4).map(|n| { go((90., 40. + n as f32 * 32.)); go(rest) }).collect();
+        assert!(pages[0].data() != kinds.data() && pages[1].data() != pages[0].data() && pages[2].data() != pages[1].data());
+        go((300., 38.));
+        let asked = go(rest);
+        assert!(asked.data() != pages[2].data(), "the question is there");
+        go((90., 40.));
+        // what fades out may still be a breath away
+        let off = |a: &Pixmap, b: &Pixmap| a.data().iter().zip(b.data()).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+        let back = go(rest);
+        assert!(off(&back, &pages[2]) < 12 && off(&asked, &pages[2]) > 60, "a click beside it closes it and does nothing else: {} {}", off(&back, &pages[2]), off(&asked, &pages[2]));
+        go((300., 38.));
+        go((500., 340.));
+        let after = go(rest);
+        assert!(at(&after, 430, 250) == at(&pages[2], 430, 250), "and an answer takes it away");
     }
     #[test]
     fn calculator() {

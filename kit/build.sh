@@ -7,3 +7,4 @@ cd ..
 for a in calculator isender settings; do
     cargo run -q --bin preview -- --sse-pack kit/$a/app.json kit/target/wasm32-unknown-unknown/release/$a.wasm assets/apps/$a.sse
 done
+cargo run -q --bin preview -- --sse-pack kit/gallery/app.json kit/target/wasm32-unknown-unknown/release/gallery.wasm kit/gallery/gallery.sse

@@ -1,5 +1,29 @@
 # What's new
 
+## 27 Beta 5
+
+The one that opens the first apps made for the Mac. This is an early test: a few apps work, most don't yet. This is still a beta.
+
+SimpleOS stuck, or not for you? **Ctrl+Alt+Shift+F12** brings Windows back right away.
+
+- **Mac apps, a first look**: open a disk image in Finder, double-click the app, and SimpleOS tells you how likely it is to work before you open it. It isn't an emulator: programs for Intel Macs run on your processor as they are, and SimpleOS answers what they ask of macOS with its own code
+- **What works**: programs for the terminal, games and apps that draw with OpenGL or Metal, apps made with Qt, and apps written in Objective-C with windows, menus and documents. Opened in our tests: the game engines LÖVE, Godot 3 and Godot 4, SuperTuxKart, Luanti, GZDoom with the free game Freedoom, TIC-80, DOSBox Staging, the emulators SameBoy and Snes9x, the modelers SolveSpace and Goxel, KeePassXC, QDirStat, Celestia, Keka, Halloy, Transmission, MacDown, Flycut and more. Opening isn't the same as every button working, so expect rough edges
+- **Apps in Swift and SwiftUI**: Swift's own libraries come along, and SimpleOS has a SwiftUI of its own, written from scratch. In our tests Pearcleaner, Applite, Sentinel, CodeEdit, DevToys and Stats opened, and you can click through the first of them. Some of their parts still look different or do nothing
+- **Metal**: shaders made for Apple's Metal, ready-made or as text, are translated for your graphics card while the app runs. This needs a graphics driver with OpenGL 4.5, which cards from about the last ten years have
+- **Drag it to Applications**: open a disk image, drag the app onto Applications (or press Add), and it's there: in Finder's Applications, in Launchpad and in Spotlight. Installers (.pkg) open the same way; SimpleOS only takes the apps out of them and never runs anything they bring. Move an app to the Trash to remove it
+- **Copy, paste and drag**: text, pictures and files go between Mac apps and Windows over the clipboard, and you can drop files from Finder onto a Mac app's window
+- **What doesn't yet**: apps made only for Apple's own chips, terminals for the Mac, and apps that need SwiftData or Apple's newest additions. SimpleOS says so instead of opening them to nothing. Games you play online may not allow this way of playing and could lock your account, so use the version for Windows for those
+- **The Windows version first**: before a Mac app opens, SimpleOS suggests looking for the one made for Windows, and knows the makers' own page for many. You can still open the Mac one
+- **You choose which key is which**: before an app opens for the first time, a small keyboard shows where Command, Option and Control are. By default Ctrl is Command, so Ctrl+C and Ctrl+V work as you are used to, and the Windows key is Control. Press a key and it lights up and says what it does
+- **Their menus are in the bar** at the top, like those of every other app. Mac apps that live in the menu bar sit beside the clock, and their shortcuts work everywhere
+- **Disk images open right away**: open a .dmg from your browser and Finder shows what is on it. Windows doesn't ask about it any more
+- **How do you want to open this?** For files no app is set for, SimpleOS asks in its own glass window instead of Windows' one. It also comes up for Open With. Pick an app once, or for all files of that kind; nothing you chose in Windows is changed. You can turn it off in Settings > Finder
+- **Liquid Glass, measured**: the Dock, menus and Control Center in the Golden Gate look bend, blur and color what is behind them by rules we measured on a Mac with macOS 27, in over a thousand pictures. Beside the real Dock, over the same wallpaper, ours is now off by 2 of 255 steps of brightness on average; it was 12 before. In Settings > Appearance, the middle of the glass slider is how a Mac comes
+- **Simple Design has the same glass**: a Liquid Glass effect is now made of Regular, Clear, Control Center or Dock, on any shape and on words, with its look taken from those measurements. Designs you already have keep the glass they were made with; choose another Material to change it. Simple Design's own panels are made of it too
+- **Glass for app makers**: apps in `.sse` files can use the real glass: buttons, toolbars, cards, sidebars and pop-ups that swell when pressed. The app never learns what lies behind it. How to make an app is in the documentation now, and there is a sample that shows every piece
+- **Restart, Shut Down and Log Out** ask in the window of macOS 27, which counts down from 60 and then goes ahead. You can have your windows opened again afterwards; Windows does that for the apps that support it
+- **Control Center opens without a black flash**
+
 ## 27 Beta 4
 
 The one about how everything looks and moves. Settings, Finder, Control Center and the Screenshot tool are drawn again after their designer's own recordings, and there is now one kind of glass everywhere. This is still a beta.

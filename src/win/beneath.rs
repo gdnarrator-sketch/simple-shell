@@ -249,7 +249,7 @@ fn run(tx: Tx) {
                 s.ground = ground(&w.wall, a[0], a[1], (a[2] - a[0]) as u32, (a[3] - a[1]) as u32).map(|p| (w.wall.id, a, p))
             }
             let Some(mut o) = s.ground.as_ref().map(|g| g.2.clone()) else { rests.push(1000); continue };
-            let (mut own, mut live, mut wait) = (0, true, false);
+            let (mut own, mut live, mut wait, mut hole) = (0, true, false, false);
             for (id, q) in l.iter().rev() {
                 let h = HWND(*id as *mut _);
                 unsafe { GetWindowThreadProcessId(h, Some(&mut own)); }
@@ -273,11 +273,19 @@ fn run(tx: Tx) {
                     eyes.entry(*id).or_insert_with(|| if room { Eye::new(l, h).map_err(|e| if super::trace_on() { eprintln!("  not live: {e}") }).ok() } else { None }).as_mut().is_some_and(|e| e.lay(l, *q, a, &mut o))
                 });
                 if !seen {
-                    live &= eyes.get(id).is_some_and(|e| e.is_some());
+                    let coming = eyes.get(id).is_some_and(|e| e.is_some());
+                    live &= coming;
+                    // a panel has a photograph of the screen from the moment it opened. Until every window is seen live
+                    // that one stays: the old way gives black for apps that draw with the graphics card
+                    if slot == 1 { hole = true; continue }
+                    // the first picture of a window takes a moment. The Dock keeps what it has that long
+                    let n = s.asked.entry(*id).or_default();
+                    if coming && *n < 20 { *n += 1; wait = true; continue }
                     copy(h, *q, a, &mut big, &mut part, &mut o);
                 }
             }
             if wait { rests.push(15); continue }
+            if hole { rests.push(if live { 40 } else { 2000 }); continue }
             let p = print(&o);
             if p != s.mark || !s.had {
                 (s.mark, s.had, s.same) = (p, true, 0);

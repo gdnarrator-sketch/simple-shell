@@ -79,6 +79,8 @@ pub struct Config {
     pub show_ears: bool,
     /// This version goes in during the night
     pub tonight: String,
+    /// After a restart, apps that can are opened again
+    pub reopen: bool,
     /// Every app keeps a color of its own, as long as none is chosen
     pub multi: bool,
     /// Behind selected text: 0 automatic, then the accent colors, 9 for `mark_own`
@@ -316,6 +318,8 @@ pub struct Config {
     pub unzip_bin: bool,
     /// Our Finder comes up when an app asks for a file
     pub finder_asks: bool,
+    /// Our own question which app opens a file
+    pub choose_own: bool,
     /// The language SimpleOS speaks: "en", "fr", "ru", or nothing to go with Windows
     pub tongue: String,
     // ---- setup
@@ -451,6 +455,7 @@ impl Default for Config {
             ear_pause: true,
             show_ears: true,
             tonight: String::new(),
+            reopen: false,
             multi: true,
             mark: 0,
             mark_own: [90, 160, 255],
@@ -585,6 +590,7 @@ impl Default for Config {
             unzip: false,
             unzip_bin: false,
             finder_asks: true,
+            choose_own: true,
             tongue: String::new(),
             term_size: 13.,
             term_shell: String::new(),

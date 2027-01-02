@@ -115,4 +115,4 @@ cargo test --release
 Inter and Dancing Script (SIL OFL), Lucide icons (ISC); licenses are in `assets/`. Wallpapers, app icons and sounds are original.
 Not affiliated with Apple, Microsoft, KDE or GNOME. None of their artwork, logos, fonts or sounds are included.
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE). What comes from others is named in [docs/NOTICES.md](docs/NOTICES.md).

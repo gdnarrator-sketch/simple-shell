@@ -69,6 +69,8 @@ pub enum Op {
     /// Blurs what is there so far
     Mist(R, f32),
     Glow(R, f32, (f32, f32), f32, f32),
+    /// Glass over what is there so far
+    Here(R, f32, Glass),
     /// Glass over a picture that fills the first rectangle
     Over(Keep, R, R, f32, Glass),
     Speech(R, f32, (f32, f32), Arc<Backdrop>, Glass, Col),
@@ -91,7 +93,7 @@ fn name(op: &Op) -> &'static str {
     match op {
         Op::Image(..) | Op::Cover(..) => "image",
         Op::Shadow(..) => "shadow",
-        Op::Glass(..) | Op::Veil(..) | Op::Mist(..) | Op::Speech(..) | Op::Over(..) => "glass",
+        Op::Glass(..) | Op::Veil(..) | Op::Mist(..) | Op::Speech(..) | Op::Over(..) | Op::Here(..) => "glass",
         Op::Text(..) => "text",
         Op::Sym(..) => "symbol",
         Op::Push { .. } | Op::Pop | Op::PopScaled(..) | Op::Clip(..) => "layer",
@@ -164,6 +166,7 @@ fn hash(op: &Op) -> H {
         Op::Shadow(q, k, b, d, c) => h.u(14).r(q).f(*k).f(*b).f(*d).c(c),
         Op::Mist(q, b) => h.u(31).r(q).f(*b),
         Op::Glow(q, k, t, z, a) => h.u(32).r(q).f(*k).f(t.0).f(t.1).f(*z).f(*a),
+        Op::Here(q, k, g) => h.u(33).r(q).f(*k).c(&g.tint).f(g.lens).f(g.rim).f(g.sat).f(g.frost).f(g.side),
         Op::Veil(q, b, f) => h.u(19).r(q).u(b.id).f(*f),
         Op::Over(p, a, q, k, g) => h.u(21).k(p).r(a).r(q).f(*k).c(&g.tint).f(g.lens).f(g.rim).f(g.sat).f(g.frost).f(g.side),
         Op::Speech(q, k, t, b, g, l) => h.u(20).r(q).f(*k).f(t.0).f(t.1).u(b.id).c(&g.tint).f(g.lens).f(g.rim).f(g.sat).f(g.frost).c(l),
@@ -238,12 +241,13 @@ impl Canvas {
             (Some(Melt::Glass(k, soft)), op) => match op {
                 Op::Glass(q, r, b, g) => Op::Glass(q, r, b, g.weaker(k, soft)),
                 Op::Over(p, a, q, r, g) => Op::Over(p, a, q, r, g.weaker(k, soft)),
+                Op::Here(q, r, g) => Op::Here(q, r, g.weaker(k, soft)),
                 Op::Speech(q, r, t, b, g, c) => Op::Speech(q, r, t, b, g.weaker(k, soft), c.a(k)),
                 Op::Shadow(q, r, b, y, c) => Op::Shadow(q, r, b, y, c.a(k)),
                 op @ (Op::Clip(..) | Op::Push { .. } | Op::Pop | Op::PopScaled(..) | Op::Veil(..) | Op::Mist(..)) => op,
                 _ => return,
             },
-            (Some(Melt::Rest), Op::Glass(..) | Op::Over(..) | Op::Speech(..) | Op::Shadow(..) | Op::Veil(..) | Op::Mist(..)) => return,
+            (Some(Melt::Rest), Op::Glass(..) | Op::Over(..) | Op::Here(..) | Op::Speech(..) | Op::Shadow(..) | Op::Veil(..) | Op::Mist(..)) => return,
             (_, op) => op,
         };
         let s = self.s;
@@ -260,6 +264,7 @@ impl Canvas {
             Op::Rect(q, _) | Op::Rr(q, ..) | Op::Rr4(q, ..) | Op::Grad(q, ..) | Op::Stroke(q, ..) | Op::Image(_, q, ..) | Op::Cover(_, q, _) | Op::Glass(q, ..) | Op::Veil(q, ..) => self.bx(*q, 1.),
             Op::Over(_, _, q, ..) => self.bx(*q, 1.),
             Op::Mist(q, b) => self.bx(*q, b * s + 2.),
+            Op::Here(q, ..) => self.bx(*q, HERE * s + 2.),
             Op::Glow(q, ..) => self.bx(*q, 1.),
             Op::Speech(q, _, t, ..) => self.bx(speech_box(*q, *t), 2.),
             Op::Line(p, w, _) => pts(p, *w),
@@ -366,7 +371,7 @@ impl Canvas {
         };
         // a blur looks at its surroundings: where one of its pixels changes, all of them are painted again
         let mut areas = areas;
-        for m in rec.ops.iter().filter(|e| matches!(e.op, Op::Mist(..))) {
+        for m in rec.ops.iter().filter(|e| matches!(e.op, Op::Mist(..) | Op::Here(..))) {
             let mut b = m.b;
             if !areas.iter().any(|a| !empty(&cut(a, &b)) && !inside(&b, a)) { continue }
             areas.retain(|a| { let hit = !empty(&cut(a, &b)); if hit { b = join(a, &b) } !hit });
@@ -445,6 +450,7 @@ impl Canvas {
                 Op::Mist(q, b) => c.mist(*q, *b),
                 Op::Glow(q, k, t, z, a) => c.glow(*q, *k, *t, *z, *a),
                 Op::Over(p, a, q, k, g) => c.over_px(p, *a, *q, *k, *g),
+                Op::Here(q, k, g) => c.glass_here(*q, *k, *g),
                 Op::Speech(q, k, t, b, g, l) => c.speech(*q, *k, *t, b, *g, *l),
                 Op::Clip(q, d) => c.clip_window(*q, *d),
                 Op::Push { q, alpha, end, crop } => {
@@ -610,5 +616,32 @@ mod tests {
         assert!(partial > 5, "only {partial} partial repaints");
         scene(&mut a, &bd, &pic, 7);
         assert!(a.flush().is_empty(), "an unchanged frame must not repaint");
+    }
+    /// The same for glass over what the window itself has drawn: what moves near it must be seen in it.
+    #[test]
+    fn glass_over_the_own_picture() {
+        let real = crate::theme::Theme::new(&crate::config::Config { look: crate::config::Look::GoldenGate, ..Default::default() });
+        let scene = |c: &mut Canvas, n: usize| {
+            c.clear();
+            c.rr(r(0., 0., 300., 200.), 12., rgb(0x335577));
+            // passes beside, near and under the glass
+            c.rr(r(4. + n as f32 * 11., 60., 26., 30.), 4., rgb(0xffcc22));
+            c.glass_here(r(120., 40., 120., 70.), 20., if n < 8 { real.glass_menu } else { real.glass_dock });
+            c.text(r(130., 50., 100., 20.), "Over it", F(13., REG), Col::WHITE, Al::L);
+            c.rr(r(10., 160. + (n % 2) as f32, 40., 20.), 4., rgb(0xee3344))
+        };
+        let mut a = Canvas::recording(450, 300, 1.5);
+        let mut partial = 0;
+        for n in [0, 1, 2, 5, 6, 7, 9, 12, 20, 21] {
+            scene(&mut a, n);
+            let d = a.flush();
+            partial += (!d.is_empty() && area(&d[0]) < 450 * 300) as usize;
+            let mut b = Canvas::recording(450, 300, 1.5);
+            scene(&mut b, n);
+            b.flush();
+            let bad: Vec<u8> = a.px.data().iter().zip(b.px.data()).map(|(x, y)| x.abs_diff(*y)).filter(|d| *d > 3).collect();
+            assert!(bad.len() < 60 && bad.iter().all(|d| *d < 40), "frame {n}: {} {:?}", bad.len(), bad.iter().max());
+        }
+        assert!(partial > 5, "only {partial} partial repaints")
     }
 }

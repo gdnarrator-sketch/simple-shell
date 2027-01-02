@@ -162,7 +162,7 @@ impl IconStore {
             let (jr, rt, wake) = (jr.clone(), rt.clone(), wake.clone());
             std::thread::spawn(move || loop {
                 let Ok(p) = jr.lock().unwrap().recv() else { break };
-                let img = if p.starts_with("ours:") { crate::sender::pics::file(&p).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(k) = p.strip_prefix("app:") { added(k).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("own:") { crate::pictures::path(f).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("thumb:") { thumb(f) } else { plat::icon(&p, 256) };
+                let img = if p.to_lowercase().ends_with(".app") { thumb(&p) } else if p.starts_with("ours:") { crate::sender::pics::file(&p).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(k) = p.strip_prefix("app:") { added(k).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("own:") { crate::pictures::path(f).and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::gfx::decode(&b, 256)) } else if let Some(f) = p.strip_prefix("thumb:") { thumb(f) } else { plat::icon(&p, 256) };
                 let img = img.and_then(|i| pack(&i));
                 if rt.send((p, img)).is_err() {
                     break;
@@ -357,7 +357,9 @@ impl IconStore {
             }
         }
         // an app for the Mac is a folder that wears a picture
-        if dir && name.to_lowercase().ends_with(".app") { if let Some(t) = self.thumb(path) { return c.image(&t, q.inset(q.w * 0.02), 1.) } }
+        if dir && name.to_lowercase().ends_with(".app") { if let Some(t) = self.thumb(path) { return c.image(&t, q.inset(q.w * 0.02), 1.) }
+            // one without a picture still looks like an app
+            let t = q.inset(q.w * 0.09); c.shadow(t, t.w * 0.225, t.w * 0.08, t.w * 0.03, Col::BLACK.a(0.2)); c.rr_grad(t, t.w * 0.225, rgb(0xfdfdfe), rgb(0xe3e6ea), false); return c.sym_w("app-window", t.cx(), t.cy(), t.w * 0.5, rgb(0x8b939e), 1.6) }
         if !dir && matches!(ext.as_str(), "exe" | "lnk" | "msi" | "url" | "ico" | "appref-ms") {
             if let Some(t) = self.raw(path) {
                 c.image(&t, q.inset(q.w * 0.06), 1.);

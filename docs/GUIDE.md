@@ -244,7 +244,7 @@ The weather comes from [Open-Meteo](https://open-meteo.com), and only for the ci
 
 The documentation opens from both panes inside the shell. The same pages are in
 [`assets/docs`](../assets/docs). Start with [Make things for SimpleOS](../assets/docs/start.md),
-or read [What mods can't do](../assets/docs/safety.md).
+read how to [make an app](../assets/docs/apps.md) of your own, or [what mods can't do](../assets/docs/safety.md).
 
 ## If it feels slow
 

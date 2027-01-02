@@ -1,0 +1,9 @@
+{
+  "id": "simpleos.glass-gallery",
+  "name": "Glass Gallery",
+  "version": "1.0",
+  "author": "SimpleOS",
+  "about": "Every piece of glass in the kit, over a picture you can drag them across.",
+  "size": [860, 560],
+  "min": [620, 440]
+}

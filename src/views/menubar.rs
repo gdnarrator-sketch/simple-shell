@@ -172,7 +172,7 @@ pub fn app_menus(cx: &Cx) -> Vec<(String, Vec<Item>)> {
             Item::new("Show All", Cmd::ShowAll).dis(!s.windows.iter().any(|w| w.min)),
         ]
     }
-    if crate::plat::mac() && !own && !s.active_menu.is_empty() {
+    if (crate::plat::mac() || key.starts_with("mac:")) && !own && !s.active_menu.is_empty() {
         // a Mac app brings a full set of its own
         return s.active_menu.iter().map(|m| (m.label.clone(), m.sub.clone())).collect();
     }

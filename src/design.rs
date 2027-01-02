@@ -60,8 +60,17 @@ pub struct Glass {
     /// How bright the lit edge is, and from where, in degrees
     pub light: f32,
     pub angle: f32,
+    /// 0 is set by hand with all of the above. The others are as measured on a Mac with macOS 27, and only `bend` and
+    /// `light` count, where 1 is as it is there. Files from before there were any have none, so they look as they did.
+    pub kind: u8,
 }
-impl Default for Glass { fn default() -> Glass { Glass { bend: 0.6, depth: 22., frost: 3., split: 0.25, light: 0.7, angle: -45. } } }
+impl Default for Glass { fn default() -> Glass { Glass { bend: 0.6, depth: 22., frost: 3., split: 0.25, light: 0.7, angle: -45., kind: 0 } } }
+impl Glass {
+    pub const KINDS: [&'static str; 7] = ["Custom", "Regular", "Regular, dark", "Clear", "Control Center", "Dock", "Dock, dark"];
+    pub fn real(kind: u8) -> Glass { Glass { bend: 1., light: 1., kind: kind.min(6), ..Default::default() } }
+    /// The same piece made of something else.
+    pub fn turned(self, kind: u8) -> Glass { if kind == self.kind { self } else if kind == 0 { Glass::default() } else if self.kind == 0 { Glass::real(kind) } else { Glass { kind: kind.min(6), ..self } } }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Effect {
     Drop { x: f32, y: f32, blur: f32, spread: f32, col: Rgba },
@@ -77,7 +86,7 @@ impl Effect {
     pub const ALL: [&'static str; 7] = ["Liquid Glass", "Drop shadow", "Inner shadow", "Layer blur", "Background blur", "Adjust colors", "Grain"];
     pub fn make(i: usize) -> Effect {
         match i {
-            0 => Effect::Glass(Glass::default()),
+            0 => Effect::Glass(Glass::real(1)),
             1 => Effect::Drop { x: 0., y: 4., blur: 12., spread: 0., col: [0, 0, 0, 64] },
             2 => Effect::Inner { x: 0., y: 2., blur: 6., col: [0, 0, 0, 64] },
             3 => Effect::Blur(8.),
@@ -423,7 +432,7 @@ type Box4 = (i32, i32, u32, u32);
 struct Pen<'a> { pics: &'a Pics, page: &'a [Node], k: f32 }
 fn reach(n: &Node) -> f32 {
     let s = n.strokes.iter().filter(|s| s.paint.on).map(|s| s.width).fold(0f32, f32::max) * 2.;
-    let f = n.fx.iter().filter(|f| f.on).map(|f| match f.e { Effect::Drop { x, y, blur, spread, .. } => x.abs().max(y.abs()) + blur * 1.6 + spread.max(0.), Effect::Blur(r) => r * 2., _ => 0. }).fold(0f32, f32::max);
+    let f = n.fx.iter().filter(|f| f.on).map(|f| match f.e { Effect::Drop { x, y, blur, spread, .. } => x.abs().max(y.abs()) + blur * 1.6 + spread.max(0.), Effect::Blur(r) => r * 2., Effect::Glass(g) if g.kind > 0 => 48., _ => 0. }).fold(0f32, f32::max);
     s + f + if matches!(n.kind, Kind::Line(_)) { 24. } else { 0. } + 2. + n.kids.iter().filter(|_| !n.clip).map(|k| { let b = around(&k.way(), k.w, k.h); reach(k) + (-b.0).max(-b.1).max(b.2 - n.w).max(b.3 - n.h).max(0.) }).fold(0f32, f32::max)
 }
 fn area(n: &Node, t: &Transform, k: f32, w: u32, h: u32) -> Option<Box4> {
@@ -721,12 +730,14 @@ fn depth(s: &Pixmap) -> Vec<f32> {
     }
     for y in 0..ph { let f = g[y * pw..(y + 1) * pw].to_vec(); one(&f, &mut g[y * pw..(y + 1) * pw], &mut v, &mut z) }
     let mut o = vec![0f32; w * h];
-    // half covered pixels tell where the edge runs between two of them
-    for y in 0..h { for x in 0..w { let a = s.data()[(y * w + x) * 4 + 3] as f32 / 255.; o[y * w + x] = if a <= 0. { 0. } else if a < 1. { a } else { g[(y + 1) * pw + x + 1].sqrt() } } }
+    // half covered pixels tell where the edge runs between two of them. Letters have seams inside of them where their parts
+    // overlap, which are no edges: there is nothing empty beside them
+    for y in 0..h { for x in 0..w { let a = s.data()[(y * w + x) * 4 + 3] as f32 / 255.; let g = g[(y + 1) * pw + x + 1]; o[y * w + x] = if a <= 0. { 0. } else if a < 1. && g <= 2. { a } else { g.sqrt() } } }
     o
 }
 /// Turns what is behind a shape into what one sees through a drop of glass in that shape.
 pub fn glassify(back: &mut Pixmap, shape: &Pixmap, g: &Glass, k: f32) {
+    if g.kind > 0 { return as_measured(back, shape, g, k) }
     let (w, h) = (back.width() as usize, back.height() as usize);
     let d = depth(shape);
     // the slope of the edge, softened so that corners don't crease
@@ -784,6 +795,61 @@ pub fn glassify(back: &mut Pixmap, shape: &Pixmap, g: &Glass, k: f32) {
             for v in q.iter_mut().take(3) { *v = (*v as f32 + (q_max(255., *v as f32)) * s) as u8 }
             q[3] = (q[3] as f32 + (255. - q[3] as f32) * s) as u8
         }
+    })
+}
+/// The same with one of the materials measured on a Mac: two layers, a curve for how bright and how colorful, light on
+/// edges that look up or down, and a bend that depends on how large the piece is.
+fn as_measured(back: &mut Pixmap, shape: &Pixmap, g: &Glass, k: f32) {
+    let (w, h) = (back.width() as usize, back.height() as usize);
+    let d = depth(shape);
+    let most = d.iter().cloned().fold(0f32, f32::max);
+    if most <= 0. { return }
+    let (mat, deep, wide) = crate::gfx::Measured::of(g.kind, most * 2. / k);
+    let (deep, wide) = (deep * k * g.bend, (wide * k).max(1.));
+    let (sharp, soft, bends) = mat.layers();
+    // which way each bit of the edge looks, without creases in the corners
+    let mut sm = d.clone();
+    let rad = (wide * 0.16).clamp(1., 6.) as i32;
+    for pass in 0..2 {
+        let src = sm.clone();
+        let (n, m, sx, sy) = if pass == 0 { (h, w, 1, w) } else { (w, h, w, 1) };
+        for a in 0..n {
+            let at = |i: i32| src[a * sy + i.clamp(0, m as i32 - 1) as usize * sx];
+            let mut s: f32 = (-rad..=rad).map(at).sum();
+            for i in 0..m as i32 { sm[a * sy + i as usize * sx] = s / (2 * rad + 1) as f32; s += at(i + rad + 1) - at(i - rad) }
+        }
+    }
+    // `blur` counts in the width of a box, the measured numbers in the spread of a lens
+    let misty = |p: &Pixmap, pt: f32| { let mut p = p.clone(); blur(&mut p, ((pt * k - 0.5) / 0.58).max(0.)); p };
+    let (near, far) = (misty(back, soft), (!bends).then(|| misty(back, 16.5)));
+    let first = if bends { back.clone() } else { near.clone() };
+    let look = |p: &Pixmap, x: f32, y: f32| -> [f32; 4] {
+        let src = p.data();
+        let (x, y) = (x.clamp(0., w as f32 - 1.001), y.clamp(0., h as f32 - 1.001));
+        let (x0, y0) = (x as usize, y as usize);
+        let (fx, fy) = (x - x0 as f32, y - y0 as f32);
+        let p = |x: usize, y: usize, c: usize| src[(y.min(h - 1) * w + x.min(w - 1)) * 4 + c] as f32;
+        std::array::from_fn(|c| (p(x0, y0, c) * (1. - fx) + p(x0 + 1, y0, c) * fx) * (1. - fy) + (p(x0, y0 + 1, c) * (1. - fx) + p(x0 + 1, y0 + 1, c) * fx) * fy)
+    };
+    let (sm, d) = (&sm, &d);
+    rows(back.data_mut(), w * 4, |y, r| for x in 0..w {
+        let i = y * w + x;
+        if d[i] <= 0. { continue }
+        let at = |x: usize, y: usize| sm[y.min(h - 1) * w + x.min(w - 1)];
+        let (gx, gy) = (at(x + 1, y) - at(x.saturating_sub(1), y), at(x, y + 1) - at(x, y.saturating_sub(1)));
+        let l = gx.hypot(gy);
+        let (nx, ny) = if l > 0.02 { (gx / l, gy / l) } else { (0., 0.) };
+        let u = (1. - d[i] / wide).clamp(0., 1.);
+        let q = deep * (1. - (1. - u * u).max(0.).sqrt());
+        let (bx, by) = (x as f32 + nx * q, y as f32 + ny * q);
+        let (a, z) = (look(&first, bx, by), match &far { Some(f) => look(f, x as f32, y as f32), None => look(&near, bx, by) });
+        let c: [f32; 4] = std::array::from_fn(|n| z[n] + (a[n] - z[n]) * sharp);
+        // over nothing at all the glass is a faint veil, so a picture without a background keeps its holes
+        let see = (c[3] / 255.).max(0.35);
+        let v = mat.seen([c[0], c[1], c[2]].map(|v| v * 255. / c[3].max(1.)), d[i] / k, if u > 0. { ny.abs() } else { 0. }, g.light);
+        let o = &mut r[x * 4..x * 4 + 4];
+        for n in 0..3 { o[n] = (v[n] * see + 0.5) as u8 }
+        o[3] = (see * 255. + 0.5) as u8
     })
 }
 fn q_max(a: f32, v: f32) -> f32 { (a - v).max(0.) }
@@ -905,6 +971,13 @@ pub fn css(n: &Node) -> String {
             Effect::Blur(r) => l.push(format!("filter: blur({}px);", num(r))),
             Effect::Behind(r) => l.push(format!("backdrop-filter: blur({}px);", num(r))),
             // browsers have no word for the bending
+            Effect::Glass(g) if g.kind > 0 => {
+                // the milky kinds blur 16.5 points, the clear ones 2 to 5; how bright they are as a veil of white or black
+                let (b, s, veil) = match g.kind { 1 => (16.5, 1.1, "rgb(255 255 255 / 52%)"), 2 => (16.5, 1.3, "rgb(32 32 34 / 55%)"), 3 => (1.4, 1.1, "rgb(255 255 255 / 12%)"), 4 => (4.5, 1.5, "rgb(60 60 62 / 38%)"), 5 => (1.4, 1.5, "rgb(140 140 142 / 28%)"), _ => (1.4, 1.5, "rgb(90 90 92 / 28%)") };
+                l.push(format!("backdrop-filter: blur({b}px) saturate({s}); /* Liquid Glass, {}: refraction {}. CSS can't bend light */", Glass::KINDS[g.kind.min(6) as usize], num(g.bend * 100.)));
+                if fills.is_empty() { l.push(format!("background: {veil};")) }
+                sh.push(format!("inset 0 1px 0 rgb(255 255 255 / {:.0}%), inset 0 -1px 0 rgb(255 255 255 / {:.0}%)", g.light * 38., g.light * 38.))
+            }
             Effect::Glass(g) => { l.push(format!("backdrop-filter: blur({}px) saturate(1.3); /* Liquid Glass: refraction {}, depth {} */", num(g.frost), num(g.bend * 100.), num(g.depth))); sh.push(format!("inset 0 1px 0 rgb(255 255 255 / {:.0}%)", g.light * 60.)) }
             Effect::Adjust { light, contrast, color, hue, .. } => l.push(format!("filter: brightness({}) contrast({}) saturate({}) hue-rotate({}deg);", num(1. + light), num(1. + contrast), num(1. + color), num(hue))),
             Effect::Grain(_) => {}
@@ -1126,7 +1199,7 @@ mod tests {
         let mut d = Doc::new();
         stripes(&mut d);
         let plain = draw(&d, 0, Transform::identity(), 200, 200, true).unwrap();
-        let g = Glass { frost: 0., light: 0., split: 0., bend: 1., depth: 20., angle: 0. };
+        let g = Glass { frost: 0., light: 0., split: 0., bend: 1., depth: 20., angle: 0., kind: 0 };
         let id = d.id();
         d.pages[0].nodes.push(Node { id, x: 30., y: 30., w: 140., h: 140., round: [30.; 4], fx: vec![Fx { on: true, e: Effect::Glass(g) }], ..Default::default() });
         let seen = draw(&d, 0, Transform::identity(), 200, 200, true).unwrap();
@@ -1136,6 +1209,28 @@ mod tests {
         // without refraction it is only a pane
         if let Effect::Glass(g) = &mut d.pages[0].nodes.last_mut().unwrap().fx[0].e { g.bend = 0. }
         assert_eq!(draw(&d, 0, Transform::identity(), 200, 200, true).unwrap().data(), plain.data())
+    }
+    #[test]
+    fn measured_glass_in_any_shape() {
+        let mut d = Doc::new();
+        d.pages[0].back = [245, 245, 245, 255];
+        let id = d.id();
+        d.pages[0].nodes.push(Node { id, x: 30., y: 30., w: 140., h: 140., kind: Kind::Oval, fx: vec![Fx { on: true, e: Effect::make(0) }], ..Default::default() });
+        let look = |d: &Doc| draw(d, 0, Transform::identity(), 200, 200, true).unwrap();
+        let p = look(&d);
+        assert_eq!(at(&p, 5, 5)[0], 245, "beside it nothing changes");
+        assert!(at(&p, 100, 100)[0] > 245 && at(&p, 100, 31)[0] >= at(&p, 100, 100)[0], "milky glass is bright, its upper edge brighter");
+        for (kind, low, high) in [(2u8, 110, 140), (4, 165, 185), (5, 205, 228), (6, 190, 215)] {
+            if let Effect::Glass(g) = &mut d.pages[0].nodes[0].fx[0].e { *g = Glass::real(kind) }
+            let v = at(&look(&d), 100, 100)[0];
+            assert!((low..=high).contains(&v), "{}: {v}", Glass::KINDS[kind as usize])
+        }
+        // a design from before keeps its own glass
+        let g: Glass = serde_json::from_str(r#"{"bend":0.6,"depth":22.0}"#).unwrap();
+        assert_eq!((g.kind, g.depth), (0, 22.));
+        // without a background there is still something to see, and the rest stays empty
+        let e = draw(&d, 0, Transform::identity(), 200, 200, false).unwrap();
+        assert!(at(&e, 5, 5)[3] == 0 && at(&e, 100, 100)[3] > 60)
     }
     #[test]
     fn records_carry_a_design_to_somebody_else() {

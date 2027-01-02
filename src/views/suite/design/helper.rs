@@ -1,5 +1,6 @@
 // The helper: says what one would like in words, and it draws or changes it. It works on this PC with a set of layouts and
 // rules of its own; nothing is sent anywhere.
+fn rgb_dark(c: Rgba) -> bool { c[..3].iter().map(|v| *v as u32).sum::<u32>() < 300 }
 struct Taste { back: Rgba, ink: Rgba, dim: Rgba, card: Rgba, main: Rgba, on: Rgba, round: f32, glass: bool }
 fn taste(t: &str) -> Taste {
     let dark = ["dark", "night", "black"].iter().any(|w| t.contains(w));
@@ -27,7 +28,7 @@ impl Pen2<'_> {
         let mut b = self.node("Button", x, y, w, 50., Some(c));
         b.kind = Kind::Frame;
         b.round = [k.min(25.); 4];
-        if self.t.glass { b.fills[0].see = 0.55; b.fx = vec![Fx { on: true, e: Effect::Glass(Lens { depth: 14., ..Default::default() }) }] }
+        if self.t.glass { b.fills[0].see = 0.72; b.fx = vec![Fx { on: true, e: Effect::Glass(Lens::real(3)) }] }
         let t = self.text(s, 0., 14., w, 17., 600, on, 1);
         b.kids = vec![t];
         b
@@ -47,7 +48,7 @@ impl Pen2<'_> {
         b.kind = Kind::Frame;
         b.clip = true;
         b.round = [k; 4];
-        if self.t.glass { b.fills = vec![Paint { fill: Fill::Solid([255, 255, 255, 40]), ..Default::default() }]; b.fx = vec![Fx { on: true, e: Effect::Glass(Lens { depth: 26., frost: 6., ..Default::default() }) }] }
+        if self.t.glass { b.fills = vec![]; b.fx = vec![Fx { on: true, e: Effect::Glass(Lens::real(if rgb_dark(self.t.back) { 2 } else { 1 })) }] }
         let mut o = self.node("Mark", 18., 18., 40., 40., Some(m));
         o.round = [12.; 4];
         let t = self.text(title, 18., 70., w - 36., 18., 600, i, 0);
@@ -93,7 +94,7 @@ impl Design {
         let mut did: Vec<&str> = vec![];
         let hue = [("red", 0xe5352bu32), ("orange", 0xff8a1f), ("yellow", 0xffd02e), ("green", 0x34c759), ("teal", 0x14b8a6), ("blue", 0x1f6fff), ("indigo", 0x5856d6), ("purple", 0x9a4bdb), ("pink", 0xff5fa2), ("brown", 0x8b5a3c), ("white", 0xffffff), ("black", 0x111113), ("gray", 0x8e8e93)].into_iter().find(|c| t.split(|x: char| !x.is_alphabetic()).any(|w| w == c.0));
         fn deep(n: &mut Node, f: &dyn Fn(&mut Node)) { f(n); for k in &mut n.kids { deep(k, f) } }
-        if any(&["glass"]) { did.push("made it glass"); self.all(|n| { n.fx.retain(|f| f.e.kind() != 0); n.fx.push(Fx { on: true, e: Effect::Glass(Lens { depth: (n.w.min(n.h) * 0.22).clamp(8., 40.), ..Default::default() }) }); for f in &mut n.fills { f.see = f.see.min(0.22) } }) }
+        if any(&["glass"]) { did.push("made it glass"); let (clear, dark) = (any(&["clear"]), any(&["dark"])); self.all(|n| { n.fx.retain(|f| f.e.kind() != 0); n.fx.push(Fx { on: true, e: Effect::Glass(Lens::real(if clear { 3 } else if dark { 2 } else { 1 })) }); for f in &mut n.fills { f.see = f.see.min(0.10) } }) }
         if any(&["refract", "bend"]) { did.push("bent the light more"); let d = if any(&["less"]) { -0.25 } else { 0.25 } * much; self.all(|n| for f in &mut n.fx { if let Effect::Glass(g) = &mut f.e { g.bend = (g.bend + d).clamp(-1., 1.) } }) }
         if any(&["shadow"]) { let no = any(&["no ", "without", "remove"]); did.push(if no { "took the shadow away" } else { "gave it a shadow" }); self.all(|n| { n.fx.retain(|f| f.e.kind() != 1); if !no { n.fx.push(Fx { on: true, e: Effect::Drop { x: 0., y: 8., blur: 24., spread: 0., col: [0, 0, 0, 60] } }) } }) }
         if any(&["bigger", "larger", "smaller"]) { let k = 1. + if any(&["smaller"]) { -0.17 } else { 0.2 } * much; did.push("changed the size"); self.all(|n| { let (cx, cy) = (n.x + n.w / 2., n.y + n.h / 2.); let (w, h) = (n.w * k, n.h * k); dz::stretch(n, w, h, true); (n.x, n.y) = (cx - w / 2., cy - h / 2.) }) }
@@ -268,7 +269,8 @@ impl Design {
             f.kids.push(c);
             let mut g = p.node("Glass", 196., 196., 220., 220., Some([255, 255, 255, 40]));
             g.round = [60.; 4];
-            g.fx = vec![Fx { on: true, e: Effect::Glass(Lens { bend: 0.9, depth: 46., frost: 5., split: 0.4, ..Default::default() }) }];
+            g.fills = vec![];
+            g.fx = vec![Fx { on: true, e: Effect::Glass(Lens::real(3)) }];
             f.kids.push(g);
             f
         } else if any(&["card"]) { what = "a card"; p.card(if name.is_empty() { "A Good Title" } else { &brand }, "One or two sentences that say what this is about.", 0., 0., 300., 190.) }
@@ -327,7 +329,7 @@ impl Design {
         // a piece of glass over the player, chosen, with its properties beside it
         let id = o.d.id();
         let x = o.nodes()[1].x;
-        o.nodes_mut().push(Node { id, name: "Lens".into(), x: x + 130., y: 250., w: 220., h: 220., round: [64.; 4], fills: vec![Paint { fill: Fill::Solid([255, 255, 255, 255]), on: true, see: 0.06 }], fx: vec![Fx { on: true, e: Effect::Glass(Lens { bend: 0.85, depth: 44., frost: 2., split: 0.5, light: 0.8, angle: -45. }) }], ..Default::default() });
+        o.nodes_mut().push(Node { id, name: "Lens".into(), x: x + 130., y: 250., w: 220., h: 220., round: [64.; 4], fills: vec![Paint { fill: Fill::Solid([255, 255, 255, 255]), on: true, see: 0.06 }], fx: vec![Fx { on: true, e: Effect::Glass(Lens::real(3)) }], ..Default::default() });
         o.sel = vec![id];
         o.d.styles = vec![("Sunset".into(), Paint { fill: Fill::Linear(vec![(0., [255, 138, 31, 255]), (1., [240, 82, 156, 255])], 135.), ..Default::default() })];
         o.touch();

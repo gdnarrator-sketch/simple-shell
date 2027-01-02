@@ -1,6 +1,6 @@
 # Make things for SimpleOS
 
-There are two kinds of add-on. Both are a folder with two small text files, so any text editor will do.
+There are two kinds of add-on. Both are a folder with two small text files, so any text editor will do. For a program with a window of its own, see **Make an app**.
 
 | Kind | What it can do | Where to turn it on |
 |---|---|---|
