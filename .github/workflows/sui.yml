@@ -1,0 +1,21 @@
+# Builds SimpleOS's own SwiftUI and Combine for the Mac layer and tries them on a Mac.
+name: Own SwiftUI
+on:
+  push:
+    branches: [test-27]
+    paths: [".github/workflows/sui.tgz", ".github/workflows/sui.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          set +e; mkdir -p /tmp/w && tar xzf .github/workflows/sui.tgz -C /tmp/w && cd /tmp/w && mkdir -p out
+          bash build.sh > out/log.txt 2>&1
+          git init -q up && cp -R out/. up/ && cd up && git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "own SwiftUI"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/sui-out
+# go 1798859100
