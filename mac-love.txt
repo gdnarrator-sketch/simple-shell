@@ -1,0 +1,8 @@
+ferry: no class GCColor
+ferry: no class CHHapticDynamicParameter
+ferry: no class CHHapticEvent
+ferry: no class CHHapticEventParameter
+ferry: no class CHHapticPattern
+MESA: error: ZINK: vkCreateInstance failed (VK_ERROR_INCOMPATIBLE_DRIVER)
+ferry: exit 0
+ferry: gone 0

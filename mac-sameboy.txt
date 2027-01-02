@@ -1,0 +1,33 @@
+ferry: no class AVCaptureDevice
+ferry: no class AVCaptureDeviceInput
+ferry: no class AVCaptureSession
+ferry: no class AVCaptureStillImageOutput
+ferry: no class NSPrefPaneUtils
+ferry: no class QLThumbnailProvider
+ferry: no class QLThumbnailReply
+ferry: no class QLPreviewProvider
+ferry: no class QLPreviewReply
+ferry: no class NSKeyboardShortcut
+ferry: no class NSPrintOperation
+ferry: CFPlugInAddInstanceForFactory only says no
+ferry: CFPlugInRemoveInstanceForFactory only says no
+ferry: IOHIDDeviceRegisterInputValueCallback only says no
+ferry: IOHIDDeviceSetValue only says no
+ferry: IOHIDElementGetParent only says no
+ferry: IOHIDElementGetReportID only says no
+ferry: IOHIDElementIsArray only says no
+ferry: IOHIDValueCreateWithBytes only says no
+ferry: IOHIDValueCreateWithIntegerValue only says no
+ferry: IOHIDValueGetBytePtr only says no
+ferry: IOHIDValueGetLength only says no
+ferry: IOPMAssertionDeclareUserActivity only says no
+ferry: QLPreviewRequestCreateContext only says no
+ferry: QLPreviewRequestFlushContext only says no
+ferry: QLThumbnailRequestCreateContext only says no
+ferry: QLThumbnailRequestFlushContext only says no
+ferry: no method NSTextFieldCell _textLayerDrawingRectForCellFrame:
+ferry: no method ? minSize
+MESA: error: ZINK: vkCreateInstance failed (VK_ERROR_INCOMPATIBLE_DRIVER)
+ferry: no -[NSImage _setAppearanceName:]
+ferry: no -[NSTextField placeholderAttributedString]
+ferry: no -[GBDebuggerButton alternateTitle]

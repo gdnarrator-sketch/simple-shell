@@ -1,0 +1,75 @@
+ferry: CGEventSourceFlagsState only says no
+ferry: DADiskCopyDescription only says no
+ferry: DADiskCopyIOMedia only says no
+ferry: DADiskCreateFromVolumePath only says no
+ferry: DADiskGetBSDName only says no
+ferry: DASessionCreate only says no
+ferry: IORegistryEntryGetParentIterator only says no
+ferry: no class NSWorkspaceOpenConfiguration
+ferry: CGSessionCopyCurrentDictionary only says no
+ferry: IOPMCopyAssertionsStatus only says no
+ferry: IORegistryEntryGetChildIterator only says no
+ferry: IORegistryEntryGetName only says no
+ferry: SecCodeCopySelf only says no
+ferry: SecCodeCopyStaticCode only says no
+ferry: SecKeychainItemCopyAccess only says no
+ferry: SecKeychainItemGetTypeID only says no
+ferry: SecKeychainSetUserInteractionAllowed only says no
+ferry: SecStaticCodeCheckValidity only says no
+ferry: SMJobBless only says no
+ferry: no class LAContext
+ferry: no class UNNotificationSound
+ferry: no class NSOrderedCollectionChange
+ferry: no class NSOrderedCollectionDifference
+ferry: no class NSPersonNameComponents
+ferry: no class NSURLSessionWebSocketMessage
+ferry: no class NSItemProvider
+ferry: IOReportCopyChannelsInGroup only says no
+ferry: IOReportCreateSubscription only says no
+ferry: IOReportMergeChannels only says no
+ferry: IOHIDEventGetFloatValue only says no
+ferry: IOHIDEventSystemClientCopyServices only says no
+ferry: IOHIDEventSystemClientCreate only says no
+ferry: IOHIDEventSystemClientSetMatching only says no
+ferry: IOHIDServiceClientCopyEvent only says no
+ferry: IOHIDServiceClientCopyProperty only says no
+ferry: no class IOBluetoothDevice
+ferry: no class CBPeripheral
+ferry: no class CBUUID
+ferry: no class CBCentralManager
+ferry: no class CBCharacteristic
+ferry: no class CBService
+ferry: CFSocketCreate only says no
+ferry: CFSocketSendData only says no
+ferry: SCNetworkInterfaceCopyAll only says no
+ferry: SCNetworkInterfaceCopyMediaOptions only says no
+ferry: SCNetworkInterfaceGetHardwareAddressString only says no
+ferry: SCNetworkServiceCopyAll only says no
+ferry: SCNetworkServiceGetServiceID only says no
+ferry: no class CWChannel
+ferry: no class CWWiFiClient
+ferry: no class CWInterface
+ferry: no class CLLocationManager
+ferry: IORegistryEntryGetChildIterator only says no
+ferry: IOReportChannelGetChannelName only says no
+ferry: IOReportChannelGetGroup only says no
+ferry: IOReportChannelGetSubGroup only says no
+ferry: IOReportChannelGetUnitLabel only says no
+ferry: IOReportCopyChannelsInGroup only says no
+ferry: IOReportCreateSamples only says no
+ferry: IOReportCreateSamplesDelta only says no
+ferry: IOReportCreateSubscription only says no
+ferry: IOReportMergeChannels only says no
+ferry: IOReportStateGetCount only says no
+ferry: IOReportStateGetNameForIndex only says no
+ferry: IOReportStateGetResidency only says no
+ferry: no -[LAContext setInteractionNotAllowed:]
+ferry: no -[? libswiftCore.dylib+345d06 ?]
+ls: cannot access '/Library/PrivilegedHelperTools/': No such file or directory
+ferry: no -[_TtC3Kit4Mini dataWithPDFInsideRect:]
+ferry: no -[_TtC3Kit8BarChart dataWithPDFInsideRect:]
+ferry: no -[_TtC3Kit9LineChart dataWithPDFInsideRect:]
+ferry: no -[_TtC3Kit5Label dataWithPDFInsideRect:]
+ferry: no -[_TtC5Stats11SetupWindow setIsVisible:]
+ferry: no -[NSWindowController loadWindow]
+web: GET https://api.mac-stats.com/release/latest -> 200 with 1290 bytes

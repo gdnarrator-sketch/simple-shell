@@ -1,0 +1,24 @@
+ferry: no class LAContext
+ferry: CGEventKeyboardSetUnicodeString only says no
+ferry: CGEventSourceFlagsState only says no
+ferry: LSCopyDefaultApplicationURLForURL only says no
+ferry: SecTaskCopyValueForEntitlement only says no
+ferry: SecTaskCreateFromSelf only says no
+ferry: CFNetworkExecuteProxyAutoConfigurationURL only says no
+ferry: no class NSOrderedCollectionChange
+ferry: no class NSOrderedCollectionDifference
+ferry: no class NSPersonNameComponents
+ferry: no class NSURLSessionWebSocketMessage
+ferry: SecCertificateCopyData only says no
+ferry: SecCertificateGetTypeID only says no
+ferry: SecKeychainOpen only says no
+ferry: SecPolicyCreateBasicX509 only says no
+qt.gui.icc: fromIccProfile: failed size sanity 1
+qt.gui.icc: fromIccProfile: failed size sanity 1
+qt.qpa.fonts: Populating font family aliases took 0 ms. Replace uses of missing font family "Monospace" with one that exists to avoid this cost. 
+ferry: no -[QNSWindow setContentBorderThickness:forEdge:]
+ferry: no -[QNSWindow setAutorecalculatesContentBorderThickness:forEdge:]
+ferry: no -[NSMenu indexOfItemWithSubmenu:]
+ferry: no +[NSImageSymbolConfiguration configurationPreferringMonochrome]
+qt.gui.icc: fromIccProfile: failed size sanity 1
+ferry: no -[QNSView inLiveResize]

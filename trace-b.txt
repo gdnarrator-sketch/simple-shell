@@ -1,0 +1,1972 @@
+    paint [[0, 0, 1024, 30]] total 6.7509ms
+    paint [[0, 0, 1024, 170]] total 11.0149ms
+    paint [[0, 0, 440, 220]] total 1.4913ms
+    paint [[0, 0, 1024, 768]] total 8.814ms
+  event SimpleShell.catch 0x5 0x0 1024,768
+  heard 800b Shell_TrayWnd
+  event SimpleShell.desktop 0x5 0x0 1024,768
+  event SimpleShell.panel 0x5 0x0 1024,30
+  event SimpleShell.panel 0x5 0x0 1024,170
+  event SimpleShell.panel 0x5 0x0 440,220
+  event SimpleShell.panel 0x1a 0x14 13960,18878
+  event SimpleShell.panel 0x1a 0x14 13960,18878
+  event SimpleShell.panel 0x1a 0x14 13960,18878
+  event SimpleShell.catch 0x1a 0x14 13960,18878
+  event SimpleShell.panel 0x1a 0x2f 0,0
+  event SimpleShell.panel 0x1a 0x2f 0,0
+  event SimpleShell.panel 0x1a 0x2f 0,0
+  event SimpleShell.catch 0x1a 0x2f 0,0
+  event SimpleShell.desktop 0x1a 0x2f 0,0
+  event SimpleShell.catch 0xf 0x0 0,0
+wait 400 ["SimpleShell.desktop:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00"] full=false wins=3
+  heard 800b InputNonClientPointerSource
+    paint [] total 2.1µs
+  frame SimpleShell.desktop (1024, 768) 1.9411ms
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+    paint [[729, 4, 816, 26], [49, 0, 399, 30]] total 682.3µs
+  heard 800b InputNonClientPointerSource
+  frame SimpleShell.panel (1024, 30) 4.1732ms
+  heard 800b InputNonClientPointerSource
+  heard 800b MozillaWindowClass
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  heard 800b MozillaWindowClass
+  heard 800b SimpleShell.panel
+    paint [[109, 90, 915, 168]] total 13.5766ms
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (1024, 170) 18.18ms
+    paint [] total 1.3µs
+  frame SimpleShell.panel (440, 220) 888.2µs
+  heard 800b SimpleShell.panel
+    paint [[0, 0, 136, 45]] total 801.8µs
+  heard 8002 SimpleShell.panel
+  heard 800b SimpleShell.panel
+    paint [[0, 0, 140, 33]] total 1.0037ms
+  heard 800b SimpleShell.panel
+    paint [[0, 0, 136, 41]] total 686µs
+  heard 8002 SimpleShell.panel
+  heard 800b SimpleShell.panel
+  heard 800b SimpleShell.panel
+  heard 8002 SimpleShell.panel
+  heard 800b SimpleShell.panel
+  flush 18.6284ms
+  event SimpleShell.panel 0x5 0x0 136,45
+  event SimpleShell.panel 0x5 0x0 140,33
+  event SimpleShell.panel 0x5 0x0 136,41
+  heard 800b SimpleShell.panel
+wait 400 ["SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00"] full=false wins=3
+    paint [] total 2.3µs
+  frame SimpleShell.panel (1024, 30) 951.6µs
+    paint [[652, 101, 821, 158]] total 2.2934ms
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (1024, 170) 6.5868ms
+  heard 8002 Shell_TrayWnd
+    paint [] total 700ns
+  frame SimpleShell.panel (440, 220) 2.032ms
+  heard 800b ConsoleWindowClass
+  heard 8002 Shell_TrayWnd
+  heard 8003 Shell_TrayWnd
+  heard 8001 OleMainThreadWndClass
+  flush 26.2472ms
+  heard 8001 OleMainThreadWndClass
+  heard 800b Shell_TrayWnd
+  heard 8002 Shell_TrayWnd
+  heard 800b Shell_TrayWnd
+  heard 8003 Shell_TrayWnd
+  capture 39.6564ms
+  heard 8002 SimpleShell.catch
+  heard 800b SimpleShell.catch
+  heard 800b SimpleShell.catch
+  heard 8003 EdgeUiInputWndClass
+  heard 8003 EdgeUiInputTopWndClass
+  heard 800b SimpleShell.panel
+    paint [[0, 0, 660, 722]] total 24.4262ms
+  heard 8002 SimpleShell.panel
+  heard 800b SimpleShell.panel
+  heard 3 SimpleShell.panel
+  heard 8001 CicMarshalWndClass
+wait 400 ["SimpleShell.desktop:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:110.11"] full=false wins=3
+  heard 800b SimpleShell.desktop
+    paint [] total 440.3µs
+  frame SimpleShell.desktop (1024, 768) 1.4479ms
+    paint [] total 85.3µs
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (1024, 30) 1.1794ms
+  heard 8002 NarratorHelperWindow
+    paint [[59, 90, 965, 168]] total 7.5666ms
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (1024, 170) 23.1875ms
+    paint [] total 107.9µs
+  frame SimpleShell.panel (440, 220) 1.4024ms
+  heard 800b SimpleShell.panel
+  heard 800b SimpleShell.panel
+    paint [] total 1.5259ms
+  frame SimpleShell.panel (660, 722) 2.8317ms
+    paint [] total 5.8µs
+    paint [] total 6.8µs
+    paint [] total 4.4µs
+  flush 13.9931ms
+  event SimpleShell.panel 0x5 0x0 660,722
+  event SimpleShell.panel 0x6 0x1 0,0
+  event SimpleShell.desktop 0x1a 0x14 13960,18878
+  event SimpleShell.catch 0xf 0x0 0,0
+wait 0 ["SimpleShell.desktop:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:110.35"] full=false wins=3
+    paint [] total 1.5µs
+  frame SimpleShell.desktop (1024, 768) 582.5µs
+    paint [] total 1µs
+  frame SimpleShell.panel (1024, 30) 509.6µs
+  heard 800b SimpleShell.panel
+    paint [[59, 101, 965, 168]] total 6.9509ms
+  frame SimpleShell.panel (1024, 170) 11.7ms
+    paint [] total 900ns
+  frame SimpleShell.panel (440, 220) 649.9µs
+  heard 800b SimpleShell.panel
+    paint [] total 660.6µs
+  frame SimpleShell.panel (660, 722) 1.799ms
+  flush 4.5034ms
+wait 0 ["SimpleShell.panel:010.60"] full=false wins=3
+  heard 800b SimpleShell.panel
+    paint [] total 606.1µs
+  frame SimpleShell.panel (660, 722) 2.0263ms
+  flush 10.6461ms
+wait 0 ["SimpleShell.panel:010.71"] full=false wins=3
+  heard 800b SimpleShell.panel
+    paint [] total 616.2µs
+  frame SimpleShell.panel (660, 722) 1.9048ms
+  flush 12.3788ms
+wait 0 ["SimpleShell.panel:010.82"] full=false wins=3
+  heard 800b SimpleShell.panel
+    paint [] total 647.3µs
+  frame SimpleShell.panel (660, 722) 1.7172ms
+  beneath 0 2 windows 7.0 ms live
+  flush 9.7449ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.panel:010.93"] full=false wins=3
+  heard 800b SimpleShell.panel
+    paint [[59, 101, 965, 168]] total 8.1729ms
+  frame SimpleShell.panel (1024, 170) 9.5067ms
+  heard 800b SimpleShell.panel
+    paint [] total 197.4µs
+  frame SimpleShell.panel (660, 722) 1.8409ms
+  beneath 0 2 windows 1.2 ms live
+  flush 15.7836ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 1.0 ms live
+wait 120 [] full=false wins=3
+    paint [] total 6.3µs
+  frame SimpleShell.panel (660, 722) 835.6µs
+  beneath 1 10 windows 11.2 ms live
+  flush 16.2602ms
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=3
+  heard 800b SimpleShell.panel
+    paint [[58, 58, 602, 665]] total 17.7431ms
+  beneath 0 2 windows 1.2 ms live
+  frame SimpleShell.panel (660, 722) 20.531ms
+  beneath 1 10 windows 10.3 ms live
+  flush 8.5775ms
+  beneath 0 2 windows 1.2 ms live
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+  beneath 1 10 windows 9.9 ms live
+wait 120 [] full=false wins=3
+    paint [] total 246.1µs
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (660, 722) 1.7152ms
+  beneath 0 2 windows 1.6 ms live
+  beneath 1 10 windows 10.5 ms live
+  beneath 0 2 windows 0.9 ms live
+  flush 12.6752ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+  beneath 1 10 windows 9.0 ms live
+  heard 8002 Shell_TrayWnd
+  event SimpleShell.panel 0x1a 0x2f 0,0
+  event SimpleShell.panel 0x1a 0x2f 0,0
+  event SimpleShell.panel 0x1a 0x2f 0,0
+  event SimpleShell.panel 0x1a 0x2f 0,0
+  event SimpleShell.catch 0x1a 0x2f 0,0
+  event SimpleShell.panel 0x1a 0x2f 0,0
+  event SimpleShell.panel 0x1a 0x2f 0,0
+  event SimpleShell.panel 0x1a 0x2f 0,0
+  event SimpleShell.desktop 0x1a 0x2f 0,0
+wait 120 [] full=false wins=3
+    paint [] total 6.9µs
+  frame SimpleShell.panel (660, 722) 1.6691ms
+  beneath 0 2 windows 6.8 ms live
+  heard 800b ConsoleWindowClass
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  flush 31.0254ms
+  heard 800b MozillaWindowClass
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=3
+  heard 800b InputNonClientPointerSource
+    paint [] total 9.3µs
+  heard 800b InputNonClientPointerSource
+  frame SimpleShell.panel (660, 722) 1.6891ms
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  heard 800b MozillaWindowClass
+  heard 8002 Shell_TrayWnd
+  heard 8002 Shell_TrayWnd
+  flush 8.5891ms
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=3
+    paint [] total 8.7µs
+  frame SimpleShell.panel (660, 722) 1.6474ms
+  heard 800b SimpleShell.panel
+  heard 8003 Shell_TrayWnd
+  flush 10.1069ms
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=3
+    paint [] total 8.2µs
+  frame SimpleShell.panel (660, 722) 1.1665ms
+  beneath 1 10 windows 65.9 ms live
+  beneath 0 2 windows 2.6 ms live
+  heard 800b Shell_TrayWnd
+  heard 8002 Shell_TrayWnd
+  flush 9.6312ms
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=3
+  heard 800b Shell_TrayWnd
+  heard 8003 Shell_TrayWnd
+    paint [[58, 58, 602, 665]] total 20.5434ms
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (660, 722) 23.129ms
+  beneath 1 10 windows 38.7 ms live
+  beneath 0 2 windows 1.8 ms live
+  beneath 1 10 windows 11.4 ms live
+  flush 19.1195ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00"] full=false wins=3
+  beneath 0 2 windows 2.8 ms live
+  heard 800b InputNonClientPointerSource
+    paint [] total 2.9µs
+  heard 800b InputNonClientPointerSource
+  frame SimpleShell.panel (1024, 30) 3.2279ms
+  heard 800b InputNonClientPointerSource
+    paint [] total 3.1µs
+  frame SimpleShell.panel (1024, 170) 1.9097ms
+    paint [] total 500ns
+  frame SimpleShell.panel (440, 220) 726.8µs
+  heard 800b InputNonClientPointerSource
+    paint [] total 5.2µs
+  heard 800b InputNonClientPointerSource
+  frame SimpleShell.panel (660, 722) 2.4083ms
+  heard 800b MozillaWindowClass
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  heard 800b InputNonClientPointerSource
+  beneath 1 10 windows 20.9 ms live
+  heard 800b InputNonClientPointerSource
+  heard 800b MozillaWindowClass
+  beneath 0 2 windows 1.3 ms live
+  flush 13.7401ms
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=3
+  beneath 1 10 windows 12.3 ms live
+    paint [] total 7.2µs
+  frame SimpleShell.panel (660, 722) 1.7097ms
+  beneath 0 2 windows 1.6 ms live
+  flush 10.2747ms
+wait 120 [] full=false wins=3
+  beneath 1 10 windows 10.9 ms live
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 1.0 ms live
+wait 120 [] full=false wins=3
+  beneath 1 10 windows 9.9 ms live
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 1.8 ms live
+    paint [] total 6µs
+  frame SimpleShell.panel (660, 722) 1.6212ms
+  beneath 1 10 windows 11.5 ms live
+  flush 11.996ms
+  beneath 0 2 windows 1.5 ms live
+wait 120 ["SimpleShell.desktop:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00"] full=false wins=3
+  beneath 1 10 windows 11.5 ms live
+  heard 800b SimpleShell.desktop
+    paint [[907, 48, 1009, 574]] total 2.2121ms
+  frame SimpleShell.desktop (1024, 768) 6.709ms
+  beneath 0 2 windows 3.7 ms live
+    paint [] total 2.8µs
+  frame SimpleShell.panel (1024, 170) 2.3452ms
+    paint [[58, 58, 602, 665]] total 18.8453ms
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (660, 722) 21.1685ms
+  heard 800b SimpleShell.panel
+    paint [] total 229.9µs
+    paint [] total 62.1µs
+  heard 800b SimpleShell.panel
+  beneath 1 10 windows 35.3 ms live
+  beneath 0 2 windows 1.3 ms live
+  beneath 1 10 windows 11.5 ms live
+  flush 17.3581ms
+wait 0 ["SimpleShell.desktop:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00"] full=false wins=3
+  heard 800b SimpleShell.desktop
+    paint [[924, 48, 992, 440]] total 1.9112ms
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.desktop (1024, 768) 4.7402ms
+    paint [] total 1.5µs
+  frame SimpleShell.panel (1024, 30) 727.4µs
+    paint [] total 1.7µs
+  frame SimpleShell.panel (1024, 170) 597.4µs
+    paint [] total 400ns
+  frame SimpleShell.panel (440, 220) 404.3µs
+    paint [] total 3.6µs
+  frame SimpleShell.panel (660, 722) 806.9µs
+  beneath 1 10 windows 10.2 ms live
+  beneath 0 2 windows 0.9 ms live
+  beneath 1 10 windows 8.8 ms live
+  flush 17.7815ms
+wait 120 ["SimpleShell.desktop:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00"] full=false wins=3
+  heard 800b SimpleShell.desktop
+    paint [[924, 480, 992, 548]] total 1.0331ms
+  beneath 0 2 windows 0.9 ms live
+  frame SimpleShell.desktop (1024, 768) 2.8805ms
+    paint [] total 1.3µs
+  frame SimpleShell.panel (1024, 30) 721.4µs
+    paint [] total 1.6µs
+  frame SimpleShell.panel (1024, 170) 698.3µs
+    paint [] total 600ns
+  frame SimpleShell.panel (440, 220) 600.6µs
+    paint [] total 3.6µs
+  frame SimpleShell.panel (660, 722) 948.2µs
+  beneath 1 10 windows 9.7 ms live
+  beneath 0 2 windows 0.9 ms live
+  beneath 1 10 windows 8.6 ms live
+  flush 18.6481ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 6.7µs
+  frame SimpleShell.panel (660, 722) 1.1074ms
+  flush 20.6923ms
+wait 120 [] full=false wins=3
+    paint [] total 5.2µs
+  frame SimpleShell.panel (660, 722) 1.0112ms
+  flush 16.1811ms
+wait 120 [] full=false wins=3
+    paint [] total 6.7µs
+  frame SimpleShell.panel (660, 722) 1.0552ms
+  flush 18.6757ms
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=3
+    paint [] total 6.9µs
+  frame SimpleShell.panel (660, 722) 1.0345ms
+  flush 28.4886ms
+wait 120 [] full=false wins=3
+    paint [] total 7µs
+  frame SimpleShell.panel (660, 722) 861.1µs
+  flush 13.4348ms
+wait 120 [] full=false wins=3
+    paint [] total 7.9µs
+  frame SimpleShell.panel (660, 722) 1.1729ms
+  flush 2.8636ms
+wait 120 [] full=false wins=3
+    paint [] total 6.9µs
+  frame SimpleShell.panel (660, 722) 1.0129ms
+  flush 18.4305ms
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+wait 120 [] full=false wins=3
+  beneath 1 10 windows 9.8 ms live
+    paint [] total 6µs
+  frame SimpleShell.panel (660, 722) 1.5283ms
+  flush 503.9µs
+wait 120 [] full=false wins=3
+    paint [] total 5.8µs
+  frame SimpleShell.panel (660, 722) 999.1µs
+  flush 27.0615ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 6.3µs
+  frame SimpleShell.panel (660, 722) 1.0856ms
+  flush 13.1003ms
+wait 120 [] full=false wins=3
+    paint [] total 6.6µs
+  frame SimpleShell.panel (660, 722) 1.0453ms
+  flush 18.8727ms
+wait 120 [] full=false wins=3
+    paint [] total 6.8µs
+  frame SimpleShell.panel (660, 722) 1.0647ms
+  flush 15.088ms
+wait 120 [] full=false wins=3
+    paint [] total 6.2µs
+  frame SimpleShell.panel (660, 722) 1.0635ms
+  flush 18.9927ms
+wait 120 [] full=false wins=3
+    paint [] total 7.2µs
+  frame SimpleShell.panel (660, 722) 1.0742ms
+  flush 16.9587ms
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 1.2 ms live
+    paint [] total 6.1µs
+  frame SimpleShell.panel (660, 722) 1.4625ms
+  beneath 1 10 windows 10.1 ms live
+  flush 17.8607ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 7.5µs
+  frame SimpleShell.panel (660, 722) 973.4µs
+  flush 28.6366ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 5.2µs
+  frame SimpleShell.panel (660, 722) 979.2µs
+  flush 2.5077ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 7.3µs
+  frame SimpleShell.panel (660, 722) 1.014ms
+  flush 12.9294ms
+wait 120 [] full=false wins=3
+    paint [] total 6.9µs
+  frame SimpleShell.panel (660, 722) 1.0522ms
+  flush 18.8911ms
+wait 400 [] full=false wins=3
+    paint [] total 9.9µs
+  frame SimpleShell.panel (660, 722) 1.1077ms
+  flush 27.9528ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 6.5µs
+  frame SimpleShell.panel (660, 722) 1.4926ms
+  beneath 1 10 windows 10.0 ms live
+  flush 12.277ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 6.5µs
+  frame SimpleShell.panel (660, 722) 1.0443ms
+  flush 30.555ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 7.6µs
+  frame SimpleShell.panel (660, 722) 1.0534ms
+  flush 15.5691ms
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 6.9µs
+  frame SimpleShell.panel (660, 722) 1.852ms
+  beneath 1 10 windows 10.3 ms live
+  flush 17.3774ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 6.2µs
+  frame SimpleShell.panel (660, 722) 1.0794ms
+  flush 6.8061ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 2.9µs
+  frame SimpleShell.panel (660, 722) 1.0855ms
+  flush 19.8262ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 3.5µs
+  frame SimpleShell.panel (660, 722) 1.0888ms
+  flush 21.0923ms
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.2 ms live
+  beneath 1 10 windows 12.2 ms live
+    paint [] total 3.9µs
+  frame SimpleShell.panel (660, 722) 1.0818ms
+  flush 15.428ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 8.1µs
+  frame SimpleShell.panel (660, 722) 981.6µs
+  flush 17.0041ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 8.1µs
+  frame SimpleShell.panel (660, 722) 1.0644ms
+  flush 22.2786ms
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.2 ms live
+    paint [] total 4.9µs
+  frame SimpleShell.panel (660, 722) 1.4473ms
+  beneath 1 10 windows 11.2 ms live
+  flush 12.0187ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 9.1µs
+  frame SimpleShell.panel (660, 722) 1.0979ms
+  flush 22.4555ms
+wait 400 [] full=false wins=3
+    paint [] total 7.1µs
+  frame SimpleShell.panel (660, 722) 949.4µs
+  flush 26.4886ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 6.4µs
+  frame SimpleShell.panel (660, 722) 1.1324ms
+  flush 16.5741ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 7.2µs
+  frame SimpleShell.panel (660, 722) 1.9344ms
+  beneath 1 10 windows 10.1 ms live
+  flush 15.3586ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 9.1µs
+  frame SimpleShell.panel (660, 722) 1.0953ms
+  flush 19.128ms
+wait 400 [] full=false wins=3
+    paint [] total 6.4µs
+  frame SimpleShell.panel (660, 722) 987.8µs
+  flush 4.4314ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 7µs
+  frame SimpleShell.panel (660, 722) 1.5527ms
+  beneath 1 10 windows 10.0 ms live
+  flush 15.526ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 6.9µs
+  frame SimpleShell.panel (660, 722) 1.0163ms
+  flush 12.9962ms
+wait 400 [] full=false wins=3
+    paint [] total 8.4µs
+  frame SimpleShell.panel (660, 722) 1.109ms
+  flush 20.8569ms
+wait 400 [] full=false wins=3
+    paint [] total 7.1µs
+  frame SimpleShell.panel (660, 722) 1.1451ms
+  flush 30.5671ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 7.4µs
+  frame SimpleShell.panel (660, 722) 1.7495ms
+  beneath 1 10 windows 10.0 ms live
+  flush 21.4831ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 6.4µs
+  frame SimpleShell.panel (660, 722) 1.0455ms
+  flush 25.2541ms
+wait 400 [] full=false wins=3
+    paint [] total 6.5µs
+  frame SimpleShell.panel (660, 722) 1.031ms
+  flush 18.3723ms
+wait 400 [] full=false wins=3
+    paint [] total 6.6µs
+  frame SimpleShell.panel (660, 722) 949.6µs
+  flush 25.4929ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 7µs
+  frame SimpleShell.panel (660, 722) 1.3759ms
+  flush 657.9µs
+wait 400 [] full=false wins=3
+  beneath 1 10 windows 10.2 ms live
+  heard 8001 OleMainThreadWndClass
+wait 400 [] full=false wins=3
+    paint [] total 8.2µs
+  frame SimpleShell.panel (660, 722) 1.0243ms
+  flush 17.2734ms
+wait 400 [] full=false wins=3
+    paint [] total 6.1µs
+  frame SimpleShell.panel (660, 722) 1.047ms
+  flush 23.4053ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 7.3µs
+  frame SimpleShell.panel (660, 722) 976µs
+  flush 18.3562ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.0 ms live
+wait 400 [] full=false wins=3
+  beneath 1 10 windows 9.9 ms live
+    paint [] total 8.1µs
+  frame SimpleShell.panel (660, 722) 1.7564ms
+  flush 19.1638ms
+wait 400 [] full=false wins=3
+    paint [] total 7.7µs
+  frame SimpleShell.panel (660, 722) 1.1399ms
+  flush 22.5913ms
+wait 400 [] full=false wins=3
+    paint [] total 6.6µs
+  frame SimpleShell.panel (660, 722) 989.8µs
+  flush 22.9678ms
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.2 ms live
+    paint [] total 5.4µs
+  frame SimpleShell.panel (660, 722) 1.8001ms
+  beneath 1 10 windows 10.0 ms live
+  flush 27.3498ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 5.6µs
+  frame SimpleShell.panel (660, 722) 841µs
+  flush 30.5308ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 7.3µs
+  frame SimpleShell.panel (660, 722) 1.0496ms
+  flush 21.0342ms
+wait 400 [] full=false wins=3
+    paint [] total 8.3µs
+  frame SimpleShell.panel (660, 722) 1.0624ms
+  beneath 0 2 windows 1.0 ms live
+  beneath 1 10 windows 9.0 ms live
+  flush 22.3814ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 6.7µs
+  frame SimpleShell.panel (660, 722) 1.0568ms
+  flush 37.52ms
+wait 400 [] full=false wins=3
+    paint [] total 4.1µs
+  frame SimpleShell.panel (660, 722) 942.5µs
+  flush 12.0003ms
+wait 400 [] full=false wins=3
+    paint [] total 5.9µs
+  frame SimpleShell.panel (660, 722) 1.0568ms
+  flush 16.8774ms
+wait 400 [] full=false wins=3
+    paint [] total 8.1µs
+  frame SimpleShell.panel (660, 722) 1.1105ms
+  flush 16.3904ms
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 6µs
+  frame SimpleShell.panel (660, 722) 1.8208ms
+  beneath 1 10 windows 10.2 ms live
+  flush 11.5085ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 7.9µs
+  frame SimpleShell.panel (660, 722) 1.0651ms
+  flush 18.463ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 7.2µs
+  frame SimpleShell.panel (660, 722) 1.0401ms
+  flush 16.3651ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 6.7µs
+  frame SimpleShell.panel (660, 722) 1.4786ms
+  beneath 1 10 windows 10.1 ms live
+  flush 28.2067ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 6.1µs
+  frame SimpleShell.panel (660, 722) 1.0125ms
+  flush 22.9874ms
+wait 400 [] full=false wins=3
+    paint [] total 6.5µs
+  frame SimpleShell.panel (660, 722) 947.4µs
+  flush 26.8026ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 6.9µs
+  frame SimpleShell.panel (660, 722) 1.0812ms
+  flush 28.3438ms
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 6.8µs
+  frame SimpleShell.panel (660, 722) 1.4521ms
+  beneath 1 10 windows 10.1 ms live
+  flush 27.5712ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 5.7µs
+  frame SimpleShell.panel (660, 722) 1.174ms
+  flush 21.0809ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 7.4µs
+  frame SimpleShell.panel (660, 722) 1.0567ms
+  flush 22.1533ms
+  beneath 0 2 windows 1.1 ms live
+wait 400 [] full=false wins=3
+    paint [] total 7.2µs
+  frame SimpleShell.panel (660, 722) 973.1µs
+  beneath 1 10 windows 9.2 ms live
+  flush 27.1452ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 6.3µs
+  frame SimpleShell.panel (660, 722) 1.0499ms
+  flush 22.1583ms
+wait 400 [] full=false wins=3
+    paint [] total 7µs
+  frame SimpleShell.panel (660, 722) 886.1µs
+  flush 12.4ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 11.7µs
+  frame SimpleShell.panel (660, 722) 9.8651ms
+  beneath 0 2 windows 1.1 ms live
+  flush 16.5628ms
+  beneath 1 10 windows 18.5 ms live
+wait 400 [] full=false wins=3
+    paint [] total 6.1µs
+  frame SimpleShell.panel (660, 722) 1.0836ms
+  flush 21.0193ms
+wait 400 [] full=false wins=3
+    paint [] total 7.5µs
+  frame SimpleShell.panel (660, 722) 1.0198ms
+  flush 16.3062ms
+wait 400 [] full=false wins=3
+    paint [] total 5.4µs
+  frame SimpleShell.panel (660, 722) 1.0334ms
+  flush 20.972ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 6.4µs
+  frame SimpleShell.panel (660, 722) 1.5659ms
+  beneath 1 10 windows 10.1 ms live
+  flush 27.5188ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 7.8µs
+  frame SimpleShell.panel (660, 722) 1.092ms
+  flush 21.1398ms
+wait 400 [] full=false wins=3
+    paint [] total 7.2µs
+  frame SimpleShell.panel (660, 722) 1.0164ms
+  flush 12.5482ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 6.1µs
+  frame SimpleShell.panel (660, 722) 1.0053ms
+  flush 26.959ms
+wait 400 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 5.6µs
+  frame SimpleShell.panel (660, 722) 1.6618ms
+  beneath 1 10 windows 10.0 ms live
+  flush 11.9905ms
+wait 400 [] full=false wins=3
+wait 400 [] full=false wins=3
+    paint [] total 8.5µs
+  frame SimpleShell.panel (660, 722) 1.1145ms
+  flush 28.5004ms
+wait 400 [] full=false wins=3
+    paint [] total 5.1µs
+  frame SimpleShell.panel (660, 722) 1.0176ms
+  flush 20.9432ms
+  event SimpleShell.panel 0x100 0x11 1,0
+wait 400 [] full=false wins=3
+  heard 800b SimpleShell.panel
+    paint [[90, 383, 570, 414], [90, 294, 174, 430]] total 3.6597ms
+  beneath 0 2 windows 1.6 ms live
+  frame SimpleShell.panel (660, 722) 7.8452ms
+  beneath 1 10 windows 11.2 ms live
+  beneath 0 2 windows 0.9 ms live
+  beneath 1 10 windows 8.6 ms live
+  flush 41.2116ms
+wait 0 [] full=false wins=3
+    paint [] total 6.5µs
+  frame SimpleShell.panel (660, 722) 1.0458ms
+  flush 28.1431ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 6.7µs
+  frame SimpleShell.panel (660, 722) 1.7235ms
+  beneath 1 10 windows 9.8 ms live
+  flush 26.1155ms
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 1.0 ms live
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+  beneath 1 10 windows 9.5 ms live
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 0.9 ms live
+    paint [] total 6µs
+  frame SimpleShell.panel (660, 722) 1.2142ms
+  beneath 1 10 windows 9.5 ms live
+  flush 28.0217ms
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 0.9 ms live
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+  beneath 1 10 windows 9.6 ms live
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 0.9 ms live
+    paint [] total 6.2µs
+  frame SimpleShell.panel (660, 722) 1.323ms
+  beneath 1 10 windows 9.6 ms live
+  flush 11.7558ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 1.0 ms live
+    paint [] total 6.4µs
+  frame SimpleShell.panel (660, 722) 1.4961ms
+  beneath 1 10 windows 9.9 ms live
+  flush 11.5033ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 6.9µs
+  frame SimpleShell.panel (660, 722) 1.1095ms
+  flush 13.2114ms
+wait 120 [] full=false wins=3
+    paint [] total 5.5µs
+  frame SimpleShell.panel (660, 722) 968.6µs
+  flush 9.6352ms
+wait 120 [] full=false wins=3
+    paint [] total 7.5µs
+  frame SimpleShell.panel (660, 722) 1.0643ms
+  flush 27.9074ms
+wait 120 [] full=false wins=3
+    paint [] total 6.9µs
+  frame SimpleShell.panel (660, 722) 1.1606ms
+  flush 20.4211ms
+wait 120 [] full=false wins=3
+    paint [] total 6.5µs
+  frame SimpleShell.panel (660, 722) 1.0491ms
+  flush 16.8356ms
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 1.0 ms live
+    paint [] total 5.3µs
+  frame SimpleShell.panel (660, 722) 1.4488ms
+  beneath 1 10 windows 9.9 ms live
+  flush 11.4067ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 5.7µs
+  frame SimpleShell.panel (660, 722) 953.5µs
+  flush 20.4955ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+  heard 800b SimpleShell.panel
+    paint [[90, 383, 570, 430], [92, 294, 254, 363]] total 4.3446ms
+  beneath 0 2 windows 1.3 ms live
+  frame SimpleShell.panel (660, 722) 8.443ms
+  beneath 1 10 windows 11.4 ms live
+  beneath 0 2 windows 0.8 ms live
+  beneath 1 10 windows 8.6 ms live
+  flush 20.7982ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 7.8µs
+  frame SimpleShell.panel (660, 722) 1.1299ms
+  flush 18.5757ms
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 1.0 ms live
+    paint [] total 5.2µs
+  frame SimpleShell.panel (660, 722) 1.7518ms
+  beneath 1 10 windows 9.8 ms live
+  flush 26.5751ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 7.7µs
+  frame SimpleShell.panel (660, 722) 1.0836ms
+  flush 13.1821ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 6.4µs
+  frame SimpleShell.panel (660, 722) 1.0801ms
+  flush 9.171ms
+wait 120 [] full=false wins=3
+    paint [] total 6.1µs
+  frame SimpleShell.panel (660, 722) 1.0633ms
+  flush 18.5139ms
+wait 120 [] full=false wins=3
+    paint [] total 5.8µs
+  frame SimpleShell.panel (660, 722) 937.3µs
+  flush 11.8669ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 7.1µs
+  frame SimpleShell.panel (660, 722) 1.0338ms
+  flush 13.3022ms
+wait 120 [] full=false wins=3
+  heard 800b SimpleShell.panel
+    paint [[176, 294, 254, 363]] total 953.9µs
+  beneath 0 2 windows 1.3 ms live
+  frame SimpleShell.panel (660, 722) 3.561ms
+  beneath 1 10 windows 10.4 ms live
+  beneath 0 2 windows 0.9 ms live
+  flush 15.3988ms
+  beneath 1 10 windows 8.7 ms live
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 6.8µs
+  frame SimpleShell.panel (660, 722) 1.0569ms
+  flush 13.1693ms
+wait 120 [] full=false wins=3
+    paint [] total 7.5µs
+  frame SimpleShell.panel (660, 722) 1.1244ms
+  flush 27.8535ms
+wait 120 [] full=false wins=3
+    paint [] total 7.4µs
+  frame SimpleShell.panel (660, 722) 1.122ms
+  flush 29.0065ms
+wait 120 [] full=false wins=3
+    paint [] total 5.7µs
+  frame SimpleShell.panel (660, 722) 1.0417ms
+  flush 4.8797ms
+wait 120 [] full=false wins=3
+    paint [] total 7.2µs
+  frame SimpleShell.panel (660, 722) 1.1069ms
+  flush 6.9556ms
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+    paint [] total 6.8µs
+  frame SimpleShell.panel (660, 722) 5.2656ms
+  flush 29.9874ms
+wait 0 [] full=false wins=3
+    paint [] total 9.9µs
+  frame SimpleShell.panel (660, 722) 5.2332ms
+  flush 13.2205ms
+wait 120 [] full=false wins=3
+  beneath 0 2 windows 1.1 ms live
+    paint [] total 5.3µs
+  frame SimpleShell.panel (660, 722) 10.9899ms
+  beneath 1 10 windows 20.3 ms live
+  beneath 0 2 windows 0.9 ms live
+  flush 9.975ms
+wait 120 [] full=false wins=3
+  beneath 1 10 windows 13.7 ms live
+wait 120 [] full=false wins=3
+    paint [] total 6.2µs
+  frame SimpleShell.panel (660, 722) 5.2721ms
+  flush 12.79ms
+  event SimpleShell.panel 0x100 0xd 1,0
+    paint [] total 5.2µs
+  heard 800b SimpleShell.catch
+  heard 3 MozillaWindowClass
+  beneath 0 1 windows 1.6 ms live
+  heard 800b InputNonClientPointerSource
+  event SimpleShell.panel 0x102 0xd 1,0
+  heard 800b InputNonClientPointerSource
+  event SimpleShell.panel 0x6 0x0 0,0
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:100.79"] full=false wins=3
+  beneath 1 9 windows 27.1 ms live
+  heard 800b InputNonClientPointerSource
+    paint [] total 2.7µs
+  heard 800b InputNonClientPointerSource
+  beneath 0 1 windows 1.4 ms live
+  frame SimpleShell.panel (1024, 30) 2.4199ms
+  heard 8002 EdgeUiInputWndClass
+    paint [] total 3.1µs
+  heard 800b InputNonClientPointerSource
+  frame SimpleShell.panel (1024, 170) 1.5189ms
+  heard 8002 EdgeUiInputTopWndClass
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (660, 722) 1.3904ms
+  heard 800b SimpleShell.panel
+  beneath 1 9 windows 11.7 ms live
+  heard 800b SimpleOS.Mac
+  flush 9.6725ms
+  beneath 0 1 windows 1.2 ms live
+  heard 800b SimpleOS.Mac
+wait 0 ["SimpleShell.panel:100.58"] full=false wins=3
+  heard 8002 SimpleOS.Mac
+  beneath 0 1 windows 3.3 ms live
+  frame SimpleShell.panel (660, 722) 1.2159ms
+  heard 3 SimpleOS.Mac
+  beneath 0 1 windows 2.0 ms live
+  heard 8001 
+  beneath 0 1 windows 1.0 ms live
+  heard 800b SimpleShell.panel
+  heard 800b Start
+  heard 800b MSTaskListWClass
+  heard 800b MSTaskSwWClass
+  beneath 0 1 windows 0.8 ms live
+  heard 800b ReBarWindow32
+  flush 34.0761ms
+  heard 800b MSTaskListWClass
+wait 0 ["SimpleShell.panel:100.36"] full=false wins=3
+  beneath 0 1 windows 0.8 ms live
+  heard 800b MSTaskSwWClass
+  frame SimpleShell.panel (660, 722) 568.8µs
+  beneath 0 1 windows 1.0 ms live
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 0.9 ms live
+  flush 15.9062ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:000.13"] full=false wins=4
+    paint [[49, 0, 364, 30]] total 190.9µs
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (1024, 30) 10.3981ms
+  beneath 0 1 windows 1.1 ms live
+    paint [[59, 101, 965, 168]] total 5.0697ms
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (1024, 170) 16.165ms
+  beneath 0 1 windows 0.9 ms live
+    paint [] total 900ns
+  frame SimpleShell.panel (440, 220) 9.4026ms
+  frame SimpleShell.panel (660, 722) 675.5µs
+  heard 800b SimpleShell.panel
+    paint [[35, 13, 101, 33]] total 250.8µs
+  heard 8003 
+  heard 8001 
+    paint [[0, 0, 422, 31]] total 644.6µs
+  beneath 0 1 windows 1.1 ms live
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 0.9 ms live
+  heard 800b SimpleShell.panel
+  heard 8002 SimpleShell.panel
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 0.8 ms live
+  beneath 0 1 windows 0.9 ms live
+  flush 41.3934ms
+  event SimpleShell.panel 0x5 0x0 422,31
+wait 120 ["SimpleShell.desktop:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00"] full=false wins=4
+    paint [] total 5.2µs
+  frame SimpleShell.desktop (1024, 768) 5.0303ms
+    paint [] total 2µs
+  frame SimpleShell.panel (1024, 30) 4.0711ms
+    paint [[851, 114, 893, 156]] total 428.5µs
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (1024, 170) 10.9139ms
+    paint [] total 1.3µs
+  beneath 0 1 windows 1.0 ms live
+  frame SimpleShell.panel (440, 220) 5.0428ms
+    paint [[0, 0, 136, 45]] total 250.1µs
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 1.0 ms live
+  flush 34.9137ms
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  capture 45.0342ms
+  heard 800b SimpleShell.news
+    paint [[0, 0, 468, 652]] total 9.3691ms
+  heard 8002 SimpleShell.news
+  beneath 0 2 windows 1.0 ms live
+  heard 800b SimpleShell.news
+wait 120 ["SimpleShell.desktop:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.news:110.08"] full=false wins=4
+  beneath 0 2 windows 1.3 ms live
+  heard 3 SimpleShell.news
+    paint [] total 4.2µs
+  beneath 0 2 windows 0.8 ms live
+  frame SimpleShell.desktop (1024, 768) 13.9161ms
+  beneath 0 2 windows 0.8 ms live
+    paint [] total 2.5µs
+  frame SimpleShell.panel (1024, 30) 10.5097ms
+    paint [] total 2.1µs
+  frame SimpleShell.panel (1024, 170) 5.1785ms
+    paint [] total 700ns
+  frame SimpleShell.panel (440, 220) 3.8357ms
+    paint [[86, 258, 353, 516], [180, 86, 288, 200]] total 4.6107ms
+  beneath 0 2 windows 1.9 ms live
+  frame SimpleShell.news (468, 652) 20.6806ms
+    paint [] total 7.3µs
+    paint [] total 4.4µs
+    paint [] total 105.3µs
+    paint [] total 2.9µs
+  flush 30.3775ms
+  event SimpleShell.news 0x5 0x0 468,652
+  heard 800b SimpleShell.news
+  event SimpleShell.news 0x6 0x1 0,0
+  heard 800b SimpleShell.panel
+  beneath 0 2 windows 1.2 ms live
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.news:110.25"] full=false wins=5
+  beneath 0 2 windows 1.0 ms live
+    paint [[49, 0, 381, 30]] total 249.8µs
+  frame SimpleShell.panel (1024, 30) 16.047ms
+    paint [[60, 102, 964, 168]] total 4.9284ms
+  frame SimpleShell.panel (1024, 170) 15.1165ms
+    paint [] total 1.5µs
+  frame SimpleShell.panel (440, 220) 4.9782ms
+    paint [[0, 0, 468, 652]] total 6.7013ms
+  beneath 0 2 windows 2.1 ms live
+  frame SimpleShell.news (468, 652) 18.7283ms
+    paint [[0, 0, 422, 31]] total 251.9µs
+  flush 8.4361ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.news:010.42"] full=false wins=5
+  heard 800b SimpleShell.panel
+  heard 800b SimpleShell.panel
+  beneath 0 2 windows 1.1 ms live
+    paint [[60, 102, 964, 168]] total 5.8371ms
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.panel (1024, 170) 21.9937ms
+  heard 800b SimpleShell.panel
+  beneath 0 2 windows 1.0 ms live
+  heard 800b SimpleShell.panel
+    paint [[178, 81, 290, 200]] total 3.4779ms
+  heard 800b SimpleShell.news
+  frame SimpleShell.news (468, 652) 7.3749ms
+  beneath 0 2 windows 1.4 ms live
+  flush 53.7005ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.news:010.59"] full=false wins=5
+    paint [[60, 102, 964, 168]] total 4.8953ms
+  frame SimpleShell.panel (1024, 170) 14.8696ms
+    paint [[177, 78, 291, 199]] total 3.3028ms
+  beneath 0 2 windows 1.9 ms live
+  frame SimpleShell.news (468, 652) 13.4199ms
+  flush 6.8166ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.news:010.76"] full=false wins=5
+  heard 800b SimpleShell.panel
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.6 ms live
+    paint [[60, 102, 964, 168]] total 5.67ms
+  heard 800b SimpleShell.panel
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.panel (1024, 170) 22.0562ms
+  beneath 0 2 windows 0.9 ms live
+    paint [[176, 76, 292, 199]] total 2.9004ms
+  beneath 0 2 windows 1.7 ms live
+  frame SimpleShell.news (468, 652) 15.8505ms
+  flush 35.6995ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.news:010.93"] full=false wins=5
+    paint [[60, 102, 964, 168]] total 4.9807ms
+  frame SimpleShell.panel (1024, 170) 15.2704ms
+    paint [[175, 75, 293, 199]] total 2.6379ms
+  beneath 0 2 windows 2.2 ms live
+  frame SimpleShell.news (468, 652) 4.9279ms
+  flush 8.473ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.news:011.00"] full=false wins=5
+  heard 800b SimpleShell.news
+  heard 800b SimpleShell.panel
+  beneath 0 2 windows 1.4 ms live
+  heard 800b SimpleShell.news
+    paint [[60, 102, 964, 168]] total 5.3494ms
+  beneath 0 2 windows 0.9 ms live
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (1024, 170) 24.182ms
+  beneath 0 2 windows 0.9 ms live
+    paint [[174, 73, 294, 199]] total 2.5247ms
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.news (468, 652) 15.5637ms
+  flush 18.4807ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+    paint [[174, 72, 294, 199]] total 2.5093ms
+  beneath 0 2 windows 1.1 ms live
+  frame SimpleShell.news (468, 652) 12.5069ms
+  flush 14.0876ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+  heard 800b SimpleShell.news
+    paint [[173, 71, 295, 199]] total 2.2722ms
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.news (468, 652) 12.9647ms
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 0.9 ms live
+  flush 10.2783ms
+  beneath 0 2 windows 0.9 ms live
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+    paint [[173, 70, 295, 199]] total 2.3576ms
+  beneath 0 2 windows 0.9 ms live
+  frame SimpleShell.news (468, 652) 12.6061ms
+  flush 24.7165ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+  heard 800b SimpleShell.news
+    paint [[173, 70, 295, 199]] total 2.264ms
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.news (468, 652) 13.041ms
+  beneath 0 2 windows 0.9 ms live
+  flush 25.7579ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.news:011.00"] full=false wins=5
+    paint [] total 3.3µs
+  frame SimpleShell.panel (1024, 170) 5.2428ms
+    paint [[173, 69, 295, 199]] total 2.3783ms
+  beneath 0 2 windows 1.2 ms live
+  frame SimpleShell.news (468, 652) 12.5659ms
+  flush 16.3024ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+  heard 800b SimpleShell.news
+    paint [[172, 69, 296, 199]] total 2.4126ms
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.news (468, 652) 12.9376ms
+  beneath 0 2 windows 0.9 ms live
+  flush 26.9398ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+    paint [[172, 69, 296, 199]] total 2.4008ms
+  beneath 0 2 windows 1.2 ms live
+  frame SimpleShell.news (468, 652) 12.5366ms
+  flush 15.1795ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+  heard 800b SimpleShell.news
+    paint [[172, 68, 296, 199]] total 2.3264ms
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.news (468, 652) 13.1048ms
+  beneath 0 2 windows 1.0 ms live
+  flush 26.4411ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+    paint [[172, 68, 296, 199]] total 2.403ms
+  beneath 0 2 windows 1.3 ms live
+  frame SimpleShell.news (468, 652) 12.5229ms
+  flush 29.7311ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+  heard 800b SimpleShell.news
+    paint [[172, 68, 296, 199]] total 2.4431ms
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.2 ms live
+  frame SimpleShell.news (468, 652) 12.7591ms
+  beneath 0 2 windows 1.0 ms live
+  flush 25.8963ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+    paint [[172, 68, 296, 199]] total 2.4227ms
+  beneath 0 2 windows 1.1 ms live
+  frame SimpleShell.news (468, 652) 12.3346ms
+  flush 13.7767ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.4 ms live
+  heard 800b SimpleShell.news
+    paint [[172, 68, 296, 199]] total 2.8248ms
+  beneath 0 2 windows 1.1 ms live
+  frame SimpleShell.news (468, 652) 4.9422ms
+  beneath 0 2 windows 0.9 ms live
+  flush 20.4382ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+    paint [[172, 68, 296, 199]] total 2.362ms
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.news (468, 652) 12.4273ms
+  flush 12.8458ms
+wait 0 ["SimpleShell.news:111.00"] full=false wins=5
+  heard 800b SimpleShell.news
+    paint [[172, 68, 296, 199]] total 2.4025ms
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.news (468, 652) 12.9006ms
+  beneath 0 2 windows 0.9 ms live
+  flush 9.689ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+    paint [[172, 68, 296, 199]] total 2.3805ms
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.news (468, 652) 12.6048ms
+  flush 13.766ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+  heard 800b SimpleShell.news
+    paint [[172, 68, 296, 199]] total 2.3529ms
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.news (468, 652) 12.6139ms
+  beneath 0 2 windows 0.9 ms live
+  flush 10.9166ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+    paint [[172, 68, 296, 199]] total 2.3186ms
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.news (468, 652) 12.4448ms
+  flush 30.4355ms
+wait 0 ["SimpleShell.news:011.00"] full=false wins=5
+  heard 800b SimpleShell.news
+    paint [[172, 68, 296, 199]] total 2.2939ms
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.0 ms live
+  frame SimpleShell.news (468, 652) 12.9586ms
+  beneath 0 2 windows 0.9 ms live
+  flush 9.885ms
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+  beneath 0 2 windows 1.1 ms live
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+  beneath 0 2 windows 1.2 ms live
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+  beneath 0 2 windows 1.2 ms live
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+  beneath 0 2 windows 1.1 ms live
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+  beneath 0 2 windows 1.1 ms live
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+  heard 8001 OleMainThreadWndClass
+  heard 8001 OleMainThreadWndClass
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+  beneath 0 2 windows 1.1 ms live
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+  event SimpleShell.news 0x100 0x10 1,0
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+  event SimpleShell.news 0x100 0x41 1,0
+  event SimpleShell.news 0x102 0x41 1,0
+    paint [] total 9µs
+wait 30 ["SimpleShell.news:101.00"] full=false wins=5
+    paint [] total 5.1µs
+  frame SimpleShell.news (468, 652) 819.3µs
+  flush 10.1818ms
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+  event SimpleShell.news 0x100 0x44 1,0
+  event SimpleShell.news 0x102 0x64 1,0
+    paint [] total 7.3µs
+wait 30 ["SimpleShell.news:101.00"] full=false wins=5
+    paint [] total 3.3µs
+  frame SimpleShell.news (468, 652) 930.2µs
+  flush 9.8678ms
+  event SimpleShell.news 0x100 0x41 1,0
+  event SimpleShell.news 0x102 0x61 1,0
+    paint [] total 3.7µs
+wait 30 ["SimpleShell.news:101.00"] full=false wins=5
+    paint [] total 2.4µs
+  frame SimpleShell.news (468, 652) 829µs
+  flush 9.5714ms
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+  beneath 0 2 windows 1.3 ms live
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+wait 30 [] full=false wins=5
+  event SimpleShell.news 0x100 0xd 1,0
+    paint [] total 8.8µs
+  event SimpleShell.news 0x102 0xd 1,0
+  heard 800b SimpleShell.news
+wait 30 ["SimpleShell.news:000.88"] full=false wins=5
+  beneath 0 2 windows 1.7 ms live
+  heard 800b SimpleShell.news
+  frame SimpleShell.news (468, 652) 1.4228ms
+  beneath 0 2 windows 1.7 ms live
+  beneath 0 2 windows 1.4 ms live
+  flush 30.0589ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.news:000.76"] full=false wins=5
+    paint [[60, 102, 964, 168]] total 4.9305ms
+  frame SimpleShell.panel (1024, 170) 7.8731ms
+  frame SimpleShell.news (468, 652) 1.5996ms
+  beneath 0 2 windows 1.8 ms live
+  flush 4.1322ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.news:000.50"] full=false wins=5
+  heard 800b SimpleShell.panel
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.2 ms live
+    paint [[60, 102, 964, 168]] total 6.6502ms
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (1024, 170) 8.41ms
+  heard 800b SimpleShell.news
+  frame SimpleShell.news (468, 652) 1.1461ms
+  beneath 0 2 windows 1.5 ms live
+  flush 15.3098ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.news:000.38"] full=false wins=5
+    paint [[60, 102, 964, 168]] total 4.8618ms
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (1024, 170) 6.6562ms
+  heard 800b SimpleShell.news
+  beneath 0 2 windows 1.9 ms live
+  frame SimpleShell.news (468, 652) 1.3639ms
+  beneath 0 2 windows 1.3 ms live
+  flush 17.1979ms
+wait 0 ["SimpleShell.panel:101.00", "SimpleShell.news:000.14"] full=false wins=5
+    paint [[60, 102, 964, 168]] total 4.8161ms
+  frame SimpleShell.panel (1024, 170) 6.7541ms
+  frame SimpleShell.news (468, 652) 1.1299ms
+  beneath 0 2 windows 2.6 ms live
+  heard 800b SimpleShell.panel
+  heard 800b 
+  heard 8003 
+  heard 3 SimpleOS.Mac
+  heard 8001 
+  beneath 0 1 windows 2.7 ms live
+  flush 13.9109ms
+  event  0x6 0x0 0,0
+  beneath 0 1 windows 1.2 ms live
+wait 30 ["SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00"] full=false wins=5
+    paint [[49, 0, 381, 30]] total 148.3µs
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (1024, 30) 1.8541ms
+    paint [[60, 102, 964, 168]] total 4.8375ms
+  frame SimpleShell.panel (1024, 170) 6.7131ms
+  heard 800b SimpleShell.panel
+    paint [] total 500ns
+  frame SimpleShell.panel (440, 220) 1.3623ms
+  beneath 0 1 windows 1.4 ms live
+    paint [[0, 0, 422, 31]] total 253.5µs
+  heard 800b SimpleShell.panel
+  flush 10.6271ms
+wait 120 ["SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00"] full=false wins=4
+  beneath 0 1 windows 0.8 ms live
+    paint [] total 1.9µs
+  frame SimpleShell.panel (1024, 30) 1.6757ms
+    paint [] total 2.4µs
+  frame SimpleShell.panel (1024, 170) 847.7µs
+    paint [] total 400ns
+  frame SimpleShell.panel (440, 220) 602.3µs
+  flush 23.5133ms
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  beneath 0 1 windows 0.9 ms live
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  beneath 0 1 windows 1.0 ms live
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  beneath 0 1 windows 1.0 ms live
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  beneath 0 1 windows 1.1 ms live
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  beneath 0 1 windows 1.0 ms live
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=4
+    paint [] total 3.6µs
+  frame SimpleShell.panel (1024, 30) 864.2µs
+  flush 19.5641ms
+  event SimpleShell.panel 0x201 0x1 100,14
+    paint [] total 4.3µs
+  capture 20.1267ms
+  heard 800b SimpleShell.catch
+  event SimpleShell.panel 0x5 0x0 246,211
+  beneath 0 2 windows 1.7 ms live
+wait 120 ["SimpleShell.panel:111.00", "SimpleShell.panel:101.00", "SimpleShell.panel:100.45"] full=false wins=4
+  heard 8003 EdgeUiInputWndClass
+  beneath 0 2 windows 1.5 ms live
+    paint [[91, 1, 149, 29]] total 348.4µs
+  heard 8003 EdgeUiInputTopWndClass
+  frame SimpleShell.panel (1024, 30) 3.9626ms
+  heard 800b SimpleShell.panel
+    paint [] total 4.5µs
+  frame SimpleShell.panel (1024, 170) 1.4497ms
+  heard 800b SimpleShell.panel
+    paint [[0, 0, 246, 211]] total 3.3484ms
+  heard 8002 SimpleShell.panel
+  frame SimpleShell.panel (246, 211) 5.4005ms
+  heard 800b SimpleShell.panel
+  beneath 0 2 windows 1.0 ms live
+  beneath 0 2 windows 1.0 ms live
+  flush 19.4275ms
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=4
+    paint [] total 3µs
+  frame SimpleShell.panel (1024, 30) 777.7µs
+  flush 12.2509ms
+wait 120 [] full=false wins=4
+  event SimpleShell.panel 0x202 0x0 100,14
+    paint [] total 3.6µs
+  event SimpleShell.panel 0x215 0x0 0,0
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=4
+    paint [] total 2.5µs
+  frame SimpleShell.panel (1024, 30) 926.2µs
+  beneath 0 2 windows 0.9 ms live
+  flush 8.8202ms
+  event SimpleShell.panel 0x2a3 0x0 0,0
+wait 120 ["SimpleShell.panel:101.00", "SimpleShell.panel:101.00"] full=false wins=4
+    paint [] total 3.7µs
+  frame SimpleShell.panel (1024, 30) 882.1µs
+    paint [] total 1.6µs
+  frame SimpleShell.panel (246, 211) 806.6µs
+  beneath 0 2 windows 0.9 ms live
+  flush 24.4203ms
+wait 120 [] full=false wins=4
+  beneath 0 2 windows 1.0 ms live
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  beneath 1 9 windows 3.9 ms live
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=4
+    paint [[50, 50, 196, 160]] total 2.0477ms
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (246, 211) 4.0514ms
+  beneath 0 2 windows 1.2 ms live
+  beneath 1 9 windows 3.9 ms live
+  flush 18.6565ms
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=4
+    paint [[729, 0, 1013, 30]] total 323.5µs
+  heard 800b SimpleShell.panel
+  beneath 0 2 windows 1.3 ms live
+  frame SimpleShell.panel (1024, 30) 2.2941ms
+  beneath 1 9 windows 4.6 ms live
+  beneath 0 2 windows 0.9 ms live
+  beneath 1 9 windows 3.1 ms live
+  flush 13.0352ms
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  beneath 0 2 windows 0.9 ms live
+wait 120 [] full=false wins=4
+  beneath 1 9 windows 4.4 ms live
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=4
+    paint [] total 154.9µs
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (246, 211) 821.6µs
+  beneath 0 2 windows 1.0 ms live
+  beneath 1 9 windows 3.1 ms live
+  flush 4.014ms
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  beneath 0 2 windows 1.1 ms live
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  beneath 1 9 windows 3.5 ms live
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+    paint [] total 4.7µs
+  heard 800b SimpleShell.catch
+wait 120 ["SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:100.60"] full=false wins=4
+  beneath 0 1 windows 1.3 ms live
+  heard 8002 EdgeUiInputWndClass
+    paint [[91, 1, 149, 29]] total 209.4µs
+  heard 8002 EdgeUiInputTopWndClass
+  beneath 1 8 windows 7.0 ms live
+  frame SimpleShell.panel (1024, 30) 4.7137ms
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 1.1 ms live
+    paint [] total 4.3µs
+  frame SimpleShell.panel (1024, 170) 2.4974ms
+  beneath 1 8 windows 4.1 ms live
+  frame SimpleShell.panel (246, 211) 315.2µs
+  heard 800b SimpleShell.panel
+  flush 6.4685ms
+wait 0 ["SimpleShell.panel:100.53"] full=false wins=4
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (246, 211) 147.8µs
+  beneath 0 1 windows 0.9 ms live
+  flush 12.5257ms
+wait 0 ["SimpleShell.panel:000.46"] full=false wins=4
+  frame SimpleShell.panel (246, 211) 143.9µs
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 1.0 ms live
+  flush 13.5266ms
+wait 0 ["SimpleShell.panel:000.39"] full=false wins=4
+  frame SimpleShell.panel (246, 211) 165.6µs
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 0.9 ms live
+  flush 12.7396ms
+wait 0 ["SimpleShell.panel:000.32"] full=false wins=4
+  frame SimpleShell.panel (246, 211) 153.2µs
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 0.9 ms live
+  flush 13.1807ms
+wait 0 ["SimpleShell.panel:000.24"] full=false wins=4
+  frame SimpleShell.panel (246, 211) 155.7µs
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 0.9 ms live
+  flush 13.4215ms
+wait 0 ["SimpleShell.panel:000.17"] full=false wins=4
+  frame SimpleShell.panel (246, 211) 162.6µs
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 0.9 ms live
+  flush 13.4055ms
+wait 0 ["SimpleShell.panel:000.10"] full=false wins=4
+  frame SimpleShell.panel (246, 211) 176.7µs
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 0.9 ms live
+  flush 12.5829ms
+wait 0 ["SimpleShell.panel:000.03"] full=false wins=4
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (246, 211) 174.3µs
+  heard 8003 SimpleShell.panel
+  heard 8001 
+  beneath 0 1 windows 1.2 ms live
+  flush 11.4245ms
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=4
+    paint [] total 4.1µs
+  frame SimpleShell.panel (1024, 30) 858.8µs
+  beneath 0 1 windows 1.0 ms live
+  flush 27.3577ms
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  beneath 0 1 windows 0.9 ms live
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=4
+    paint [] total 3.7µs
+  frame SimpleShell.panel (1024, 30) 883.5µs
+  flush 12.6435ms
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  beneath 0 1 windows 1.0 ms live
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  beneath 0 1 windows 1.0 ms live
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  heard 8001 OleMainThreadWndClass
+  beneath 0 1 windows 1.0 ms live
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+wait 120 [] full=false wins=4
+  heard 8003 SimpleOS.Mac
+  heard 3 MozillaWindowClass
+  beneath 0 1 windows 1.5 ms live
+  heard 8003 SimpleShell.panel
+  heard 8001 SimpleShell.panel
+wait 120 [] full=false wins=4
+  beneath 0 1 windows 2.3 ms live
+  heard 8001 SimpleOS.Mac
+  heard 800b InputNonClientPointerSource
+wait 120 [] full=false wins=4
+  heard 800b Start
+  heard 800b InputNonClientPointerSource
+  heard 8001 CicMarshalWndClass
+  heard 8001 
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=4
+  heard 800b InputNonClientPointerSource
+    paint [] total 4.7µs
+  frame SimpleShell.panel (1024, 30) 2.0001ms
+  heard 800b InputNonClientPointerSource
+  heard 8001 
+  heard 800b InputNonClientPointerSource
+  heard 800b MSTaskListWClass
+  beneath 0 1 windows 2.2 ms live
+  heard 800b MSTaskSwWClass
+  heard 8001 
+  heard 800b ReBarWindow32
+  heard 800b MSTaskListWClass
+  heard 800b MSTaskSwWClass
+  beneath 0 1 windows 0.8 ms live
+  flush 25.468ms
+wait 120 ["SimpleShell.panel:101.00", "SimpleShell.panel:101.00", "SimpleShell.panel:101.00"] full=false wins=3
+    paint [[49, 0, 364, 30]] total 171.2µs
+  heard 800b SimpleShell.panel
+  frame SimpleShell.panel (1024, 30) 1.8708ms
+  beneath 0 1 windows 0.8 ms live
+    paint [[59, 101, 965, 168]] total 6.7857ms
+  frame SimpleShell.panel (1024, 170) 8.5968ms
+  heard 800b SimpleShell.panel
+    paint [] total 500ns
+  frame SimpleShell.panel (440, 220) 1.1512ms
+    paint [[36, 13, 100, 32]] total 174.5µs
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 0.8 ms live
+  flush 11.8288ms
+wait 120 ["SimpleShell.panel:101.00"] full=false wins=3
+  heard 8001 
+    paint [] total 2.4µs
+  frame SimpleShell.panel (1024, 30) 1.1054ms
+  beneath 0 1 windows 1.4 ms live
+  flush 26.8499ms
+wait 120 [] full=false wins=3
+    paint [[0, 0, 136, 45]] total 208.4µs
+  heard 800b SimpleShell.panel
+  beneath 0 1 windows 0.8 ms live
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+  beneath 0 1 windows 0.9 ms live
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+  beneath 0 1 windows 0.9 ms live
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3
+wait 120 [] full=false wins=3

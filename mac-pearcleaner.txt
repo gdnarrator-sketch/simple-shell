@@ -1,0 +1,26 @@
+ferry: no class PKReceipt
+ferry: no class NSItemProvider
+ferry: no class NSMetadataItem
+ferry: no class NSMetadataQuery
+ferry: no class PKBOM
+ferry: no class SSPurchase
+ferry: no class CKPurchaseController
+ferry: no class CKDownloadQueue
+ferry: no class SSDownload
+ferry: no class SSDownloadMetadata
+ferry: no class NSAppleScript
+ferry: no class CIVector
+ferry: no class WebPreferences
+ferry: no class WebView
+ferry: AuthorizationRightGet only says no
+ferry: AuthorizationRightSet only says no
+ferry: IOPMCopyAssertionsByProcess only says no
+ferry: SMJobRemove only says no
+ferry: SMJobSubmit only says no
+ferry: no class NSOrderedCollectionChange
+ferry: no class NSOrderedCollectionDifference
+ferry: no class NSPersonNameComponents
+ferry: no class NSURLSessionWebSocketMessage
+ferry: no -[_TtC7SwiftUI3Box setBoundsSize:]
+web: GET https://api.github.com/repos/alienator88/Pearcleaner/contents/announcements.json -> 200 with 3243 bytes
+web: GET https://api.github.com/repos/alienator88/Pearcleaner/releases -> 200 with 260971 bytes

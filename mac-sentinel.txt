@@ -1,0 +1,10 @@
+ferry: no class NSItemProvider
+ferry: no class NSAppleScript
+ferry: no class CIVector
+ferry: no class NSOrderedCollectionChange
+ferry: no class NSOrderedCollectionDifference
+ferry: no class NSPersonNameComponents
+ferry: no class NSURLSessionWebSocketMessage
+ferry: /usr/bin/security didn't start
+web: GET https://api.github.com/repos/alienator88/Sentinel/contents/announcements.json -> 200 with 7 bytes
+web: GET https://api.github.com/repos/alienator88/Sentinel/releases -> 200 with 84379 bytes

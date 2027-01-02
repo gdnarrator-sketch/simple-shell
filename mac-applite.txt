@@ -1,0 +1,31 @@
+ferry: no class NSWorkspaceOpenConfiguration
+ferry: no class UNNotificationSound
+ferry: no class UNTimeIntervalNotificationTrigger
+ferry: no class NSFileWrapper
+ferry: no class NSDecimalNumberHandler
+ferry: no class PHLivePhoto
+ferry: no class AVAsset
+ferry: no class AVAssetImageGenerator
+ferry: no class AVURLAsset
+ferry: no class NSTextAttachment
+ferry: no class NSURLSessionTaskTransactionMetrics
+ferry: no class NSURLAuthenticationChallenge
+ferry: no class NSTextContentStorage
+ferry: no class NSTextLayoutManager
+ferry: no class WKContentRuleListStore
+ferry: no class WebPreferences
+ferry: no class WebView
+ferry: AuthorizationRightGet only says no
+ferry: AuthorizationRightSet only says no
+ferry: IOPMCopyAssertionsByProcess only says no
+ferry: SMJobRemove only says no
+ferry: SMJobSubmit only says no
+ferry: no class NSOrderedCollectionChange
+ferry: no class NSOrderedCollectionDifference
+ferry: no class NSPersonNameComponents
+ferry: no class NSURLSessionWebSocketMessage
+ferry: no class NSItemProvider
+web: GET https://raw.githubusercontent.com/milanvarady/Applite/main/Applite/Resources/categories.json -> 200 with 7054 bytes
+web: GET https://formulae.brew.sh/api/cask.json -> 200 with 20123456 bytes
+web: GET https://formulae.brew.sh/api/analytics/cask-install/365d.json -> 200 with 2782798 bytes
+ferry: no -[_TtC7SwiftUI3Box setBoundsSize:]

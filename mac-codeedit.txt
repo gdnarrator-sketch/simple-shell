@@ -1,0 +1,31 @@
+ferry: no class PDFDocument
+ferry: no class PDFView
+ferry: no class QLPreviewView
+ferry: no class UNNotificationCategory
+ferry: no class NSItemProvider
+ferry: no class NSTrackingSeparatorToolbarItem
+ferry: no class NSSharingService
+ferry: no class EXHostViewController
+ferry: no class UNNotificationAction
+ferry: no class EXAppExtensionBrowserViewController
+ferry: no class NSHapticFeedbackManager
+ferry: no class NSDecimalNumberHandler
+ferry: no class OS_dispatch_io
+ferry: no class NSTextAttachment
+ferry: no class NSTextInsertionIndicator
+ferry: no class NSUserUnixTask
+ferry: no class NSOrderedCollectionChange
+ferry: no class NSOrderedCollectionDifference
+ferry: no class NSPersonNameComponents
+ferry: no class NSURLSessionWebSocketMessage
+ferry: no class WebPreferences
+ferry: no class WebView
+ferry: AuthorizationRightGet only says no
+ferry: AuthorizationRightSet only says no
+ferry: IOPMCopyAssertionsByProcess only says no
+ferry: SMJobRemove only says no
+ferry: SMJobSubmit only says no
+web: GET https://api.github.com/repos/CodeEditApp/CodeEdit/releases/latest -> 200 with 9495 bytes
+web: GET https://api.github.com/repos/CodeEditApp/CodeEdit/releases/latest -> 200 with 9495 bytes
+web: GET https://api.github.com/repos/CodeEditApp/CodeEdit/releases/latest -> 200 with 9495 bytes
+web: GET https://api.github.com/repos/CodeEditApp/CodeEdit/releases/latest -> 200 with 9495 bytes

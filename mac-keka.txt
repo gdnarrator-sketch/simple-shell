@@ -1,0 +1,22 @@
+ferry: no class NSHapticFeedbackManager
+ferry: no class CAEmitterCell
+ferry: no class CAEmitterLayer
+ferry: LSCopyDefaultRoleHandlerForContentType only says no
+ferry: LSSetDefaultRoleHandlerForContentType only says no
+ferry: no class WebPreferences
+ferry: no class WebView
+ferry: AuthorizationRightGet only says no
+ferry: AuthorizationRightSet only says no
+ferry: SMJobRemove only says no
+ferry: SMJobSubmit only says no
+ferry: no -[NSBundle pathForAuxiliaryExecutable:]
+ferry: no -[NSDockTile contentView]
+Ignoring unknown Preferences toolbar item identifier
+ferry: no -[NSWindow setMinFullScreenContentSize:]
+ferry: no -[NSWindow maxSize]
+ferry: no -[NSWindow setMaxFullScreenContentSize:]
+ferry: no -[NSWindow titleVisibility]
+ferry: no -[NSPopUpButton indexOfItemWithTitle:]
+ferry: no -[NSPopUpButton removeItemWithTitle:]
+ferry: no -[NSPopUpButton itemWithTitle:]
+ferry: no -[NSPopUpButton indexOfItem:]

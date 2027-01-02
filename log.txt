@@ -1,0 +1,228 @@
+screen 1024x768
+== base
+Woof ... Rex 1 / Rex (4, 12.5) / HÉ!
+ok   started == 1
+ok   [d respondsToSelector:@selector(speak)]
+ok   ![d respondsToSelector:@selector(fly)]
+ok   [d legs] == 4
+ok   d.friend_ == cat
+ok   gone == 1
+ok   d.friend_ == nil
+1 < 2.5 < 3
+ok   calls > 1
+ok   sum == 6.5
+ok   [m[@"one"] intValue] == 1
+{"list":[1,2.5,3],"one":1,"yes":true}
+ok   [back isEqual:m]
+ok   [@"a,b,c" componentsSeparatedByString:@","].count == 3
+ok   r.location == 6 && r.length == 3
+seen weight = 30
+seen weight = 31
+ok   w->seen == 2
+ok   [[d valueForKey:@"weight"] doubleValue] == 31
+ok   n == 1000
+ok   big == 45
+ok   onmain
+ok   ticks == 3
+ok   n == -1
+gone 2
+ended
+== cxx
+bye 3
+bye 2
+bye 1
+caught odd one 7
+out of range
+one=3 three=1 two=2 
+28000
+thrown across threads: 42
+".txt" 3.25
+ended
+== tools
+ok   [q scanUpToString:@":" intoString:&s] && is(s, "width")
+ok   [q scanString:@":" intoString:0]
+ok   [q scanDouble:&v] && v == 12.5
+ok   [q scanInteger:&n] && n == 42
+ok   [q scanHexInt:&h] && h == 255
+ok   [q isAtEnd]
+ok   m.count == 2
+ok   g.location == 13 && g.length == 5
+ok   is([r stringByReplacingMatchesInString:t options:0 range:all withTemplate:@"$2/$1"], "Grüße an boats/ada und sea/TOM.")
+ok   is([f stringFromNumber:@1234567.891], "1,234,567.891")
+ok   is([f stringFromNumber:@-1234.6], "-1,235")
+ok   is([f stringFromNumber:@0.5], "50%")
+ok   w.year == 2027 && w.month == 1 && w.day == 31 && w.hour == 12 && w.weekday == 1
+ok   w.month == 2 && w.day == 28
+ok   w.day == 28
+ok   k != b && is(k.name, "Möwe") && k.masts == 3 && k.crew.count == 3 && [k.crew[1] doubleValue] == 2.5 && is(k.crew[2][@"cook"], "Tom")
+ok   is([[NSString alloc] initWithData:out encoding:4], "child says hello")
+ok   [x terminationStatus] == 7
+ok   z[0] == 0xa9 && z[19] == 0x9d
+ended
+== half
+ok  waits for it
+ok  its number
+ok  the stack is back
+ok  what it wrote
+ok  from deep down
+ok  becomes another program
+ok  socketpair
+ok  both ways
+ok  options
+a bval L3 Narg | file rest
+ended
+== ports
+ok   mach_port_allocate(me, 1, &r) == 0
+ok   mach_port_extract_right(me, r, 20, &s, &t) == 0 && s == r && t == 17
+ok   mach_msg(&m.h, 1, 28, 0, 0, 0, 0) == 0
+ok   mach_msg(&m.h, 2, 0, sizeof m, r, 0, 0) == 0 && m.h.id == 3 && m.h.local == r
+ok   mach_msg(&m.h, 2 | 0x100, 0, sizeof m, r, 50, 0) == 0x10004003
+ok   bootstrap_check_in(bootstrap_port, name, &service) == 0
+ok   bootstrap_look_up(bootstrap_port, "org.simpleos.nobody", &none) == 1102
+ok   posix_spawn(&p, v[0], 0, 0, a, environ) == 0
+ok   bootstrap_look_up(bootstrap_port, v[2], &s) == 0
+ok   mach_msg(&m.h, 1, m.h.size, 0, 0, 0, 0) == 0
+ok   kevent(kq, &e, 1, &got, 1, 0) == 1 && got.what == -8
+ok   mach_msg(&m.h, 2 | 3 << 24, 0, sizeof m, service, 0, 0) == 0 && m.h.id == 7 && !strcmp(m.text, "hello from the child")
+ok   mach_msg(&m.h, 1, m.h.size, 0, 0, 0, 0) == 0
+ok   mach_msg(&m.h, 2 | 0x100, 0, sizeof m, mine, 5000, 0) == 0 && m.h.id == 8 && m.how == 16
+ok   mach_msg(&m.h, 1, 28, 0, 0, 0, 0) == 0
+ok   mach_msg(&m.h, 2 | 0x100, 0, sizeof m, ear, 5000, 0) == 0 && m.h.id == 20 + i
+ok   mach_msg(&m.h, 1, 28, 0, 0, 0, 0) == 0
+ok   mach_msg(&m.h, 2 | 0x100, 0, sizeof m, ear, 5000, 0) == 0 && m.h.id == 20 + i
+ok   mach_msg(&m.h, 2 | 0x100, 0, sizeof m, a, 8000, 0) == 0 && m.h.id == 70
+ended
+== web
+ok   code == 200 && err == 0 && !strcmp([t UTF8String], "hello from here")
+ok   code == 201 && !strcmp([t UTF8String], "POST blue boats")
+ok   e->heads == 1 && e->pieces > 1 && e->got == 300000 && e->err == 0
+ok   !strcmp([t UTF8String], "hello from here")
+ok   d == 0
+ok   code == -1004
+ended
+== jq
+3
+"x"
+"%A"
+== rg
+src/views/account.rs:10
+src/views/airs.rs:7
+src/views/ask.rs:17
+src/views/boot.rs:24
+src/views/care.rs:6
+== fd
+/Volumes/D/a/simple-shell/simple-shell/src/win/apart.rs
+/Volumes/D/a/simple-shell/simple-shell/src/win/apps.rs
+/Volumes/D/a/simple-shell/simple-shell/src/win/arrange.rs
+/Volumes/D/a/simple-shell/simple-shell/src/win/asks.rs
+== look
+made for: Intel Macs
+needs /usr/lib/libSystem.B.dylib
+asks for 35 things, 35 are there
+== metal
+MESA: error: ZINK: vkCreateInstance failed (VK_ERROR_INCOMPATIBLE_DRIVER)
+gpu: ways 7ffb5938b010 7ffb5938bc60 format 75 1
+gpu: 4.6 false 0
+gpu: 4.5 true 0
+gpu: 4.5 (Core Profile) Mesa 24.3.4 (git-1950a8b78c)
+ok  sizes agree
+ok  it says when it is done
+ok  packed and plain places
+ok  halves, shorts, bytes
+ok  atomic
+   121 46 493 5 | 17 15
+ok  loops, tables, switch
+ok  matrix
+ok  whole numbers with a sign
+ok  bits and a wish of the app
+   128 64 128 255
+ok  sums paint
+ok  depth: the near one
+ok  depth: the far one around it
+ok  instances
+ok  cleared to a color
+ok  the usual way round
+ok  the other way round
+ok  cut off outside
+   255 255 128
+ok  a picture, right way up
+ok  its other corner
+ok  a smaller version is a mix
+ok  points left out
+ok  looking without mixing
+   57
+ok  soft edges
+ok  stencil keeps the middle
+ok  and the rest is drawn
+0 bad
+ended
+love window 458872 184,133 to 840,592 ended False memory 111 MB
+love ended True with 0
+sameboy window 655378 354,142 to 670,429 ended False memory 106 MB
+transmission window 75104808 354,150 to 670,415 ended False memory 141 MB
+keepassxc window 82969144 104,9 to 920,668 ended False memory 261 MB
+keka window 75235878 336,72 to 688,529 ended False memory 127 MB
+sentinel window 75432478 229,36 to 795,645 ended False memory 156 MB
+ERROR: Dangerous link via another link was ignored : Pearcleaner.app\Contents\Frameworks\Sparkle.framework\Autoupdate : Versions\Current\Autoupdate
+ERROR: Dangerous link via another link was ignored : Pearcleaner.app\Contents\Frameworks\Sparkle.framework\Updater.app : Versions\Current\Updater.app
+ERROR: Dangerous link via another link was ignored : Pearcleaner.app\Contents\Frameworks\Sparkle.framework\XPCServices : Versions\Current\XPCServices
+ERROR: Dangerous link via another link was ignored : Pearcleaner.app\Contents\Frameworks\Sparkle.framework\Sparkle : Versions\Current\Sparkle
+pearcleaner window 300220992 54,0 to 970,728 ended False memory 271 MB
+applite window 300220998 19,48 to 1063,836 ended False memory 581 MB
+codeedit window 83362360 134,72 to 890,591 ended False memory 524 MB
+stats window 75629108 154,89 to 870,588 ended False memory 165 MB
+macdown window 78774820 26,6 to 1066,643 ended False memory 83 MB
+flycut window 0 0,0 to 0,0 ended False memory 66 MB
+window window 119276040 294,128 to 730,507 ended False memory 103 MB
+bar there after 50 ms
+HKCU openas : "D:\a\simple-shell\simple-shell\target\release\simple-shell.exe" --choose "%1" | 
+HKLM openas : C:\Windows\system32\OpenWith.exe "%1" | {e44e9428-bdbc-4987-a099-40dc8fd255e7}
+HKCU opendlg :  | 
+HKLM opendlg :  | 
+HKCU OpenWithSetDefaultOn : "D:\a\simple-shell\simple-shell\target\release\simple-shell.exe" --choose "%1" | 
+HKLM OpenWithSetDefaultOn : C:\Windows\system32\OpenWith.exe -override "%1" | {e44e9428-bdbc-4987-a099-40dc8fd255e7}
+dmg 3140368
+finder -12,19 to 1036,707
+has C:\Users\runneradmin\AppData\Local\SimpleShell\mac\root\Applications\tic80.app
+runs 9688 SimpleOS
+pkg 14415438
+finder 14,45 to 1062,733
+has C:\Users\runneradmin\AppData\Local\SimpleShell\mac\root\Applications\Mist.app
+has C:\Users\runneradmin\AppData\Local\SimpleShell\mac\root\Applications\tic80.app
+after: dmg  unknown False
+Resulting JSON is truncated as serialization has exceeded the set depth of 6.
+bar there after 348 ms
+window 1049382 294,148 to 730,507
+after quit: 0
+{
+  "": {
+    "keys": [
+      "Command",
+      "Option",
+      "Control",
+      "Fn"
+    ],
+    "look": 0,
+    "stay": false,
+    "quiet": false
+  },
+  "org.simpleos.hello": {
+    "keys": [
+      "Command",
+      "Option",
+      "Control",
+      "Fn"
+    ],
+    "look": 0,
+    "stay": false,
+    "quiet": false
+  }
+}
+Resulting JSON is truncated as serialization has exceeded the set depth of 6.
+bar there after 337 ms
+gallery 304,63 to 772,715
+Resulting JSON is truncated as serialization has exceeded the set depth of 6.
+bar there after 350 ms
+18:26:45.564  97 ms  input 28, windows 9, drawing 52, title bars 9
+18:26:49.477  71 ms  upkeep 48, drawing 23
+18:27:07.481  72 ms  drawing 72
